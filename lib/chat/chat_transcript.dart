@@ -928,6 +928,7 @@ class ChatMessageTile extends StatelessWidget {
 
   /// 文件现在是否还在磁盘上；为空时按存在处理。
   final bool Function(String path)? fileExists;
+
   /// 流式中的实时文本。为空时用 [message] 自己的文本。
   final ValueListenable<String>? liveText;
 

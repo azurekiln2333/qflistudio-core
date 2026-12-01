@@ -252,10 +252,10 @@ class _AgentConversationTimelineState extends State<AgentConversationTimeline> {
           style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
           onPressed: widget.loadingEarlier ? null : widget.onLoadEarlier,
           // Static progress avoids a permanent ticker in a history header.
-          icon: Icon(widget.loadingEarlier ? Icons.hourglass_top : Icons.history),
-          label: Text(
-            widget.loadingEarlier ? '正在载入更早的消息…' : '载入更早的消息',
+          icon: Icon(
+            widget.loadingEarlier ? Icons.hourglass_top : Icons.history,
           ),
+          label: Text(widget.loadingEarlier ? '正在载入更早的消息…' : '载入更早的消息'),
         ),
       ),
     );
@@ -327,7 +327,7 @@ class _AgentConversationTimelineState extends State<AgentConversationTimeline> {
 
 class _AgentEventKey extends ValueKey<(String, String)> {
   const _AgentEventKey(String sessionKey, String eventId)
-      : super((sessionKey, eventId));
+    : super((sessionKey, eventId));
 
   String get eventId => value.$2;
 }

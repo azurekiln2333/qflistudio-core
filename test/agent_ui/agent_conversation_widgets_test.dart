@@ -65,10 +65,7 @@ void main() {
         id: 'file',
         kind: AgentEventKind.fileChange,
         files: [
-          AgentFileChange(
-            path: 'lib/hidden.dart',
-            diff: 'Hidden diff body.',
-          ),
+          AgentFileChange(path: 'lib/hidden.dart', diff: 'Hidden diff body.'),
         ],
       ),
     ];
@@ -383,9 +380,7 @@ void main() {
       matching: find.byType(AgentConversationText),
     );
     expect(renderer, findsOneWidget);
-    final settled = find.byKey(
-      const ValueKey('agent-event-chunked-chunk-0'),
-    );
+    final settled = find.byKey(const ValueKey('agent-event-chunked-chunk-0'));
     final settledWidget = tester.widget(settled);
     final buildsBeforeDelta = actionBuilds;
     expect(
@@ -462,7 +457,8 @@ Finder _visibleTile(WidgetTester tester) {
   for (final element in find.byType(AgentConversationEventTile).evaluate()) {
     final tile = find.byKey(element.widget.key!);
     final rect = tester.getRect(tile);
-    if (rect.top >= viewport.top && rect.top < viewport.bottom - 24) return tile;
+    if (rect.top >= viewport.top && rect.top < viewport.bottom - 24)
+      return tile;
   }
   throw StateError('Expected a keyed event tile inside the viewport.');
 }

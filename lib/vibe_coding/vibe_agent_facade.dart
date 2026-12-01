@@ -529,8 +529,8 @@ class VibeAgentFacade extends AgentFacade {
   String get sessionId => _meta.id;
 
   @override
-  List<AgentMessageView> get messages => _messageSnapshot ??=
-      List<AgentMessageView>.unmodifiable([
+  List<AgentMessageView> get messages =>
+      _messageSnapshot ??= List<AgentMessageView>.unmodifiable([
         ..._restored,
         ..._runViews,
         ?_optimistic,
@@ -1165,8 +1165,8 @@ class VibeAgentFacade extends AgentFacade {
       status: switch (tool.status) {
         VibeToolStatus.running => conversation.AgentEventStatus.running,
         VibeToolStatus.ok => conversation.AgentEventStatus.completed,
-        VibeToolStatus.error || VibeToolStatus.conflict =>
-          conversation.AgentEventStatus.error,
+        VibeToolStatus.error ||
+        VibeToolStatus.conflict => conversation.AgentEventStatus.error,
       },
       toolCallId: tool.id,
       toolName: tool.toolName,
@@ -1185,7 +1185,8 @@ class VibeAgentFacade extends AgentFacade {
         for (final path in tool.changedPaths)
           conversation.AgentFileChange(path: path),
       ],
-      detailsAvailable: text.isNotEmpty ||
+      detailsAvailable:
+          text.isNotEmpty ||
           (plan?.isNotEmpty ?? false) ||
           tool.changedPaths.isNotEmpty,
     );

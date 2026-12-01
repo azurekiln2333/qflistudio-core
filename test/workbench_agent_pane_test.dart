@@ -268,7 +268,7 @@ void main() {
       await unmount(tester);
     });
 
-    testWidgets('C5 工具条目运行中转圈，完成后对勾或叉', (tester) async {
+    testWidgets('C5 工具条目显示运行状态，完成后对勾或叉', (tester) async {
       final auth = await loggedIn();
       final store = MemoryAgentSessionStore();
       final meta = await store.create('p1');
@@ -307,11 +307,29 @@ void main() {
         ]);
       await tester.pump();
 
-      expect(find.byKey(const ValueKey('tool-spinner-t1')), findsOneWidget);
-      expect(find.byKey(const ValueKey('tool-done-t2')), findsOneWidget);
-      expect(find.byKey(const ValueKey('tool-done-t3')), findsOneWidget);
-      expect(find.byIcon(Icons.check_circle_outline), findsOneWidget);
-      expect(find.byIcon(Icons.cancel_outlined), findsOneWidget);
+      final running = tester.widget<Icon>(
+        find.byKey(const ValueKey('tool-spinner-t1')),
+      );
+      final completed = tester.widget<Icon>(
+        find.byKey(const ValueKey('tool-done-t2')),
+      );
+      final failed = tester.widget<Icon>(
+        find.byKey(const ValueKey('tool-done-t3')),
+      );
+      expect(running.icon, Icons.hourglass_top);
+      expect(running.semanticLabel, '执行中');
+      expect(completed.icon, Icons.check_circle_outline);
+      expect(completed.semanticLabel, '已完成');
+      expect(failed.icon, Icons.cancel_outlined);
+      expect(failed.semanticLabel, '失败');
+      expect(find.text('读取文件'), findsNWidgets(2));
+      expect(find.text('写入文件'), findsOneWidget);
+      for (final id in ['t1', 't2', 't3']) {
+        expect(find.byKey(ValueKey('agent-event-toggle-$id')), findsOneWidget);
+        expect(find.byKey(ValueKey('agent-event-details-$id')), findsNothing);
+      }
+      expect(find.text('12 行'), findsNothing);
+      expect(find.text('路径超出项目目录'), findsNothing);
 
       await unmount(tester);
     });
@@ -1158,12 +1176,29 @@ void main() {
       await settle(tester);
       expect(facade.loadEarlierCount, 0);
 
-      // 往上拖到顶，触发 loadEarlier。
-      await tester.drag(find.byType(CustomScrollView), const Offset(0, 4000));
-      await tester.pump();
-
+      // Shared rows are variable-height. Reach the real scroll minimum rather
+      // than assuming a fixed drag covers the entire lazy transcript.
+      ScrollPosition position() => tester
+          .widget<CustomScrollView>(find.byType(CustomScrollView))
+          .controller!
+          .position;
+      for (var attempt = 0;
+          attempt < 8 && facade.loadEarlierCount == 0;
+          attempt++) {
+        position().jumpTo(position().minScrollExtent);
+        await tester.pump();
+      }
       expect(facade.loadEarlierCount, 1);
+
+      // The inserted page grows above the center and deliberately preserves
+      // the reading offset. Reveal its actual new minimum before asserting it.
+      for (var attempt = 0; attempt < 4; attempt++) {
+        position().jumpTo(position().minScrollExtent);
+        await tester.pump();
+      }
+      expect(position().extentBefore, lessThan(1));
       expect(find.text('更早的一条'), findsOneWidget);
+      expect(facade.loadEarlierCount, 1);
 
       await unmount(tester);
     });

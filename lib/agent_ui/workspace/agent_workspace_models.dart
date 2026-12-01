@@ -105,12 +105,18 @@ class AgentWorkspacePane {
   final Set<AgentWorkspaceOperation> operations;
 
   String get key => '${hostId.length}:$hostId${id.length}:$id';
-  bool supports(AgentWorkspaceOperation operation) => operations.contains(operation);
+  bool supports(AgentWorkspaceOperation operation) =>
+      operations.contains(operation);
 }
 
 @immutable
 class AgentWorkspaceRect {
-  const AgentWorkspaceRect({required this.x, required this.y, required this.width, required this.height});
+  const AgentWorkspaceRect({
+    required this.x,
+    required this.y,
+    required this.width,
+    required this.height,
+  });
   final double x;
   final double y;
   final double width;
@@ -140,8 +146,17 @@ abstract interface class AgentWorkspaceSource {
   Future<void> focusPane(String paneId);
   Future<void> promptPane(String paneId, String text);
   Future<void> splitPane(String paneId, AgentWorkspaceDirection direction);
-  Future<void> resizePane(String paneId, AgentWorkspaceDirection direction, double amount);
+  Future<void> resizePane(
+    String paneId,
+    AgentWorkspaceDirection direction,
+    double amount,
+  );
   Future<void> swapPanes(String sourcePaneId, String targetPaneId);
-  Future<void> movePane(String paneId, {required String targetTabId, String? targetPaneId, AgentWorkspaceDirection direction = AgentWorkspaceDirection.right});
+  Future<void> movePane(
+    String paneId, {
+    required String targetTabId,
+    String? targetPaneId,
+    AgentWorkspaceDirection direction = AgentWorkspaceDirection.right,
+  });
   Future<void> zoomPane(String paneId, bool zoomed);
 }

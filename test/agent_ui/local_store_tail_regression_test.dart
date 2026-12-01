@@ -10,43 +10,45 @@ import 'package:qfli_studio_core/session/agent_session.dart';
 void main() {
   const boundaryBlockSize = 256;
   for (final tailPadding in [0, 1, boundaryBlockSize - 1, boundaryBlockSize]) {
-    test('reverse paging preserves newline boundaries with $tailPadding tail bytes',
-        () async {
-      final fixture = await _createFixture(blockSize: boundaryBlockSize);
-      final messages = [
-        _message('m0', 'First line'),
-        _message('m1', 'Middle line'),
-        _message('m2', 'Last line'),
-      ];
-      final history = <Map<String, Object?>>[
-        {'role': 'user', 'content': 'Question'},
-        {'role': 'assistant', 'content': 'Answer'},
-      ];
-      final rows = [
-        _paddedRow({'t': 'm', 'v': messages[0]}, boundaryBlockSize - 1),
-        _paddedRow({'t': 'hs', 'v': history}, boundaryBlockSize - 1),
-        _paddedRow({'t': 'm', 'v': messages[1]}, boundaryBlockSize - 1),
-        _paddedRow({'t': 'm', 'v': messages[2]}, boundaryBlockSize - 1),
-      ];
-      await fixture.replaceRows(rows, suffix: ' ' * tailPadding);
+    test(
+      'reverse paging preserves newline boundaries with $tailPadding tail bytes',
+      () async {
+        final fixture = await _createFixture(blockSize: boundaryBlockSize);
+        final messages = [
+          _message('m0', 'First line'),
+          _message('m1', 'Middle line'),
+          _message('m2', 'Last line'),
+        ];
+        final history = <Map<String, Object?>>[
+          {'role': 'user', 'content': 'Question'},
+          {'role': 'assistant', 'content': 'Answer'},
+        ];
+        final rows = [
+          _paddedRow({'t': 'm', 'v': messages[0]}, boundaryBlockSize - 1),
+          _paddedRow({'t': 'hs', 'v': history}, boundaryBlockSize - 1),
+          _paddedRow({'t': 'm', 'v': messages[1]}, boundaryBlockSize - 1),
+          _paddedRow({'t': 'm', 'v': messages[2]}, boundaryBlockSize - 1),
+        ];
+        await fixture.replaceRows(rows, suffix: ' ' * tailPadding);
 
-      // Rows plus their LF occupy exactly one block. The suffix moves the
-      // last LF to the right edge, adjacent to it, the left edge, or just
-      // beyond a whole newline-free block, respectively.
-      final bytes = await fixture.file.readAsBytes();
-      final lastNewline = bytes.length - tailPadding - 1;
-      expect(bytes[lastNewline], 0x0A);
-      expect(
-        (lastNewline - bytes.length + boundaryBlockSize) % boundaryBlockSize,
-        boundaryBlockSize - 1 - tailPadding % boundaryBlockSize,
-      );
-      for (var index = 0; index < rows.length; index++) {
-        final rowEnd = lastNewline - index * boundaryBlockSize;
-        expect(bytes[rowEnd], 0x0A);
-        expect(bytes[rowEnd - boundaryBlockSize + 1], 0x7B);
-      }
-      await _expectEquivalentReads(fixture, messages, history, pageSize: 1);
-    });
+        // Rows plus their LF occupy exactly one block. The suffix moves the
+        // last LF to the right edge, adjacent to it, the left edge, or just
+        // beyond a whole newline-free block, respectively.
+        final bytes = await fixture.file.readAsBytes();
+        final lastNewline = bytes.length - tailPadding - 1;
+        expect(bytes[lastNewline], 0x0A);
+        expect(
+          (lastNewline - bytes.length + boundaryBlockSize) % boundaryBlockSize,
+          boundaryBlockSize - 1 - tailPadding % boundaryBlockSize,
+        );
+        for (var index = 0; index < rows.length; index++) {
+          final rowEnd = lastNewline - index * boundaryBlockSize;
+          expect(bytes[rowEnd], 0x0A);
+          expect(bytes[rowEnd - boundaryBlockSize + 1], 0x7B);
+        }
+        await _expectEquivalentReads(fixture, messages, history, pageSize: 1);
+      },
+    );
   }
 
   for (final blockSize in [1, 7, 31]) {
@@ -77,58 +79,65 @@ void main() {
     });
   }
 
-  test('multi-MB history between pages does not hide an oversized message',
-      () async {
-    final fixture = await _createFixture();
-    final largeMessage = 'message-start|${'\u{1f600}' * (280 * 1024)}|message-end';
-    final largeHistory = 'history-start|${'h' * (2 * 1024 * 1024)}|history-end';
-    final messages = [
-      _message('m0', 'Oldest'),
-      {
-        ..._message('m1', largeMessage),
-        'sourceText': largeMessage,
-        'attachedPaths': ['notes/original.txt'],
-        'futureMetadata': {'retained': true},
-      },
-      for (var index = 2; index < 7; index++)
-        _message('m$index', 'Message $index'),
-    ];
-    final history = <Map<String, Object?>>[
-      {'role': 'user', 'content': 'Read the file'},
-      {
-        'role': 'assistant',
-        'tool_calls': [
-          {
-            'id': 'tool-large',
-            'type': 'function',
-            'function': {'name': 'read_file', 'arguments': '{"path":"notes"}'},
-          },
-        ],
-      },
-      {'role': 'tool', 'tool_call_id': 'tool-large', 'content': largeHistory},
-    ];
-    final historyRow = jsonEncode({'t': 'hs', 'v': history});
-    expect(utf8.encode(largeMessage).length, greaterThan(1024 * 1024));
-    expect(utf8.encode(historyRow).length, greaterThan(2 * 1024 * 1024));
-    await fixture.replaceRows([
-      jsonEncode({'t': 'm', 'v': messages[0]}),
-      jsonEncode({'t': 'm', 'v': messages[1]}),
-      jsonEncode({
-        't': 'hs',
-        'v': [
-          {'role': 'assistant', 'content': 'Superseded snapshot'},
-        ],
-      }),
-      for (var index = 2; index < 6; index++)
-        jsonEncode({'t': 'm', 'v': messages[index]}),
-      historyRow,
-      jsonEncode({'t': 'm', 'v': messages[6]}),
-    ]);
+  test(
+    'multi-MB history between pages does not hide an oversized message',
+    () async {
+      final fixture = await _createFixture();
+      final largeMessage =
+          'message-start|${'\u{1f600}' * (280 * 1024)}|message-end';
+      final largeHistory =
+          'history-start|${'h' * (2 * 1024 * 1024)}|history-end';
+      final messages = [
+        _message('m0', 'Oldest'),
+        {
+          ..._message('m1', largeMessage),
+          'sourceText': largeMessage,
+          'attachedPaths': ['notes/original.txt'],
+          'futureMetadata': {'retained': true},
+        },
+        for (var index = 2; index < 7; index++)
+          _message('m$index', 'Message $index'),
+      ];
+      final history = <Map<String, Object?>>[
+        {'role': 'user', 'content': 'Read the file'},
+        {
+          'role': 'assistant',
+          'tool_calls': [
+            {
+              'id': 'tool-large',
+              'type': 'function',
+              'function': {
+                'name': 'read_file',
+                'arguments': '{"path":"notes"}',
+              },
+            },
+          ],
+        },
+        {'role': 'tool', 'tool_call_id': 'tool-large', 'content': largeHistory},
+      ];
+      final historyRow = jsonEncode({'t': 'hs', 'v': history});
+      expect(utf8.encode(largeMessage).length, greaterThan(1024 * 1024));
+      expect(utf8.encode(historyRow).length, greaterThan(2 * 1024 * 1024));
+      await fixture.replaceRows([
+        jsonEncode({'t': 'm', 'v': messages[0]}),
+        jsonEncode({'t': 'm', 'v': messages[1]}),
+        jsonEncode({
+          't': 'hs',
+          'v': [
+            {'role': 'assistant', 'content': 'Superseded snapshot'},
+          ],
+        }),
+        for (var index = 2; index < 6; index++)
+          jsonEncode({'t': 'm', 'v': messages[index]}),
+        historyRow,
+        jsonEncode({'t': 'm', 'v': messages[6]}),
+      ]);
 
-    // Paging must cross the big snapshot, not treat a byte/line limit as EOF.
-    // The full oversized message and original attachment metadata must survive.
-    await _expectEquivalentReads(fixture, messages, history, pageSize: 2);
-  });
+      // Paging must cross the big snapshot, not treat a byte/line limit as EOF.
+      // The full oversized message and original attachment metadata must survive.
+      await _expectEquivalentReads(fixture, messages, history, pageSize: 2);
+    },
+  );
 
   test('a valid final message is read without a trailing newline', () async {
     final fixture = await _createFixture(blockSize: 17);
@@ -140,14 +149,11 @@ void main() {
       {'role': 'user', 'content': 'Question'},
       {'role': 'assistant', 'content': 'Answer'},
     ];
-    await fixture.replaceRows(
-      [
-        jsonEncode({'t': 'm', 'v': messages[0]}),
-        jsonEncode({'t': 'hs', 'v': history}),
-        jsonEncode({'t': 'm', 'v': messages[1]}),
-      ],
-      trailingNewline: false,
-    );
+    await fixture.replaceRows([
+      jsonEncode({'t': 'm', 'v': messages[0]}),
+      jsonEncode({'t': 'hs', 'v': history}),
+      jsonEncode({'t': 'm', 'v': messages[1]}),
+    ], trailingNewline: false);
 
     await _expectEquivalentReads(fixture, messages, history, pageSize: 1);
   });
@@ -165,29 +171,26 @@ void main() {
         if (!newestIsEmpty)
           {'role': 'assistant', 'content': 'Newest valid snapshot'},
       ];
-      await fixture.replaceRows(
-        [
-          jsonEncode({'t': 'm', 'v': messages[0]}),
-          jsonEncode({
-            't': 'hs',
-            'v': [
-              {'role': 'assistant', 'content': 'Do not fall back this far'},
-            ],
-          }),
-          '{"t":"m","v":{"id":"unfinished",',
-          ' ${jsonEncode({'v': messages[1], 't': 'm'})}',
-          jsonEncode({
-            't': 'future_record',
-            'v': {'text': '{"t":"m","v":{"id":"not-a-message"}}'},
-          }),
-          // Escaped property names are valid JSON, not a canonical prefix.
-          '{"\\u0074":"hs","v":${jsonEncode(history)}}',
-          jsonEncode({'t': 'm', 'v': messages[2]}),
-          '{"t":"hs","v":[{"role":"assistant","content":"'
-              '${'z' * (300 * 1024)}',
-        ],
-        trailingNewline: false,
-      );
+      await fixture.replaceRows([
+        jsonEncode({'t': 'm', 'v': messages[0]}),
+        jsonEncode({
+          't': 'hs',
+          'v': [
+            {'role': 'assistant', 'content': 'Do not fall back this far'},
+          ],
+        }),
+        '{"t":"m","v":{"id":"unfinished",',
+        ' ${jsonEncode({'v': messages[1], 't': 'm'})}',
+        jsonEncode({
+          't': 'future_record',
+          'v': {'text': '{"t":"m","v":{"id":"not-a-message"}}'},
+        }),
+        // Escaped property names are valid JSON, not a canonical prefix.
+        '{"\\u0074":"hs","v":${jsonEncode(history)}}',
+        jsonEncode({'t': 'm', 'v': messages[2]}),
+        '{"t":"hs","v":[{"role":"assistant","content":"'
+            '${'z' * (300 * 1024)}',
+      ], trailingNewline: false);
 
       await _expectEquivalentReads(fixture, messages, history, pageSize: 2);
 
@@ -207,10 +210,10 @@ void main() {
 }
 
 Map<String, Object?> _message(String id, String text) => {
-      'id': id,
-      'role': 'user',
-      'text': text,
-    };
+  'id': id,
+  'role': 'user',
+  'text': text,
+};
 
 String _paddedRow(Map<String, Object?> record, int bytes) {
   final row = jsonEncode(record);

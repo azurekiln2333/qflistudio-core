@@ -11,11 +11,12 @@ import '../models/agent_session_identity.dart';
 /// Implementations must bound source I/O and decoding, not read all history and
 /// then take [limit] events. Cursors belong to the complete [session] identity.
 /// Throw for malformed/truncated responses; do not silently skip source data.
-typedef AgentConversationPageLoader = Future<AgentConversationPage> Function({
-  required AgentSessionIdentity session,
-  required int limit,
-  String? beforeCursor,
-});
+typedef AgentConversationPageLoader =
+    Future<AgentConversationPage> Function({
+      required AgentSessionIdentity session,
+      required int limit,
+      String? beforeCursor,
+    });
 
 /// A source adapter violated the bounded page/cursor/identity contract.
 class AgentConversationPageException implements Exception {

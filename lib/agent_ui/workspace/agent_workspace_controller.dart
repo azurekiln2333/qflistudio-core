@@ -36,13 +36,16 @@ class AgentWorkspaceController extends ChangeNotifier {
     if (_disposed || _subscription != null) return;
     final generation = _generation;
     try {
-      _subscription = source.watch().listen((value) {
-        if (!_disposed && generation == _generation) _accept(value);
-      }, onError: (Object error) {
-        if (_disposed || generation != _generation) return;
-        _error = error;
-        notifyListeners();
-      });
+      _subscription = source.watch().listen(
+        (value) {
+          if (!_disposed && generation == _generation) _accept(value);
+        },
+        onError: (Object error) {
+          if (_disposed || generation != _generation) return;
+          _error = error;
+          notifyListeners();
+        },
+      );
     } on Object catch (error) {
       _error = error;
       notifyListeners();
@@ -66,11 +69,16 @@ class AgentWorkspaceController extends ChangeNotifier {
     final completion = Completer<void>();
     _refreshing = completion.future;
     notifyListeners();
-    unawaited(_refresh(generation).then((_) {
-      if (!completion.isCompleted) completion.complete();
-    }, onError: (Object error, StackTrace stack) {
-      if (!completion.isCompleted) completion.completeError(error, stack);
-    }));
+    unawaited(
+      _refresh(generation).then(
+        (_) {
+          if (!completion.isCompleted) completion.complete();
+        },
+        onError: (Object error, StackTrace stack) {
+          if (!completion.isCompleted) completion.completeError(error, stack);
+        },
+      ),
+    );
     return completion.future;
   }
 
@@ -105,15 +113,55 @@ class AgentWorkspaceController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> focusPane(String id) => _run(id, AgentWorkspaceOperation.focus, () => source.focusPane(id));
-  Future<void> promptPane(String id, String text) => _run(id, AgentWorkspaceOperation.prompt, () => source.promptPane(id, text));
-  Future<void> splitPane(String id, AgentWorkspaceDirection direction) => _run(id, AgentWorkspaceOperation.split, () => source.splitPane(id, direction));
-  Future<void> resizePane(String id, AgentWorkspaceDirection direction, {double amount = 0.05}) => _run(id, AgentWorkspaceOperation.resize, () => source.resizePane(id, direction, amount));
-  Future<void> swapPanes(String id, String targetId) => _run(id, AgentWorkspaceOperation.swap, () => source.swapPanes(id, targetId));
-  Future<void> movePane(String id, {required String targetTabId, String? targetPaneId, AgentWorkspaceDirection direction = AgentWorkspaceDirection.right}) => _run(id, AgentWorkspaceOperation.move, () => source.movePane(id, targetTabId: targetTabId, targetPaneId: targetPaneId, direction: direction));
-  Future<void> zoomPane(String id, bool zoomed) => _run(id, AgentWorkspaceOperation.zoom, () => source.zoomPane(id, zoomed));
+  Future<void> focusPane(String id) =>
+      _run(id, AgentWorkspaceOperation.focus, () => source.focusPane(id));
+  Future<void> promptPane(String id, String text) => _run(
+    id,
+    AgentWorkspaceOperation.prompt,
+    () => source.promptPane(id, text),
+  );
+  Future<void> splitPane(String id, AgentWorkspaceDirection direction) => _run(
+    id,
+    AgentWorkspaceOperation.split,
+    () => source.splitPane(id, direction),
+  );
+  Future<void> resizePane(
+    String id,
+    AgentWorkspaceDirection direction, {
+    double amount = 0.05,
+  }) => _run(
+    id,
+    AgentWorkspaceOperation.resize,
+    () => source.resizePane(id, direction, amount),
+  );
+  Future<void> swapPanes(String id, String targetId) => _run(
+    id,
+    AgentWorkspaceOperation.swap,
+    () => source.swapPanes(id, targetId),
+  );
+  Future<void> movePane(
+    String id, {
+    required String targetTabId,
+    String? targetPaneId,
+    AgentWorkspaceDirection direction = AgentWorkspaceDirection.right,
+  }) => _run(
+    id,
+    AgentWorkspaceOperation.move,
+    () => source.movePane(
+      id,
+      targetTabId: targetTabId,
+      targetPaneId: targetPaneId,
+      direction: direction,
+    ),
+  );
+  Future<void> zoomPane(String id, bool zoomed) =>
+      _run(id, AgentWorkspaceOperation.zoom, () => source.zoomPane(id, zoomed));
 
-  Future<void> _run(String id, AgentWorkspaceOperation operation, Future<void> Function() action) async {
+  Future<void> _run(
+    String id,
+    AgentWorkspaceOperation operation,
+    Future<void> Function() action,
+  ) async {
     if (_disposed || _busy) return;
     final pane = _snapshot.pane(id);
     if (pane == null || !pane.supports(operation)) return;

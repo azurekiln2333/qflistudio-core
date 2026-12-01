@@ -151,30 +151,52 @@ void main() {
       ),
     );
     await tester.pump();
-    expectExpanded('r0');
+    final header = find.byKey(const ValueKey('agent-event-toggle-r0'));
+    final body = find.byKey(const ValueKey('agent-event-details-r0'));
+    expect(header, findsOneWidget);
+    expect(body, findsNothing);
+    expect(notifier.hasListeners, isFalse);
 
-    // 用户手动展开一个结束的气泡后，后续增量不再把它收起（prd AC7）。
+    // Shared recorded reasoning is lazy even while streaming. A user's expand
+    // survives subsequent live output and the final recorded status update.
+    await tester.tap(header);
+    await tester.pump();
+    expect(body, findsOneWidget);
+    expect(find.text('读文件，'), findsOneWidget);
+    expect(notifier.hasListeners, isTrue);
+    notifier.value = '读文件，然后检查输出。';
+    await tester.pump();
+    expect(body, findsOneWidget);
+    expect(find.text('读文件，然后检查输出。'), findsOneWidget);
     await tester.pumpWidget(
       host(
         ChatTranscript(
           messages: messages(pending: false, durationMs: 3000),
           state: AgentRunState.idle,
-          liveTextOf: (id) => id == 'r0' ? notifier : null,
         ),
       ),
     );
     await tester.pump();
-    expectCollapsed('r0');
-
-    await tester.tap(find.byKey(const ValueKey('thinking-header-r0')));
-    await tester.pump();
-    expectExpanded('r0');
-
-    notifier.value = '读文件，然后改大小写。';
-    await tester.pump();
-    expectExpanded('r0');
-    // 结束后正文换成可选中的文本。
+    expect(body, findsOneWidget);
+    expect(find.text('读文件，然后改大小写。'), findsOneWidget);
+    expect(find.textContaining('3.0 秒'), findsOneWidget);
+    expect(notifier.hasListeners, isFalse);
     expect(find.byType(SelectableText), findsWidgets);
+
+    notifier.value = 'Late output must not replace recorded detail.';
+    await tester.pump();
+    expect(body, findsOneWidget);
+    expect(find.text('读文件，然后改大小写。'), findsOneWidget);
+    expect(find.text('Late output must not replace recorded detail.'), findsNothing);
+
+    await tester.tap(header);
+    await tester.pump();
+    expect(body, findsNothing);
+    await tester.tap(header);
+    await tester.pump();
+    expect(body, findsOneWidget);
+    expect(find.text('读文件，然后改大小写。'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('a restored bubble starts collapsed (prd AC3)', (tester) async {
@@ -196,9 +218,17 @@ void main() {
     );
     await tester.pump();
 
-    expectCollapsed('r0');
-    expect(find.text('已思考 12 秒'), findsOneWidget);
+    expect(find.byKey(const ValueKey('agent-event-toggle-r0')), findsOneWidget);
+    expect(find.byKey(const ValueKey('agent-event-details-r0')), findsNothing);
+    expect(find.text('思考过程'), findsOneWidget);
+    expect(find.textContaining('12.0 秒'), findsOneWidget);
     expect(find.textContaining('恢复的思考内容'), findsNothing);
+    expect(find.byType(AiGeneratedBadge), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('agent-event-toggle-r0')));
+    await tester.pump();
+    expect(find.text('恢复的思考内容'), findsOneWidget);
+    expect(find.byType(SelectableText), findsWidgets);
   });
 
   testWidgets('the AI badge shows while collapsed (prd AC8)', (tester) async {

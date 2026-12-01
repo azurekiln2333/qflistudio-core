@@ -235,8 +235,23 @@ void main() {
     await _pumpFrames(tester);
     expect(barShowsAgent(tester), isTrue);
 
-    final card = find.byKey(const ValueKey('chat-file-card-notes.txt'));
+    final toggle = find.byKey(const ValueKey('agent-event-toggle-t1'));
+    final details = find.byKey(const ValueKey('agent-event-details-t1'));
+    expect(toggle, findsOneWidget);
+    expect(details, findsNothing);
+    await tester.tap(toggle);
+    await _pumpFrames(tester);
+
+    expect(details, findsOneWidget);
+    expect(barShowsAgent(tester), isTrue, reason: '展开工具详情仍保留 Agent 动作');
+    final card = find.descendant(
+      of: details,
+      matching: find.widgetWithText(TextButton, 'notes.txt'),
+    );
     expect(card, findsOneWidget);
+    expect(tester.widget<TextButton>(card).onPressed, isNotNull);
+    await tester.ensureVisible(card);
+    await _pumpFrames(tester);
     await tester.tap(card);
     await _pumpFrames(tester);
     await _pumpUntil(
@@ -246,11 +261,16 @@ void main() {
 
     expect(find.byType(WorkbenchAgentPane), findsNothing);
     expect(
+      tester.widget<CodeEditor>(find.byType(CodeEditor).first).controller!.text,
+      'hello agent\n',
+    );
+    expect(
       barShowsAgent(tester),
       isFalse,
       reason: '回到编辑器后快捷栏跟着换成编辑动作',
     );
     expect(hasSlot('save'), isTrue);
+    expect(hasSlot('agent-new-session'), isFalse);
   });
 
   testWidgets('宽屏：文件树开文件后快捷栏回到编辑动作，右栏不收起', (tester) async {

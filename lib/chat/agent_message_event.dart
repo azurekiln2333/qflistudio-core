@@ -1,5 +1,6 @@
 import '../agent_ui/models/agent_conversation_event.dart';
 import '../vibe_coding/vibe_agent_facade.dart';
+import '../vibe_coding/vibe_coding_widgets.dart';
 
 /// Built-in presentation adapter. Raw prompt/attachment metadata stays on the
 /// message view and is never reconstructed from an event's displayed text.
@@ -10,9 +11,8 @@ AgentConversationEvent agentMessageEvent(AgentMessageView message) {
     'user' => AgentEventKind.user,
     'assistant' => AgentEventKind.assistant,
     'reasoning' => AgentEventKind.reasoning,
-    'tool' => message.pending
-        ? AgentEventKind.toolCall
-        : AgentEventKind.toolResult,
+    'tool' =>
+      message.pending ? AgentEventKind.toolCall : AgentEventKind.toolResult,
     'system' => AgentEventKind.system,
     _ => AgentEventKind.unknown,
   };
@@ -26,10 +26,14 @@ AgentConversationEvent agentMessageEvent(AgentMessageView message) {
         ? AgentEventStatus.running
         : AgentEventStatus.completed,
     durationMs: message.durationMs,
+    summary: message.role == 'tool' && message.toolName != null
+        ? vibeToolLabel(message.toolName!)
+        : null,
     toolName: message.toolName,
     files: [
       for (final path in message.changedPaths) AgentFileChange(path: path),
     ],
-    detailsAvailable: message.text.isNotEmpty || message.changedPaths.isNotEmpty,
+    detailsAvailable:
+        message.text.isNotEmpty || message.changedPaths.isNotEmpty,
   );
 }

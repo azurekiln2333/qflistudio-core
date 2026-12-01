@@ -1216,9 +1216,7 @@ class _LineTail {
           // Bytes after this newline form a complete line, except for the
           // rightmost segment which may need the carry from the next block.
           if (newline + 1 < cursor) {
-            carryParts.add(
-              Uint8List.sublistView(chunk, newline + 1, cursor),
-            );
+            carryParts.add(Uint8List.sublistView(chunk, newline + 1, cursor));
             carryLength += cursor - newline - 1;
           }
           final result = flushCarry();

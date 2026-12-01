@@ -65,20 +65,17 @@ class _AgentConversationEventTileState
   void _restoreExpansion() {
     if (_restored) return;
     _restored = true;
-    final stored = PageStorage.maybeOf(context)?.readState(
+    final stored = PageStorage.maybeOf(
       context,
-      identifier: _storageId,
-    );
+    )?.readState(context, identifier: _storageId);
     if (stored is bool) _expanded = stored;
   }
 
   void _toggle() {
     setState(() => _expanded = !_expanded);
-    PageStorage.maybeOf(context)?.writeState(
+    PageStorage.maybeOf(
       context,
-      _expanded,
-      identifier: _storageId,
-    );
+    )?.writeState(context, _expanded, identifier: _storageId);
   }
 
   bool get _ordinary => switch (widget.event.kind) {
@@ -157,7 +154,7 @@ class _AgentConversationEventTileState
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             child: Row(
               children: [
-                Icon(_icon(event.kind), size: 20, color: scheme.primary),
+                _buildLeading(context),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Column(
@@ -193,6 +190,39 @@ class _AgentConversationEventTileState
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildLeading(BuildContext context) {
+    final event = widget.event;
+    final scheme = Theme.of(context).colorScheme;
+    final isTool = event.kind == AgentEventKind.toolCall ||
+        event.kind == AgentEventKind.toolResult;
+    if (!isTool) {
+      return Icon(_icon(event.kind), size: 20, color: scheme.primary);
+    }
+    final status = event.status;
+    final icon = switch (status) {
+      AgentEventStatus.running => Icons.hourglass_top,
+      AgentEventStatus.completed => Icons.check_circle_outline,
+      AgentEventStatus.error || AgentEventStatus.cancelled =>
+        Icons.cancel_outlined,
+      AgentEventStatus.queued => Icons.schedule,
+      AgentEventStatus.unknown => _icon(event.kind),
+    };
+    final key = switch (status) {
+      AgentEventStatus.running => 'tool-spinner-${event.id}',
+      AgentEventStatus.completed || AgentEventStatus.error =>
+        'tool-done-${event.id}',
+      _ => 'agent-event-status-${event.id}',
+    };
+    // Preserve status hooks without an animation controller/ticker per row.
+    return Icon(
+      icon,
+      key: ValueKey(key),
+      size: 20,
+      color: status == AgentEventStatus.error ? scheme.error : scheme.primary,
+      semanticLabel: _status(status),
     );
   }
 
@@ -261,8 +291,8 @@ class _AgentConversationEventTileState
         color: widget.event.status == AgentEventStatus.error
             ? theme.colorScheme.error
             : widget.event.kind == AgentEventKind.user
-                ? theme.colorScheme.onPrimaryContainer
-                : theme.colorScheme.onSurface,
+            ? theme.colorScheme.onPrimaryContainer
+            : theme.colorScheme.onSurface,
       ),
     );
   }
@@ -329,9 +359,8 @@ class _AgentConversationEventTileState
     AgentEventKind.reasoning => '思考过程',
     AgentEventKind.plan => '执行计划',
     AgentEventKind.toolCall => event.toolName ?? '工具调用',
-    AgentEventKind.toolResult => event.toolName == null
-        ? '工具结果'
-        : '${event.toolName} 结果',
+    AgentEventKind.toolResult =>
+      event.toolName == null ? '工具结果' : '${event.toolName} 结果',
     AgentEventKind.fileChange => '文件改动',
     AgentEventKind.approval => '等待确认',
     AgentEventKind.system => '系统消息',

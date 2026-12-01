@@ -22,13 +22,8 @@ class AgentSessionIdentity {
 
   /// JSON tuple encoding avoids delimiter collisions and distinguishes null
   /// from an empty source binding. Never use this value as a file-system path.
-  String get key => jsonEncode([
-    hostId,
-    providerId,
-    sessionId,
-    sourceKind,
-    sourceRef,
-  ]);
+  String get key =>
+      jsonEncode([hostId, providerId, sessionId, sourceKind, sourceRef]);
 
   factory AgentSessionIdentity.fromJson(Map<String, Object?> json) =>
       AgentSessionIdentity(
@@ -58,13 +53,8 @@ class AgentSessionIdentity {
           sourceRef == other.sourceRef;
 
   @override
-  int get hashCode => Object.hash(
-    hostId,
-    providerId,
-    sessionId,
-    sourceKind,
-    sourceRef,
-  );
+  int get hashCode =>
+      Object.hash(hostId, providerId, sessionId, sourceKind, sourceRef);
 
   static String _required(Map<String, Object?> json, String key) {
     final value = _optional(json, key);

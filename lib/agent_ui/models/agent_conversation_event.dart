@@ -74,13 +74,14 @@ class AgentFileChange {
   final String? diff;
   final Map<String, Object?> extra;
 
-  factory AgentFileChange.fromJson(Map<String, Object?> json) => AgentFileChange(
-    path: _requiredString(json, 'path'),
-    additions: _optionalCount(json, 'additions'),
-    deletions: _optionalCount(json, 'deletions'),
-    diff: _optionalString(json, 'diff'),
-    extra: _extra(json, const {'path', 'additions', 'deletions', 'diff'}),
-  );
+  factory AgentFileChange.fromJson(Map<String, Object?> json) =>
+      AgentFileChange(
+        path: _requiredString(json, 'path'),
+        additions: _optionalCount(json, 'additions'),
+        deletions: _optionalCount(json, 'deletions'),
+        diff: _optionalString(json, 'diff'),
+        extra: _extra(json, const {'path', 'additions', 'deletions', 'diff'}),
+      );
 
   /// Passing null to an optional field explicitly clears that field.
   AgentFileChange copyWith({
@@ -185,8 +186,19 @@ class AgentConversationEvent {
           : null,
       rawStatus: _unknownStatus(statusName),
       extra: _extra(json, const {
-        'id', 'kind', 'text', 'summary', 'status', 'at', 'durationMs',
-        'turnId', 'parentId', 'toolCallId', 'toolName', 'plan', 'files',
+        'id',
+        'kind',
+        'text',
+        'summary',
+        'status',
+        'at',
+        'durationMs',
+        'turnId',
+        'parentId',
+        'toolCallId',
+        'toolName',
+        'plan',
+        'files',
         'detailsAvailable',
       }),
     );
@@ -259,7 +271,9 @@ String _requiredString(
 }) {
   final value = _optionalString(json, key);
   if (value == null || (nonempty && value.isEmpty)) {
-    throw FormatException('$key must be ${nonempty ? 'a nonempty' : 'a'} string.');
+    throw FormatException(
+      '$key must be ${nonempty ? 'a nonempty' : 'a'} string.',
+    );
   }
   return value;
 }
@@ -292,7 +306,9 @@ AgentEventStatus _status(String? value) {
 }
 
 String? _unknownStatus(String? value) =>
-    _status(value) == AgentEventStatus.unknown && value != 'unknown' ? value : null;
+    _status(value) == AgentEventStatus.unknown && value != 'unknown'
+    ? value
+    : null;
 
 List<T> _objects<T>(
   Map<String, Object?> json,
@@ -327,5 +343,7 @@ Object? _freezeJson(Object? value) {
   if (value == null || value is String || value is bool || value is num) {
     return value;
   }
-  throw FormatException('Extension content must be JSON: ${jsonEncode('$value')}');
+  throw FormatException(
+    'Extension content must be JSON: ${jsonEncode('$value')}',
+  );
 }
