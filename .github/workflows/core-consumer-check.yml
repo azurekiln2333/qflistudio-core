@@ -3,6 +3,8 @@ name: core-consumer-check
 on:
   push:
     branches: ["**"]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
