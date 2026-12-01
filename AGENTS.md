@@ -61,6 +61,18 @@ It overrides older task notes, specs, skills and examples that suggest local val
 - Treat GitHub `main` as the integration source. Audit branch/worktree changes before merging or cleaning.
 - Coordinate with other product owners through herdr. Do not delete shared WSL distributions or sibling worktrees.
 
+## Temporary worktree location
+
+- Create temporary Git worktrees only under `E:/MyNewProjects/Temp/`.
+- Apply the cloud-only execution policy to every temporary worktree and delegated agent.
+
+Canonical migrated checkout: `E:/MyNewProjects/QFLIProjects/qflistudio-core`.
+Canonical App sibling: `../qflistudio-next`; Core Dart package name remains `qfli_studio_core`.
+Migration evidence: App `.trellis/tasks/11-26-github-main-migration/`.
+The Chinese lint command below must also run only in GitHub Actions.
+
+改写中文技术文本时套用受控中文规则：一句一动作、主动语态、一词一义（同一概念全篇同一个词）、不用分号连接动作、句长（指令 ≤ 25 字、说明 ≤ 40 字）、去掉虚动词（进行 / 加以 + 名词）、套话（需要注意的是、在一定程度上）、营销形容词（无缝、强大、赋能、闭环）与含糊词（若干、一些、相关）； 不得改动情态（可能 / 也许）：置信度是内容。机械首查用 python <repo>/scripts/ste-lint-zh.py <文件>。
+
 ## 协作规则（用户 2026-12-02 批准）
 
 - 回答先给结论，再给证据（file:line、命令输出、SHA、run ID）。不写防御性、含糊的话。真不知道的事只说一句，并写明用什么检查解决。
@@ -73,6 +85,7 @@ It overrides older task notes, specs, skills and examples that suggest local val
 - 每次推送后修到 CI 全绿再汇报。
 - 仓库不放签名密钥。正式签名由私有仓 `qflistudio-release` 统一完成。仓库 CI 只产出未签名或 debug 签名的包。
 - 改代码或工作流：先推到分支并开 PR。PR 上的 CI 全部 success 后才能合入 main。只改文档和 Trellis 记录可以直接推 main。
+- Required CI workflow success is the merge gate. Tag-only publication jobs remain intentionally skipped on non-tag runs; this does not fail that gate.
 - 构建和测试工作流必须有 `pull_request` 触发，保证 PR 上能跑 CI。
 - 只保留 `main` 一个分支。分支合入 main 后，删除本地分支和远端分支，把对应的 worktree 移到 `E:\MyNewProjects\Temp\ARecyclerBin\`。
 - CI 状态用 gh 读：`gh run list --branch main`。main 最新提交的全部工作流都要是 success。
@@ -97,15 +110,6 @@ It overrides older task notes, specs, skills and examples that suggest local val
 - 同工作区的 Pi 子 agent 用 `newapi/gpt-6.1-sol`、thinking `max`。切换命令：`/model newapi/gpt-6.1-sol`，再发 `/thinking max`。
 - 用 `herdr pane read` 看页脚确认 Pi 的模型和推理强度。
 - Pi 出现断流、429、断开连接，或会话超过 100 轮：发 `/new` 开新会话，再把任务完整重新派一次。
+- Pi 遇到并发限制，重开会话并重派 3 次仍失败时，切到 `newapi/deepseek-v4.1-flash` 后重派。下一项任务先切回 `newapi/gpt-6.1-sol`。
 - 给 Pi 派任务时写清仓库、目标、验收条件和上面这些规则。
-## Temporary worktree location
 
-- Create temporary Git worktrees only under `E:/MyNewProjects/Temp/`.
-- Apply the cloud-only execution policy to every temporary worktree and delegated agent.
-
-Canonical migrated checkout: `E:/MyNewProjects/QFLIProjects/qflistudio-core`.
-Canonical App sibling: `../qflistudio-next`; Core Dart package name remains `qfli_studio_core`.
-Migration evidence: App `.trellis/tasks/11-26-github-main-migration/`.
-The Chinese lint command below must also run only in GitHub Actions.
-
-改写中文技术文本时套用受控中文规则：一句一动作、主动语态、一词一义（同一概念全篇同一个词）、不用分号连接动作、句长（指令 ≤ 25 字、说明 ≤ 40 字）、去掉虚动词（进行 / 加以 + 名词）、套话（需要注意的是、在一定程度上）、营销形容词（无缝、强大、赋能、闭环）与含糊词（若干、一些、相关）； 不得改动情态（可能 / 也许）：置信度是内容。机械首查用 python <repo>/scripts/ste-lint-zh.py <文件>。
