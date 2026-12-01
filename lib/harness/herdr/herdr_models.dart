@@ -86,7 +86,9 @@ class HerdrAgentInfo {
     stateChangeSeq: _int(json['state_change_seq']),
     revision: _int(json['revision']),
     agentSession: json['agent_session'] is Map<String, dynamic>
-        ? HerdrAgentSessionRef.fromJson(json['agent_session'] as Map<String, dynamic>)
+        ? HerdrAgentSessionRef.fromJson(
+            json['agent_session'] as Map<String, dynamic>,
+          )
         : null,
     terminalId: _str(json['terminal_id']),
     launchPending: json['launch_pending'] == true,

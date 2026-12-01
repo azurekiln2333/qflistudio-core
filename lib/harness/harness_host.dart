@@ -99,7 +99,6 @@ abstract class LocalTranscriptSessionHandle
         HarnessBoundSessionHandle,
         HarnessSessionActivityHandle {}
 
-
 enum HarnessHostKind { local, remote, studio }
 
 enum HarnessHostState { offline, connecting, online, unsupported }

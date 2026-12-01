@@ -627,30 +627,33 @@ void main() {
     await host.dispose();
   });
 
-  testT('concurrent legacy opens finish on one eager cached PTY handle', () async {
-    final fake = _FakeHerdrCli();
-    final pty = _FakePtyFactory();
-    final host = _host(fake, pty: pty);
-    await _sessions(host, min: 2);
+  testT(
+    'concurrent legacy opens finish on one eager cached PTY handle',
+    () async {
+      final fake = _FakeHerdrCli();
+      final pty = _FakePtyFactory();
+      final host = _host(fake, pty: pty);
+      await _sessions(host, min: 2);
 
-    final opening = host.open('w37:p14');
-    final concurrent = host.open('w37:p14');
-    expect(concurrent, same(opening));
-    final handles = await Future.wait([opening, concurrent]);
-    final handle = handles.first;
-    expect(handles.last, same(handle));
-    expect(handle.terminal, isNotNull);
-    expect(pty.starts, hasLength(1));
-    expect(pty.starts.single.take(4), ['herdr', 'agent', 'attach', 'pi-ui']);
-    expect(await host.open('w37:p14'), same(handle));
-    expect(pty.starts, hasLength(1));
-    await handle.detach();
-    expect(pty.killed, isTrue);
-    expect(
-      fake.argv.where((argv) => argv.take(2).join(' ') == 'pane close'),
-      isEmpty,
-    );
-  });
+      final opening = host.open('w37:p14');
+      final concurrent = host.open('w37:p14');
+      expect(concurrent, same(opening));
+      final handles = await Future.wait([opening, concurrent]);
+      final handle = handles.first;
+      expect(handles.last, same(handle));
+      expect(handle.terminal, isNotNull);
+      expect(pty.starts, hasLength(1));
+      expect(pty.starts.single.take(4), ['herdr', 'agent', 'attach', 'pi-ui']);
+      expect(await host.open('w37:p14'), same(handle));
+      expect(pty.starts, hasLength(1));
+      await handle.detach();
+      expect(pty.killed, isTrue);
+      expect(
+        fake.argv.where((argv) => argv.take(2).join(' ') == 'pane close'),
+        isEmpty,
+      );
+    },
+  );
 
   testT('a failed legacy open clears its pending slot for retry', () async {
     final fake = _FakeHerdrCli();
@@ -867,151 +870,211 @@ void main() {
   });
 
   group('exact local transcript views', () {
-    testT('default opener reads the exact Pi file with independent leases', () async {
-      final root = await Directory.systemTemp.createTemp('herdr-exact-');
-      addTearDown(() => root.delete(recursive: true));
-      final file = File('${root.path}/selected.jsonl');
-      await file.writeAsString(
-        _piRecord('user-1', null, 'user', 'selected question') +
-            _piRecord('assistant-1', 'user-1', 'assistant', 'selected answer'),
-      );
-      final decoy = File('${root.path}/newest-same-title.jsonl');
-      await decoy.writeAsString(
-        _piRecord('decoy', null, 'assistant', 'wrong conversation'),
-      );
-      await decoy.setLastModified(DateTime.utc(2032, 1, 2));
-      final source = _piSource(file.path);
-      final fake = _BoundHerdrCli(source);
-      final pty = _FakePtyFactory();
-      final host = _host(fake, pty: pty);
+    testT(
+      'default opener reads the exact Pi file with independent leases',
+      () async {
+        final root = await Directory.systemTemp.createTemp('herdr-exact-');
+        addTearDown(() => root.delete(recursive: true));
+        final file = File('${root.path}/selected.jsonl');
+        await file.writeAsString(
+          _piRecord('user-1', null, 'user', 'selected question') +
+              _piRecord(
+                'assistant-1',
+                'user-1',
+                'assistant',
+                'selected answer',
+              ),
+        );
+        final decoy = File('${root.path}/newest-same-title.jsonl');
+        await decoy.writeAsString(
+          _piRecord('decoy', null, 'assistant', 'wrong conversation'),
+        );
+        await decoy.setLastModified(DateTime.utc(2032, 1, 2));
+        final source = _piSource(file.path);
+        final fake = _BoundHerdrCli(source);
+        final pty = _FakePtyFactory();
+        final host = _host(fake, pty: pty);
 
-      final first = await host.openView('w37:p14');
-      final second = await host.openView('w37:p14');
-      expect(identical(first, second), isFalse);
-      expect(first.info.source, source);
-      expect(first.info.capabilities, containsAll(<HarnessCapability>[
-        HarnessCapability.transcript,
-        HarnessCapability.terminal,
-        HarnessCapability.prompt,
-        HarnessCapability.stop,
-      ]));
-      expect(first.terminal, isNotNull);
-      expect(first.transcript, isNotNull);
-      expect(pty.starts, isEmpty, reason: 'Independent views never steal attach');
-      final bound = first as HarnessBoundSessionHandle;
-      expect(bound.sessionIdentity.sourceKind, 'path');
-      expect(bound.sessionIdentity.sourceRef, file.path);
-      final paged = first as HarnessPagedTranscriptHandle;
-      final recent = await paged.readTranscriptPage(limit: 1);
-      expect(recent.events.map((event) => event.text), ['selected answer']);
-      expect(recent.hasEarlier, isTrue);
-      expect(recent.beforeCursor, isNotNull);
-      final earlier = await paged.loadEarlier();
-      expect(earlier.events.map((event) => event.text), ['selected question']);
+        final first = await host.openView('w37:p14');
+        final second = await host.openView('w37:p14');
+        expect(identical(first, second), isFalse);
+        expect(first.info.source, source);
+        expect(
+          first.info.capabilities,
+          containsAll(<HarnessCapability>[
+            HarnessCapability.transcript,
+            HarnessCapability.terminal,
+            HarnessCapability.prompt,
+            HarnessCapability.stop,
+          ]),
+        );
+        expect(first.terminal, isNotNull);
+        expect(first.transcript, isNotNull);
+        expect(
+          pty.starts,
+          isEmpty,
+          reason: 'Independent views never steal attach',
+        );
+        final bound = first as HarnessBoundSessionHandle;
+        expect(bound.sessionIdentity.sourceKind, 'path');
+        expect(bound.sessionIdentity.sourceRef, file.path);
+        final paged = first as HarnessPagedTranscriptHandle;
+        final recent = await paged.readTranscriptPage(limit: 1);
+        expect(recent.events.map((event) => event.text), ['selected answer']);
+        expect(recent.hasEarlier, isTrue);
+        expect(recent.beforeCursor, isNotNull);
+        final earlier = await paged.loadEarlier();
+        expect(earlier.events.map((event) => event.text), [
+          'selected question',
+        ]);
 
-      await first.detach();
-      final stillOwned = await (second as HarnessPagedTranscriptHandle)
-          .readTranscriptPage(limit: 1);
-      expect(stillOwned.events.map((event) => event.text), ['selected answer']);
-      expect(second.terminal, isNotNull);
-      await second.detach();
-      expect(await file.exists(), isTrue);
-      expect(fake.argv.where((argv) => argv.take(2).join(' ') == 'pane close'), isEmpty);
-    });
+        await first.detach();
+        final stillOwned = await (second as HarnessPagedTranscriptHandle)
+            .readTranscriptPage(limit: 1);
+        expect(stillOwned.events.map((event) => event.text), [
+          'selected answer',
+        ]);
+        expect(second.terminal, isNotNull);
+        await second.detach();
+        expect(await file.exists(), isTrue);
+        expect(
+          fake.argv.where((argv) => argv.take(2).join(' ') == 'pane close'),
+          isEmpty,
+        );
+      },
+    );
 
-    testT('injected opener retains the opaque tuple and delegates recorded events', () async {
-      final source = _piSource(r'D:\exact logs\recorded.jsonl');
-      final fake = _BoundHerdrCli(source);
-      late _RecordingTranscriptLease lease;
-      HarnessSessionSource? openedSource;
-      HarnessSessionInfo? openedInfo;
-      final host = _host(
-        fake,
-        transcriptOpener: ({required source, required info}) async {
-          openedSource = source;
-          openedInfo = info;
-          return lease = _RecordingTranscriptLease(info: info, source: source);
-        },
-      );
+    testT(
+      'injected opener retains the opaque tuple and delegates recorded events',
+      () async {
+        final source = _piSource(r'D:\exact logs\recorded.jsonl');
+        final fake = _BoundHerdrCli(source);
+        late _RecordingTranscriptLease lease;
+        HarnessSessionSource? openedSource;
+        HarnessSessionInfo? openedInfo;
+        final host = _host(
+          fake,
+          transcriptOpener: ({required source, required info}) async {
+            openedSource = source;
+            openedInfo = info;
+            return lease = _RecordingTranscriptLease(
+              info: info,
+              source: source,
+            );
+          },
+        );
 
-      final handle = await host.openView('w37:p14');
-      expect(openedSource, source);
-      expect(openedInfo!.source, source);
-      expect(openedInfo!.id, 'w37:p14');
-      expect(openedInfo!.hostId, 'herdr');
-      expect(handle.info.source, source);
-      expect(handle.info.capabilities, contains(HarnessCapability.transcript));
-      expect(fake.paneReads, 2, reason: 'Revalidate after opening the reader');
-      final bound = handle as HarnessBoundSessionHandle;
-      expect(bound.sessionIdentity.sourceRef, source.value);
-      expect(bound.sessionIdentity.sourceKind, source.kind);
-      final paged = handle as HarnessPagedTranscriptHandle;
-      final page = await paged.readTranscriptPage(limit: 7, beforeCursor: 'older-token');
-      expect(lease.pageReads, [(7, 'older-token')]);
-      expect(page.events.single, same(_recordedApproval));
-      expect(page.events.single.requestId, 'original-request');
-      expect(page.events.single.options, ['allow-once', 'deny']);
-      expect(paged.hasEarlier, isTrue);
-      expect(paged.beforeCursor, 'reader-cursor');
-      await paged.loadEarlier();
-      expect(lease.earlierReads, 1);
-      final live = handle.transcript!.first;
-      lease.emit(_recordedApproval);
-      expect(await live, same(_recordedApproval));
-      (handle as HarnessSessionActivityHandle).setViewActive(false);
-      expect(lease.activity, [false]);
+        final handle = await host.openView('w37:p14');
+        expect(openedSource, source);
+        expect(openedInfo!.source, source);
+        expect(openedInfo!.id, 'w37:p14');
+        expect(openedInfo!.hostId, 'herdr');
+        expect(handle.info.source, source);
+        expect(
+          handle.info.capabilities,
+          contains(HarnessCapability.transcript),
+        );
+        expect(
+          fake.paneReads,
+          2,
+          reason: 'Revalidate after opening the reader',
+        );
+        final bound = handle as HarnessBoundSessionHandle;
+        expect(bound.sessionIdentity.sourceRef, source.value);
+        expect(bound.sessionIdentity.sourceKind, source.kind);
+        final paged = handle as HarnessPagedTranscriptHandle;
+        final page = await paged.readTranscriptPage(
+          limit: 7,
+          beforeCursor: 'older-token',
+        );
+        expect(lease.pageReads, [(7, 'older-token')]);
+        expect(page.events.single, same(_recordedApproval));
+        expect(page.events.single.requestId, 'original-request');
+        expect(page.events.single.options, ['allow-once', 'deny']);
+        expect(paged.hasEarlier, isTrue);
+        expect(paged.beforeCursor, 'reader-cursor');
+        await paged.loadEarlier();
+        expect(lease.earlierReads, 1);
+        final live = handle.transcript!.first;
+        lease.emit(_recordedApproval);
+        expect(await live, same(_recordedApproval));
+        (handle as HarnessSessionActivityHandle).setViewActive(false);
+        expect(lease.activity, [false]);
 
-      await handle.sendPrompt('continue exact pane');
-      final prompt = fake.argv.singleWhere(
-        (argv) => argv.take(2).join(' ') == 'agent prompt',
-      );
-      expect(prompt.take(4), ['agent', 'prompt', 'w37:p14', 'continue exact pane']);
-      await expectLater(
-        handle.reply(const HarnessReply(requestId: 'original-request', choice: 'allow-once')),
-        throwsA(isA<UnsupportedError>()),
-      );
-      await handle.detach();
-      expect(lease.detachCalls, 1);
-      expect(lease.stopCalls, 0);
-    });
+        await handle.sendPrompt('continue exact pane');
+        final prompt = fake.argv.singleWhere(
+          (argv) => argv.take(2).join(' ') == 'agent prompt',
+        );
+        expect(prompt.take(4), [
+          'agent',
+          'prompt',
+          'w37:p14',
+          'continue exact pane',
+        ]);
+        await expectLater(
+          handle.reply(
+            const HarnessReply(
+              requestId: 'original-request',
+              choice: 'allow-once',
+            ),
+          ),
+          throwsA(isA<UnsupportedError>()),
+        );
+        await handle.detach();
+        expect(lease.detachCalls, 1);
+        expect(lease.stopCalls, 0);
+      },
+    );
 
-    testT('Codex injected opener keeps its recorded ID rather than a resolved path', () async {
-      const source = HarnessSessionSource(
-        agent: 'codex',
-        kind: 'id',
-        source: 'herdr:codex',
-        value: '11111111-2222-4333-8444-555555555555',
-      );
-      final fake = _BoundHerdrCli(source);
-      fake.pane['agent'] = 'codex';
-      late _RecordingTranscriptLease lease;
-      final host = _host(
-        fake,
-        transcriptOpener: ({required source, required info}) async {
-          expect(source.agent, 'codex');
-          expect(source.kind, 'id');
-          expect(source.source, 'herdr:codex');
-          expect(source.value, '11111111-2222-4333-8444-555555555555');
-          return lease = _RecordingTranscriptLease(info: info, source: source);
-        },
-      );
-      final handle = await host.openView('w37:p14');
-      expect(handle.info.source, source);
-      expect(handle.info.providerId, 'codex');
-      final identity = (handle as HarnessBoundSessionHandle).sessionIdentity;
-      expect(identity.sourceKind, 'id');
-      expect(identity.sourceRef, source.value);
-      await handle.detach();
-      expect(lease.detachCalls, 1);
-    });
+    testT(
+      'Codex injected opener keeps its recorded ID rather than a resolved path',
+      () async {
+        const source = HarnessSessionSource(
+          agent: 'codex',
+          kind: 'id',
+          source: 'herdr:codex',
+          value: '11111111-2222-4333-8444-555555555555',
+        );
+        final fake = _BoundHerdrCli(source);
+        fake.pane['agent'] = 'codex';
+        late _RecordingTranscriptLease lease;
+        final host = _host(
+          fake,
+          transcriptOpener: ({required source, required info}) async {
+            expect(source.agent, 'codex');
+            expect(source.kind, 'id');
+            expect(source.source, 'herdr:codex');
+            expect(source.value, '11111111-2222-4333-8444-555555555555');
+            return lease = _RecordingTranscriptLease(
+              info: info,
+              source: source,
+            );
+          },
+        );
+        final handle = await host.openView('w37:p14');
+        expect(handle.info.source, source);
+        expect(handle.info.providerId, 'codex');
+        final identity = (handle as HarnessBoundSessionHandle).sessionIdentity;
+        expect(identity.sourceKind, 'id');
+        expect(identity.sourceRef, source.value);
+        await handle.detach();
+        expect(lease.detachCalls, 1);
+      },
+    );
 
     final rejected = <String, HarnessSessionSource?>{
       'missing tuple': null,
       'incomplete tuple': const HarnessSessionSource(
-        agent: 'pi', kind: '', source: 'herdr:pi', value: '/exact/log.jsonl',
+        agent: 'pi',
+        kind: '',
+        source: 'herdr:pi',
+        value: '/exact/log.jsonl',
       ),
       'different agent': const HarnessSessionSource(
-        agent: 'codex', kind: 'id', source: 'herdr:codex', value: 'recorded-id',
+        agent: 'codex',
+        kind: 'id',
+        source: 'herdr:codex',
+        value: 'recorded-id',
       ),
     };
     for (final entry in rejected.entries) {
@@ -1028,34 +1091,46 @@ void main() {
         final handle = await host.openView('w37:p14');
         expect(opens, 0);
         expect(handle.transcript, isNull);
-        expect(handle.info.capabilities, isNot(contains(HarnessCapability.transcript)));
+        expect(
+          handle.info.capabilities,
+          isNot(contains(HarnessCapability.transcript)),
+        );
         expect(handle.terminal, isNotNull);
         await handle.detach();
       });
     }
 
-    testT('unsupported complete source retains terminal without fabricated events', () async {
-      const source = HarnessSessionSource(
-        agent: 'pi', kind: 'future-kind', source: 'future-source', value: 'opaque',
-      );
-      final fake = _BoundHerdrCli(source);
-      var opens = 0;
-      final host = _host(
-        fake,
-        transcriptOpener: ({required source, required info}) async {
-          opens++;
-          expect(source, info.source);
-          return null;
-        },
-      );
-      final handle = await host.openView('w37:p14');
-      expect(opens, 1);
-      expect(handle.info.source, source);
-      expect(handle.transcript, isNull);
-      expect(handle.info.capabilities, isNot(contains(HarnessCapability.transcript)));
-      expect(handle.terminal, isNotNull);
-      await handle.detach();
-    });
+    testT(
+      'unsupported complete source retains terminal without fabricated events',
+      () async {
+        const source = HarnessSessionSource(
+          agent: 'pi',
+          kind: 'future-kind',
+          source: 'future-source',
+          value: 'opaque',
+        );
+        final fake = _BoundHerdrCli(source);
+        var opens = 0;
+        final host = _host(
+          fake,
+          transcriptOpener: ({required source, required info}) async {
+            opens++;
+            expect(source, info.source);
+            return null;
+          },
+        );
+        final handle = await host.openView('w37:p14');
+        expect(opens, 1);
+        expect(handle.info.source, source);
+        expect(handle.transcript, isNull);
+        expect(
+          handle.info.capabilities,
+          isNot(contains(HarnessCapability.transcript)),
+        );
+        expect(handle.terminal, isNotNull);
+        await handle.detach();
+      },
+    );
 
     testT('default opener propagates a supported missing-file error', () async {
       final root = await Directory.systemTemp.createTemp('herdr-missing-');
@@ -1068,192 +1143,254 @@ void main() {
         throwsA(isA<FileSystemException>()),
       );
       expect(fake.paneReads, 1);
-      expect(fake.argv.where((argv) => argv.take(2).join(' ') == 'pane read'), isEmpty);
+      expect(
+        fake.argv.where((argv) => argv.take(2).join(' ') == 'pane read'),
+        isEmpty,
+      );
     });
 
-    testT('injected supported read errors propagate without terminal fallback', () async {
-      final source = _piSource('/exact/denied.jsonl');
-      final failure = FileSystemException('Exact source is unreadable', source.value);
-      final fake = _BoundHerdrCli(source);
-      var opens = 0;
-      final host = _host(
-        fake,
-        transcriptOpener: ({required source, required info}) async {
-          opens++;
-          throw failure;
-        },
-      );
-      await expectLater(host.openView('w37:p14'), throwsA(same(failure)));
-      expect(opens, 1, reason: 'Never retry an opener with a guessed source');
-      expect(fake.paneReads, 1);
-    });
+    testT(
+      'injected supported read errors propagate without terminal fallback',
+      () async {
+        final source = _piSource('/exact/denied.jsonl');
+        final failure = FileSystemException(
+          'Exact source is unreadable',
+          source.value,
+        );
+        final fake = _BoundHerdrCli(source);
+        var opens = 0;
+        final host = _host(
+          fake,
+          transcriptOpener: ({required source, required info}) async {
+            opens++;
+            throw failure;
+          },
+        );
+        await expectLater(host.openView('w37:p14'), throwsA(same(failure)));
+        expect(opens, 1, reason: 'Never retry an opener with a guessed source');
+        expect(fake.paneReads, 1);
+      },
+    );
 
-    testT('binding changed during open releases its reader and preserves the error', () async {
-      final source = _piSource('/exact/original.jsonl');
-      final fake = _BoundHerdrCli(source);
-      late _RecordingTranscriptLease lease;
-      final host = _host(
-        fake,
-        transcriptOpener: ({required source, required info}) async {
-          lease = _RecordingTranscriptLease(
-            info: info,
-            source: source,
-            detachError: StateError('cleanup failure'),
-          );
-          fake.pane['agent_session'] = _sourceJson(_piSource('/exact/replacement.jsonl'));
-          return lease;
-        },
-      );
-      await expectLater(
-        host.openView('w37:p14'),
-        throwsA(isA<StateError>().having(
-          (error) => error.message, 'message', contains('pane session changed'),
-        )),
-      );
-      expect(lease.detachCalls, 1);
-      expect(lease.stopCalls, 0);
-      await host.dispose();
-      expect(lease.detachCalls, 1);
-      expect(fake.argv.where((argv) => argv.take(2).join(' ') == 'pane close'), isEmpty);
-    });
+    testT(
+      'binding changed during open releases its reader and preserves the error',
+      () async {
+        final source = _piSource('/exact/original.jsonl');
+        final fake = _BoundHerdrCli(source);
+        late _RecordingTranscriptLease lease;
+        final host = _host(
+          fake,
+          transcriptOpener: ({required source, required info}) async {
+            lease = _RecordingTranscriptLease(
+              info: info,
+              source: source,
+              detachError: StateError('cleanup failure'),
+            );
+            fake.pane['agent_session'] = _sourceJson(
+              _piSource('/exact/replacement.jsonl'),
+            );
+            return lease;
+          },
+        );
+        await expectLater(
+          host.openView('w37:p14'),
+          throwsA(
+            isA<StateError>().having(
+              (error) => error.message,
+              'message',
+              contains('pane session changed'),
+            ),
+          ),
+        );
+        expect(lease.detachCalls, 1);
+        expect(lease.stopCalls, 0);
+        await host.dispose();
+        expect(lease.detachCalls, 1);
+        expect(
+          fake.argv.where((argv) => argv.take(2).join(' ') == 'pane close'),
+          isEmpty,
+        );
+      },
+    );
 
-    testT('fresh binding validation rejects prompt and stop for a replacement', () async {
-      final source = _piSource('/exact/original.jsonl');
-      final fake = _BoundHerdrCli(source);
-      late _RecordingTranscriptLease lease;
-      final host = _host(
-        fake,
-        transcriptOpener: ({required source, required info}) async =>
-            lease = _RecordingTranscriptLease(info: info, source: source),
-      );
-      final handle = await host.openView('w37:p14');
-      fake.pane['terminal_id'] = 'terminal-replacement';
-      await expectLater(handle.sendPrompt('must not send'), throwsA(isA<StateError>()));
-      await expectLater(handle.stop(), throwsA(isA<StateError>()));
-      expect(fake.paneReads, 4);
-      expect(fake.argv.where((argv) => argv.take(2).join(' ') == 'agent prompt'), isEmpty);
-      expect(fake.argv.where((argv) => argv.take(2).join(' ') == 'pane close'), isEmpty);
-      await handle.detach();
-      expect(lease.detachCalls, 1);
-    });
+    testT(
+      'fresh binding validation rejects prompt and stop for a replacement',
+      () async {
+        final source = _piSource('/exact/original.jsonl');
+        final fake = _BoundHerdrCli(source);
+        late _RecordingTranscriptLease lease;
+        final host = _host(
+          fake,
+          transcriptOpener: ({required source, required info}) async =>
+              lease = _RecordingTranscriptLease(info: info, source: source),
+        );
+        final handle = await host.openView('w37:p14');
+        fake.pane['terminal_id'] = 'terminal-replacement';
+        await expectLater(
+          handle.sendPrompt('must not send'),
+          throwsA(isA<StateError>()),
+        );
+        await expectLater(handle.stop(), throwsA(isA<StateError>()));
+        expect(fake.paneReads, 4);
+        expect(
+          fake.argv.where((argv) => argv.take(2).join(' ') == 'agent prompt'),
+          isEmpty,
+        );
+        expect(
+          fake.argv.where((argv) => argv.take(2).join(' ') == 'pane close'),
+          isEmpty,
+        );
+        await handle.detach();
+        expect(lease.detachCalls, 1);
+      },
+    );
 
-    testT('detaching one view preserves the other view and host cleanup is independent', () async {
-      final source = _piSource('/exact/shared.jsonl');
-      final fake = _BoundHerdrCli(source);
-      final leases = <_RecordingTranscriptLease>[];
-      final host = _host(
-        fake,
-        transcriptOpener: ({required source, required info}) async {
-          final lease = _RecordingTranscriptLease(info: info, source: source);
-          leases.add(lease);
-          return lease;
-        },
-      );
-      final first = await host.openView('w37:p14');
-      final second = await host.openView('w37:p14');
-      expect(leases, hasLength(2));
-      expect((first as HarnessBoundSessionHandle).sessionIdentity.key,
-          (second as HarnessBoundSessionHandle).sessionIdentity.key);
-      await first.detach();
-      expect(leases[0].detachCalls, 1);
-      expect(leases[1].detachCalls, 0);
-      final page = await (second as HarnessPagedTranscriptHandle).readTranscriptPage();
-      expect(page.events.single, same(_recordedApproval));
-      (second as HarnessSessionActivityHandle).setViewActive(false);
-      expect(leases[0].activity, isEmpty);
-      expect(leases[1].activity, [false]);
-      expect(second.terminal, isNotNull);
-      await host.dispose();
-      expect(leases.map((lease) => lease.detachCalls), [1, 1]);
-      expect(leases.map((lease) => lease.stopCalls), [0, 0]);
-      expect(fake.argv.where((argv) => argv.take(2).join(' ') == 'pane close'), isEmpty);
-    });
+    testT(
+      'detaching one view preserves the other view and host cleanup is independent',
+      () async {
+        final source = _piSource('/exact/shared.jsonl');
+        final fake = _BoundHerdrCli(source);
+        final leases = <_RecordingTranscriptLease>[];
+        final host = _host(
+          fake,
+          transcriptOpener: ({required source, required info}) async {
+            final lease = _RecordingTranscriptLease(info: info, source: source);
+            leases.add(lease);
+            return lease;
+          },
+        );
+        final first = await host.openView('w37:p14');
+        final second = await host.openView('w37:p14');
+        expect(leases, hasLength(2));
+        expect(
+          (first as HarnessBoundSessionHandle).sessionIdentity.key,
+          (second as HarnessBoundSessionHandle).sessionIdentity.key,
+        );
+        await first.detach();
+        expect(leases[0].detachCalls, 1);
+        expect(leases[1].detachCalls, 0);
+        final page = await (second as HarnessPagedTranscriptHandle)
+            .readTranscriptPage();
+        expect(page.events.single, same(_recordedApproval));
+        (second as HarnessSessionActivityHandle).setViewActive(false);
+        expect(leases[0].activity, isEmpty);
+        expect(leases[1].activity, [false]);
+        expect(second.terminal, isNotNull);
+        await host.dispose();
+        expect(leases.map((lease) => lease.detachCalls), [1, 1]);
+        expect(leases.map((lease) => lease.stopCalls), [0, 0]);
+        expect(
+          fake.argv.where((argv) => argv.take(2).join(' ') == 'pane close'),
+          isEmpty,
+        );
+      },
+    );
 
-    testT('host disposal during exact open releases only the newly opened lease', () async {
-      final source = _piSource('/exact/pending.jsonl');
-      final fake = _BoundHerdrCli(source);
-      final started = Completer<void>();
-      final pending = Completer<LocalTranscriptSessionHandle?>();
-      late _RecordingTranscriptLease lease;
-      final host = _host(
-        fake,
-        transcriptOpener: ({required source, required info}) {
-          lease = _RecordingTranscriptLease(info: info, source: source);
-          started.complete();
-          return pending.future;
-        },
-      );
-      final opening = host.openView('w37:p14');
-      final rejected = expectLater(opening, throwsA(isA<StateError>()));
-      await started.future;
-      await host.dispose();
-      pending.complete(lease);
-      await rejected;
-      expect(lease.detachCalls, 1);
-      expect(lease.stopCalls, 0);
-      expect(fake.paneReads, 1);
-      expect(fake.argv.where((argv) => argv.take(2).join(' ') == 'pane close'), isEmpty);
-    });
+    testT(
+      'host disposal during exact open releases only the newly opened lease',
+      () async {
+        final source = _piSource('/exact/pending.jsonl');
+        final fake = _BoundHerdrCli(source);
+        final started = Completer<void>();
+        final pending = Completer<LocalTranscriptSessionHandle?>();
+        late _RecordingTranscriptLease lease;
+        final host = _host(
+          fake,
+          transcriptOpener: ({required source, required info}) {
+            lease = _RecordingTranscriptLease(info: info, source: source);
+            started.complete();
+            return pending.future;
+          },
+        );
+        final opening = host.openView('w37:p14');
+        final rejected = expectLater(opening, throwsA(isA<StateError>()));
+        await started.future;
+        await host.dispose();
+        pending.complete(lease);
+        await rejected;
+        expect(lease.detachCalls, 1);
+        expect(lease.stopCalls, 0);
+        expect(fake.paneReads, 1);
+        expect(
+          fake.argv.where((argv) => argv.take(2).join(' ') == 'pane close'),
+          isEmpty,
+        );
+      },
+    );
 
-    testT('a failing reader release cannot prevent other owned views from detaching', () async {
-      final source = _piSource('/exact/shared.jsonl');
-      final fake = _BoundHerdrCli(source);
-      final failure = StateError('first reader release failed');
-      final leases = <_RecordingTranscriptLease>[];
-      var factoryDisposals = 0;
-      final host = HerdrHost(
-        cli: fake.cli(),
-        transcriptOpener: ({required source, required info}) async {
-          final lease = _RecordingTranscriptLease(
-            info: info,
-            source: source,
-            detachError: leases.isEmpty ? failure : null,
-          );
-          leases.add(lease);
-          return lease;
-        },
-        disposePtyFactory: () async { factoryDisposals++; },
-      );
-      addTearDown(host.dispose);
-      final first = await host.openView('w37:p14');
-      final second = await host.openView('w37:p14');
-      await expectLater(host.dispose(), throwsA(same(failure)));
-      expect(leases.map((lease) => lease.detachCalls), [1, 1]);
-      expect(first.terminal, isNull);
-      expect(second.terminal, isNull);
-      expect(factoryDisposals, 1);
-      expect(leases.map((lease) => lease.stopCalls), [0, 0]);
-      expect(fake.argv.where((argv) => argv.take(2).join(' ') == 'pane close'), isEmpty);
-      await host.dispose();
-      expect(factoryDisposals, 1);
-    });
+    testT(
+      'a failing reader release cannot prevent other owned views from detaching',
+      () async {
+        final source = _piSource('/exact/shared.jsonl');
+        final fake = _BoundHerdrCli(source);
+        final failure = StateError('first reader release failed');
+        final leases = <_RecordingTranscriptLease>[];
+        var factoryDisposals = 0;
+        final host = HerdrHost(
+          cli: fake.cli(),
+          transcriptOpener: ({required source, required info}) async {
+            final lease = _RecordingTranscriptLease(
+              info: info,
+              source: source,
+              detachError: leases.isEmpty ? failure : null,
+            );
+            leases.add(lease);
+            return lease;
+          },
+          disposePtyFactory: () async {
+            factoryDisposals++;
+          },
+        );
+        addTearDown(host.dispose);
+        final first = await host.openView('w37:p14');
+        final second = await host.openView('w37:p14');
+        await expectLater(host.dispose(), throwsA(same(failure)));
+        expect(leases.map((lease) => lease.detachCalls), [1, 1]);
+        expect(first.terminal, isNull);
+        expect(second.terminal, isNull);
+        expect(factoryDisposals, 1);
+        expect(leases.map((lease) => lease.stopCalls), [0, 0]);
+        expect(
+          fake.argv.where((argv) => argv.take(2).join(' ') == 'pane close'),
+          isEmpty,
+        );
+        await host.dispose();
+        expect(factoryDisposals, 1);
+      },
+    );
 
-    testT('a terminal close failure still releases the transcript and owner callback', () async {
-      final source = _piSource('/exact/shared.jsonl');
-      final fake = _BoundHerdrCli(source);
-      final agent = await fake.cli().pane('w37:p14');
-      final lease = _RecordingTranscriptLease(
-        info: agent.toSessionInfo(hostId: 'herdr'), source: source,
-      );
-      final failure = StateError('terminal release failed');
-      final terminal = _FailingCloseTerminal(failure);
-      var detached = 0;
-      final handle = HerdrSessionHandle(
-        cli: fake.cli(),
-        agent: agent,
-        terminal: terminal,
-        transcriptHandle: lease,
-        onChanged: () async {},
-        onDetached: (_) async { detached++; },
-      );
-      addTearDown(handle.dispose);
-      await expectLater(handle.detach(), throwsA(same(failure)));
-      expect(terminal.closeCalls, 1);
-      expect(lease.detachCalls, 1);
-      expect(detached, 1);
-      await handle.dispose();
-      expect(lease.detachCalls, 1);
-    });
+    testT(
+      'a terminal close failure still releases the transcript and owner callback',
+      () async {
+        final source = _piSource('/exact/shared.jsonl');
+        final fake = _BoundHerdrCli(source);
+        final agent = await fake.cli().pane('w37:p14');
+        final lease = _RecordingTranscriptLease(
+          info: agent.toSessionInfo(hostId: 'herdr'),
+          source: source,
+        );
+        final failure = StateError('terminal release failed');
+        final terminal = _FailingCloseTerminal(failure);
+        var detached = 0;
+        final handle = HerdrSessionHandle(
+          cli: fake.cli(),
+          agent: agent,
+          terminal: terminal,
+          transcriptHandle: lease,
+          onChanged: () async {},
+          onDetached: (_) async {
+            detached++;
+          },
+        );
+        addTearDown(handle.dispose);
+        await expectLater(handle.detach(), throwsA(same(failure)));
+        expect(terminal.closeCalls, 1);
+        expect(lease.detachCalls, 1);
+        expect(detached, 1);
+        await handle.dispose();
+        expect(lease.detachCalls, 1);
+      },
+    );
   });
 
   testT('dispose releases the injected pty factory', () async {

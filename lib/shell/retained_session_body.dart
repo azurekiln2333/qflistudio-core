@@ -4,22 +4,19 @@ import 'package:flutter/widgets.dart';
 /// Keeps a visited session mounted without laying out hidden transcripts.
 /// Offstage and IndexedStack still lay out every retained history on resize.
 class RetainedSessionBody extends SingleChildRenderObjectWidget {
-  RetainedSessionBody({
-    super.key,
-    required this.active,
-    required Widget child,
-  }) : super(
-         child: TickerMode(
-           enabled: active,
-           child: ExcludeFocus(
-             excluding: !active,
-             child: ExcludeSemantics(
-               excluding: !active,
-               child: IgnorePointer(ignoring: !active, child: child),
-             ),
-           ),
-         ),
-       );
+  RetainedSessionBody({super.key, required this.active, required Widget child})
+    : super(
+        child: TickerMode(
+          enabled: active,
+          child: ExcludeFocus(
+            excluding: !active,
+            child: ExcludeSemantics(
+              excluding: !active,
+              child: IgnorePointer(ignoring: !active, child: child),
+            ),
+          ),
+        ),
+      );
 
   final bool active;
 

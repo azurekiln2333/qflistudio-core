@@ -38,7 +38,8 @@ class _LogEntry {
     capabilities: const <HarnessCapability>{HarnessCapability.transcript},
     updatedAt: ref.updatedAt,
     sourceRef: ref.filePath,
-    source: ref.source ??
+    source:
+        ref.source ??
         HarnessSessionSource(
           agent: ref.providerId,
           kind: 'file',
@@ -500,6 +501,7 @@ class _LiveSessionView extends _LiveSessionHandle
     }
     return lease.readTranscriptPage(limit: limit, beforeCursor: beforeCursor);
   }
+
   @override
   Future<HarnessTranscriptPage> loadEarlier() async {
     final lease = await _ensureLease();

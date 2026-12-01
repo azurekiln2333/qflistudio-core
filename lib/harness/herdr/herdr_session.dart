@@ -16,7 +16,12 @@ import 'herdr_cli.dart';
 import 'herdr_models.dart';
 import 'herdr_terminal.dart';
 
-class HerdrSessionHandle implements HarnessSessionHandle, HarnessBoundSessionHandle, HarnessSessionActivityHandle, HarnessPagedTranscriptHandle {
+class HerdrSessionHandle
+    implements
+        HarnessSessionHandle,
+        HarnessBoundSessionHandle,
+        HarnessSessionActivityHandle,
+        HarnessPagedTranscriptHandle {
   HerdrSessionHandle({
     required HerdrCli cli,
     required HerdrAgentInfo agent,
@@ -93,7 +98,11 @@ class HerdrSessionHandle implements HarnessSessionHandle, HarnessBoundSessionHan
           ? _agent.bindingKey
           : '${_agent.bindingKey.length}:${_agent.bindingKey}${readerIdentity.sessionId.length}:${readerIdentity.sessionId}',
       sourceKind: readerIdentity?.sourceKind ?? _agent.agentSession?.kind,
-      sourceRef: readerIdentity?.sourceRef ?? _agent.agentSession?.value ?? _agent.terminalId ?? _agent.paneId,
+      sourceRef:
+          readerIdentity?.sourceRef ??
+          _agent.agentSession?.value ??
+          _agent.terminalId ??
+          _agent.paneId,
     );
   }
 
@@ -102,14 +111,21 @@ class HerdrSessionHandle implements HarnessSessionHandle, HarnessBoundSessionHan
   @override
   String? get beforeCursor => _transcriptHandle?.beforeCursor;
   @override
-  Future<HarnessTranscriptPage> readTranscriptPage({int limit = 80, String? beforeCursor}) async {
+  Future<HarnessTranscriptPage> readTranscriptPage({
+    int limit = 80,
+    String? beforeCursor,
+  }) async {
     if (isEnded) throw StateError('Herdr view is no longer active');
     final reader = _transcriptHandle;
     if (reader == null) return const HarnessTranscriptPage(events: []);
-    final page = await reader.readTranscriptPage(limit: limit, beforeCursor: beforeCursor);
+    final page = await reader.readTranscriptPage(
+      limit: limit,
+      beforeCursor: beforeCursor,
+    );
     if (isEnded) throw StateError('Herdr view changed while reading');
     return page;
   }
+
   @override
   Future<HarnessTranscriptPage> loadEarlier() async {
     if (isEnded) throw StateError('Herdr view is no longer active');
@@ -139,7 +155,9 @@ class HerdrSessionHandle implements HarnessSessionHandle, HarnessBoundSessionHan
 
   /// Applies a fresher row from `herdr agent list`.
   void update(HerdrAgentInfo agent) {
-    if (_agent.agentSession != agent.agentSession || _agent.agentKind != agent.agentKind || _agent.terminalId != agent.terminalId) {
+    if (_agent.agentSession != agent.agentSession ||
+        _agent.agentKind != agent.agentKind ||
+        _agent.terminalId != agent.terminalId) {
       _bindingChanged = true;
       markExited();
       return;
@@ -160,9 +178,11 @@ class HerdrSessionHandle implements HarnessSessionHandle, HarnessBoundSessionHan
   @override
   Future<void> sendPrompt(String text) async {
     if (text.trim().isEmpty) return;
-    if (_detached || _stopped || _bindingChanged) throw StateError('Herdr view is no longer active');
+    if (_detached || _stopped || _bindingChanged)
+      throw StateError('Herdr view is no longer active');
     await validateBinding?.call();
-    if (_detached || _stopped || _bindingChanged) throw StateError('Herdr view is no longer active');
+    if (_detached || _stopped || _bindingChanged)
+      throw StateError('Herdr view is no longer active');
     // A rejected submission (blocked agent) is reported, never retried: Herdr
     // may already have written part of the input.
     await _cli.prompt(exactTarget ? _agent.paneId : _agent.target, text);
@@ -197,9 +217,11 @@ class HerdrSessionHandle implements HarnessSessionHandle, HarnessBoundSessionHan
   @override
   Future<void> stop() async {
     if (_stopped) return;
-    if (_detached || _bindingChanged) throw StateError('Herdr view is no longer active');
+    if (_detached || _bindingChanged)
+      throw StateError('Herdr view is no longer active');
     await validateBinding?.call();
-    if (_detached || _bindingChanged) throw StateError('Herdr view is no longer active');
+    if (_detached || _bindingChanged)
+      throw StateError('Herdr view is no longer active');
     await _cli.closePane(_agent.paneId);
     _stopped = true;
     try {

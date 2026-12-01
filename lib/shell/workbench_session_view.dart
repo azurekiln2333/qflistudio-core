@@ -67,7 +67,8 @@ class _WorkbenchSessionViewState extends State<WorkbenchSessionView> {
       }
       return;
     }
-    if (!oldWidget.independent && oldWidget.hub == widget.hub &&
+    if (!oldWidget.independent &&
+        oldWidget.hub == widget.hub &&
         oldWidget.row.rowKey == widget.row.rowKey &&
         oldWidget.row.session.sourceRef == widget.row.session.sourceRef) {
       return;

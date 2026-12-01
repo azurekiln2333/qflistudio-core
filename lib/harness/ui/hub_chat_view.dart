@@ -104,8 +104,8 @@ class _HubChatViewState extends State<HubChatView> {
     ).key;
   }
 
-  ComposerState get _composer => widget.composer ??
-      _drafts.putIfAbsent(_sessionKey, ComposerState.new);
+  ComposerState get _composer =>
+      widget.composer ?? _drafts.putIfAbsent(_sessionKey, ComposerState.new);
 
   @override
   void initState() {
@@ -170,7 +170,8 @@ class _HubChatViewState extends State<HubChatView> {
         // Keep the reader's current page stable, including while it is hidden.
         // At the automatic budget expose an explicit newer-page action rather
         // than evicting a row the user may be reading or growing without bound.
-        if (paged != null && !_projected.containsKey(projected.id) &&
+        if (paged != null &&
+            !_projected.containsKey(projected.id) &&
             _projected.length >= _liveBudget) {
           _newerAvailable = true;
           _skippedSequence++;
@@ -238,7 +239,8 @@ class _HubChatViewState extends State<HubChatView> {
       if (page.hasEarlier && page.beforeCursor == null) {
         throw StateError('主机没有提供更早消息的游标');
       }
-      if (!recent && page.beforeCursor != null &&
+      if (!recent &&
+          page.beforeCursor != null &&
           (page.beforeCursor == requestedCursor ||
               _visitedCursors.contains(page.beforeCursor))) {
         throw StateError('更早消息的游标重复，请重试');
@@ -254,9 +256,9 @@ class _HubChatViewState extends State<HubChatView> {
         for (final id in ordered.keys.toList()) {
           if (live[id] case final TranscriptEvent event) ordered[id] = event;
         }
-        final arriving = live.entries.where(
-          (entry) => (_arrivals[entry.key] ?? 0) > arrivalBaseline,
-        ).toList();
+        final arriving = live.entries
+            .where((entry) => (_arrivals[entry.key] ?? 0) > arrivalBaseline)
+            .toList();
         final order = ordered.keys.toList();
         final known = order.toSet();
         for (var i = 0; i < arriving.length; i++) {
@@ -282,7 +284,8 @@ class _HubChatViewState extends State<HubChatView> {
         // Overlapping pages must not move an existing row ahead of its live
         // neighbors. Prepend only unseen IDs, then retain live order/content.
         final earlier = ordered.entries
-            .where((entry) => !live.containsKey(entry.key)).toList();
+            .where((entry) => !live.containsKey(entry.key))
+            .toList();
         ordered
           ..clear()
           ..addEntries(earlier)
@@ -293,9 +296,11 @@ class _HubChatViewState extends State<HubChatView> {
         ..addAll(ordered);
       _projected
         ..clear()
-        ..addEntries(ordered.entries.map(
-          (entry) => MapEntry(entry.key, _project(entry.value)),
-        ));
+        ..addEntries(
+          ordered.entries.map(
+            (entry) => MapEntry(entry.key, _project(entry.value)),
+          ),
+        );
       _arrivals.removeWhere((id, _) => !ordered.containsKey(id));
       if (recent) _visitedCursors.clear();
       final cursor = page.beforeCursor;
@@ -322,7 +327,8 @@ class _HubChatViewState extends State<HubChatView> {
   Future<bool> _send(String text, List<String> attachments) async {
     final body = text.trim();
     final handle = widget.handle;
-    if (body.isEmpty || _sending ||
+    if (body.isEmpty ||
+        _sending ||
         !handle.info.capabilities.contains(HarnessCapability.prompt)) {
       return false;
     }
@@ -431,7 +437,8 @@ class _HubChatViewState extends State<HubChatView> {
                   padding: const EdgeInsets.all(8),
                   trailingBuilder: (context, event) {
                     final request = _events[event.id];
-                    if (request == null || request.requestId == null ||
+                    if (request == null ||
+                        request.requestId == null ||
                         _answered.contains(request.requestId)) {
                       return null;
                     }
@@ -447,10 +454,11 @@ class _HubChatViewState extends State<HubChatView> {
           onSend: _send,
           sending: _sending,
           onStop: widget.onStop,
-          enabled: widget.handle.info.capabilities
-              .contains(HarnessCapability.prompt),
-          hintText: widget.handle.info.capabilities
-                  .contains(HarnessCapability.prompt)
+          enabled: widget.handle.info.capabilities.contains(
+            HarnessCapability.prompt,
+          ),
+          hintText:
+              widget.handle.info.capabilities.contains(HarnessCapability.prompt)
               ? '给这个会话发一条消息…'
               : '此会话只读',
         ),

@@ -132,10 +132,7 @@ class LiveLogFollower {
       if (reader.supportsRecordParsing) {
         final cursor = _cursor;
         if (cursor == null) {
-          final page = await reader.readPage(
-            path,
-            limit: _pageLimit,
-          );
+          final page = await reader.readPage(path, limit: _pageLimit);
           if (!_isCurrent(generation)) return;
           final liveCursor = page.liveCursor ?? await reader.startDelta(path);
           if (!_isCurrent(generation)) return;
@@ -189,24 +186,16 @@ class LiveLogFollower {
         // while [_polling] is still true. Hand the lane to the current
         // generation when the old operation ends instead of letting polling
         // die permanently.
-        _schedule(
-          generation == _generation
-              ? nextDelay
-              : const Duration(),
-        );
+        _schedule(generation == _generation ? nextDelay : const Duration());
       }
     }
   }
 
   int get _pageLimit => maxEvents.clamp(1, 200).toInt();
 
-  bool get _canWork =>
-      !_stopped &&
-      _active &&
-      !_events.isClosed;
+  bool get _canWork => !_stopped && _active && !_events.isClosed;
 
-  bool _isCurrent(int generation) =>
-      generation == _generation && _canWork;
+  bool _isCurrent(int generation) => generation == _generation && _canWork;
 
   void _schedule(Duration delay) {
     if (!_started || !_canWork || _timer != null) return;

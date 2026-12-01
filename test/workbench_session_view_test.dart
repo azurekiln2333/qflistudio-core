@@ -142,13 +142,8 @@ void main() {
   ) async {
     final firstHandle = FakeSessionHandle(info: session);
     final secondHandle = FakeSessionHandle(info: session);
-    FakeHarnessHost hostFor(FakeSessionHandle handle) => FakeHarnessHost(
-      id: 'local',
-      label: 'Local',
-      kind: HarnessHostKind.local,
-      initialSessions: [session],
-      openHandler: (_) async => handle,
-    );
+    FakeHarnessHost hostFor(FakeSessionHandle handle) =>
+        _IndependentViewHost(handle);
     final firstHub = HarnessHub(hosts: [hostFor(firstHandle)], desktop: true);
     final secondHub = HarnessHub(hosts: [hostFor(secondHandle)], desktop: true);
     final layout = LargeScreenController();
@@ -211,14 +206,22 @@ void main() {
     }
 
     await openSelectedHub();
-    expect(firstHub.activeHandle, same(firstHandle));
+    expect(firstHub.activeHandle, isNull);
+    expect(
+      tester.widget<HubChatView>(find.byType(HubChatView)).handle,
+      same(firstHandle),
+    );
     selectedHub = secondHub;
     await openSelectedHub();
 
     expect(firstHandle.detachCount, 1);
     expect(firstHub.activeHandle, isNull);
-    expect(secondHub.activeHandle, same(secondHandle));
+    expect(secondHub.activeHandle, isNull);
     expect(find.byType(HubChatView), findsOneWidget);
+    expect(
+      tester.widget<HubChatView>(find.byType(HubChatView)).handle,
+      same(secondHandle),
+    );
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -411,4 +414,23 @@ void main() {
       await hub.shutdown();
     },
   );
+}
+
+class _IndependentViewHost extends FakeHarnessHost
+    implements HarnessSessionViewHost {
+  _IndependentViewHost(this.handle)
+    : super(
+        id: 'local',
+        label: 'Local',
+        kind: HarnessHostKind.local,
+        initialSessions: [handle.info],
+      );
+
+  final FakeSessionHandle handle;
+
+  @override
+  Future<HarnessSessionHandle> openView(String sessionId) async {
+    if (sessionId != handle.info.id) throw StateError('Unexpected session');
+    return handle;
+  }
 }

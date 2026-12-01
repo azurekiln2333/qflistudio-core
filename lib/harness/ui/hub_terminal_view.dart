@@ -64,7 +64,8 @@ class _HubTerminalViewState extends State<HubTerminalView> {
   bool _pendingTrimmed = false;
   int _binding = 0;
 
-  bool get _suspendable => widget.channel is HerdrSnapshotTerminal &&
+  bool get _suspendable =>
+      widget.channel is HerdrSnapshotTerminal &&
       (widget.channel as HerdrSnapshotTerminal).startOnListen;
 
   late final Terminal _terminal = Terminal(maxLines: _maxLines);

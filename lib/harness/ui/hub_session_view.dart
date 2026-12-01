@@ -332,7 +332,8 @@ class _HubSessionViewState extends State<HubSessionView> {
             handle: handle,
             composer: widget.composer,
             visible: active && _tab == 0,
-            onStop: _busy ||
+            onStop:
+                _busy ||
                     !handle.info.capabilities.contains(HarnessCapability.stop)
                 ? null
                 : () => unawaited(_confirmStop()),
@@ -356,40 +357,40 @@ class _HubSessionViewState extends State<HubSessionView> {
     return TickerMode(
       enabled: active,
       child: ValueListenableBuilder<HarnessSessionStatus>(
-      valueListenable: handle.status,
-      builder: (context, status, _) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _header(context, handle, status),
-            if (pages.length > 1)
-              _tabBar([
-                for (var i = 0; i < pages.length; i++)
-                  _tabButton(pages[i].label, i),
-              ]),
-            Expanded(
-              child: pages.isEmpty
-                  ? Center(
-                      child: Text(
-                        '这个会话没有可显示的对话或终端。',
-                        style: Theme.of(context).textTheme.bodySmall,
+        valueListenable: handle.status,
+        builder: (context, status, _) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _header(context, handle, status),
+              if (pages.length > 1)
+                _tabBar([
+                  for (var i = 0; i < pages.length; i++)
+                    _tabButton(pages[i].label, i),
+                ]),
+              Expanded(
+                child: pages.isEmpty
+                    ? Center(
+                        child: Text(
+                          '这个会话没有可显示的对话或终端。',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      )
+                    : Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          for (var i = 0; i < pages.length; i++)
+                            RetainedSessionBody(
+                              key: ValueKey(pages[i].label),
+                              active: active && i == index,
+                              child: pages[i].body,
+                            ),
+                        ],
                       ),
-                    )
-                  : Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        for (var i = 0; i < pages.length; i++)
-                          RetainedSessionBody(
-                            key: ValueKey(pages[i].label),
-                            active: active && i == index,
-                            child: pages[i].body,
-                          ),
-                      ],
-                    ),
-            ),
-          ],
-        );
-      },
+              ),
+            ],
+          );
+        },
       ),
     );
   }

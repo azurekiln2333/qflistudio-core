@@ -230,7 +230,9 @@ List<File> recentJsonlFiles(
   }
 
   walk(root, 0);
-  files.sort((File a, File b) => modified[b.path]!.compareTo(modified[a.path]!));
+  files.sort(
+    (File a, File b) => modified[b.path]!.compareTo(modified[a.path]!),
+  );
   return files.length > maxSessions ? files.sublist(0, maxSessions) : files;
 }
 

@@ -164,8 +164,12 @@ class HerdrSnapshotTerminal implements HerdrTerminal {
 
   late final StreamController<Uint8List> _output =
       StreamController<Uint8List>.broadcast(
-        onListen: () { if (startOnListen) start(); },
-        onCancel: () { if (startOnListen) _pause(); },
+        onListen: () {
+          if (startOnListen) start();
+        },
+        onCancel: () {
+          if (startOnListen) _pause();
+        },
       );
   Timer? _timer;
   String? _last;
@@ -249,12 +253,21 @@ class HerdrSnapshotTerminal implements HerdrTerminal {
   }
 
   Future<void> _pump() async {
-    if (_closed || !_active || _reading || (startOnListen && !_output.hasListener)) return;
+    if (_closed ||
+        !_active ||
+        _reading ||
+        (startOnListen && !_output.hasListener))
+      return;
     final generation = _visibilityGeneration;
     _reading = true;
     try {
       final text = await _readPane();
-      if (_closed || generation != _visibilityGeneration || !_active || (startOnListen && !_output.hasListener) || text == _last) return;
+      if (_closed ||
+          generation != _visibilityGeneration ||
+          !_active ||
+          (startOnListen && !_output.hasListener) ||
+          text == _last)
+        return;
       _last = text;
       // A screen is not append-only output. Replay once with source-faithful
       // whitespace and ANSI, removing only confirmed right-edge grid fill.
@@ -263,7 +276,11 @@ class HerdrSnapshotTerminal implements HerdrTerminal {
       // A transient read failure keeps the last screen; the next tick retries.
     } finally {
       _reading = false;
-      if (!_closed && _active && generation != _visibilityGeneration && (!startOnListen || _output.hasListener)) unawaited(_pump());
+      if (!_closed &&
+          _active &&
+          generation != _visibilityGeneration &&
+          (!startOnListen || _output.hasListener))
+        unawaited(_pump());
     }
   }
 

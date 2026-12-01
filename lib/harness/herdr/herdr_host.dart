@@ -24,10 +24,11 @@ import 'herdr_session.dart';
 import 'herdr_terminal.dart';
 import 'herdr_workspace_models.dart';
 
-typedef HerdrExactTranscriptOpener = Future<LocalTranscriptSessionHandle?> Function({
-  required HarnessSessionSource source,
-  required HarnessSessionInfo info,
-});
+typedef HerdrExactTranscriptOpener =
+    Future<LocalTranscriptSessionHandle?> Function({
+      required HarnessSessionSource source,
+      required HarnessSessionInfo info,
+    });
 
 /// What the Agents UI shows when Herdr is not installed.
 @immutable
@@ -308,7 +309,9 @@ class HerdrHost implements HarnessHost, HarnessSessionViewHost {
     return handle;
   }
 
-  Future<LocalTranscriptSessionHandle?> _openExactTranscript(HerdrAgentInfo agent) async {
+  Future<LocalTranscriptSessionHandle?> _openExactTranscript(
+    HerdrAgentInfo agent,
+  ) async {
     final source = agent.agentSession;
     if (source == null ||
         !source.isComplete ||
@@ -360,8 +363,13 @@ class HerdrHost implements HarnessHost, HarnessSessionViewHost {
     if (_disposed) throw StateError('Herdr host disposed');
     final cli = await localWorkspaceClient();
     final current = await cli.pane(expected.paneId);
-    if (_disposed || current.agentSession != expected.agentSession || current.agentKind != expected.agentKind || current.terminalId != expected.terminalId) {
-      throw StateError('Herdr pane session changed; reopen its current session');
+    if (_disposed ||
+        current.agentSession != expected.agentSession ||
+        current.agentKind != expected.agentKind ||
+        current.terminalId != expected.terminalId) {
+      throw StateError(
+        'Herdr pane session changed; reopen its current session',
+      );
     }
   }
 
@@ -369,13 +377,16 @@ class HerdrHost implements HarnessHost, HarnessSessionViewHost {
   Future<HerdrCli> localWorkspaceClient() async {
     if (_disposed) throw StateError('Herdr host disposed');
     final cli = await _ensureInitialized();
-    if (cli == null) throw const HerdrException(HerdrFailure.unavailable, '本机 Herdr 不可用');
+    if (cli == null)
+      throw const HerdrException(HerdrFailure.unavailable, '本机 Herdr 不可用');
     return cli;
   }
 
   Future<HerdrWorkspaceSnapshot> workspaceSnapshot() {
     if (_disposed) return Future.error(StateError('Herdr host disposed'));
-    return _workspaceReading ??= _readWorkspaceSnapshot().whenComplete(() => _workspaceReading = null);
+    return _workspaceReading ??= _readWorkspaceSnapshot().whenComplete(
+      () => _workspaceReading = null,
+    );
   }
 
   Future<HerdrWorkspaceSnapshot> _readWorkspaceSnapshot() async {
@@ -725,7 +736,10 @@ class HerdrHost implements HarnessHost, HarnessSessionViewHost {
   // Terminal creation
   // -------------------------------------------------------------------------
 
-  Future<HerdrTerminal> _createTerminal(HerdrAgentInfo agent, {bool independent = false}) async {
+  Future<HerdrTerminal> _createTerminal(
+    HerdrAgentInfo agent, {
+    bool independent = false,
+  }) async {
     final cli = _cli!;
     final factory = _ptyFactory;
     if (factory != null && !independent) {

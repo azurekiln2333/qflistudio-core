@@ -6,7 +6,9 @@ import 'package:xterm/utils.dart';
 String herdrSnapshotReplay(String text) {
   final normalized = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
   final unpadded = _stripGridPadding(normalized);
-  final body = unpadded.endsWith('\n') ? unpadded.substring(0, unpadded.length - 1) : unpadded;
+  final body = unpadded.endsWith('\n')
+      ? unpadded.substring(0, unpadded.length - 1)
+      : unpadded;
   return body.replaceAll('\n', '\r\n');
 }
 
@@ -23,7 +25,8 @@ String _stripGridPadding(String text) {
   for (final scan in scans) {
     if (scan.width > edge) edge = scan.width;
   }
-  if (edge <= 0 || scans.where((scan) => scan.width == edge).length < 2) return text;
+  if (edge <= 0 || scans.where((scan) => scan.width == edge).length < 2)
+    return text;
   final result = StringBuffer();
   for (var i = 0; i < count; i++) {
     final scan = scans[i];
@@ -57,8 +60,15 @@ _RowPadding _scan(String row) {
       i = next;
       continue;
     }
-    final pair = code >= 0xd800 && code <= 0xdbff && i + 1 < row.length && row.codeUnitAt(i + 1) >= 0xdc00 && row.codeUnitAt(i + 1) <= 0xdfff;
-    final rune = pair ? 0x10000 + ((code - 0xd800) << 10) + row.codeUnitAt(i + 1) - 0xdc00 : code;
+    final pair =
+        code >= 0xd800 &&
+        code <= 0xdbff &&
+        i + 1 < row.length &&
+        row.codeUnitAt(i + 1) >= 0xdc00 &&
+        row.codeUnitAt(i + 1) <= 0xdfff;
+    final rune = pair
+        ? 0x10000 + ((code - 0xd800) << 10) + row.codeUnitAt(i + 1) - 0xdc00
+        : code;
     width += _widths.wcwidth(rune);
     if (code == 0x20 && !background && !reverse) {
       trailing ??= i;
@@ -105,7 +115,8 @@ int _skipEscape(String text, int start) {
     while (i < text.length) {
       final code = text.codeUnitAt(i);
       if (code == 0x07) return i + 1;
-      if (code == 0x1b && i + 1 < text.length && text.codeUnitAt(i + 1) == 0x5c) return i + 2;
+      if (code == 0x1b && i + 1 < text.length && text.codeUnitAt(i + 1) == 0x5c)
+        return i + 2;
       i++;
     }
     return i;
@@ -114,14 +125,19 @@ int _skipEscape(String text, int start) {
 }
 
 (bool, bool) _sgr(String escape, bool background, bool reverse) {
-  if (!escape.startsWith('\u001b[') || !escape.endsWith('m')) return (background, reverse);
+  if (!escape.startsWith('\u001b[') || !escape.endsWith('m'))
+    return (background, reverse);
   final values = escape.substring(2, escape.length - 1).split(';');
   var i = 0;
   while (i < values.length) {
     final value = values[i].isEmpty ? 0 : int.tryParse(values[i]);
     if (value == 38 || value == 48 || value == 58) {
       final form = i + 1 < values.length ? int.tryParse(values[i + 1]) : null;
-      i += form == 5 ? 3 : form == 2 ? 5 : 1;
+      i += form == 5
+          ? 3
+          : form == 2
+          ? 5
+          : 1;
       if (value == 48) background = true;
       continue;
     }
@@ -134,7 +150,8 @@ int _skipEscape(String text, int start) {
       reverse = false;
     } else if (value == 49) {
       background = false;
-    } else if (value != null && ((value >= 40 && value <= 47) || (value >= 100 && value <= 107))) {
+    } else if (value != null &&
+        ((value >= 40 && value <= 47) || (value >= 100 && value <= 107))) {
       background = true;
     }
     i++;

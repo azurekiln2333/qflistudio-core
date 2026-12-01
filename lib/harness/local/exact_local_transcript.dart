@@ -288,7 +288,9 @@ class ExactLocalTranscriptLease implements LocalTranscriptSessionHandle {
   @override
   Future<HarnessTranscriptPage> loadEarlier() {
     _checkAvailable();
-    return _earlierRead ??= Future<HarnessTranscriptPage>.microtask(_loadEarlier);
+    return _earlierRead ??= Future<HarnessTranscriptPage>.microtask(
+      _loadEarlier,
+    );
   }
 
   Future<HarnessTranscriptPage> _loadEarlier() async {
@@ -306,11 +308,13 @@ class ExactLocalTranscriptLease implements LocalTranscriptSessionHandle {
   }
 
   String _encodeCursor(String cursor) => base64Url.encode(
-    utf8.encode(jsonEncode({
-      'version': 1,
-      'identity': sessionIdentity.key,
-      'cursor': cursor,
-    })),
+    utf8.encode(
+      jsonEncode({
+        'version': 1,
+        'identity': sessionIdentity.key,
+        'cursor': cursor,
+      }),
+    ),
   );
 
   String _decodeCursor(String cursor) {
@@ -440,12 +444,16 @@ class ExactLocalTranscriptLease implements LocalTranscriptSessionHandle {
 
   @override
   Future<void> reply(HarnessReply reply) async {
-    throw UnsupportedError('Recorded local transcripts cannot answer approvals.');
+    throw UnsupportedError(
+      'Recorded local transcripts cannot answer approvals.',
+    );
   }
 
   @override
   Future<void> stop() async {
-    throw UnsupportedError('A transcript lease does not own the agent process.');
+    throw UnsupportedError(
+      'A transcript lease does not own the agent process.',
+    );
   }
 
   @override

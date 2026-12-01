@@ -29,7 +29,9 @@ class ClaudeCodeLogReader extends TranscriptLogReader {
   @override
   Future<List<LogSessionRef>> listSessions({int maxSessions = 40}) async {
     if (sourceBinding != null) {
-      throw UnsupportedError('An exact transcript reader cannot discover sessions.');
+      throw UnsupportedError(
+        'An exact transcript reader cannot discover sessions.',
+      );
     }
     final files = recentJsonlFiles(
       Directory(rootPath),
@@ -114,13 +116,20 @@ class ClaudeCodeLogReader extends TranscriptLogReader {
     if (decoded is! Map) return const <TranscriptEvent>[];
     final message = decoded['message'];
     final envelope = message is Map ? message : decoded;
-    final at = parseLogTimestamp(decoded['timestamp']) ??
+    final at =
+        parseLogTimestamp(decoded['timestamp']) ??
         parseLogTimestamp(envelope['timestamp']);
     final rawRole = envelope['role'] ?? decoded['type'];
-    final role = rawRole == 'user' ? TranscriptRole.user :
-        rawRole == 'assistant' ? TranscriptRole.assistant : TranscriptRole.system;
-    final kind = rawRole == 'user' ? AgentEventKind.user :
-        rawRole == 'assistant' ? AgentEventKind.assistant : AgentEventKind.system;
+    final role = rawRole == 'user'
+        ? TranscriptRole.user
+        : rawRole == 'assistant'
+        ? TranscriptRole.assistant
+        : TranscriptRole.system;
+    final kind = rawRole == 'user'
+        ? AgentEventKind.user
+        : rawRole == 'assistant'
+        ? AgentEventKind.assistant
+        : AgentEventKind.system;
     final events = <TranscriptEvent>[];
     var part = 0;
 
@@ -135,53 +144,89 @@ class ClaudeCodeLogReader extends TranscriptLogReader {
     }) {
       final data = source ?? envelope;
       final id = logEventId(base, offset, part++);
-      final rawStatus = _string(data, const ['status']) ??
+      final rawStatus =
+          _string(data, const ['status']) ??
           (source == null
-              ? _string(envelope, const ['status']) ?? _string(decoded, const ['status'])
+              ? _string(envelope, const ['status']) ??
+                    _string(decoded, const ['status'])
               : null);
-      final status = _status(data, rawStatus,
-          envelope: source == null ? envelope : null,
-          record: source == null || eventKind == AgentEventKind.assistant
-              ? decoded : null);
+      final status = _status(
+        data,
+        rawStatus,
+        envelope: source == null ? envelope : null,
+        record: source == null || eventKind == AgentEventKind.assistant
+            ? decoded
+            : null,
+      );
       final input = data['input'];
       final inputMap = input is Map ? input : const <String, Object?>{};
-      events.add(TranscriptEvent(
-        id: id,
-        role: as ?? role,
-        text: legacyText ?? summarizeText(detail),
-        at: at,
-        conversationEvent: AgentConversationEvent(
+      events.add(
+        TranscriptEvent(
           id: id,
-          kind: eventKind,
-          text: detail,
-          summary: legacyText,
+          role: as ?? role,
+          text: legacyText ?? summarizeText(detail),
           at: at,
-          status: status,
-          rawStatus: status == AgentEventStatus.unknown ? rawStatus : null,
-          durationMs: _durationMs(data) ??
-              (source == null ? _durationMs(envelope) ?? _durationMs(decoded) : null),
-          turnId: _string(data, const ['turnId', 'turn_id']) ??
-              _string(envelope, const ['turnId', 'turn_id']) ??
-              _string(decoded, const ['turnId', 'turn_id']),
-          parentId: _string(decoded, const ['parentUuid', 'parentId', 'parent_id']),
-          toolCallId: toolCallId ?? _string(data, const ['tool_use_id', 'tool_call_id']),
-          toolName: toolName ?? _string(data, const ['name', 'tool_name']),
-          plan: _plan(data['plan'] ?? data['steps'] ?? inputMap['plan'] ?? inputMap['todos']),
-          files: _files(data['files'] ?? data['changes'] ??
-              (source == null ? decoded['files'] ?? decoded['changes'] : null) ??
-              (eventKind == AgentEventKind.toolResult
-                  ? _fileResult(decoded['toolUseResult']) : null) ??
-              (eventKind == AgentEventKind.fileChange &&
-                      _string(data, const ['path', 'file_path', 'filePath']) != null
-                  ? data : null)),
-          detailsAvailable: eventKind != AgentEventKind.user &&
-              eventKind != AgentEventKind.assistant,
-          extra: <String, Object?>{
-            'sourceRecord': decoded,
-            if (source != null) 'sourceBlock': source,
-          },
+          conversationEvent: AgentConversationEvent(
+            id: id,
+            kind: eventKind,
+            text: detail,
+            summary: legacyText,
+            at: at,
+            status: status,
+            rawStatus: status == AgentEventStatus.unknown ? rawStatus : null,
+            durationMs:
+                _durationMs(data) ??
+                (source == null
+                    ? _durationMs(envelope) ?? _durationMs(decoded)
+                    : null),
+            turnId:
+                _string(data, const ['turnId', 'turn_id']) ??
+                _string(envelope, const ['turnId', 'turn_id']) ??
+                _string(decoded, const ['turnId', 'turn_id']),
+            parentId: _string(decoded, const [
+              'parentUuid',
+              'parentId',
+              'parent_id',
+            ]),
+            toolCallId:
+                toolCallId ??
+                _string(data, const ['tool_use_id', 'tool_call_id']),
+            toolName: toolName ?? _string(data, const ['name', 'tool_name']),
+            plan: _plan(
+              data['plan'] ??
+                  data['steps'] ??
+                  inputMap['plan'] ??
+                  inputMap['todos'],
+            ),
+            files: _files(
+              data['files'] ??
+                  data['changes'] ??
+                  (source == null
+                      ? decoded['files'] ?? decoded['changes']
+                      : null) ??
+                  (eventKind == AgentEventKind.toolResult
+                      ? _fileResult(decoded['toolUseResult'])
+                      : null) ??
+                  (eventKind == AgentEventKind.fileChange &&
+                          _string(data, const [
+                                'path',
+                                'file_path',
+                                'filePath',
+                              ]) !=
+                              null
+                      ? data
+                      : null),
+            ),
+            detailsAvailable:
+                eventKind != AgentEventKind.user &&
+                eventKind != AgentEventKind.assistant,
+            extra: <String, Object?>{
+              'sourceRecord': decoded,
+              if (source != null) 'sourceBlock': source,
+            },
+          ),
         ),
-      ));
+      );
     }
 
     if (decoded['type'] == 'summary') {
@@ -189,12 +234,19 @@ class ClaudeCodeLogReader extends TranscriptLogReader {
       return const <TranscriptEvent>[];
     }
     if (decoded['type'] == 'system') {
-      add(AgentEventKind.system, _content(decoded['content'] ?? decoded['message'] ?? decoded),
-          as: TranscriptRole.system);
+      add(
+        AgentEventKind.system,
+        _content(decoded['content'] ?? decoded['message'] ?? decoded),
+        as: TranscriptRole.system,
+      );
       return events;
     }
     if (decoded['type'] != 'user' && decoded['type'] != 'assistant') {
-      add(AgentEventKind.unknown, jsonEncode(decoded), as: TranscriptRole.system);
+      add(
+        AgentEventKind.unknown,
+        jsonEncode(decoded),
+        as: TranscriptRole.system,
+      );
       return events;
     }
     final content = envelope['content'] ?? decoded['content'];
@@ -203,7 +255,11 @@ class ClaudeCodeLogReader extends TranscriptLogReader {
       return events;
     }
     if (content is! List || content.isEmpty) {
-      add(AgentEventKind.unknown, jsonEncode(decoded), as: TranscriptRole.system);
+      add(
+        AgentEventKind.unknown,
+        jsonEncode(decoded),
+        as: TranscriptRole.system,
+      );
       return events;
     }
     for (final block in content) {
@@ -212,38 +268,74 @@ class ClaudeCodeLogReader extends TranscriptLogReader {
         continue;
       }
       if (block is! Map) {
-        add(AgentEventKind.unknown, jsonEncode(block), as: TranscriptRole.system);
+        add(
+          AgentEventKind.unknown,
+          jsonEncode(block),
+          as: TranscriptRole.system,
+        );
         continue;
       }
       switch (block['type']) {
         case 'text':
           add(kind, _content(block), source: block);
         case 'thinking':
-          add(AgentEventKind.reasoning, _content(block['thinking'] ?? block['text']),
-              as: TranscriptRole.assistant, source: block);
+          add(
+            AgentEventKind.reasoning,
+            _content(block['thinking'] ?? block['text']),
+            as: TranscriptRole.assistant,
+            source: block,
+          );
         case 'tool_use':
         case 'server_tool_use':
           final name = _string(block, const ['name']);
           final brief = _describeInput(block['input']);
           final input = block['input'];
-          add(AgentEventKind.toolCall,
-              input == null ? '' : input is String ? input : jsonEncode(input),
-              as: TranscriptRole.tool, source: block,
-              legacyText: brief.isEmpty ? name ?? 'tool' : '${name ?? 'tool'} · $brief',
-              toolName: name, toolCallId: _string(block, const ['id']));
+          add(
+            AgentEventKind.toolCall,
+            input == null
+                ? ''
+                : input is String
+                ? input
+                : jsonEncode(input),
+            as: TranscriptRole.tool,
+            source: block,
+            legacyText: brief.isEmpty
+                ? name ?? 'tool'
+                : '${name ?? 'tool'} · $brief',
+            toolName: name,
+            toolCallId: _string(block, const ['id']),
+          );
         case 'tool_result':
-          add(AgentEventKind.toolResult, _content(block['content']),
-              as: TranscriptRole.tool, source: block,
-              toolCallId: _string(block, const ['tool_use_id', 'tool_call_id']));
+          add(
+            AgentEventKind.toolResult,
+            _content(block['content']),
+            as: TranscriptRole.tool,
+            source: block,
+            toolCallId: _string(block, const ['tool_use_id', 'tool_call_id']),
+          );
         case 'plan':
-          add(AgentEventKind.plan, _content(block), as: TranscriptRole.tool, source: block);
+          add(
+            AgentEventKind.plan,
+            _content(block),
+            as: TranscriptRole.tool,
+            source: block,
+          );
         case 'file_change':
-          add(AgentEventKind.fileChange, _content(block), as: TranscriptRole.tool, source: block);
+          add(
+            AgentEventKind.fileChange,
+            _content(block),
+            as: TranscriptRole.tool,
+            source: block,
+          );
         default:
           // Includes redacted_thinking: retain the opaque source, never turn
           // encrypted/redacted data into purported readable reasoning.
-          add(AgentEventKind.unknown, jsonEncode(block),
-              as: TranscriptRole.system, source: block);
+          add(
+            AgentEventKind.unknown,
+            jsonEncode(block),
+            as: TranscriptRole.system,
+            source: block,
+          );
       }
     }
     return events;
@@ -274,13 +366,19 @@ class ClaudeCodeLogReader extends TranscriptLogReader {
     Map<dynamic, dynamic>? envelope,
     Map<dynamic, dynamic>? record,
   }) {
-    if (value['is_error'] == true || value['isError'] == true ||
-        value['isApiErrorMessage'] == true || envelope?['is_error'] == true ||
-        record?['isApiErrorMessage'] == true) return AgentEventStatus.error;
+    if (value['is_error'] == true ||
+        value['isError'] == true ||
+        value['isApiErrorMessage'] == true ||
+        envelope?['is_error'] == true ||
+        record?['isApiErrorMessage'] == true)
+      return AgentEventStatus.error;
     return switch (raw) {
       'pending' || 'queued' => AgentEventStatus.queued,
       'in_progress' || 'running' => AgentEventStatus.running,
-      'completed' || 'complete' || 'done' || 'success' => AgentEventStatus.completed,
+      'completed' ||
+      'complete' ||
+      'done' ||
+      'success' => AgentEventStatus.completed,
       'error' || 'failed' => AgentEventStatus.error,
       'cancelled' || 'canceled' || 'aborted' => AgentEventStatus.cancelled,
       _ => AgentEventStatus.unknown,
@@ -289,7 +387,9 @@ class ClaudeCodeLogReader extends TranscriptLogReader {
 
   int? _durationMs(Map<dynamic, dynamic> value) {
     final duration = value['durationMs'] ?? value['duration_ms'];
-    return duration is num && duration.isFinite && duration >= 0 ? duration.round() : null;
+    return duration is num && duration.isFinite && duration >= 0
+        ? duration.round()
+        : null;
   }
 
   List<AgentPlanStep> _plan(Object? value) {
@@ -300,18 +400,25 @@ class ClaudeCodeLogReader extends TranscriptLogReader {
           AgentPlanStep(text: step)
         else if (step is Map)
           AgentPlanStep(
-            text: _content(step['text'] ?? step['step'] ?? step['content'] ?? step),
+            text: _content(
+              step['text'] ?? step['step'] ?? step['content'] ?? step,
+            ),
             status: _status(step, _string(step, const ['status'])),
-            rawStatus: _status(step, _string(step, const ['status'])) == AgentEventStatus.unknown
-                ? _string(step, const ['status']) : null,
+            rawStatus:
+                _status(step, _string(step, const ['status'])) ==
+                    AgentEventStatus.unknown
+                ? _string(step, const ['status'])
+                : null,
             extra: <String, Object?>{'sourceStep': step},
           ),
     ];
   }
 
-  Object? _fileResult(Object? value) => value is Map &&
+  Object? _fileResult(Object? value) =>
+      value is Map &&
           _string(value, const ['path', 'file_path', 'filePath']) != null
-      ? value : null;
+      ? value
+      : null;
 
   List<AgentFileChange> _files(Object? value) {
     final result = <AgentFileChange>[];
@@ -319,14 +426,17 @@ class ClaudeCodeLogReader extends TranscriptLogReader {
       final file = raw is Map ? raw : const <String, Object?>{};
       final additions = file['additions'];
       final deletions = file['deletions'];
-      result.add(AgentFileChange(
-        path: path,
-        additions: additions is int && additions >= 0 ? additions : null,
-        deletions: deletions is int && deletions >= 0 ? deletions : null,
-        diff: _string(file, const ['diff', 'unified_diff', 'patch']),
-        extra: <String, Object?>{'sourceChange': raw},
-      ));
+      result.add(
+        AgentFileChange(
+          path: path,
+          additions: additions is int && additions >= 0 ? additions : null,
+          deletions: deletions is int && deletions >= 0 ? deletions : null,
+          diff: _string(file, const ['diff', 'unified_diff', 'patch']),
+          extra: <String, Object?>{'sourceChange': raw},
+        ),
+      );
     }
+
     if (value is Map) {
       final path = _string(value, const ['path', 'file_path', 'filePath']);
       if (path != null) {

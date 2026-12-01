@@ -24,6 +24,12 @@ Directory copyFixture() {
   return root;
 }
 
+Future<void> settleStream(bool Function() condition) async {
+  for (var turn = 0; turn < 20 && !condition(); turn++) {
+    await Future<void>.delayed(Duration.zero);
+  }
+}
+
 class _CountingPiReader extends PiLogReader {
   _CountingPiReader(String rootPath)
     : super(providerId: 'pi', rootPath: rootPath);
@@ -65,8 +71,7 @@ class _CountingPiReader extends PiLogReader {
 }
 
 class _GatedPiReader extends PiLogReader {
-  _GatedPiReader(String rootPath)
-    : super(providerId: 'pi', rootPath: rootPath);
+  _GatedPiReader(String rootPath) : super(providerId: 'pi', rootPath: rootPath);
 
   final Completer<void> firstReadPageStarted = Completer<void>();
   final Completer<void> _release = Completer<void>();
@@ -263,11 +268,14 @@ void main() {
       addTearDown(subscription.cancel);
 
       await follower.poll();
+      await settleStream(() => events.length == 4);
+      expect(events, hasLength(4));
       expect(reader.readPageCalls, 1);
       expect(reader.readDeltaCalls, 0);
       final initialCount = events.length;
 
       await follower.poll();
+      await settleStream(() => events.length == initialCount);
       expect(reader.readDeltaCalls, 1);
       expect(events, hasLength(initialCount));
 
@@ -278,6 +286,7 @@ void main() {
         mode: FileMode.append,
       );
       await follower.poll();
+      await settleStream(() => events.length == initialCount + 1);
 
       expect(reader.readPageCalls, 1);
       expect(reader.readDeltaCalls, 2);
@@ -303,7 +312,8 @@ void main() {
       file.writeAsStringSync(
         List.generate(
           400,
-          (index) => '{"type":"message","timestamp":"2026-11-20T10:01:'
+          (index) =>
+              '{"type":"message","timestamp":"2026-11-20T10:01:'
               '${(index % 60).toString().padLeft(2, '0')}.000Z",'
               '"message":{"role":"assistant","content":[{"type":"text",'
               '"text":"burst-$index $padding"}]}}\n',
@@ -314,6 +324,7 @@ void main() {
       for (var attempt = 0; attempt < 8; attempt++) {
         await follower.poll();
       }
+      await Future<void>.delayed(Duration.zero);
 
       expect(events, hasLength(404));
       expect(events.last.text, startsWith('burst-399'));
@@ -340,43 +351,49 @@ void main() {
       follower.setViewActive(true);
       reader.releaseFirstReadPage();
       await reader.secondReadPageFinished.future;
+      await settleStream(() => events.length == 4);
 
       expect(reader.readPageCalls, greaterThanOrEqualTo(2));
       expect(events, hasLength(4));
     });
 
-    test('legacy reader unchanged file skips decode and real errors remain retryable', () async {
-      final root = copyFixture();
-      addTearDown(() => root.deleteSync(recursive: true));
-      final path = '${root.path}/-home-dev-pi/legacy.log';
-      File(path).writeAsStringSync('legacy');
-      final reader = _LegacyTestReader(path);
-      final follower = LiveLogFollower(
-        reader: reader,
-        workingDirectory: '/home/dev/pi',
-        since: DateTime.now(),
-      );
-      addTearDown(follower.stop);
-      var errors = 0;
-      final events = <TranscriptEvent>[];
-      final subscription = follower.events.listen(
-        events.add,
-        onError: (Object _, StackTrace __) => errors++,
-      );
-      addTearDown(subscription.cancel);
+    test(
+      'legacy reader unchanged file skips decode and real errors remain retryable',
+      () async {
+        final root = copyFixture();
+        addTearDown(() => root.deleteSync(recursive: true));
+        final path = '${root.path}/-home-dev-pi/legacy.log';
+        File(path).writeAsStringSync('legacy');
+        final reader = _LegacyTestReader(path);
+        final follower = LiveLogFollower(
+          reader: reader,
+          workingDirectory: '/home/dev/pi',
+          since: DateTime.now(),
+        );
+        addTearDown(follower.stop);
+        var errors = 0;
+        final events = <TranscriptEvent>[];
+        final subscription = follower.events.listen(
+          events.add,
+          onError: (Object _, StackTrace __) => errors++,
+        );
+        addTearDown(subscription.cancel);
 
-      reader.failNextRead = true;
-      await follower.poll();
-      expect(errors, 1);
-      expect(reader.readCalls, 1);
+        reader.failNextRead = true;
+        await follower.poll();
+        await settleStream(() => errors == 1);
+        expect(errors, 1);
+        expect(reader.readCalls, 1);
 
-      await follower.poll();
-      expect(reader.readCalls, 2);
-      expect(events, hasLength(1));
+        await follower.poll();
+        await settleStream(() => events.length == 1);
+        expect(reader.readCalls, 2);
+        expect(events, hasLength(1));
 
-      await follower.poll();
-      expect(reader.readCalls, 2, reason: '未改文件不应再次解码');
-    });
+        await follower.poll();
+        expect(reader.readCalls, 2, reason: '未改文件不应再次解码');
+      },
+    );
 
     test('legacy reader 在隐藏期间完成读取后不会提前提交文件标记', () async {
       final root = copyFixture();
@@ -403,31 +420,36 @@ void main() {
 
       follower.setViewActive(true);
       await follower.poll();
+      await settleStream(() => events.length == 1);
       expect(reader.readCalls, 2);
       expect(events, hasLength(1));
     });
 
-    test('legacy reader missing file still uses its virtual-path fallback', () async {
-      final root = copyFixture();
-      addTearDown(() => root.deleteSync(recursive: true));
-      final path = '${root.path}/virtual-session.log';
-      final reader = _LegacyTestReader(path);
-      final follower = LiveLogFollower(
-        reader: reader,
-        workingDirectory: '/home/dev/pi',
-        since: DateTime.now(),
-      );
-      addTearDown(follower.stop);
-      final events = <TranscriptEvent>[];
-      final subscription = follower.events.listen(events.add);
-      addTearDown(subscription.cancel);
+    test(
+      'legacy reader missing file still uses its virtual-path fallback',
+      () async {
+        final root = copyFixture();
+        addTearDown(() => root.deleteSync(recursive: true));
+        final path = '${root.path}/virtual-session.log';
+        final reader = _LegacyTestReader(path);
+        final follower = LiveLogFollower(
+          reader: reader,
+          workingDirectory: '/home/dev/pi',
+          since: DateTime.now(),
+        );
+        addTearDown(follower.stop);
+        final events = <TranscriptEvent>[];
+        final subscription = follower.events.listen(events.add);
+        addTearDown(subscription.cancel);
 
-      await follower.poll();
+        await follower.poll();
+        await settleStream(() => events.length == 1);
 
-      expect(reader.readCalls, 1);
-      expect(events, hasLength(1));
-      expect(follower.logPath, path);
-    });
+        expect(reader.readCalls, 1);
+        expect(events, hasLength(1));
+        expect(follower.logPath, path);
+      },
+    );
 
     test('no matching working directory emits no events', () async {
       final root = copyFixture();

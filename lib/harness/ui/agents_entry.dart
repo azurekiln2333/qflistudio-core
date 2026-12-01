@@ -313,16 +313,15 @@ class _SessionOverlayState extends State<_SessionOverlay> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      WorkbenchSessionView(
-        row: widget.row,
-        hub: _hub,
-        onClose: widget.onClose,
-        independent: widget.independent,
-        auth: widget.auth,
-        store: widget.store,
-        settings: widget.settings,
-      );
+  Widget build(BuildContext context) => WorkbenchSessionView(
+    row: widget.row,
+    hub: _hub,
+    onClose: widget.onClose,
+    independent: widget.independent,
+    auth: widget.auth,
+    store: widget.store,
+    settings: widget.settings,
+  );
 }
 
 /// 会话目录对应的本地项目。路径规范化后再比，云端项目不参与。

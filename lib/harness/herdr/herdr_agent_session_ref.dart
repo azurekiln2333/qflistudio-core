@@ -20,12 +20,14 @@ class HerdrAgentSessionRef {
   final String source;
   final String value;
 
-  String get key => [agent, kind, source, value]
-      .map((part) => '${part.length}:$part')
-      .join();
+  String get key =>
+      [agent, kind, source, value].map((part) => '${part.length}:$part').join();
 
   bool get isComplete =>
-      agent.isNotEmpty && kind.isNotEmpty && source.isNotEmpty && value.isNotEmpty;
+      agent.isNotEmpty &&
+      kind.isNotEmpty &&
+      source.isNotEmpty &&
+      value.isNotEmpty;
 
   Map<String, dynamic> toJson() => {
     'agent': agent,
