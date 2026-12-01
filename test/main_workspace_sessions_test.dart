@@ -321,8 +321,6 @@ void main() {
       );
 
       await fixture.unmount(tester);
-      // Store writes are queued; advance fake time so their timers fire, then
-      // assert the persisted document (the contract) as well as memory.
       final documentFile = File(
         p.join(fixture.directory.path, 'workspaces', '${workspace.id}.json'),
       );
@@ -337,20 +335,8 @@ void main() {
             (document as Map<String, dynamic>)['projectPath'] as String,
         ];
       }
-
-      for (var attempt = 0; attempt < 100; attempt++) {
-        final current = fixture.workspaceStore.byId(workspace.id);
-        final owners = persistedOwners();
-        if (current != null &&
-            current.session.documents.length == 1 &&
-            owners.length == 1) {
-          break;
-        }
-        await tester.pump(const Duration(milliseconds: 50));
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 2)),
-        );
-      }
+      // Wait for the store's serialized memory and disk queues to complete.
+      await tester.runAsync(fixture.workspaceStore.settle);
       expect(
         persistedOwners(),
         [fixture.second.path],

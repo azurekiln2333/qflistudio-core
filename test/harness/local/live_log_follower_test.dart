@@ -429,7 +429,7 @@ void main() {
       expect(follower.logPath, path);
     });
 
-
+    test('no matching working directory emits no events', () async {
       final root = copyFixture();
       addTearDown(() => root.deleteSync(recursive: true));
       final follower = LiveLogFollower(

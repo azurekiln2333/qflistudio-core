@@ -51,11 +51,13 @@ class LogRecordLink {
 }
 
 class _LogFence {
-  const _LogFence(this.head, this.tail, this.tailOffset);
+  const _LogFence(this.head, this.tail, this.tailOffset,
+    this.modifiedMicros, this.changedMicros);
   final List<int> head, tail;
-  final int tailOffset;
+  final int tailOffset, modifiedMicros, changedMicros;
   Map<String, Object?> toJson() => {
     'head': base64Encode(head), 'tail': base64Encode(tail), 'at': tailOffset,
+    'modified': modifiedMicros, 'changed': changedMicros,
   };
   factory _LogFence.fromJson(Map value) {
     final head = base64Decode(value['head'] as String);
@@ -64,7 +66,8 @@ class _LogFence {
     if (head.length > 64 || tail.length > 64 || at < 0) {
       throw const FormatException('Invalid file identity sample.');
     }
-    return _LogFence(head, tail, at);
+    return _LogFence(head, tail, at, value['modified'] as int,
+      value['changed'] as int);
   }
 }
 
@@ -153,10 +156,10 @@ abstract class TranscriptLogReader {
     final int snapshotSize;
     if (beforeCursor == null) {
       state = _HistoryState(scanEnd: stat.size);
-      fence = await _captureFence(file, stat.size);
+      fence = await _captureFence(file, stat);
       snapshotSize = stat.size;
     } else {
-      final decoded = await _decodeHistory(beforeCursor, file, stat);
+      final decoded = await _decodeHistory(beforeCursor, file);
       state = decoded.$1;
       fence = decoded.$2;
       snapshotSize = decoded.$3;
@@ -173,7 +176,7 @@ abstract class TranscriptLogReader {
     final result = parseRecordsOffIsolate && bytes.length > 32768
         ? await Isolate.run(() => _scanHistory(bytes, start, boundary, state, base, limit))
         : _scanHistory(bytes, start, boundary, state, base, limit);
-    if (!await _matchesFence(file, stat.size, fence, snapshotSize)) {
+    if (!await _matchesFence(file, fence, snapshotSize)) {
       throw const FormatException('Transcript changed while reading history.');
     }
     LogReadCursor? live;
@@ -312,7 +315,7 @@ abstract class TranscriptLogReader {
       scope: _scope(filePath), offset: offset, recordOffset: offset,
       snapshotSize: stat.size, modifiedMicros: stat.modified.microsecondsSinceEpoch,
       changedMicros: stat.changed.microsecondsSinceEpoch,
-      fence: await _captureFence(file, stat.size),
+      fence: await _captureFence(file, stat),
       discardingPrefix: offset > 0 && preceding.firstOrNull != 10,
     );
   }
@@ -332,13 +335,13 @@ abstract class TranscriptLogReader {
     final sameStamp = stat.size == cursor.snapshotSize &&
         stat.modified.microsecondsSinceEpoch == cursor.modifiedMicros &&
         stat.changed.microsecondsSinceEpoch == cursor.changedMicros;
+    if (stat.size < cursor.snapshotSize ||
+        !await _matchesFence(file, cursor.fence, cursor.snapshotSize)) {
+      return LogTranscriptDelta(events: const [], cursor: cursor, reset: true);
+    }
     if (sameStamp && cursor.offset == stat.size &&
         cursor.pendingBytes.isEmpty && cursor.pendingEvents.isEmpty) {
       return LogTranscriptDelta(events: const [], cursor: cursor);
-    }
-    if (stat.size < cursor.snapshotSize ||
-        !await _matchesFence(file, stat.size, cursor.fence, cursor.snapshotSize)) {
-      return LogTranscriptDelta(events: const [], cursor: cursor, reset: true);
     }
     var bytes = cursor.pendingBytes;
     var start = cursor.pendingOffset;
@@ -364,7 +367,7 @@ abstract class TranscriptLogReader {
       return LogTranscriptDelta(events: const [], cursor: cursor, reset: true,
         bytesRead: bytesRead, recordsRead: scanned.recordsRead);
     }
-    if (!await _matchesFence(file, stat.size, cursor.fence, cursor.snapshotSize)) {
+    if (!await _matchesFence(file, cursor.fence, cursor.snapshotSize)) {
       return LogTranscriptDelta(events: const [], cursor: cursor, reset: true,
         bytesRead: bytesRead, recordsRead: scanned.recordsRead);
     }
@@ -373,7 +376,7 @@ abstract class TranscriptLogReader {
       scope: next.scope, offset: next.offset, recordOffset: next.recordOffset,
       snapshotSize: stat.size, modifiedMicros: stat.modified.microsecondsSinceEpoch,
       changedMicros: stat.changed.microsecondsSinceEpoch,
-      fence: await _captureFence(file, stat.size), carry: next.carry,
+      fence: await _captureFence(file, stat), carry: next.carry,
       recordBytes: next.recordBytes, pendingBytes: next.pendingBytes,
       pendingOffset: next.pendingOffset, pendingEvents: next.pendingEvents,
       emittedFinal: next.emittedFinal, oversized: next.oversized,
@@ -502,15 +505,29 @@ abstract class TranscriptLogReader {
     }
   }
 
-  Future<_LogFence> _captureFence(File file, int size) async {
+  Future<_LogFence> _captureFence(File file, FileStat stat) async {
+    final size = stat.size;
     final length = size.clamp(0, 64).toInt();
-    return _LogFence(await _readRange(file, 0, length),
-      await _readRange(file, size - length, length), size - length);
+    final fence = _LogFence(await _readRange(file, 0, length),
+      await _readRange(file, size - length, length), size - length,
+      stat.modified.microsecondsSinceEpoch, stat.changed.microsecondsSinceEpoch);
+    if (!await _matchesFence(file, fence, size)) {
+      throw const FormatException('Transcript changed while binding its cursor.');
+    }
+    return fence;
   }
 
-  Future<bool> _matchesFence(File file, int size, _LogFence fence,
+  Future<bool> _matchesFence(File file, _LogFence fence,
     int snapshotSize) async {
-    if (size < snapshotSize) return false;
+    final stat = await _requireFile(file);
+    if (stat.size < snapshotSize) return false;
+    // These sources are append-only. A same-size metadata change invalidates
+    // the generation even when the changed bytes lie outside the samples.
+    // Sampling cannot establish arbitrary whole-file immutability when a
+    // producer rewrites content while preserving every observable stat field.
+    if (stat.size == snapshotSize &&
+        (stat.modified.microsecondsSinceEpoch != fence.modifiedMicros ||
+         stat.changed.microsecondsSinceEpoch != fence.changedMicros)) return false;
     final head = await _readRange(file, 0, fence.head.length);
     final tail = await _readRange(file, fence.tailOffset, fence.tail.length);
     return _sameBytes(head, fence.head) && _sameBytes(tail, fence.tail);
@@ -526,24 +543,24 @@ abstract class TranscriptLogReader {
 
   String _encodeHistory(String path, _HistoryState state, _LogFence fence,
     int size) => base64UrlEncode(utf8.encode(jsonEncode({
-      'v': 1, 'scope': _scope(path), 'size': size,
+      'v': 2, 'scope': _scope(path), 'size': size,
       'fence': fence.toJson(), 'state': state.toJson(),
     })));
 
   Future<(_HistoryState, _LogFence, int)> _decodeHistory(String cursor,
-    File file, FileStat stat) async {
+    File file) async {
     try {
       if (cursor.length > 2 * 1024 * 1024) {
         throw const FormatException('Transcript cursor exceeds its size limit.');
       }
       final value = jsonDecode(utf8.decode(base64Url.decode(cursor))) as Map;
-      if (value['v'] != 1 || value['scope'] != _scope(file.path)) {
+      if (value['v'] != 2 || value['scope'] != _scope(file.path)) {
         throw const FormatException('Transcript cursor does not match this source.');
       }
       final size = value['size'] as int;
       final fence = _LogFence.fromJson(value['fence'] as Map);
       if (size < 0 || fence.tailOffset + fence.tail.length > size ||
-          !await _matchesFence(file, stat.size, fence, size)) {
+          !await _matchesFence(file, fence, size)) {
         throw const FormatException('Transcript cursor source has changed.');
       }
       return (_HistoryState.fromJson(value['state'] as Map, size), fence, size);

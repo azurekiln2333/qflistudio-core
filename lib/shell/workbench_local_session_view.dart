@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 
 import '../agent_ui/models/agent_session_identity.dart';
 import '../chat/composer_state.dart';
-import '../harness/harness_host.dart';
 import '../harness/hub/agents_index.dart';
 import '../harness/hub/harness_hub.dart';
 import '../harness/studio/studio_agent_host.dart';

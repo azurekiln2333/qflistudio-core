@@ -366,6 +366,40 @@ void main() {
       expect(_texts(retry.events), ['after-retry']);
     });
 
+    test('a same-size middle rewrite resets delta without replaying events', () async {
+      final bytes = await _writeMiddleRewrite(file);
+      final page = await reader.readPage(file.path, limit: 2, maxBytes: 512);
+      expect(page.liveCursor, isNotNull);
+      expect(page.beforeCursor, isNotNull);
+
+      final rewritten = await _rewriteMiddle(file, bytes);
+      expect(rewritten.length, bytes.length);
+      expect(rewritten.take(64), bytes.take(64));
+      expect(rewritten.skip(rewritten.length - 64), bytes.skip(bytes.length - 64));
+
+      final reset = await reader.readDelta(file.path, page.liveCursor!);
+      expect(reset.reset, isTrue);
+      expect(reset.events, isEmpty);
+    });
+
+    test('a same-size middle rewrite rejects an old earlier-page cursor', () async {
+      final bytes = await _writeMiddleRewrite(file);
+      final page = await reader.readPage(file.path, limit: 2, maxBytes: 512);
+      final beforeCursor = page.beforeCursor;
+      expect(beforeCursor, isNotNull);
+
+      final rewritten = await _rewriteMiddle(file, bytes);
+      expect(rewritten.length, bytes.length);
+      expect(rewritten.take(64), bytes.take(64));
+      expect(rewritten.skip(rewritten.length - 64), bytes.skip(bytes.length - 64));
+
+      await expectLater(
+        reader.readPage(file.path, limit: 2, maxBytes: 512,
+            beforeCursor: beforeCursor),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
     for (final sameLength in [false, true]) {
       test('${sameLength ? 'same-size replacement' : 'truncation'} fences the old generation', () async {
         await file.writeAsString(_row(['old-content']));
@@ -898,6 +932,39 @@ void main() {
 List<String> _texts(Iterable<TranscriptEvent> events) => [
   for (final event in events) event.conversationEvent?.text ?? event.text,
 ];
+
+Future<List<int>> _writeMiddleRewrite(File file) async {
+  final rows = [
+    for (var index = 0; index < 16; index++)
+      _row(['old-${index.toString().padLeft(2, '0')}'], padding: 'x' * 128),
+  ];
+  final original = utf8.encode(rows.join());
+  await file.writeAsBytes(original, flush: true);
+  await file.setLastModified(DateTime.utc(2042, 6, 7, 8, 9, 0));
+  return original;
+}
+
+Future<List<int>> _rewriteMiddle(File file, List<int> original) async {
+  final rows = [
+    for (var index = 0; index < 16; index++)
+      _row([
+        index == 8
+            ? 'new-${index.toString().padLeft(2, '0')}'
+            : 'old-${index.toString().padLeft(2, '0')}',
+      ], padding: 'x' * 128),
+  ];
+  final rewritten = utf8.encode(rows.join());
+  expect(rewritten.length, original.length);
+  expect(rewritten.take(64).toList(), original.take(64).toList());
+  expect(
+    rewritten.skip(rewritten.length - 64).toList(),
+    original.skip(original.length - 64).toList(),
+  );
+  await file.writeAsBytes(rewritten, flush: true);
+  // Make the stat change explicit even on filesystems with coarse timestamps.
+  await file.setLastModified(DateTime.utc(2042, 6, 7, 8, 9, 10));
+  return rewritten;
+}
 
 String _row(List<String> parts, {String padding = '', bool newline = true}) =>
     '${jsonEncode({'parts': parts, if (padding.isNotEmpty) 'padding': padding})}${newline ? '\n' : ''}';

@@ -361,6 +361,30 @@ class _FakePtyFactory implements HarnessPtyFactory {
   }
 }
 
+class _RetryPtyFactory extends _FakePtyFactory {
+  _RetryPtyFactory({required this.onStart});
+
+  final void Function() onStart;
+
+  @override
+  Future<HarnessPty> start({
+    required List<String> argv,
+    String? workingDirectory,
+    Map<String, String>? environment,
+    int columns = 80,
+    int rows = 24,
+  }) {
+    onStart();
+    return super.start(
+      argv: argv,
+      workingDirectory: workingDirectory,
+      environment: environment,
+      columns: columns,
+      rows: rows,
+    );
+  }
+}
+
 class _FakePty implements HarnessPty {
   _FakePty(this.owner);
 
@@ -601,6 +625,53 @@ void main() {
       isFalse,
     );
     await host.dispose();
+  });
+
+  testT('concurrent legacy opens finish on one eager cached PTY handle', () async {
+    final fake = _FakeHerdrCli();
+    final pty = _FakePtyFactory();
+    final host = _host(fake, pty: pty);
+    await _sessions(host, min: 2);
+
+    final opening = host.open('w37:p14');
+    final concurrent = host.open('w37:p14');
+    expect(concurrent, same(opening));
+    final handles = await Future.wait([opening, concurrent]);
+    final handle = handles.first;
+    expect(handles.last, same(handle));
+    expect(handle.terminal, isNotNull);
+    expect(pty.starts, hasLength(1));
+    expect(pty.starts.single.take(4), ['herdr', 'agent', 'attach', 'pi-ui']);
+    expect(await host.open('w37:p14'), same(handle));
+    expect(pty.starts, hasLength(1));
+    await handle.detach();
+    expect(pty.killed, isTrue);
+    expect(
+      fake.argv.where((argv) => argv.take(2).join(' ') == 'pane close'),
+      isEmpty,
+    );
+  });
+
+  testT('a failed legacy open clears its pending slot for retry', () async {
+    final fake = _FakeHerdrCli();
+    var starts = 0;
+    final failure = StateError('attach failed');
+    final host = _host(
+      fake,
+      pty: _RetryPtyFactory(
+        onStart: () {
+          starts++;
+          if (starts == 1) throw failure;
+        },
+      ),
+    );
+    await _sessions(host, min: 2);
+
+    await expectLater(host.open('w37:p14'), throwsA(same(failure)));
+    final handle = await host.open('w37:p14');
+    expect(starts, 2);
+    expect(handle.terminal, isNotNull);
+    await handle.detach();
   });
 
   testT(

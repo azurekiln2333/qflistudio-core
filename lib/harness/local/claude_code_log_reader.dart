@@ -185,9 +185,8 @@ class ClaudeCodeLogReader extends TranscriptLogReader {
     }
 
     if (decoded['type'] == 'summary') {
-      add(AgentEventKind.system, _content(decoded['summary'] ?? decoded),
-          as: TranscriptRole.system);
-      return events;
+      // Discovery uses this title metadata; it is not a transcript message.
+      return const <TranscriptEvent>[];
     }
     if (decoded['type'] == 'system') {
       add(AgentEventKind.system, _content(decoded['content'] ?? decoded['message'] ?? decoded),

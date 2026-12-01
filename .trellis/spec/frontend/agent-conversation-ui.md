@@ -86,8 +86,14 @@ neighboring files returned by a directory scan.
 
 Append cursors retain partial JSON/UTF-8, buffered records and within-record
 events. An unchanged file stamp cannot bypass pending work. A complete final
-record without LF emits once. File replacement/truncation and Pi leaf switches
-invalidate the old view rather than merging unrelated ancestry. Empty bounded
+record without LF emits once. Detected replacement/truncation and Pi leaf switches
+invalidate the old view rather than merging unrelated ancestry. Same-size
+modified/changed timestamp changes invalidate both live and history cursors.
+Check the fixed byte fence before the unchanged-stamp shortcut and again after
+parsing. The supported logs are append-only: portable stat plus bounded samples
+cannot prove whole-file immutability if a producer rewrites unsampled bytes
+while preserving all observed metadata. Do not claim arbitrary rewrite detection
+or rescan entire histories on every poll. Empty bounded
 history windows advance their cursor when older history remains. Oversized
 records expose unavailable content explicitly instead of silently losing it.
 All these reader behaviors remain subject to the final hosted integration gate.

@@ -119,6 +119,8 @@ class PiLogReader extends TranscriptLogReader {
   List<TranscriptEvent> parseRecord(String text, String base, int offset) {
     final decoded = decodeJsonLine(text);
     if (decoded is! Map) return const <TranscriptEvent>[];
+    // Session identity is discovery metadata, not a conversation message.
+    if (decoded['type'] == 'session') return const <TranscriptEvent>[];
     final envelope = _messageOf(decoded);
     final at = _timestamp(decoded) ?? _timestamp(envelope);
     final rawRole = envelope['role'] ?? decoded['role'] ?? decoded['type'];

@@ -211,7 +211,11 @@ class HerdrHost implements HarnessHost, HarnessSessionViewHost {
   @override
   Future<HarnessSessionHandle> open(String sessionId) {
     if (_disposed) return Future.error(StateError('Herdr host disposed'));
-    return _opening[sessionId] ??= _openCached(sessionId).whenComplete(() => _opening.remove(sessionId));
+    return _opening[sessionId] ??= _openCached(sessionId).whenComplete(() {
+      // remove() returns this wrapper Future. Returning it from whenComplete
+      // would make completion wait on itself and hang every legacy open.
+      _opening.remove(sessionId);
+    });
   }
 
   Future<HarnessSessionHandle> _openCached(String sessionId) async {

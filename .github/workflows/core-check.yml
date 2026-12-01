@@ -71,8 +71,10 @@ jobs:
             fi
           done
           if [ "${#files[@]}" -gt 0 ]; then
-            dart format "${files[@]}"
+            format_status=0
+            dart format "${files[@]}" || format_status=$?
             git diff --binary -- "${files[@]}" | tee "$RUNNER_TEMP/core-format.patch"
+            test "$format_status" -eq 0
             test ! -s "$RUNNER_TEMP/core-format.patch"
           fi
       - name: Analyze

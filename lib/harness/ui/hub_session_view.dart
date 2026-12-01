@@ -61,7 +61,7 @@ class _HubSessionViewState extends State<HubSessionView> {
   void _syncActivity() {
     final handle = _handle;
     if (handle case final HarnessSessionActivityHandle activity) {
-      if (widget.independent || identical(_legacyOwners[handle], _owner)) {
+      if (widget.independent || identical(_legacyOwners[activity], _owner)) {
         activity.setViewActive(widget.active && _parentActive);
       }
     }
