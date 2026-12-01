@@ -22,7 +22,6 @@ void main() {
   late Directory root;
   late File file;
   late _FixtureReader reader;
-  String? leaseDiagnostic;
 
   setUp(() async {
     root = await Directory.systemTemp.createTemp('agent-local-regression-');
@@ -32,10 +31,7 @@ void main() {
   });
 
   tearDown(() async {
-    if (leaseDiagnostic != null) print('lease-phase: $leaseDiagnostic teardown start');
     if (await root.exists()) await root.delete(recursive: true);
-    if (leaseDiagnostic != null) print('lease-phase: $leaseDiagnostic teardown done');
-    leaseDiagnostic = null;
   });
 
   group('bounded local reader pages', () {
@@ -822,122 +818,116 @@ void main() {
       expect(lease.hasEarlier, isFalse);
     });
 
-    testWidgets('hidden and detached leases do not stop another view polling', (
-      tester,
-    ) async {
-      leaseDiagnostic = 'independent';
-      print('lease-phase: independent cursor start');
-      final cursor = (await tester.runAsync(
-        () => reader.startDelta(file.path),
-      ))!;
-      print('lease-phase: independent cursor ready');
-      final firstReader = _LeaseReader(
-        root.path,
-        LogTranscriptPage(events: [], liveCursor: cursor),
-      );
-      final secondReader = _LeaseReader(
-        root.path,
-        LogTranscriptPage(events: [], liveCursor: cursor),
-      );
-      final first = _lease(
-        firstReader,
-        file.path,
-        pollInterval: const Duration(milliseconds: 10),
-      );
-      final second = _lease(
-        secondReader,
-        file.path,
-        pollInterval: const Duration(milliseconds: 10),
-      );
-      addTearDown(first.detach);
-      addTearDown(second.detach);
-      final firstSubscription = first.transcript.listen((_) {});
-      final secondSubscription = second.transcript.listen((_) {});
-      addTearDown(firstSubscription.cancel);
-      addTearDown(secondSubscription.cancel);
-      print('lease-phase: independent pump start');
-      await tester.pump();
-      await tester.pump(Duration.zero);
-      print('lease-phase: independent first poll ready');
-      expect(firstReader.deltaCalls, greaterThan(0));
-      expect(secondReader.deltaCalls, greaterThan(0));
-      first.setViewActive(false);
-      final firstCount = firstReader.deltaCalls;
-      final secondCount = secondReader.deltaCalls;
-      await tester.pump(const Duration(milliseconds: 25));
-      expect(firstReader.deltaCalls, firstCount);
-      expect(secondReader.deltaCalls, greaterThan(secondCount));
+    testWidgets(
+      'hidden and detached leases do not stop another view polling',
+      (tester) async {
+        final cursor = (await tester.runAsync(
+          () => reader.startDelta(file.path),
+        ))!;
+        final firstReader = _LeaseReader(
+          root.path,
+          LogTranscriptPage(events: [], liveCursor: cursor),
+        );
+        final secondReader = _LeaseReader(
+          root.path,
+          LogTranscriptPage(events: [], liveCursor: cursor),
+        );
+        final first = _lease(
+          firstReader,
+          file.path,
+          pollInterval: const Duration(milliseconds: 10),
+        );
+        final second = _lease(
+          secondReader,
+          file.path,
+          pollInterval: const Duration(milliseconds: 10),
+        );
+        addTearDown(first.detach);
+        addTearDown(second.detach);
+        final firstSubscription = first.transcript.listen((_) {});
+        final secondSubscription = second.transcript.listen((_) {});
+        addTearDown(firstSubscription.cancel);
+        addTearDown(secondSubscription.cancel);
+        await tester.pump();
+        await tester.pump(Duration.zero);
+        expect(firstReader.deltaCalls, greaterThan(0));
+        expect(secondReader.deltaCalls, greaterThan(0));
+        first.setViewActive(false);
+        final firstCount = firstReader.deltaCalls;
+        final secondCount = secondReader.deltaCalls;
+        await tester.pump(const Duration(milliseconds: 25));
+        expect(firstReader.deltaCalls, firstCount);
+        expect(secondReader.deltaCalls, greaterThan(secondCount));
 
-      print('lease-phase: independent resume start');
-      first.setViewActive(true);
-      await tester.pump();
-      await tester.pump(Duration.zero);
-      expect(firstReader.deltaCalls, greaterThan(firstCount));
-      print('lease-phase: independent detach start');
-      await first.detach();
-      print('lease-phase: independent detach done');
-      final detachedCount = firstReader.deltaCalls;
-      final stillActiveCount = secondReader.deltaCalls;
-      await tester.pump(const Duration(milliseconds: 25));
-      expect(firstReader.deltaCalls, detachedCount);
-      expect(secondReader.deltaCalls, greaterThan(stillActiveCount));
-      print('lease-phase: independent cancel first');
-      await firstSubscription.cancel();
-      print('lease-phase: independent cancel second');
-      await secondSubscription.cancel();
-      print('lease-phase: independent detach second');
-      await second.detach();
-      print('lease-phase: independent body done');
-    }, timeout: const Timeout(Duration(seconds: 45)));
+        first.setViewActive(true);
+        await tester.pump();
+        await tester.pump(Duration.zero);
+        expect(firstReader.deltaCalls, greaterThan(firstCount));
+        await first.detach();
+        final detachedCount = firstReader.deltaCalls;
+        final stillActiveCount = secondReader.deltaCalls;
+        await tester.pump(const Duration(milliseconds: 25));
+        expect(firstReader.deltaCalls, detachedCount);
+        expect(secondReader.deltaCalls, greaterThan(stillActiveCount));
+        // Cancellation can complete in the SDK root zone. Keep the following
+        // async detach in the same real zone instead of stranding fake time.
+        await tester.runAsync(() async {
+          await firstSubscription.cancel();
+          await secondSubscription.cancel();
+          await second.detach();
+        });
+      },
+      timeout: const Timeout(Duration(seconds: 45)),
+    );
 
-    testWidgets('hiding during an in-flight delta preserves its final batch', (
-      tester,
-    ) async {
-      leaseDiagnostic = 'in-flight';
-      print('lease-phase: in-flight cursor start');
-      final cursor = (await tester.runAsync(
-        () => reader.startDelta(file.path),
-      ))!;
-      print('lease-phase: in-flight cursor ready');
-      final gate = Completer<LogTranscriptDelta>();
-      final scripted = _LeaseReader(
-        root.path,
-        LogTranscriptPage(events: [], liveCursor: cursor),
-      );
-      scripted.onDelta = (_) => gate.future;
-      final lease = _lease(
-        scripted,
-        file.path,
-        pollInterval: const Duration(milliseconds: 10),
-      );
-      addTearDown(lease.detach);
-      final delivered = <TranscriptEvent>[];
-      final subscription = lease.transcript.listen(delivered.add);
-      addTearDown(subscription.cancel);
-      await tester.pump();
-      await tester.pump(Duration.zero);
-      expect(scripted.deltaCalls, 1);
-      lease.setViewActive(false);
-      gate.complete(
-        LogTranscriptDelta(
-          events: [
-            const TranscriptEvent(
-              id: 'final',
-              role: TranscriptRole.assistant,
-              text: 'final output',
-            ),
-          ],
-          cursor: cursor,
-        ),
-      );
-      await tester.pump();
-      expect(_texts(delivered), ['final output']);
-      await tester.pump(const Duration(seconds: 1));
-      expect(scripted.deltaCalls, 1);
-      await subscription.cancel();
-      await lease.detach();
-      print('lease-phase: in-flight body done');
-    }, timeout: const Timeout(Duration(seconds: 45)));
+    testWidgets(
+      'hiding during an in-flight delta preserves its final batch',
+      (tester) async {
+        final cursor = (await tester.runAsync(
+          () => reader.startDelta(file.path),
+        ))!;
+        final gate = Completer<LogTranscriptDelta>();
+        final scripted = _LeaseReader(
+          root.path,
+          LogTranscriptPage(events: [], liveCursor: cursor),
+        );
+        scripted.onDelta = (_) => gate.future;
+        final lease = _lease(
+          scripted,
+          file.path,
+          pollInterval: const Duration(milliseconds: 10),
+        );
+        addTearDown(lease.detach);
+        final delivered = <TranscriptEvent>[];
+        final subscription = lease.transcript.listen(delivered.add);
+        addTearDown(subscription.cancel);
+        await tester.pump();
+        await tester.pump(Duration.zero);
+        expect(scripted.deltaCalls, 1);
+        lease.setViewActive(false);
+        gate.complete(
+          LogTranscriptDelta(
+            events: [
+              const TranscriptEvent(
+                id: 'final',
+                role: TranscriptRole.assistant,
+                text: 'final output',
+              ),
+            ],
+            cursor: cursor,
+          ),
+        );
+        await tester.pump();
+        expect(_texts(delivered), ['final output']);
+        await tester.pump(const Duration(seconds: 1));
+        expect(scripted.deltaCalls, 1);
+        await tester.runAsync(() async {
+          await subscription.cancel();
+          await lease.detach();
+        });
+      },
+      timeout: const Timeout(Duration(seconds: 45)),
+    );
   });
 
   group('Pi selected branch fidelity', () {

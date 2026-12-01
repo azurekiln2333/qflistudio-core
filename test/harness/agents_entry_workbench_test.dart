@@ -437,5 +437,6 @@ class _EntryViewHost extends FakeHarnessHost implements HarnessSessionViewHost {
     : super(id: 'local', label: 'Local', kind: HarnessHostKind.local);
 
   @override
-  Future<HarnessSessionHandle> openView(String sessionId) => super.open(sessionId);
+  Future<HarnessSessionHandle> openView(String sessionId) =>
+      super.open(sessionId);
 }
