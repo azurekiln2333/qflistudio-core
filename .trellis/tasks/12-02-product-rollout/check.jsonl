@@ -1,0 +1,3 @@
+{"file":".trellis/spec/guides/cloud-only-verification.md","reason":"Verify exact-SHA cloud evidence."}
+{"file":".trellis/spec/guides/portable-agent-context.md","reason":"Verify portability and preservation."}
+{"file":".trellis/spec/frontend/quality-guidelines.md","reason":"Review shared UI changes."}
