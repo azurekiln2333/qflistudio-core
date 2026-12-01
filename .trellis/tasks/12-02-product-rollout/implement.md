@@ -1,12 +1,17 @@
 # Implementation plan
-Approval source: user-approved rollout execution and amendments through b0cd70c.
+Approval source: user-approved rollout execution, later section 5 and global Pi/recycler amendments. Active workflow still requires review of the final artifact summary before start.
 
-1. Verify models; read global/repository/workflow/spec context.
-2. Parallel Pi reviews: AGENTS rules; UI copy; Trellis/CI; branches/worktree history.
-3. Persist complete task artifacts and context. Commit/push each documentation change separately.
-4. Start reviewed task. Code/workflow changes go on an implementation branch, with separate commits/pushes and PR.
-5. Monitor gh run/check results; inspect failed logs and fix causes. Merge only with successful PR checks.
-6. Resolve needed outstanding work, archive superseded tips, move detached worktrees into ARecyclerBin, and retire branch refs.
-7. Review full scope, capture reusable spec and task evidence, verify final main/workflows/PRs/branches, and report SHA/run IDs.
+1. Completed: ordered global/repository/workflow reads, main model check, four Pi model switches and parallel research. Read all five research reports before dispatch.
+2. Present final plan with scope, dependencies, acceptance, retained limitations and artifact paths. Stay planning until that review gate is satisfied; then run `python -B .trellis/scripts/task.py start .trellis/tasks/12-02-product-rollout`.
+3. Keep AGENTS.md and both workflows frozen for w6D:p1's PR #1 integration. Send Core main documentation SHAs to the owner so its base reconciliation is current. Require explicit release of those files and feature worktree cleanup; do not perform competing feature Git operations.
+4. After integration, refresh main by safe ff-only sync, inspect full status/ownership, and review the changed feature paths. Reconcile missing AGENTS rules as a docs-only commit. Inspect actual PR triggers, main-only push and PR formatting-file selection. Any residual workflow correction uses a separately coordinated PR and preserves all jobs.
+5. Dispatch the factual-copy edit set from research/ui-copy.md to Pi with disjoint files. Root owns an implementation branch/worktree under the approved Temp naming rule. Preserve all behavioral conditions and existing tests, update the two sharing-title literals, and review all language variants. Commit/push each completed unit, open PR, and wait for both workflows and all jobs to succeed before merging.
+6. README can be prepared independently in a Temp worktree, but recheck feature claims against integrated main before publishing. Read the writing skill and reference. First preserve old developer information in docs/development.md, then write English, Simplified and Traditional files with exact language links. Commit each of the four documents separately using the user-prescribed messages. No local writing linter.
+7. Once all needed work lands, refresh the historical branch inventory. Push archive/ci/mobile-diag and archive/wsui/integration at exact reviewed tips and verify remote tag targets. Retire contained branch refs and archived superseded refs. Obtain w6D:p1 evidence that PR #1's full history survives via ancestry-preserving merge or a remotely verified archive tag at its final pre-rewrite tip before its branch retirement; the owner performs its cleanup. Preserve all dirty files and outside-Temp worktrees. Detach accepted rollout worktrees and move them intact into ARecyclerBin, then retire their local branches.
+8. Run the full-scope review against R1–R7, update reusable specs only where new knowledge warrants it, and record immutable commit/run/job evidence. Final acceptance requires clean local/live main equality, only main refs, no open PRs and all latest-main workflows success. Finish/archive Trellis only after those criteria pass.
+
+Cloud observation commands: `gh pr checks <number>`, `gh run list --branch main --commit <full-SHA>`, `gh run view <run-ID> --json status,conclusion,jobs`, and `gh run view <run-ID> --log-failed`. Read logs without downloading artifacts. Re-query latest main after concurrent integrations.
+
+Risk/rollback boundaries: no blanket staging, force push, reset, file deletion, worktree remove or feature-owner takeover. Archive tags must exist remotely before unique branch history is retired. Fix failed checks through owned PR commits; do not weaken coverage. The queued cross-app-toolchains task starts after this rollout and waits for an explicit contract-freeze notice before implementation.
 
 Local work is limited to text/source edits, Git, Trellis metadata, Herdr and gh metadata/log inspection. All product validation executes on GitHub Actions.

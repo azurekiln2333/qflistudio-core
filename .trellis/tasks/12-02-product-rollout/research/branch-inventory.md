@@ -1,5 +1,9 @@
 # Branch and worktree inventory — planning handoff
 
+## Current ownership override (2026-12-02)
+
+The final PRD/design/implementation plan supersedes this report's historical ownership recommendations. **Next w6D:p1 exclusively owns PR #1, feat/agent-conversation-ui, its Temp worktree, Git/merge/recycling and App pins.** Freeze AGENTS.md and both workflows until that owner's integration/handoff. Core rollout owns only its later separate work and historical branch retirement. The owner uses PR-to-main and main-only push triggers. Before final acceptance, obtain evidence that PR #1's full history survives through an ancestry-preserving merge or a remotely verified archive tag at its final pre-rewrite tip; do not take over its Git operations. Preserve all snapshot evidence below.
+
 ## Conclusion
 
 Finish `feat/agent-conversation-ui` through PR **#1**, not archival by default. Archive the unmerged `ci/mobile-diag` and `wsui/integration` histories before retiring those branch refs. The other ten non-main remote heads are already ancestors of main and need no content merge. Preserve the feature worktree and its dirty `AGENTS.md`; do not move it while its owner is still changing it.

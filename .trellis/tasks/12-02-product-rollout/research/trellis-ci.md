@@ -1,5 +1,9 @@
 # Research: Trellis provenance and PR CI
 
+## Current ownership override (2026-12-02)
+
+The final task plan supersedes the implementation recommendations in this historical snapshot. Next w6D:p1 owns PR #1, AGENTS.md and both workflows until integration/handoff; Core freezes those paths. The coordinated event design is pull_request to main plus **main-only push**, avoiding duplicate branch-push and PR runs. Core verifies all existing jobs and PR formatting coverage after handoff, and coordinates any residual fix; it does not take over PR #1. Historical all-branch push observations below describe the earlier inspected main.
+
 - Query: Record Trellis output disposition and exact PR-trigger / changed-Dart CI follow-ups for core.
 - Scope: Repository and GitHub metadata; planning-only static review.
 - Date: 2026-12-02

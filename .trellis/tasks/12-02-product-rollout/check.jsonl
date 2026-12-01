@@ -1,3 +1,8 @@
 {"file":".trellis/spec/guides/cloud-only-verification.md","reason":"Verify exact-SHA cloud evidence."}
 {"file":".trellis/spec/guides/portable-agent-context.md","reason":"Verify portability and preservation."}
 {"file":".trellis/spec/frontend/quality-guidelines.md","reason":"Review shared UI changes."}
+{"file":".trellis/tasks/12-02-product-rollout/research/collaboration-rules.md","reason":"Verify exact policy and README/Pi additions after owner handoff."}
+{"file":".trellis/tasks/12-02-product-rollout/research/trellis-ci.md","reason":"Preserve jobs and verify PR changed-file coverage."}
+{"file":".trellis/tasks/12-02-product-rollout/research/ui-copy.md","reason":"Check all locale variants and retained factual limitations."}
+{"file":".trellis/tasks/12-02-product-rollout/research/readme-plan.md","reason":"Verify matching user facts, links, license and developer relocation."}
+{"file":".trellis/tasks/12-02-product-rollout/research/branch-inventory.md","reason":"Recheck live ownership and archive tags before retiring refs."}
