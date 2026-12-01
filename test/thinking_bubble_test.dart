@@ -5,6 +5,12 @@ import 'package:qfli_studio_core/chat/thinking_bubble.dart';
 import 'package:qfli_studio_core/vibe_coding/vibe_agent_facade.dart';
 import 'package:qfli_studio_core/vibe_coding/vibe_coding_widgets.dart';
 
+class _ObservedText extends ValueNotifier<String> {
+  _ObservedText(super.value);
+
+  bool get observed => hasListeners;
+}
+
 /// 思考气泡（任务 11-19-agent-thinking-stream 的 R5、R7、R10、R15）。
 void main() {
   Widget host(
@@ -127,7 +133,7 @@ void main() {
   testWidgets('the transcript keeps a user expand after the stream ends', (
     tester,
   ) async {
-    final notifier = ValueNotifier<String>('读文件，');
+    final notifier = _ObservedText('读文件，');
     addTearDown(notifier.dispose);
     List<AgentMessageView> messages({required bool pending, int? durationMs}) =>
         [
@@ -155,7 +161,7 @@ void main() {
     final body = find.byKey(const ValueKey('agent-event-details-r0'));
     expect(header, findsOneWidget);
     expect(body, findsNothing);
-    expect(notifier.hasListeners, isFalse);
+    expect(notifier.observed, isFalse);
 
     // Shared recorded reasoning is lazy even while streaming. A user's expand
     // survives subsequent live output and the final recorded status update.
@@ -163,7 +169,7 @@ void main() {
     await tester.pump();
     expect(body, findsOneWidget);
     expect(find.text('读文件，'), findsOneWidget);
-    expect(notifier.hasListeners, isTrue);
+    expect(notifier.observed, isTrue);
     notifier.value = '读文件，然后检查输出。';
     await tester.pump();
     expect(body, findsOneWidget);
@@ -180,14 +186,17 @@ void main() {
     expect(body, findsOneWidget);
     expect(find.text('读文件，然后改大小写。'), findsOneWidget);
     expect(find.textContaining('3.0 秒'), findsOneWidget);
-    expect(notifier.hasListeners, isFalse);
+    expect(notifier.observed, isFalse);
     expect(find.byType(SelectableText), findsWidgets);
 
     notifier.value = 'Late output must not replace recorded detail.';
     await tester.pump();
     expect(body, findsOneWidget);
     expect(find.text('读文件，然后改大小写。'), findsOneWidget);
-    expect(find.text('Late output must not replace recorded detail.'), findsNothing);
+    expect(
+      find.text('Late output must not replace recorded detail.'),
+      findsNothing,
+    );
 
     await tester.tap(header);
     await tester.pump();

@@ -238,7 +238,8 @@ void main() {
   group('错误详情要说清哪里坏了', () {
     const host_ = 'qfli.suanxiwanjie.cn';
     const friendly = '连不上服务器 qfli.suanxiwanjie.cn：TLS 握手失败';
-    const detail = '请求：POST /api/ai/chat\n'
+    const detail =
+        '请求：POST /api/ai/chat\n'
         '服务器：qfli.suanxiwanjie.cn\n'
         '失败步骤：TLS 握手\n'
         '异常：HandshakeException\n'
@@ -405,7 +406,10 @@ void main() {
         find.byKey(const ValueKey('chat-error-diagnose-progress')),
         findsNothing,
       );
-      expect(find.byKey(const ValueKey('chat-error-diagnosis')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('chat-error-diagnosis')),
+        findsOneWidget,
+      );
       expect(find.textContaining('域名解析：成功'), findsOneWidget);
 
       // 再点可以重新诊断。
@@ -443,7 +447,8 @@ void main() {
             width: 390,
             child: transcript(
               errorInfo: info(
-                body: '请求：POST /api/ai/chat\n'
+                body:
+                    '请求：POST /api/ai/chat\n'
                     '服务器：qfli.suanxiwanjie.cn\n'
                     '失败步骤：TLS 握手\n'
                     '系统信息：Connection terminated during handshake',
@@ -463,7 +468,10 @@ void main() {
       await tester.pump();
 
       expect(tester.takeException(), isNull);
-      expect(find.byKey(const ValueKey('chat-error-diagnosis')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('chat-error-diagnosis')),
+        findsOneWidget,
+      );
     });
   });
 }

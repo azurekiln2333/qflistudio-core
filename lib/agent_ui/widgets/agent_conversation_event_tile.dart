@@ -196,7 +196,8 @@ class _AgentConversationEventTileState
   Widget _buildLeading(BuildContext context) {
     final event = widget.event;
     final scheme = Theme.of(context).colorScheme;
-    final isTool = event.kind == AgentEventKind.toolCall ||
+    final isTool =
+        event.kind == AgentEventKind.toolCall ||
         event.kind == AgentEventKind.toolResult;
     if (!isTool) {
       return Icon(_icon(event.kind), size: 20, color: scheme.primary);
@@ -205,15 +206,15 @@ class _AgentConversationEventTileState
     final icon = switch (status) {
       AgentEventStatus.running => Icons.hourglass_top,
       AgentEventStatus.completed => Icons.check_circle_outline,
-      AgentEventStatus.error || AgentEventStatus.cancelled =>
-        Icons.cancel_outlined,
+      AgentEventStatus.error ||
+      AgentEventStatus.cancelled => Icons.cancel_outlined,
       AgentEventStatus.queued => Icons.schedule,
       AgentEventStatus.unknown => _icon(event.kind),
     };
     final key = switch (status) {
       AgentEventStatus.running => 'tool-spinner-${event.id}',
-      AgentEventStatus.completed || AgentEventStatus.error =>
-        'tool-done-${event.id}',
+      AgentEventStatus.completed ||
+      AgentEventStatus.error => 'tool-done-${event.id}',
       _ => 'agent-event-status-${event.id}',
     };
     // Preserve status hooks without an animation controller/ticker per row.

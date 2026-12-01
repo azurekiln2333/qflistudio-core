@@ -1182,9 +1182,11 @@ void main() {
           .widget<CustomScrollView>(find.byType(CustomScrollView))
           .controller!
           .position;
-      for (var attempt = 0;
-          attempt < 8 && facade.loadEarlierCount == 0;
-          attempt++) {
+      for (
+        var attempt = 0;
+        attempt < 8 && facade.loadEarlierCount == 0;
+        attempt++
+      ) {
         position().jumpTo(position().minScrollExtent);
         await tester.pump();
       }

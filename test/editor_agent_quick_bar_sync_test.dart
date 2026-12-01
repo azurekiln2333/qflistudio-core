@@ -146,11 +146,7 @@ void main() {
     // 不变检查在 tearDown 之前跑。
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     try {
-      await mount(
-        tester,
-        size: const Size(412, 900),
-        bottomInset: navBar,
-      );
+      await mount(tester, size: const Size(412, 900), bottomInset: navBar);
 
       expect(bar, findsOneWidget);
       expect(barShowsAgent(tester), isFalse);
@@ -181,11 +177,7 @@ void main() {
   testWidgets('手机：分段切换同时驱动快捷栏与主体', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     try {
-      await mount(
-        tester,
-        size: const Size(412, 900),
-        bottomInset: navBar,
-      );
+      await mount(tester, size: const Size(412, 900), bottomInset: navBar);
 
       await tester.tap(find.byTooltip('打开 Agent 面板'));
       await _pumpFrames(tester);
@@ -264,11 +256,7 @@ void main() {
       tester.widget<CodeEditor>(find.byType(CodeEditor).first).controller!.text,
       'hello agent\n',
     );
-    expect(
-      barShowsAgent(tester),
-      isFalse,
-      reason: '回到编辑器后快捷栏跟着换成编辑动作',
-    );
+    expect(barShowsAgent(tester), isFalse, reason: '回到编辑器后快捷栏跟着换成编辑动作');
     expect(hasSlot('save'), isTrue);
     expect(hasSlot('agent-new-session'), isFalse);
   });
@@ -294,11 +282,7 @@ void main() {
       findsOneWidget,
       reason: '宽屏右栏和编辑器并排，点文件不收起对话流',
     );
-    expect(
-      barShowsAgent(tester),
-      isFalse,
-      reason: '用户在编辑器里开了文件，快捷栏换成编辑动作',
-    );
+    expect(barShowsAgent(tester), isFalse, reason: '用户在编辑器里开了文件，快捷栏换成编辑动作');
     expect(hasSlot('save'), isTrue);
     expect(hasSlot('agent-new-session'), isFalse);
   });
@@ -320,11 +304,7 @@ void main() {
   testWidgets('桌面：没有导航条让位，快捷栏仍夹在顶栏与标签栏之间', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     try {
-      await mount(
-        tester,
-        size: const Size(1280, 800),
-        bottomInset: navBar,
-      );
+      await mount(tester, size: const Size(1280, 800), bottomInset: navBar);
 
       expect(EditorBottomInset.ownsBottomBar, isFalse);
       final body = tester.getRect(
