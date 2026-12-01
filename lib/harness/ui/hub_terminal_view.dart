@@ -12,6 +12,7 @@ import 'package:xterm/xterm.dart';
 
 import '../../remote_control/theme/remote_theme.dart';
 import '../harness_host.dart';
+import '../herdr/herdr_terminal.dart' show HerdrSnapshotTerminal;
 import 'hub_terminal_key_bar.dart';
 
 /// 把解码出来的文本交给终端，并在流结束时报告一次。
@@ -38,9 +39,11 @@ class HubTerminalView extends StatefulWidget {
     required this.channel,
     this.compact = false,
     this.onClosed,
+    this.active = true,
   });
 
   final HarnessTerminalChannel channel;
+  final bool active;
 
   /// 手机端：底部显示按键栏。
   final bool compact;
@@ -55,6 +58,14 @@ class HubTerminalView extends StatefulWidget {
 class _HubTerminalViewState extends State<HubTerminalView> {
   /// 滚动回看行数上限：终端输出可能很长，界面只保留最近的一段。
   static const int _maxLines = 5000;
+  static const int _maxPendingCharacters = 256 * 1024;
+  final List<String> _pending = [];
+  int _pendingCharacters = 0;
+  bool _pendingTrimmed = false;
+  int _binding = 0;
+
+  bool get _suspendable => widget.channel is HerdrSnapshotTerminal &&
+      (widget.channel as HerdrSnapshotTerminal).startOnListen;
 
   late final Terminal _terminal = Terminal(maxLines: _maxLines);
   StreamSubscription<Uint8List>? _raw;
@@ -69,41 +80,103 @@ class _HubTerminalViewState extends State<HubTerminalView> {
     super.initState();
     _terminal.onOutput = _write;
     _terminal.onResize = _resize;
-    _bind(widget.channel);
+    if (widget.active || !_suspendable) _bind(widget.channel);
   }
 
-  void _bind(HarnessTerminalChannel channel) {
+  @override
+  void didUpdateWidget(HubTerminalView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.channel, widget.channel)) {
+      _unbind();
+      _pending.clear();
+      _pendingCharacters = 0;
+      _pendingTrimmed = false;
+      if (widget.active || !_suspendable) _bind(widget.channel);
+    } else if (oldWidget.active && !widget.active && _suspendable) {
+      // Snapshot output is broadcast/replayable. Cancelling the final listener
+      // stops its pane-read timer without detaching or stopping the session.
+      _unbind();
+    } else if (!oldWidget.active && widget.active) {
+      _flushPending();
+      if (_suspendable && _raw == null) _bind(widget.channel);
+    }
+  }
+
+  void _unbind() {
+    _binding++;
     unawaited(_raw?.cancel());
     _raw = null;
     _closeDecoder();
+  }
+
+  void _flushPending() {
+    if (_pendingTrimmed) {
+      _terminal.write('\r\n[隐藏期间的较早终端输出已省略]\r\n');
+    }
+    for (final text in _pending) {
+      _terminal.write(text);
+    }
+    _pending.clear();
+    _pendingCharacters = 0;
+    _pendingTrimmed = false;
+  }
+
+  void _bind(HarnessTerminalChannel channel) {
+    _unbind();
+    final binding = _binding;
     // 自己拼 UTF-8：被拆在两个数据块里的多字节字符也要能完整解出来，
     // 所以用带状态的 chunked 解码器而不是每块单独 convert。
     final decoder = const Utf8Decoder(allowMalformed: true)
         .startChunkedConversion(
           _TerminalSink(
             onText: (text) {
-              if (mounted) _terminal.write(text);
+              if (!mounted || binding != _binding) return;
+              if (widget.active) {
+                _terminal.write(text);
+                return;
+              }
+              var retained = text;
+              if (retained.length > _maxPendingCharacters) {
+                retained = retained.substring(
+                  retained.length - _maxPendingCharacters,
+                );
+                _pendingTrimmed = true;
+              }
+              _pending.add(retained);
+              _pendingCharacters += retained.length;
+              while (_pendingCharacters > _maxPendingCharacters) {
+                _pendingCharacters -= _pending.removeAt(0).length;
+                _pendingTrimmed = true;
+              }
             },
-            onDone: () => widget.onClosed?.call(),
+            onDone: () {},
           ),
         );
     _decoder = decoder;
     _raw = channel.output.listen(
       (bytes) {
+        if (!mounted || binding != _binding) return;
         try {
           decoder.add(bytes);
         } on Object catch (error) {
-          if (!mounted) return;
-          setState(() => _error = '终端输出中断：$error');
+          if (!mounted || binding != _binding) return;
+          _error = '终端输出中断：$error';
+          if (widget.active) setState(() {});
         }
       },
       onError: (Object error) {
-        if (!mounted) return;
-        setState(() => _error = '终端输出中断：$error');
+        if (!mounted || binding != _binding) return;
+        _error = '终端输出中断：$error';
+        if (widget.active) setState(() {});
         widget.onClosed?.call();
       },
       onDone: () {
+        if (!mounted || binding != _binding) return;
+        // Decode completion can append a final replacement character to the
+        // hidden text buffer. Reactivation flushes text even after stream end.
         _closeDecoder();
+        _raw = null;
+        widget.onClosed?.call();
       },
       cancelOnError: false,
     );
@@ -124,6 +197,7 @@ class _HubTerminalViewState extends State<HubTerminalView> {
   }
 
   void _write(String data) {
+    if (!widget.active) return;
     try {
       widget.channel.write(utf8.encode(data));
       if (_error != null && mounted) setState(() => _error = null);
@@ -133,6 +207,7 @@ class _HubTerminalViewState extends State<HubTerminalView> {
   }
 
   void _resize(int columns, int rows, int pixelWidth, int pixelHeight) {
+    if (!widget.active) return;
     try {
       widget.channel.resize(columns, rows);
     } on Object {
@@ -142,9 +217,7 @@ class _HubTerminalViewState extends State<HubTerminalView> {
 
   @override
   void dispose() {
-    unawaited(_raw?.cancel());
-    _raw = null;
-    _closeDecoder();
+    _unbind();
     if (_terminal.onOutput == _write) _terminal.onOutput = null;
     if (_terminal.onResize == _resize) _terminal.onResize = null;
     super.dispose();

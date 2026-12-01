@@ -47,6 +47,7 @@ class HomeAgentsTab extends StatefulWidget {
     this.runtime,
     this.onOpenSession,
     this.onOpenDetails,
+    this.onOpenHerdrWorkspace,
   });
 
   /// 点一行时调用。由首页接到 `openAgentSession`，跳到编辑器并选中会话。
@@ -54,6 +55,9 @@ class HomeAgentsTab extends StatefulWidget {
 
   /// 点详情时调用。由首页接到详情页。
   final void Function(AgentsIndexRow row)? onOpenDetails;
+
+  /// Local PC/tablet workspace entry, supplied by the existing shell owner.
+  final VoidCallback? onOpenHerdrWorkspace;
 
   final AuthStore auth;
   final ProjectStore store;
@@ -144,20 +148,21 @@ class HomeAgentsTabState extends State<HomeAgentsTab> {
     unawaited(_start());
   }
 
-  /// 先读快照，再订阅 hub，最后读内置会话索引。
+  /// Discovery and the small Studio index need not wait for a stale snapshot.
   Future<void> _start() async {
+    _hub.listenAll();
+    _sub = _hub.watchSessions().listen(_onHubSessions);
+    final studio = _loadStudioSessions();
     final cached = await _snapshot.load();
     if (_disposed) return;
     if (cached.isNotEmpty) {
-      setState(() {
-        _stale = cached;
-        _rows = cached;
-      });
+      _stale = cached;
+      // Merge against already-received live lists. A slow cache read must not
+      // overwrite a fresh empty list or newly discovered sessions.
+      _rebuild();
     }
-    _hub.listenAll();
-    _sub = _hub.watchSessions().listen(_onHubSessions);
     unawaited(_attachRemoteHost());
-    await _loadStudioSessions();
+    await studio;
   }
 
   /// 接上已绑定的电脑。
@@ -448,6 +453,18 @@ class HomeAgentsTabState extends State<HomeAgentsTab> {
                   Expanded(
                     child: Text('Agents', style: theme.textTheme.titleSmall),
                   ),
+                  if (widget.onOpenHerdrWorkspace != null)
+                    IconButton(
+                      key: const ValueKey('agents-workbench-herdr'),
+                      tooltip: 'Herdr 工作区',
+                      constraints: const BoxConstraints(
+                        minWidth: 44,
+                        minHeight: 44,
+                      ),
+                      padding: EdgeInsets.zero,
+                      icon: const Icon(Icons.dashboard_outlined, size: 20),
+                      onPressed: widget.onOpenHerdrWorkspace,
+                    ),
                   IconButton(
                     key: const ValueKey('agents-workbench-refresh'),
                     tooltip: MaterialLocalizations.of(

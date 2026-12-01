@@ -10,7 +10,9 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../../agent_ui/models/agent_session_identity.dart';
 import '../harness_host.dart';
+import 'exact_local_transcript.dart';
 import 'live_log_follower.dart';
 import 'log_reader_factory.dart';
 import 'provider_registry.dart';
@@ -36,6 +38,13 @@ class _LogEntry {
     capabilities: const <HarnessCapability>{HarnessCapability.transcript},
     updatedAt: ref.updatedAt,
     sourceRef: ref.filePath,
+    source: ref.source ??
+        HarnessSessionSource(
+          agent: ref.providerId,
+          kind: 'file',
+          source: 'local',
+          value: ref.filePath,
+        ),
   );
 }
 
@@ -222,8 +231,311 @@ class _LogSessionHandle implements HarnessSessionHandle {
   }
 }
 
+/// A tracked read-only lease. Its release never reaches a cached handle.
+class _LocalTranscriptView implements LocalTranscriptSessionHandle {
+  _LocalTranscriptView(this._lease, this._onRelease);
+
+  final LocalTranscriptSessionHandle _lease;
+  final void Function(HarnessSessionHandle) _onRelease;
+  bool _released = false;
+
+  @override
+  HarnessSessionInfo get info => _lease.info;
+  @override
+  ValueListenable<HarnessSessionStatus> get status => _lease.status;
+  @override
+  AgentSessionIdentity get sessionIdentity => _lease.sessionIdentity;
+  @override
+  Stream<TranscriptEvent>? get transcript => _lease.transcript;
+  @override
+  HarnessTerminalChannel? get terminal => null;
+  @override
+  bool get hasEarlier => _lease.hasEarlier;
+  @override
+  String? get beforeCursor => _lease.beforeCursor;
+  @override
+  Future<HarnessTranscriptPage> readTranscriptPage({
+    int limit = 80,
+    String? beforeCursor,
+  }) => _lease.readTranscriptPage(limit: limit, beforeCursor: beforeCursor);
+  @override
+  Future<HarnessTranscriptPage> loadEarlier() => _lease.loadEarlier();
+  @override
+  void setViewActive(bool active) => _lease.setViewActive(active);
+  @override
+  Future<void> sendPrompt(String text) => _lease.sendPrompt(text);
+  @override
+  Future<void> reply(HarnessReply reply) => _lease.reply(reply);
+  @override
+  Future<void> stop() => _lease.stop();
+  @override
+  Future<void> detach() async {
+    if (_released) return;
+    _released = true;
+    try {
+      await _lease.detach();
+    } finally {
+      _onRelease(this);
+    }
+  }
+}
+
+/// An independent view of an existing mux process. Discovery, when needed for
+/// a Studio-launched PTY, belongs only to this view. Once a file is known, all
+/// page/live reads use a private exact lease instead of the editor's follower.
+class _LiveSessionView extends _LiveSessionHandle
+    implements
+        HarnessBoundSessionHandle,
+        HarnessPagedTranscriptHandle,
+        HarnessSessionActivityHandle {
+  _LiveSessionView(
+    MuxSession session, {
+    required bool hasTranscript,
+    required LiveLogFollower? Function() createFollower,
+    LiveLogFollower? knownFollower,
+    Future<void> Function(_LiveSessionHandle handle)? onRelease,
+  }) : _createFollower = createFollower,
+       _knownFollower = knownFollower,
+       super(session, hasTranscript: hasTranscript, onRelease: onRelease);
+
+  final LiveLogFollower? Function() _createFollower;
+  LiveLogFollower? _knownFollower;
+  LiveLogFollower? _discovery;
+  ExactLocalTranscriptLease? _lease;
+  Future<ExactLocalTranscriptLease?>? _binding;
+  StreamController<TranscriptEvent>? _viewEvents;
+  StreamSubscription<TranscriptEvent>? _subscription;
+  Timer? _discoveryTimer;
+  int _viewGeneration = 0;
+  bool _active = true;
+  bool _paused = false;
+  bool _released = false;
+
+  @override
+  AgentSessionIdentity get sessionIdentity => AgentSessionIdentity(
+    hostId: LocalHarnessHost.hostId,
+    providerId: _session.providerId,
+    sessionId: _session.id,
+    sourceKind: 'pty',
+    sourceRef: _session.id,
+  );
+
+  @override
+  Stream<TranscriptEvent>? get transcript {
+    if (!_hasTranscript) return null;
+    if (_released) return const Stream<TranscriptEvent>.empty();
+    return (_viewEvents ??= StreamController<TranscriptEvent>(
+      onListen: _resume,
+      onPause: () {
+        _paused = true;
+        _suspend();
+      },
+      onResume: () {
+        _paused = false;
+        _resume();
+      },
+      onCancel: _suspend,
+    )).stream;
+  }
+
+  @override
+  HarnessTerminalChannel? get terminal => _released ? null : super.terminal;
+
+  bool get _visible => !_released && _active && !_paused;
+  bool get _following => _visible && (_viewEvents?.hasListener ?? false);
+
+  Future<ExactLocalTranscriptLease?> _ensureLease() {
+    if (_released) {
+      return Future.error(StateError('Local view has been released.'));
+    }
+    final lease = _lease;
+    if (lease != null) return Future.value(lease);
+    if (!_hasTranscript || !_visible) return Future.value(null);
+    return _binding ??= Future<ExactLocalTranscriptLease?>.microtask(_bind);
+  }
+
+  Future<ExactLocalTranscriptLease?> _bind() async {
+    final generation = _viewGeneration;
+    try {
+      if (!_visible) return null;
+      var follower = _knownFollower;
+      var path = follower?.logPath;
+      if (path == null) {
+        follower = _discovery ??= _createFollower();
+        // Discovery is legacy PTY binding only, never an exact-source fallback.
+        // This private follower has no timer: only a visible view requests a
+        // bounded poll. The terminal itself opened before any log I/O.
+        await follower?.poll();
+        path = follower?.logPath;
+      }
+      if (_released ||
+          !_visible ||
+          generation != _viewGeneration ||
+          path == null ||
+          follower == null) {
+        _scheduleDiscovery();
+        return null;
+      }
+      final source = HarnessSessionSource(
+        agent: _session.providerId,
+        kind: 'file',
+        source: 'local',
+        value: path,
+      );
+      final reader = createLogReader(
+        providerId: follower.reader.providerId,
+        format: follower.reader.format,
+        rootPath: File(path).parent.path,
+        source: source,
+      );
+      if (reader == null) {
+        throw StateError('The local transcript format has no reader.');
+      }
+      final lease = ExactLocalTranscriptLease(
+        reader: reader,
+        source: source,
+        filePath: path,
+        info: info,
+      );
+      _lease = lease;
+      _knownFollower = null;
+      _discoveryTimer?.cancel();
+      _discoveryTimer = null;
+      final discovery = _discovery;
+      _discovery = null;
+      if (discovery != null) unawaited(discovery.stop());
+      lease.setViewActive(_following);
+      _connectStream();
+      return lease;
+    } finally {
+      _binding = null;
+      if (!_following && _lease == null) _suspend();
+    }
+  }
+
+  void _connectStream() {
+    final lease = _lease;
+    if (!_following || lease == null || _subscription != null) return;
+    _subscription = lease.transcript.listen(
+      (event) {
+        if (!_released) _viewEvents?.add(event);
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        if (!_released) _viewEvents?.addError(error, stackTrace);
+      },
+      onDone: () {
+        if (!_released) {
+          final events = _viewEvents;
+          if (events != null && !events.isClosed) unawaited(events.close());
+        }
+      },
+    );
+  }
+
+  void _scheduleDiscovery() {
+    if (!_following || _discoveryTimer != null || _lease != null) return;
+    _discoveryTimer = Timer(const Duration(seconds: 2), () {
+      _discoveryTimer = null;
+      _resume();
+    });
+  }
+
+  void _resume() {
+    if (!_following) return;
+    _lease?.setViewActive(true);
+    _connectStream();
+    unawaited(_tryBind());
+  }
+
+  Future<void> _tryBind() async {
+    try {
+      await _ensureLease();
+    } on Object catch (error, stackTrace) {
+      if (!_released) _viewEvents?.addError(error, stackTrace);
+    } finally {
+      _scheduleDiscovery();
+    }
+  }
+
+  void _suspend() {
+    _viewGeneration++;
+    _discoveryTimer?.cancel();
+    _discoveryTimer = null;
+    _lease?.setViewActive(false);
+    final discovery = _discovery;
+    _discovery = null;
+    if (discovery != null) unawaited(discovery.stop());
+  }
+
+  @override
+  void setViewActive(bool active) {
+    if (_released) return;
+    _active = active;
+    if (active) {
+      _resume();
+    } else {
+      _suspend();
+    }
+  }
+
+  @override
+  bool get hasEarlier => _lease?.hasEarlier ?? false;
+  @override
+  String? get beforeCursor => _lease?.beforeCursor;
+  @override
+  Future<HarnessTranscriptPage> readTranscriptPage({
+    int limit = 80,
+    String? beforeCursor,
+  }) async {
+    if (limit < 1 || limit > 200) {
+      throw RangeError.range(limit, 1, 200, 'limit');
+    }
+    final lease = await _ensureLease();
+    if (_released) throw StateError('Local view has been released.');
+    if (lease == null) {
+      if (beforeCursor != null) {
+        throw const FormatException('No bound local transcript.');
+      }
+      return const HarnessTranscriptPage(events: <TranscriptEvent>[]);
+    }
+    return lease.readTranscriptPage(limit: limit, beforeCursor: beforeCursor);
+  }
+  @override
+  Future<HarnessTranscriptPage> loadEarlier() async {
+    final lease = await _ensureLease();
+    if (_released) throw StateError('Local view has been released.');
+    if (lease == null) {
+      return const HarnessTranscriptPage(events: <TranscriptEvent>[]);
+    }
+    return lease.loadEarlier();
+  }
+
+  @override
+  Future<void> detach() async {
+    if (_released) return;
+    _released = true;
+    _suspend();
+    await super.detach();
+    final subscription = _subscription;
+    _subscription = null;
+    await subscription?.cancel();
+    await _lease?.detach();
+    final events = _viewEvents;
+    if (events != null && !events.isClosed) unawaited(events.close());
+  }
+
+  @override
+  Future<void> stop() async {
+    try {
+      await super.stop();
+    } finally {
+      await detach();
+    }
+  }
+}
+
 /// 本机主机实现。
-class LocalHarnessHost implements HarnessHost {
+class LocalHarnessHost implements HarnessHost, HarnessSessionViewHost {
   LocalHarnessHost({
     ProviderRegistry? registry,
     StudioMux? mux,
@@ -266,6 +578,7 @@ class LocalHarnessHost implements HarnessHost {
       <String, _LiveSessionHandle>{};
   final Map<String, _LogSessionHandle> _logHandles =
       <String, _LogSessionHandle>{};
+  final Set<HarnessSessionHandle> _viewHandles = <HarnessSessionHandle>{};
 
   List<HarnessSessionInfo> _latest = const <HarnessSessionInfo>[];
 
@@ -377,6 +690,102 @@ class LocalHarnessHost implements HarnessHost {
     return handle;
   }
 
+  /// Opens a fresh lease without returning or releasing a legacy cached view.
+  @override
+  Future<HarnessSessionHandle> openView(String sessionId) async {
+    if (_disposed) throw StateError('Local host has been disposed.');
+    await _ensureStarted();
+    if (_disposed) throw StateError('Local host has been disposed.');
+    final live = _mux?.sessionFor(sessionId);
+    if (live != null) {
+      final handle = _LiveSessionView(
+        live,
+        hasTranscript: _hasTranscriptProvider(live.providerId),
+        knownFollower: _followers[sessionId],
+        createFollower: () => _startFollower(
+          live.providerId,
+          live.workingDirectory,
+          since: live.startedAt,
+          start: false,
+        ),
+        onRelease: (released) async {
+          _viewHandles.remove(released);
+        },
+      );
+      _viewHandles.add(handle);
+      return handle;
+    }
+    var entry = _logEntries[sessionId];
+    if (entry == null) {
+      await refreshLogSessions();
+      entry = _logEntries[sessionId];
+    }
+    if (_disposed) throw StateError('Local host has been disposed.');
+    if (entry == null) throw StateError('会话不存在：$sessionId');
+    final file = await File(entry.ref.filePath).open(mode: FileMode.read);
+    await file.close();
+    if (_disposed) throw StateError('Local host has been disposed.');
+    final source = entry.info.source!;
+    final reader = createLogReader(
+      providerId: entry.reader.providerId,
+      format: entry.reader.format,
+      rootPath: File(entry.ref.filePath).parent.path,
+      source: source,
+    );
+    if (reader == null) {
+      throw StateError('The local transcript format has no reader.');
+    }
+    final lease = ExactLocalTranscriptLease(
+      reader: reader,
+      source: source,
+      filePath: entry.ref.filePath,
+      info: entry.info,
+    );
+    return _trackTranscript(lease);
+  }
+
+  /// Opens an externally supplied opaque binding. Unsupported sources return
+  /// null; a supported source's resolution/read errors remain visible.
+  Future<LocalTranscriptSessionHandle?> openExactSource(
+    HarnessSessionSource source,
+  ) async {
+    if (_disposed) throw StateError('Local host has been disposed.');
+    final lease = await openExactLocalTranscript(
+      source: source,
+      info: HarnessSessionInfo(
+        id: AgentSessionIdentity(
+          hostId: hostId,
+          providerId: source.agent,
+          sessionId: source.value,
+          sourceKind: source.kind,
+          sourceRef: source.source,
+        ).key,
+        hostId: hostId,
+        providerId: source.agent,
+        title: source.agent,
+        status: HarnessSessionStatus.unknown,
+        capabilities: const <HarnessCapability>{HarnessCapability.transcript},
+        sourceRef: source.value,
+        source: source,
+      ),
+    );
+    if (_disposed) {
+      await lease?.detach();
+      throw StateError('Local host has been disposed.');
+    }
+    return lease == null ? null : _trackTranscript(lease);
+  }
+
+  LocalTranscriptSessionHandle _trackTranscript(
+    LocalTranscriptSessionHandle lease,
+  ) {
+    final handle = _LocalTranscriptView(lease, (released) {
+      _viewHandles.remove(released);
+    });
+    _viewHandles.add(handle);
+    return handle;
+  }
+
   @override
   Future<HarnessSessionHandle> launch(HarnessLaunchRequest request) async {
     if (!_supported) {
@@ -437,6 +846,7 @@ class LocalHarnessHost implements HarnessHost {
     String providerId,
     String cwd, {
     DateTime? since,
+    bool start = true,
   }) {
     final format = _registry.byId(providerId)?.spec.logFormat;
     if (format == null) return null;
@@ -451,7 +861,7 @@ class LocalHarnessHost implements HarnessHost {
       workingDirectory: cwd,
       since: since ?? DateTime.now(),
     );
-    follower.start();
+    if (start) follower.start();
     return follower;
   }
 
@@ -504,6 +914,10 @@ class LocalHarnessHost implements HarnessHost {
     _refreshTimer = null;
     await _muxEvents?.cancel();
     _muxEvents = null;
+    for (final handle in _viewHandles.toList()) {
+      await handle.detach();
+    }
+    _viewHandles.clear();
     for (final follower in _followers.values) {
       await follower.stop();
     }

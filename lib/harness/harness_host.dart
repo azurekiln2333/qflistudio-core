@@ -6,6 +6,100 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../agent_ui/models/agent_conversation_event.dart';
+import '../agent_ui/models/agent_session_identity.dart';
+
+@immutable
+class HarnessSessionSource {
+  const HarnessSessionSource({
+    required this.agent,
+    required this.kind,
+    required this.source,
+    required this.value,
+  });
+
+  /// Provider/agent name as supplied by the source (for example `pi`).
+  final String agent;
+
+  /// Opaque source kind. Herdr preserves its `agent_session.kind` verbatim.
+  final String kind;
+
+  /// Opaque source identity. Herdr preserves `agent_session.source` verbatim.
+  final String source;
+
+  /// Opaque source value. For local JSONL this is the exact file path.
+  final String value;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is HarnessSessionSource &&
+          agent == other.agent &&
+          kind == other.kind &&
+          source == other.source &&
+          value == other.value;
+
+  @override
+  int get hashCode => Object.hash(agent, kind, source, value);
+}
+
+/// Additive capability for a host whose view owns an independent lease.
+abstract class HarnessSessionViewHost {
+  Future<HarnessSessionHandle> openView(String sessionId);
+}
+
+/// Exact binding exposed by a leased or structured transcript handle.
+abstract class HarnessBoundSessionHandle {
+  AgentSessionIdentity get sessionIdentity;
+}
+
+/// Lets retained views tell a host whether visible work is needed.
+abstract class HarnessSessionActivityHandle {
+  void setViewActive(bool active);
+}
+
+@immutable
+class HarnessTranscriptPage {
+  const HarnessTranscriptPage({
+    required this.events,
+    this.beforeCursor,
+    this.hasEarlier = false,
+  });
+
+  /// Events are source-ordered, oldest to newest, and retain raw approvals.
+  final List<TranscriptEvent> events;
+
+  /// Opaque exclusive cursor scoped to the exact session identity.
+  final String? beforeCursor;
+
+  /// True only when another bounded page is available before this page.
+  final bool hasEarlier;
+}
+
+/// Additive bounded transcript API used by the standalone local view.
+abstract class HarnessPagedTranscriptHandle {
+  bool get hasEarlier;
+  String? get beforeCursor;
+
+  /// Reads the recent tail when [beforeCursor] is null, or one earlier page.
+  Future<HarnessTranscriptPage> readTranscriptPage({
+    int limit = 80,
+    String? beforeCursor,
+  });
+
+  /// Loads exactly the page before the current exclusive cursor.
+  Future<HarnessTranscriptPage> loadEarlier();
+}
+
+/// Public exact local transcript handle returned by exact-source adapters.
+abstract class LocalTranscriptSessionHandle
+    implements
+        HarnessSessionHandle,
+        HarnessPagedTranscriptHandle,
+        HarnessBoundSessionHandle,
+        HarnessSessionActivityHandle {}
+
+
 enum HarnessHostKind { local, remote, studio }
 
 enum HarnessHostState { offline, connecting, online, unsupported }
@@ -44,6 +138,7 @@ class HarnessSessionInfo {
     this.cwd,
     this.updatedAt,
     this.sourceRef,
+    this.source,
   });
 
   final String id;
@@ -57,6 +152,9 @@ class HarnessSessionInfo {
 
   /// Host-private reference: Herdr pane id, log file path, PTY id, ...
   final String? sourceRef;
+
+  /// Exact opaque source tuple when the host can provide one.
+  final HarnessSessionSource? source;
 }
 
 @immutable
@@ -87,6 +185,7 @@ class TranscriptEvent {
     this.at,
     this.requestId,
     this.options = const [],
+    this.conversationEvent,
   });
 
   final String id;
@@ -95,6 +194,9 @@ class TranscriptEvent {
   final DateTime? at;
   final String? requestId;
   final List<String> options;
+
+  /// Rich provider-neutral projection. Null keeps legacy transcript behavior.
+  final AgentConversationEvent? conversationEvent;
 }
 
 @immutable

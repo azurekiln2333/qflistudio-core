@@ -7,13 +7,18 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:path/path.dart' as p;
 
+import '../../agent_ui/models/agent_conversation_event.dart';
 import '../harness_host.dart';
 import 'harness_provider.dart';
 
-/// 单行字符上限。超过的行多半是内联附件，直接跳过。
+part 'transcript_cursor_engine.dart';
+
+/// Maximum retained bytes for a single record. Larger payloads are represented
+/// explicitly instead of silently disappearing from the transcript.
 const int kLogMaxLineChars = 256 * 1024;
 
 /// 默认的尾部窗口大小。
@@ -36,6 +41,7 @@ class LogSessionRef {
     this.workingDirectory,
     this.lastRole,
     this.pendingRequestId,
+    this.source,
   });
 
   final String providerId;
@@ -53,6 +59,9 @@ class LogSessionRef {
   /// 最后一条事件是待回复的请求时，它的 requestId。
   final String? pendingRequestId;
 
+  /// Exact source tuple, never inferred from a title or working directory.
+  final HarnessSessionSource? source;
+
   /// 由尾部状态推断的会话状态。
   HarnessSessionStatus get status {
     if (pendingRequestId != null) return HarnessSessionStatus.blocked;
@@ -69,38 +78,7 @@ class LogSessionRef {
   String get displayTitle => title.trim().isEmpty ? '历史会话' : title.trim();
 }
 
-/// 会话日志读取器。
-abstract class TranscriptLogReader {
-  const TranscriptLogReader({
-    required this.providerId,
-    required this.format,
-    required this.rootPath,
-  });
-
-  final String providerId;
-  final HarnessLogFormat format;
-
-  /// 日志根目录的绝对路径。
-  final String rootPath;
-
-  /// 最近的会话，按修改时间倒序。
-  Future<List<LogSessionRef>> listSessions({int maxSessions = 40});
-
-  /// 读取一个文件的尾部事件。
-  Future<List<TranscriptEvent>> read(
-    String filePath, {
-    int maxEvents = 400,
-    int maxBytes = kLogTailBytes,
-  });
-
-  /// 读取失败时的诊断信息，供设置页显示。不包含日志内容。
-  List<String> get warnings => const <String>[];
-}
-
-/// 读取 jsonl 文件末尾的若干字节并切行。
-///
-/// 从中间开始读时第一行可能是半行，丢弃它。文件不存在或读取失败时返回
-/// 空列表。
+/// Legacy bounded discovery helpers. Exact views use the cursor engine.
 Future<List<String>> readJsonlTail(
   String path, {
   int maxBytes = kLogTailBytes,
@@ -119,9 +97,10 @@ Future<List<String>> readJsonlTail(
 /// 偏移用于生成稳定的事件 id：尾部窗口滑动后下标会变，字节偏移不会（日志
 /// 只追加不重写），因此同一条消息重读后 id 仍然一样。
 class JsonlLine {
-  const JsonlLine({required this.text, required this.offset});
+  const JsonlLine({required this.text, required this.offset, this.endOffset});
 
   final String text;
+  final int? endOffset;
 
   /// 该行第一个字节在文件中的绝对偏移。
   final int offset;
@@ -231,6 +210,7 @@ List<File> recentJsonlFiles(
 }) {
   if (!root.existsSync()) return const <File>[];
   final files = <File>[];
+  final modified = <String, DateTime>{};
   void walk(Directory directory, int depth) {
     if (depth > maxDepth) return;
     List<FileSystemEntity> entries;
@@ -244,12 +224,13 @@ List<File> recentJsonlFiles(
         walk(entry, depth + 1);
       } else if (entry is File && entry.path.endsWith('.jsonl')) {
         files.add(entry);
+        modified[entry.path] = _modified(entry);
       }
     }
   }
 
   walk(root, 0);
-  files.sort((File a, File b) => _modified(b).compareTo(_modified(a)));
+  files.sort((File a, File b) => modified[b.path]!.compareTo(modified[a.path]!));
   return files.length > maxSessions ? files.sublist(0, maxSessions) : files;
 }
 

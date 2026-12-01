@@ -7,6 +7,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../chat/composer_state.dart';
+import '../../shell/retained_session_body.dart';
 import '../harness_host.dart';
 import '../hub/harness_hub.dart';
 import 'hub_chat_view.dart';
@@ -21,10 +23,18 @@ class HubSessionView extends StatefulWidget {
     required this.session,
     this.compact = false,
     this.onClose,
+    this.independent = false,
+    this.active = true,
+    this.composer,
   });
 
   final HarnessHub hub;
   final HarnessSessionInfo session;
+
+  /// Independent local views require an owner-scoped openView lease.
+  final bool independent;
+  final bool active;
+  final ComposerState? composer;
 
   /// 手机端：顶部显示返回、终端底部显示按键栏。
   final bool compact;
@@ -37,11 +47,32 @@ class HubSessionView extends StatefulWidget {
 }
 
 class _HubSessionViewState extends State<HubSessionView> {
+  static final Expando<Object> _legacyOwners = Expando<Object>();
+  final Object _owner = Object();
   HarnessSessionHandle? _handle;
   Object? _error;
   int _openToken = 0;
   int _tab = 0;
   bool _busy = false;
+  bool _opening = false;
+  bool _terminalVisited = false;
+  bool _parentActive = true;
+
+  void _syncActivity() {
+    final handle = _handle;
+    if (handle case final HarnessSessionActivityHandle activity) {
+      if (widget.independent || identical(_legacyOwners[handle], _owner)) {
+        activity.setViewActive(widget.active && _parentActive);
+      }
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _parentActive = TickerMode.of(context);
+    _syncActivity();
+  }
 
   @override
   void initState() {
@@ -54,32 +85,58 @@ class _HubSessionViewState extends State<HubSessionView> {
 
   /// 这个会话已经是 hub 的当前视图时，同步拿它的句柄。
   bool _adoptActiveHandle() {
+    if (widget.independent) return false;
     final active = widget.hub.activeHandle;
     if (active == null ||
         active.info.id != widget.session.id ||
-        active.info.hostId != widget.session.hostId) {
+        active.info.hostId != widget.session.hostId ||
+        active.info.providerId != widget.session.providerId ||
+        active.info.sourceRef != widget.session.sourceRef) {
       return false;
     }
     _handle = active;
+    _legacyOwners[active] = _owner;
     return true;
   }
 
   @override
   void didUpdateWidget(HubSessionView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.session.id != widget.session.id ||
-        oldWidget.session.hostId != widget.session.hostId) {
+    if (!identical(oldWidget.hub, widget.hub) ||
+        oldWidget.independent != widget.independent ||
+        oldWidget.session.id != widget.session.id ||
+        oldWidget.session.hostId != widget.session.hostId ||
+        oldWidget.session.providerId != widget.session.providerId ||
+        oldWidget.session.sourceRef != widget.session.sourceRef) {
+      _openToken++;
+      _opening = false;
+      final previous = _handle;
+      _handle = null;
+      _error = null;
+      _busy = false;
       _tab = 0;
+      _terminalVisited = false;
+      if (previous != null) {
+        final hub = oldWidget.hub;
+        final independent = oldWidget.independent;
+        scheduleMicrotask(() => _release(hub, previous, independent));
+      }
       if (_adoptActiveHandle()) {
-        setState(() {});
+        _syncActivity();
         return;
       }
       unawaited(_open());
     }
+    _syncActivity();
   }
 
   Future<void> _open() async {
+    if (_opening) return;
+    _opening = true;
     final token = ++_openToken;
+    final hub = widget.hub;
+    final session = widget.session;
+    final independent = widget.independent;
     // 第一帧不需要 setState：两个字段本来就是空的，重建也是同一棵树。
     // 重新打开（重试、换会话）时才要把旧状态清掉。
     if (_error != null || _handle != null) {
@@ -89,32 +146,93 @@ class _HubSessionViewState extends State<HubSessionView> {
       });
     }
     try {
-      final handle = await widget.hub.openSession(widget.session);
-      if (!mounted || token != _openToken) return;
+      final HarnessSessionHandle handle;
+      if (independent) {
+        final host = hub.hostById(session.hostId);
+        if (host case final HarnessSessionViewHost viewHost) {
+          handle = await viewHost.openView(session.id);
+        } else {
+          throw UnsupportedError('此主机不支持独立会话视图');
+        }
+      } else {
+        handle = await hub.openSession(session);
+      }
+      if (independent &&
+          (handle.info.hostId != session.hostId ||
+              handle.info.id != session.id ||
+              handle.info.providerId != session.providerId ||
+              (session.sourceRef != null &&
+                  handle.info.sourceRef != session.sourceRef))) {
+        await _release(hub, handle, true);
+        throw StateError('会话来源已改变，请重新选择');
+      }
+      if (!mounted || token != _openToken) {
+        // An independent result is our lease. A legacy cached result may
+        // already belong to a newer mounted view, so never claim it here.
+        if (independent) await _release(hub, handle, true);
+        return;
+      }
+      if (!independent) _legacyOwners[handle] = _owner;
       setState(() => _handle = handle);
+      _syncActivity();
     } on Object catch (error) {
       if (!mounted || token != _openToken) return;
       setState(() => _error = error);
+    } finally {
+      if (token == _openToken) _opening = false;
+    }
+  }
+
+  Future<void> _release(
+    HarnessHub hub,
+    HarnessSessionHandle handle,
+    bool independent,
+  ) async {
+    try {
+      if (independent) {
+        if (handle case final HarnessSessionActivityHandle activity) {
+          activity.setViewActive(false);
+        }
+        await handle.detach();
+      } else if (identical(_legacyOwners[handle], _owner) &&
+          identical(hub.activeHandle, handle)) {
+        _legacyOwners[handle] = null;
+        await hub.closeActiveSession();
+      }
+    } on Object {
+      // Releasing this view must not stop a session or close another owner.
     }
   }
 
   @override
   void dispose() {
-    // 只释放视图。会话本身留在主机上，重新打开能接上。
-    //
-    // 放到微任务里：dispose 期间不能触发上层重建。
-    final active = widget.hub.activeSession;
-    if (active != null &&
-        active.id == widget.session.id &&
-        active.hostId == widget.session.hostId) {
-      scheduleMicrotask(() => widget.hub.closeActiveSession());
+    _openToken++;
+    final handle = _handle;
+    final hub = widget.hub;
+    final independent = widget.independent;
+    if (handle != null) {
+      scheduleMicrotask(() => _release(hub, handle, independent));
     }
     super.dispose();
   }
 
   Future<void> _close() async {
-    await widget.hub.closeActiveSession();
-    widget.onClose?.call();
+    final token = ++_openToken;
+    final handle = _handle;
+    _handle = null;
+    if (handle != null) {
+      await _release(widget.hub, handle, widget.independent);
+    }
+    if (!mounted || token != _openToken) return;
+    final onClose = widget.onClose;
+    if (onClose != null) {
+      onClose();
+    } else {
+      setState(() {
+        _busy = false;
+        _error = StateError('此视图已关闭，会话继续运行');
+      });
+    }
   }
 
   /// 结束会话前必须确认。按钮文案说明后果，默认动作是取消。
@@ -145,17 +263,19 @@ class _HubSessionViewState extends State<HubSessionView> {
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted || !identical(_handle, handle)) return;
     setState(() => _busy = true);
     try {
       await handle.stop();
-      await widget.hub.closeActiveSession();
-      widget.onClose?.call();
+      if (!mounted || !identical(_handle, handle)) return;
+      await _close();
     } on Object catch (error) {
-      if (!mounted) return;
+      if (!mounted || !identical(_handle, handle)) return;
       setState(() => _error = error);
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && identical(_handle, handle)) {
+        setState(() => _busy = false);
+      }
     }
   }
 
@@ -196,8 +316,12 @@ class _HubSessionViewState extends State<HubSessionView> {
               ),
       );
     }
-    final hasTranscript = handle.transcript != null;
-    final hasTerminal = handle.terminal != null;
+    final active = widget.active && TickerMode.of(context);
+    final capabilities = handle.info.capabilities;
+    final hasTranscript = capabilities.contains(HarnessCapability.transcript);
+    final hasTerminal = capabilities.contains(HarnessCapability.terminal);
+    final terminalVisited = _terminalVisited || !hasTranscript;
+    final terminal = hasTerminal && terminalVisited ? handle.terminal : null;
     // 标签和内容是同一份列表，索引不会错位。
     final pages = <({String label, Widget body})>[
       if (hasTranscript)
@@ -206,20 +330,32 @@ class _HubSessionViewState extends State<HubSessionView> {
           // 结束会话的确认在 _confirmStop 里做，输入卡片只把点击转过来。
           body: HubChatView(
             handle: handle,
-            onStop: _busy ? null : () => unawaited(_confirmStop()),
+            composer: widget.composer,
+            visible: active && _tab == 0,
+            onStop: _busy ||
+                    !handle.info.capabilities.contains(HarnessCapability.stop)
+                ? null
+                : () => unawaited(_confirmStop()),
           ),
         ),
       if (hasTerminal)
         (
           label: '终端',
-          body: HubTerminalView(
-            channel: handle.terminal!,
-            compact: widget.compact,
-          ),
+          body: !terminalVisited
+              ? const SizedBox.shrink()
+              : terminal == null
+              ? const Center(child: Text('终端视图已关闭，会话记录仍可查看。'))
+              : HubTerminalView(
+                  channel: terminal,
+                  compact: widget.compact,
+                  active: active && (!hasTranscript || _tab > 0),
+                ),
         ),
     ];
     final index = pages.isEmpty ? 0 : _tab.clamp(0, pages.length - 1);
-    return ValueListenableBuilder<HarnessSessionStatus>(
+    return TickerMode(
+      enabled: active,
+      child: ValueListenableBuilder<HarnessSessionStatus>(
       valueListenable: handle.status,
       builder: (context, status, _) {
         return Column(
@@ -239,14 +375,22 @@ class _HubSessionViewState extends State<HubSessionView> {
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                     )
-                  : IndexedStack(
-                      index: index,
-                      children: [for (final page in pages) page.body],
+                  : Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        for (var i = 0; i < pages.length; i++)
+                          RetainedSessionBody(
+                            key: ValueKey(pages[i].label),
+                            active: active && i == index,
+                            child: pages[i].body,
+                          ),
+                      ],
                     ),
             ),
           ],
         );
       },
+      ),
     );
   }
 
@@ -328,7 +472,10 @@ class _HubSessionViewState extends State<HubSessionView> {
       padding: const EdgeInsets.symmetric(horizontal: 2),
       child: TextButton(
         key: ValueKey('hub-tab-$index'),
-        onPressed: () => setState(() => _tab = index),
+        onPressed: () => setState(() {
+          _tab = index;
+          if (index > 0) _terminalVisited = true;
+        }),
         style: TextButton.styleFrom(
           foregroundColor: _tab == index
               ? Theme.of(context).colorScheme.primary

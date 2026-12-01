@@ -6,7 +6,11 @@ import '../harness/harness_host.dart';
 import '../harness/hub/agents_index.dart';
 import '../harness/hub/harness_hub.dart';
 import '../harness/ui/hub_chat_view.dart';
+import '../store/auth_store.dart';
+import '../store/project_store.dart';
+import '../store/settings_store.dart';
 import 'large_screen_controller.dart';
+import 'workbench_local_session_view.dart';
 
 /// Center-area chat for an Agent session that has no usable editor project.
 ///
@@ -18,8 +22,16 @@ class WorkbenchSessionView extends StatefulWidget {
     required this.row,
     required this.hub,
     required this.onClose,
+    this.independent = false,
+    this.auth,
+    this.store,
+    this.settings,
   });
 
+  final bool independent;
+  final AuthStore? auth;
+  final ProjectStore? store;
+  final SettingsStore? settings;
   final AgentsIndexRow row;
   final HarnessHub hub;
   final VoidCallback onClose;
@@ -29,6 +41,8 @@ class WorkbenchSessionView extends StatefulWidget {
 }
 
 class _WorkbenchSessionViewState extends State<WorkbenchSessionView> {
+  static final Expando<Object> _owners = Expando<Object>();
+  final Object _owner = Object();
   HarnessSessionHandle? _handle;
   Object? _error;
   int _openGeneration = 0;
@@ -38,14 +52,24 @@ class _WorkbenchSessionViewState extends State<WorkbenchSessionView> {
   @override
   void initState() {
     super.initState();
-    unawaited(_open());
+    if (!widget.independent) unawaited(_open());
   }
 
   @override
   void didUpdateWidget(WorkbenchSessionView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.hub == widget.hub &&
-        oldWidget.row.rowKey == widget.row.rowKey) {
+    if (widget.independent) {
+      _openGeneration++;
+      final previous = _handle;
+      _handle = null;
+      if (previous != null) {
+        scheduleMicrotask(() => _releaseHandle(oldWidget.hub, previous));
+      }
+      return;
+    }
+    if (!oldWidget.independent && oldWidget.hub == widget.hub &&
+        oldWidget.row.rowKey == widget.row.rowKey &&
+        oldWidget.row.session.sourceRef == widget.row.session.sourceRef) {
       return;
     }
     final oldHandle = _handle;
@@ -85,9 +109,12 @@ class _WorkbenchSessionViewState extends State<WorkbenchSessionView> {
       _opening = pending;
       final handle = await pending;
       if (!mounted || _closed || generation != _openGeneration) {
-        await _releaseHandle(hub, handle);
+        if (_owners[handle] == null && identical(hub.activeHandle, handle)) {
+          await hub.closeActiveSession();
+        }
         return;
       }
+      _owners[handle] = _owner;
       setState(() => _handle = handle);
     } on Object catch (error) {
       if (!mounted || generation != _openGeneration) return;
@@ -101,7 +128,11 @@ class _WorkbenchSessionViewState extends State<WorkbenchSessionView> {
     HarnessHub hub,
     HarnessSessionHandle handle,
   ) async {
-    if (identical(hub.activeHandle, handle)) await hub.closeActiveSession();
+    if (identical(_owners[handle], _owner) &&
+        identical(hub.activeHandle, handle)) {
+      _owners[handle] = null;
+      await hub.closeActiveSession();
+    }
   }
 
   Future<void> _close() async {
@@ -129,6 +160,16 @@ class _WorkbenchSessionViewState extends State<WorkbenchSessionView> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.independent) {
+      return WorkbenchLocalSessionView(
+        row: widget.row,
+        hub: widget.hub,
+        onClose: widget.onClose,
+        auth: widget.auth,
+        store: widget.store,
+        settings: widget.settings,
+      );
+    }
     final theme = Theme.of(context);
     final handle = _handle;
     return Column(

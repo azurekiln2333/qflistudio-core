@@ -50,7 +50,10 @@ The intake sheet offers project import or a session attachment. Attaching
 prefills the composer with `autoSend: false`. Cancellation or partial import
 keeps the batch available.
 
-Home lists session metadata and opens the existing editor Agent panel.
+Home lists session metadata. Local PC/tablet sessions open the independent
+Agent conversation center without resolving/registering an editor project.
+Phone and remote routes retain their existing editor behavior in this wave.
+See agent-conversation-ui.md for exact binding, paging and view ownership.
 Agents is a `ProjectScope.agents` entry in Home's existing `TabBar` and
 `TabBarView`, sharing their `TabController`, selection indicator, swipe
 navigation, and persisted drag order. It must not use a separate toggle or

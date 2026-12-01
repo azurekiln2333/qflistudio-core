@@ -20,10 +20,10 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show Listenable;
 
-import '../../remote_control/models/herdr.dart' show HerdrPaneSnapshot;
 import '../harness_host.dart' show HarnessTerminalChannel;
 import '../pty/harness_pty.dart';
 import 'herdr_input.dart';
+import 'herdr_snapshot.dart';
 
 /// A Herdr terminal plus an explicit release step.
 abstract interface class HerdrTerminal implements HarnessTerminalChannel {
@@ -120,10 +120,8 @@ class HerdrPtyTerminal implements HerdrTerminal {
 /// Snapshot-backed terminal for builds without a PTY.
 ///
 /// Herdr has no incremental output stream on the CLI: `pane read` returns the
-/// screen. Replaying the whole screen when it changes is therefore correct
-/// rather than lossy — and the replay is normalised by [HerdrPaneSnapshot],
-/// which is the same code the remote Herdr view uses, so line endings and grid
-/// padding behave identically.
+/// screen. Replay preserves ANSI and meaningful whitespace, normalizing only
+/// line endings. This local adapter does not depend on remote models.
 class HerdrSnapshotTerminal implements HerdrTerminal {
   HerdrSnapshotTerminal({
     required Future<String> Function() readPane,
@@ -133,6 +131,7 @@ class HerdrSnapshotTerminal implements HerdrTerminal {
     this.translator = const HerdrInputTranslator(),
     this.onError,
     this.changes,
+    this.startOnListen = false,
     int columns = 100,
     int rows = 30,
   }) : _readPane = readPane,
@@ -156,12 +155,18 @@ class HerdrSnapshotTerminal implements HerdrTerminal {
   /// change repaints immediately instead of waiting for [interval].
   final Listenable? changes;
 
+  /// Independent views do not read a terminal until its output is observed.
+  final bool startOnListen;
+
   final Future<String> Function() _readPane;
   final Future<void> Function(String text) _sendText;
   final Future<void> Function(List<String> keys) _sendKeys;
 
-  final StreamController<Uint8List> _output =
-      StreamController<Uint8List>.broadcast();
+  late final StreamController<Uint8List> _output =
+      StreamController<Uint8List>.broadcast(
+        onListen: () { if (startOnListen) start(); },
+        onCancel: () { if (startOnListen) _pause(); },
+      );
   Timer? _timer;
   String? _last;
   bool _reading = false;
@@ -170,12 +175,38 @@ class HerdrSnapshotTerminal implements HerdrTerminal {
   Future<void>? _draining;
   int _columns;
   int _rows;
+  int _visibilityGeneration = 0;
+  bool _active = true;
+
+  void startIfNeeded({required bool independent}) {
+    if (!independent) start();
+  }
 
   void start() {
-    if (_closed || _timer != null) return;
+    if (_closed || !_active || _timer != null) return;
+    _visibilityGeneration++;
+    _last = null;
     _timer = Timer.periodic(interval, (_) => unawaited(_pump()));
     changes?.addListener(_onChanges);
     unawaited(_pump());
+  }
+
+  void setActive(bool active) {
+    if (_closed || _active == active) return;
+    _active = active;
+    if (!active) {
+      _pause();
+    } else if (_output.hasListener || !startOnListen) {
+      start();
+    }
+  }
+
+  void _pause() {
+    _visibilityGeneration++;
+    changes?.removeListener(_onChanges);
+    _timer?.cancel();
+    _timer = null;
+    _last = null;
   }
 
   void _onChanges() => unawaited(_pump());
@@ -218,24 +249,21 @@ class HerdrSnapshotTerminal implements HerdrTerminal {
   }
 
   Future<void> _pump() async {
-    if (_closed || _reading) return;
+    if (_closed || !_active || _reading || (startOnListen && !_output.hasListener)) return;
+    final generation = _visibilityGeneration;
     _reading = true;
     try {
       final text = await _readPane();
-      if (_closed || text == _last) return;
+      if (_closed || generation != _visibilityGeneration || !_active || (startOnListen && !_output.hasListener) || text == _last) return;
       _last = text;
-      final snapshot = HerdrPaneSnapshot.fromText(
-        text,
-        fallbackColumns: _columns,
-      );
-      // Clear then replay: a snapshot is a screen, not a stream, so anything
-      // else would stack old and new screens.
-      _emit('\u001b[2J\u001b[H');
-      _emit(snapshot.replayText);
+      // A screen is not append-only output. Replay once with source-faithful
+      // whitespace and ANSI, removing only confirmed right-edge grid fill.
+      _emit('\u001b[2J\u001b[H${herdrSnapshotReplay(text)}');
     } catch (_) {
       // A transient read failure keeps the last screen; the next tick retries.
     } finally {
       _reading = false;
+      if (!_closed && _active && generation != _visibilityGeneration && (!startOnListen || _output.hasListener)) unawaited(_pump());
     }
   }
 

@@ -32,6 +32,7 @@ class WorkbenchAgentPane extends StatefulWidget {
     this.onOpenFile,
     this.fileExists,
     this.active = true,
+    this.composer,
   });
 
   final Project project;
@@ -62,6 +63,9 @@ class WorkbenchAgentPane extends StatefulWidget {
   /// 会话标为已读，避免后台会话的未读标记被保活子树误消，也避免用户正看着
   /// 当前失败或完成的会话时顶栏角标继续亮着。
   final bool active;
+
+  /// Optional caller-owned draft for bounded standalone session retention.
+  final ComposerState? composer;
 
   @override
   State<WorkbenchAgentPane> createState() => _WorkbenchAgentPaneState();
@@ -111,6 +115,8 @@ class _WorkbenchAgentPaneState extends State<WorkbenchAgentPane> {
   ComposerState get _composer => _composerFor(_sessionId);
 
   ComposerState _composerFor(String? sessionId) {
+    final supplied = widget.composer;
+    if (supplied != null && sessionId == widget.sessionId) return supplied;
     if (sessionId == null) {
       return _newComposer ??= _createComposer();
     }
@@ -178,6 +184,7 @@ class _WorkbenchAgentPaneState extends State<WorkbenchAgentPane> {
     } else if (!oldWidget.active && widget.active) {
       _markCurrentSessionSeen();
     }
+    if (oldWidget.active != widget.active) _syncWaitTimer();
   }
 
   @override
@@ -270,7 +277,7 @@ class _WorkbenchAgentPaneState extends State<WorkbenchAgentPane> {
   void _onLiveChanged() {
     if (!mounted) return;
     _syncWaitTimer();
-    setState(() {});
+    if (widget.active) setState(() {});
   }
 
   void _onFacadeChanged() {
@@ -278,7 +285,7 @@ class _WorkbenchAgentPaneState extends State<WorkbenchAgentPane> {
     if (_echo != null && _echoSuperseded()) _echo = null;
     _markCurrentSessionSeen();
     _syncWaitTimer();
-    setState(() {});
+    if (widget.active) setState(() {});
   }
 
   /// 当前会话正在用户面前且已经停下时，同步标为已读。
@@ -311,7 +318,7 @@ class _WorkbenchAgentPaneState extends State<WorkbenchAgentPane> {
 
   /// 计时器只在有进展时存在，空闲立刻取消。
   void _syncWaitTimer() {
-    if (_showProgress) {
+    if (widget.active && _showProgress) {
       _waitTimer ??= Timer.periodic(const Duration(seconds: 1), (_) {
         if (!mounted) return;
         setState(() => _waitedSeconds++);
@@ -670,7 +677,7 @@ class _WorkbenchAgentPaneState extends State<WorkbenchAgentPane> {
             busy: _working || _resendingId != null,
             sessionKey: _sessionId,
             // 气泡用它只重绘增长的那一条消息（thinking-stream design §6.1）。
-            liveTextOf: facade?.liveTextOf,
+            liveTextOf: widget.active ? facade?.liveTextOf : null,
             emptyTitle: '开始一个新的会话',
             emptyHint: '在下面的输入卡片里说一句要改什么，发送后就在这里跑。',
           ),

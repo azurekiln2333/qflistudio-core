@@ -3,13 +3,15 @@
 // nullable where the schema says nullable) so a rename on Herdr's side breaks a
 // parsing test instead of shipping as an empty label.
 //
-// Deliberately no `agent_session` here: that object carries the agent's private
-// session-log path, and HerdrHost has no business holding it. Log reading
-// belongs to the local host's readers.
+// `agent_session` is retained verbatim as a host-private binding. Only local
+// readers resolve it; presentation receives a collision-safe opaque key.
 
 import 'package:flutter/foundation.dart';
 
 import '../harness_host.dart';
+import 'herdr_agent_session_ref.dart';
+
+export 'herdr_agent_session_ref.dart';
 
 /// Lifecycle as Herdr reports it. `idle` and `done` both accept input.
 enum HerdrAgentStatus { idle, working, blocked, done, unknown }
@@ -61,6 +63,8 @@ class HerdrAgentInfo {
     this.completionSeq,
     this.stateChangeSeq,
     this.revision,
+    this.agentSession,
+    this.terminalId,
     this.launchPending = false,
   });
 
@@ -81,6 +85,10 @@ class HerdrAgentInfo {
     completionSeq: _int(json['completion_seq']),
     stateChangeSeq: _int(json['state_change_seq']),
     revision: _int(json['revision']),
+    agentSession: json['agent_session'] is Map<String, dynamic>
+        ? HerdrAgentSessionRef.fromJson(json['agent_session'] as Map<String, dynamic>)
+        : null,
+    terminalId: _str(json['terminal_id']),
     launchPending: json['launch_pending'] == true,
   );
 
@@ -104,6 +112,8 @@ class HerdrAgentInfo {
   final int? stateChangeSeq;
   final int? revision;
   final bool launchPending;
+  final HerdrAgentSessionRef? agentSession;
+  final String? terminalId;
 
   /// `agent prompt` / `send-keys` target: the pane name when the user gave one,
   /// otherwise the pane id. A bare kind label is never a legal target.
@@ -112,6 +122,8 @@ class HerdrAgentInfo {
   /// Harness provider id used for grouping: the detected agent kind, or the
   /// host's shell when the pane hosts no agent.
   String get providerId => agentKind.isEmpty ? 'shell' : agentKind;
+
+  String get bindingKey => agentSession?.key ?? terminalId ?? paneId;
 
   /// Session title: terminal title, then the pane name, then a readable id.
   String get displayTitle {
@@ -139,7 +151,15 @@ class HerdrAgentInfo {
         status: harnessStatusFor(status),
         capabilities: capabilities,
         cwd: cwd,
-        sourceRef: paneId,
+        sourceRef: bindingKey,
+        source: agentSession == null
+            ? null
+            : HarnessSessionSource(
+                agent: agentSession!.agent,
+                kind: agentSession!.kind,
+                source: agentSession!.source,
+                value: agentSession!.value,
+              ),
       );
 
   HerdrAgentInfo copyWith({HerdrAgentStatus? status}) => HerdrAgentInfo(
@@ -156,6 +176,8 @@ class HerdrAgentInfo {
     completionSeq: completionSeq,
     stateChangeSeq: stateChangeSeq,
     revision: revision,
+    agentSession: agentSession,
+    terminalId: terminalId,
     launchPending: launchPending,
   );
 }
@@ -170,6 +192,7 @@ class HerdrWorkspaceInfo {
     required this.focused,
     required this.status,
     required this.paneCount,
+    this.activeTabId,
     required this.tabCount,
   });
 
@@ -181,6 +204,7 @@ class HerdrWorkspaceInfo {
         focused: json['focused'] == true,
         status: parseHerdrAgentStatus(json['agent_status']),
         paneCount: _int(json['pane_count']) ?? 0,
+        activeTabId: _str(json['active_tab_id']),
         tabCount: _int(json['tab_count']) ?? 0,
       );
 
@@ -191,6 +215,7 @@ class HerdrWorkspaceInfo {
   final HerdrAgentStatus status;
   final int paneCount;
   final int tabCount;
+  final String? activeTabId;
 
   /// Workspace label with a stable fallback, for grouping headers.
   String get displayLabel => label.isEmpty ? workspaceId : label;

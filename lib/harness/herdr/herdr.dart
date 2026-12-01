@@ -8,4 +8,6 @@ export 'herdr_input.dart';
 export 'herdr_models.dart';
 export 'herdr_platform.dart';
 export 'herdr_session.dart';
+export 'herdr_workspace_models.dart';
+export 'herdr_workspace_source.dart';
 export 'herdr_terminal.dart';

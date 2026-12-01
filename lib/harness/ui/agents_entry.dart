@@ -28,7 +28,8 @@ import '../studio/studio_agent_host.dart';
 
 /// 打开 Agents 面板。
 ///
-/// [project] 为空时用项目仓库里最近的一个本地项目；一个都没有时提示先建项目。
+/// PC/tablet selects the independent Agent surface without opening a project.
+/// Phone keeps its existing project selection and editor route.
 Future<void> openAgentsSurface(
   BuildContext context, {
   required AuthStore auth,
@@ -36,14 +37,15 @@ Future<void> openAgentsSurface(
   required SettingsStore settings,
   Project? project,
 }) async {
+  final workbench = LargeScreenScope.maybeOf(context);
+  if (workbench != null) {
+    // Visiting Agents must not start an editor, even when a project exists.
+    workbench.select(WorkbenchActivity.agents, toggle: false);
+    return;
+  }
   final target = project ?? _pickLocalProject(store);
   if (target == null) {
     if (!context.mounted) return;
-    final workbench = LargeScreenScope.maybeOf(context);
-    if (workbench != null) {
-      workbench.select(WorkbenchActivity.agents, toggle: false);
-      return;
-    }
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -82,8 +84,8 @@ Project? _pickLocalProject(ProjectStore store) {
 
 /// 打开首页列表里的一行：跳到编辑器并首帧选中该会话。
 ///
-/// Workbench sessions use their own directory or a session-only center view.
-/// Phone navigation keeps its existing project and placeholder behavior.
+/// Local workbench sessions use a session-only center, without project IO.
+/// Remote and phone navigation keep their existing project/placeholder path.
 Future<void> openAgentSession(
   BuildContext context, {
   required AgentsIndexRow row,
@@ -93,6 +95,24 @@ Future<void> openAgentSession(
   HarnessHub? harnessHub,
 }) async {
   final workbench = LargeScreenScope.maybeOf(context);
+  if (workbench != null && row.hostKind != HarnessHostKind.remote) {
+    // Local reading is independent of project registration and editor state.
+    // Keep one overlay State across A-B-A selections so recent local views,
+    // scroll positions and drafts survive repeated session opens.
+    workbench.showCenterOverlay(
+      (_) => _SessionOverlay(
+        key: const ValueKey('workbench-local-sessions'),
+        row: row,
+        auth: auth,
+        store: store,
+        settings: settings,
+        hub: harnessHub,
+        onClose: workbench.closeCenterOverlay,
+        independent: true,
+      ),
+    );
+    return;
+  }
   Project? target;
   if (workbench == null) {
     target = await resolveSessionProject(store, row);
@@ -229,8 +249,10 @@ class _SessionOverlay extends StatefulWidget {
     required this.settings,
     required this.hub,
     required this.onClose,
+    this.independent = false,
   });
 
+  final bool independent;
   final AgentsIndexRow row;
   final AuthStore auth;
   final ProjectStore store;
@@ -292,7 +314,15 @@ class _SessionOverlayState extends State<_SessionOverlay> {
 
   @override
   Widget build(BuildContext context) =>
-      WorkbenchSessionView(row: widget.row, hub: _hub, onClose: widget.onClose);
+      WorkbenchSessionView(
+        row: widget.row,
+        hub: _hub,
+        onClose: widget.onClose,
+        independent: widget.independent,
+        auth: widget.auth,
+        store: widget.store,
+        settings: widget.settings,
+      );
 }
 
 /// 会话目录对应的本地项目。路径规范化后再比，云端项目不参与。

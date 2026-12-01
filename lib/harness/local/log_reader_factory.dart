@@ -4,6 +4,7 @@
 /// 依赖。
 library;
 
+import '../harness_host.dart';
 import 'claude_code_log_reader.dart';
 import 'codex_log_reader.dart';
 import 'harness_provider.dart';
@@ -15,6 +16,7 @@ TranscriptLogReader? createLogReader({
   required String providerId,
   required HarnessLogFormat format,
   required String? rootPath,
+  HarnessSessionSource? source,
 }) {
   final root = rootPath?.trim();
   if (root == null || root.isEmpty) return null;
@@ -22,11 +24,17 @@ TranscriptLogReader? createLogReader({
     HarnessLogFormat.claude => ClaudeCodeLogReader(
       providerId: providerId,
       rootPath: root,
+      source: source,
     ),
     HarnessLogFormat.codex => CodexLogReader(
       providerId: providerId,
       rootPath: root,
+      source: source,
     ),
-    HarnessLogFormat.pi => PiLogReader(providerId: providerId, rootPath: root),
+    HarnessLogFormat.pi => PiLogReader(
+      providerId: providerId,
+      rootPath: root,
+      source: source,
+    ),
   };
 }
