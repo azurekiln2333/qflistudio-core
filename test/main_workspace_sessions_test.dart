@@ -338,8 +338,19 @@ void main() {
         ];
       }
 
-      // Wait for the store's serialized memory and disk queues to complete.
-      await tester.runAsync(fixture.workspaceStore.settle);
+      // Observe queue completion while pumping continuations registered in
+      // fake time and allowing filesystem work to finish in real time.
+      var drained = false;
+      final pending = fixture.workspaceStore.settle();
+      pending.then((_) => drained = true);
+      for (var attempt = 0; attempt < 500 && !drained; attempt++) {
+        await tester.pump(const Duration(milliseconds: 20));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+      }
+      expect(drained, isTrue, reason: 'workspace save queue must complete');
+      await pending;
       expect(
         persistedOwners(),
         [fixture.second.path],
