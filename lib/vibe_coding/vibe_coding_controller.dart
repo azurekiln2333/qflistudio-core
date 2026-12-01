@@ -210,6 +210,7 @@ class VibeCodingController extends ChangeNotifier {
   int? _lastReportedInputTokens;
   Map<AgentContextCategory, String> _contextSystemSections = const {};
   final List<VibeMessage> _messages = [];
+  List<VibeMessage>? _messageSnapshot;
   List<VibePlanItem> _plan = const [];
   List<VibeSkill> _skills = const [];
   String _rules = '';
@@ -274,7 +275,8 @@ class VibeCodingController extends ChangeNotifier {
   String? schedulerKey;
 
   VibePhase get phase => _phase;
-  List<VibeMessage> get messages => List.unmodifiable(_messages);
+  List<VibeMessage> get messages =>
+      _messageSnapshot ??= List<VibeMessage>.unmodifiable(_messages);
 
   /// 当前计划；模型通过 todo 工具整体替换。
   List<VibePlanItem> get plan => _plan;
@@ -404,6 +406,7 @@ class VibeCodingController extends ChangeNotifier {
     _searchCount = 0;
     _phase = VibePhase.running;
     _messages.add(VibeMessage(isUser: true, text: prompt));
+    _messageSnapshot = null;
     _history.add({'role': 'user', 'content': prompt});
     _invalidateContextUsage();
     _trimHistory();
@@ -1820,9 +1823,11 @@ class VibeCodingController extends ChangeNotifier {
 
   /// 新增一条流式消息，并给它一个实时文本 notifier。
   int _openLiveMessage(VibeMessage message) {
-    final index = _appendMessage(message);
+    final index = _messages.length;
+    // Publish the row and its live source together. Synchronous listeners must
+    // not cache the pending row before its notifier exists.
     _liveText[index] = ValueNotifier<String>('');
-    return index;
+    return _appendMessage(message);
   }
 
   /// 把一条流式消息写成最终内容。
@@ -1839,6 +1844,7 @@ class VibeCodingController extends ChangeNotifier {
       pending: false,
       durationMs: durationMs,
     );
+    _messageSnapshot = null;
     _notify();
   }
 
@@ -1894,6 +1900,7 @@ class VibeCodingController extends ChangeNotifier {
 
   int _appendMessage(VibeMessage message) {
     _messages.add(message);
+    _messageSnapshot = null;
     _notify();
     return _messages.length - 1;
   }
@@ -1901,6 +1908,7 @@ class VibeCodingController extends ChangeNotifier {
   void _replaceMessage(int index, VibeMessage message) {
     if (index < 0 || index >= _messages.length) return;
     _messages[index] = message;
+    _messageSnapshot = null;
     _notify();
   }
 
@@ -1920,6 +1928,7 @@ class VibeCodingController extends ChangeNotifier {
         commandOutput: output ?? tool.commandOutput,
       ),
     );
+    _messageSnapshot = null;
     if (notify) _notify();
   }
 

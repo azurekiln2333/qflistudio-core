@@ -7,10 +7,12 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
+import '../agent_ui/models/agent_conversation_event.dart' as conversation;
 import '../interop/interop_runner.dart';
 import '../services/api_client.dart';
 import '../services/file_backup.dart';
@@ -100,6 +102,7 @@ class AgentMessageView {
     this.sourceText,
     this.attachedPaths = const [],
     this.durationMs,
+    this.conversationEvent,
   });
 
   /// 会话内稳定标识，用于列表 key。
@@ -140,6 +143,9 @@ class AgentMessageView {
   /// 这是用户意图，与 [changedPaths]（工具真正写过的文件）不同。
   final List<String> attachedPaths;
 
+  /// Optional recorded tool/plan metadata for the shared conversation rows.
+  final conversation.AgentConversationEvent? conversationEvent;
+
   Map<String, Object?> toJson() => {
     'id': id,
     'role': role,
@@ -152,6 +158,8 @@ class AgentMessageView {
     if (sourceText != null) 'sourceText': sourceText,
     if (attachedPaths.isNotEmpty) 'attachedPaths': attachedPaths,
     if (durationMs != null) 'durationMs': durationMs,
+    if (conversationEvent != null)
+      'conversationEvent': conversationEvent!.toJson(),
   };
 
   static AgentMessageView? fromJson(Object? value) {
@@ -165,7 +173,19 @@ class AgentMessageView {
     final attached = value['attachedPaths'];
     final source = value['sourceText'];
     final duration = value['durationMs'];
+    conversation.AgentConversationEvent? conversationEvent;
+    final rawEvent = value['conversationEvent'];
+    if (rawEvent is Map) {
+      try {
+        conversationEvent = conversation.AgentConversationEvent.fromJson(
+          Map<String, Object?>.from(rawEvent),
+        ).copyWith(id: id);
+      } on Object {
+        // Keep the legacy body usable if optional metadata is malformed.
+      }
+    }
     return AgentMessageView(
+      conversationEvent: conversationEvent,
       durationMs: duration is int && duration >= 0 ? duration : null,
       id: id,
       role: role,
@@ -427,9 +447,7 @@ class VibeAgentFacade extends AgentFacade {
       if (view != null) restored.add(view);
     }
     _restored = List.unmodifiable(restored);
-    // 尾部页本来就在盘上，不需要再写一次。
-    _persistedCount = restored.length;
-    _nextMessageId = restored.length;
+    // Restored pages are already persisted; only new run messages are appended.
     _controller.addListener(_sync);
     _lastPhase = _controller.phase;
   }
@@ -446,6 +464,8 @@ class VibeAgentFacade extends AgentFacade {
 
   /// 本次运行产生的消息；由控制器投影而来。
   List<AgentMessageView> _runViews = const [];
+  List<VibeMessage> _projectedSource = const [];
+  List<AgentMessageView>? _messageSnapshot;
 
   AgentPermissionMode _permission = AgentPermissionMode.askEveryWrite;
   AgentWriteApproval? _pendingApproval;
@@ -457,16 +477,30 @@ class VibeAgentFacade extends AgentFacade {
   // Controller messages retain their indices across sends. Keep each input's
   // metadata beside that index so later projections preserve earlier inputs.
   final Map<int, ({String text, List<String> attachedPaths})> _userInputs = {};
+  final Set<int> _dirtyUserInputs = {};
   VibePhase _lastPhase = VibePhase.idle;
 
-  /// 已经写给存储的消息条数（含尾部页）。
-  int _persistedCount = 0;
+  /// Successful appends from this facade, independent of restored paging.
+  int _persistedRunCount = 0;
 
-  /// 消息 id 序号；重新打开会话时从已有条数继续，避免和旧 id 撞车。
+  /// A fresh namespace avoids depending on a partial tail or stale row counts.
+  /// The generated ID is persisted verbatim and survives paging/reopening.
+  final String _messageNamespace = _newMessageNamespace();
   int _nextMessageId = 0;
 
-  /// 控制器消息下标 → 会话内稳定 id。
+  static String _newMessageNamespace() {
+    final random = Random.secure();
+    return List.generate(
+      16,
+      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
+  }
+
+  String _allocateMessageId() => 'm:$_messageNamespace:${_nextMessageId++}';
+
+  /// Controller index ↔ stable session message ID.
   final Map<int, String> _idByIndex = {};
+  final Map<String, int> _indexById = {};
 
   /// 同步段先给界面的用户消息；控制器接管后清空。
   AgentMessageView? _optimistic;
@@ -480,6 +514,8 @@ class VibeAgentFacade extends AgentFacade {
   bool _hasEarlier;
   bool _loadingEarlier = false;
   bool _historyLoaded = false;
+  Future<void>? _historyLoading;
+  int _sendGeneration = 0;
   bool _disposed = false;
 
   /// 本轮占着的写路径；本轮结束、取消、销毁时释放。
@@ -493,8 +529,12 @@ class VibeAgentFacade extends AgentFacade {
   String get sessionId => _meta.id;
 
   @override
-  List<AgentMessageView> get messages =>
-      List.unmodifiable([..._restored, ..._runViews, ?_optimistic]);
+  List<AgentMessageView> get messages => _messageSnapshot ??=
+      List<AgentMessageView>.unmodifiable([
+        ..._restored,
+        ..._runViews,
+        ?_optimistic,
+      ]);
 
   @override
   AgentRunState get state {
@@ -657,11 +697,8 @@ class VibeAgentFacade extends AgentFacade {
 
   @override
   ValueListenable<String>? liveTextOf(String messageId) {
-    for (final entry in _idByIndex.entries) {
-      if (entry.value != messageId) continue;
-      return _controller.liveText(entry.key);
-    }
-    return null;
+    final index = _indexById[messageId];
+    return index == null ? null : _controller.liveText(index);
   }
 
   @override
@@ -669,7 +706,7 @@ class VibeAgentFacade extends AgentFacade {
 
   @override
   Future<void> loadEarlier() async {
-    if (!_hasEarlier || _loadingEarlier) return;
+    if (_disposed || !_hasEarlier || _loadingEarlier) return;
     final first = _restored.isNotEmpty ? _restored.first.id : null;
     if (first == null) {
       _hasEarlier = false;
@@ -683,22 +720,26 @@ class VibeAgentFacade extends AgentFacade {
         beforeId: first,
         limit: 60,
       );
+      if (_disposed) return;
       final earlier = <AgentMessageView>[];
+      final seen = {for (final view in _restored) view.id};
       for (final entry in page.messages) {
         final view = AgentMessageView.fromJson(entry);
-        if (view != null) earlier.add(view);
+        if (view != null && seen.add(view.id)) earlier.add(view);
       }
       if (earlier.isNotEmpty) {
-        _restored = [...earlier, ..._restored];
-        // 这些消息早就在盘上了。
-        _persistedCount += earlier.length;
+        _restored = List<AgentMessageView>.unmodifiable([
+          ...earlier,
+          ..._restored,
+        ]);
+        _messageSnapshot = null;
       }
       _hasEarlier = page.hasEarlier;
     } on Object {
       // 读不到就保持现状，用户可以再点一次。
     } finally {
       _loadingEarlier = false;
-      notifyListeners();
+      if (!_disposed) notifyListeners();
     }
   }
 
@@ -802,6 +843,7 @@ class VibeAgentFacade extends AgentFacade {
     String? modelId,
     String? reasoningEffort,
   }) async {
+    if (_disposed) return;
     final token = _tokenProvider();
     if (token == null || token.isEmpty) throw const AgentLoginRequired();
     final body = text.trim();
@@ -811,6 +853,7 @@ class VibeAgentFacade extends AgentFacade {
         state == AgentRunState.awaitingApproval) {
       return;
     }
+    final generation = ++_sendGeneration;
     final feedbackWatch = Stopwatch()..start();
     _permission = permission;
     _lastUserText = body;
@@ -828,10 +871,12 @@ class VibeAgentFacade extends AgentFacade {
       id: 'pending-user',
       role: 'user',
       text: composed,
+      pending: true,
       sourceText: body,
       attachedPaths: _lastUserAttachedPaths,
     );
     _starting = true;
+    _messageSnapshot = null;
     notifyListeners();
     // 「发送到出现用户消息」的耗时，不含网络与磁盘。
     agentPerf('send.feedback', feedbackWatch.elapsedMilliseconds);
@@ -839,18 +884,22 @@ class VibeAgentFacade extends AgentFacade {
       // 历史推迟到第一次发送时才读：打开会话不需要它。
       await _ensureHistoryLoaded();
     } finally {
-      _optimistic = null;
-      _starting = false;
+      if (generation == _sendGeneration) {
+        _optimistic = null;
+        _starting = false;
+        _messageSnapshot = null;
+      }
     }
-    if (_disposed || _cancelBeforeStart) {
-      _cancelBeforeStart = false;
+    if (_disposed || generation != _sendGeneration || _cancelBeforeStart) {
       return;
     }
     _inControllerRun = true;
-    _userInputs[_controller.messages.length] = (
+    final userIndex = _controller.messages.length;
+    _userInputs[userIndex] = (
       text: body,
       attachedPaths: _lastUserAttachedPaths,
     );
+    _dirtyUserInputs.add(userIndex);
     _controller.send(composed);
     _sync();
     // 标题只是列表的装饰，不能拖住发送。
@@ -861,8 +910,12 @@ class VibeAgentFacade extends AgentFacade {
   /// 恢复模型历史；只做一次。
   ///
   /// 读不到历史不影响发送：最多少一点上下文。
-  Future<void> _ensureHistoryLoaded() async {
-    if (_historyLoaded) return;
+  Future<void> _ensureHistoryLoaded() {
+    if (_historyLoaded) return Future<void>.value();
+    return _historyLoading ??= _readHistory();
+  }
+
+  Future<void> _readHistory() async {
     try {
       final history = await _store.readHistory(_meta.id);
       if (history.isNotEmpty && !_disposed) {
@@ -904,6 +957,7 @@ class VibeAgentFacade extends AgentFacade {
 
   @override
   Future<void> cancel() async {
+    _sendGeneration++;
     final completer = _pendingCompleter;
     _pendingApproval = null;
     _pendingCompleter = null;
@@ -914,6 +968,7 @@ class VibeAgentFacade extends AgentFacade {
       _cancelBeforeStart = true;
       _starting = false;
       _optimistic = null;
+      _messageSnapshot = null;
     }
     await _controller.cancel();
     _releaseLeases();
@@ -940,6 +995,7 @@ class VibeAgentFacade extends AgentFacade {
   @override
   void dispose() {
     _disposed = true;
+    _sendGeneration++;
     final completer = _pendingCompleter;
     if (completer != null && !completer.isCompleted) completer.complete(false);
     _releaseLeases();
@@ -997,16 +1053,30 @@ class VibeAgentFacade extends AgentFacade {
     return allowed ? null : '用户拒绝了这次写入';
   }
 
-  /// 把控制器状态搬到视图层，并在本轮结束时落盘。
-  void _sync() {
-    final source = _controller.messages;
-    _idByIndex.removeWhere((index, _) => index >= source.length);
+  /// Phase/activity notifications reuse the exact cached message snapshot.
+  /// Reproject only when content or explicitly tracked prompt metadata changes.
+  void _projectMessages(List<VibeMessage> source) {
+    if (identical(source, _projectedSource) && _dirtyUserInputs.isEmpty) return;
+    _idByIndex.removeWhere((index, id) {
+      if (index < source.length) return false;
+      _indexById.remove(id);
+      return true;
+    });
     _userInputs.removeWhere((index, _) => index >= source.length);
     final next = <AgentMessageView>[];
+    var changed = source.length != _projectedSource.length;
     for (var index = 0; index < source.length; index++) {
       final message = source[index];
+      if (index < _projectedSource.length &&
+          !_dirtyUserInputs.contains(index) &&
+          identical(message, _projectedSource[index])) {
+        next.add(_runViews[index]);
+        continue;
+      }
+      changed = true;
       final tool = message.tool;
-      final id = _idByIndex.putIfAbsent(index, () => 'm${_nextMessageId++}');
+      final id = _idByIndex.putIfAbsent(index, _allocateMessageId);
+      _indexById[id] = index;
       final isUser = tool == null && message.isUser;
       final input = isUser ? _userInputs[index] : null;
       next.add(
@@ -1029,18 +1099,32 @@ class VibeAgentFacade extends AgentFacade {
           aiGenerated: message.aiGenerated,
           sourceText: input?.text,
           attachedPaths: input?.attachedPaths ?? const [],
+          conversationEvent: tool == null ? null : _toolEvent(id, message),
         ),
       );
     }
+    if (changed) {
+      _runViews = List<AgentMessageView>.unmodifiable(next);
+      _messageSnapshot = null;
+    }
+    _projectedSource = source;
+    _dirtyUserInputs.clear();
+  }
+
+  /// 把控制器状态搬到视图层，并在本轮结束时落盘。
+  void _sync() {
+    if (_disposed) return;
+    final source = _controller.messages;
+    _projectMessages(source);
     final phase = _controller.phase;
     if (source.isNotEmpty ||
         phase == VibePhase.failed ||
         phase == VibePhase.cancelled) {
       // 控制器已接管用户消息或本轮结束，乐观条目下台。
+      if (_optimistic != null) _messageSnapshot = null;
       _optimistic = null;
       _starting = false;
     }
-    _runViews = next;
     final settled = phase != VibePhase.running && phase != VibePhase.cancelling;
     final wasRunning =
         _lastPhase == VibePhase.running || _lastPhase == VibePhase.cancelling;
@@ -1057,6 +1141,56 @@ class VibeAgentFacade extends AgentFacade {
     }
   }
 
+  static conversation.AgentConversationEvent _toolEvent(
+    String id,
+    VibeMessage message,
+  ) {
+    final tool = message.tool!;
+    final output = tool.commandOutput;
+    final text = [
+      if (tool.result?.isNotEmpty == true) tool.result!,
+      if (output != null && output.isNotEmpty) output,
+      if (tool.exitCode != null) 'exitCode: ${tool.exitCode}',
+    ].join('\n');
+    final plan = tool.plan;
+    return conversation.AgentConversationEvent(
+      id: id,
+      kind: plan != null
+          ? conversation.AgentEventKind.plan
+          : message.pending
+          ? conversation.AgentEventKind.toolCall
+          : conversation.AgentEventKind.toolResult,
+      text: text,
+      summary: tool.summary.isEmpty ? tool.toolName : tool.summary,
+      status: switch (tool.status) {
+        VibeToolStatus.running => conversation.AgentEventStatus.running,
+        VibeToolStatus.ok => conversation.AgentEventStatus.completed,
+        VibeToolStatus.error || VibeToolStatus.conflict =>
+          conversation.AgentEventStatus.error,
+      },
+      toolCallId: tool.id,
+      toolName: tool.toolName,
+      plan: [
+        for (final step in plan ?? const <VibePlanItem>[])
+          conversation.AgentPlanStep(
+            text: step.title,
+            status: switch (step.status) {
+              VibePlanStatus.pending => conversation.AgentEventStatus.queued,
+              VibePlanStatus.doing => conversation.AgentEventStatus.running,
+              VibePlanStatus.done => conversation.AgentEventStatus.completed,
+            },
+          ),
+      ],
+      files: [
+        for (final path in tool.changedPaths)
+          conversation.AgentFileChange(path: path),
+      ],
+      detailsAvailable: text.isNotEmpty ||
+          (plan?.isNotEmpty ?? false) ||
+          tool.changedPaths.isNotEmpty,
+    );
+  }
+
   Future<void> _persist() {
     final next = _persistChain.then((_) => _writeTranscript());
     // 链上必须吞掉异常，否则一次失败会让后续写入全部跳过。
@@ -1067,11 +1201,15 @@ class VibeAgentFacade extends AgentFacade {
   /// 只追加还没写过的消息，再写一份历史快照。
   Future<void> _writeTranscript() async {
     try {
-      final views = [..._restored, ..._runViews];
-      for (var index = _persistedCount; index < views.length; index++) {
-        await _store.appendMessage(_meta.id, _persistable(views[index]));
+      // Restored history can grow while a write awaits disk. A run-only cursor
+      // cannot shift when an older page arrives, and advances after each append.
+      final views = _runViews;
+      while (_persistedRunCount < views.length) {
+        final view = views[_persistedRunCount];
+        if (view.pending) break;
+        await _store.appendMessage(_meta.id, _persistable(view));
+        _persistedRunCount++;
       }
-      _persistedCount = views.length;
       await _store.writeHistory(
         _meta.id,
         _persistableHistory(_controller.history),
@@ -1082,7 +1220,7 @@ class VibeAgentFacade extends AgentFacade {
     } on Object catch (error) {
       // 保存失败不能把一次已经完成的对话炸掉，但要留下可查的原因。
       _persistError = '会话保存失败：$error';
-      notifyListeners();
+      if (!_disposed) notifyListeners();
     }
   }
 
@@ -1110,19 +1248,17 @@ class VibeAgentFacade extends AgentFacade {
   ];
 
   static Map<String, Object?> _persistable(AgentMessageView view) {
-    if (view.role != 'tool' || view.text.length <= _maxPersistedToolChars) {
-      return view.toJson();
-    }
-    final tail = view.text.substring(view.text.length - _maxPersistedToolChars);
-    return AgentMessageView(
-      id: view.id,
-      role: view.role,
-      text: '…（已截断，只保留最后 8 KB）\n$tail',
-      toolName: view.toolName,
-      isError: view.isError,
-      changedPaths: view.changedPaths,
-      aiGenerated: view.aiGenerated,
-    ).toJson();
+    String bounded(String text) => text.length <= _maxPersistedToolChars
+        ? text
+        : '…（已截断，只保留最后 8 KB）\n'
+              '${text.substring(text.length - _maxPersistedToolChars)}';
+    final event = view.conversationEvent;
+    return {
+      ...view.toJson(),
+      if (view.role == 'tool') 'text': bounded(view.text),
+      if (event != null)
+        'conversationEvent': event.copyWith(text: bounded(event.text)).toJson(),
+    };
   }
 
   /// 第一条消息决定会话标题，用户改名后不再覆盖。
