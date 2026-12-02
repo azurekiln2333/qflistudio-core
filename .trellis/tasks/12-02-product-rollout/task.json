@@ -16,11 +16,11 @@
   "base_branch": "main",
   "worktree_path": "E:/MyNewProjects/Temp/qflistudio-core-rollout-20261202",
   "commit": null,
-  "pr_url": null,
+  "pr_url": "https://github.com/azurekiln2333/qflistudio-core/pull/2",
   "subtasks": [],
   "children": [],
   "parent": null,
   "relatedFiles": [],
-  "notes": "The user approved plan 31a633c. Four Core Pi are implementing the documentation and UI changes. The separate toolchain work awaits the Next contract freeze.",
+  "notes": "The user approved plan 31a633c. Core owns S3 of the frozen Next cross-app contract at 8be1e97651bd7a3ebd64e1ef2018bd5328b8ee5c. S3 implementation follows this rollout. Language integrations pin the merged Core revision after hosted validation.",
   "meta": {}
 }
