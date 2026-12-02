@@ -151,7 +151,7 @@ class StudioLocalizations {
   String get projectShareFailed =>
       _pick('无法导出或分享项目', '無法匯出或分享專案', 'Could not export or share the project');
   String get shareUnsupportedTitle =>
-      _pick('系统暂不支持文件分享', '系統暫不支援檔案分享', 'File sharing is unavailable');
+      _pick('系统文件分享不可用', '系統檔案分享無法使用', 'File sharing is unavailable');
   String get shareUnsupportedMessage => _pick(
     'ZIP 已准备好。可以将其保存到文件，不会删除源项目。',
     'ZIP 已準備好。可以將其儲存至檔案，不會刪除來源專案。',
@@ -192,9 +192,28 @@ class StudioLocalizations {
   String cacheTime(String time) =>
       _pick('缓存时间 $time', '快取時間 $time', 'Cached $time');
   String get cacheSnapshotHint => _pick(
-    '显示上次完整缓存，不代表云端最新状态',
-    '顯示上次完整快取，不代表雲端最新狀態',
-    'Last complete cache, not a guarantee of current remote contents',
+    '显示上次完整缓存',
+    '顯示上次完整快取',
+    'Showing the last complete cache.',
+  );
+
+  String get huaweiAccountPhoneLabel =>
+      _pick('华为账号手机号', '華為帳號手機號碼', 'Huawei account phone number');
+  String get backupDirectoryPathUnavailable => _pick(
+    '未取得备份目录路径',
+    '未取得備份目錄路徑',
+    'Backup directory path unavailable.',
+  );
+  String get backupDirectoryPathLoading => _pick('正在读取…', '正在讀取…', 'Reading…');
+  String externalFolderReadFailed(String name) => _pick(
+    '无法读取外部文件夹：$name',
+    '無法讀取外部資料夾：$name',
+    'Could not read external folder: $name',
+  );
+  String localAnalysisFailed(String reason) => _pick(
+    '本地检查失败：$reason',
+    '本機檢查失敗：$reason',
+    'Local analysis failed: $reason',
   );
 
   String _pick(String cn, String tw, String en) => isEnglish
@@ -396,7 +415,7 @@ class StudioLocalizations {
     'noWorkingDirectory': '没有可用的本地工作目录。',
     'localTutorialMissing': '本地教程文件不存在或无法读取。',
     'localExamplesMissing': '本地示例代码不存在或无法读取。',
-    'savedExamplesUnavailable': '已保存的示例暂时无法读取，正在显示内置示例。',
+    'savedExamplesUnavailable': '已保存的示例读取失败。显示已载入的示例。',
     'copyExample': '复制示例代码',
     'exampleCopied': '示例代码已复制',
     'importExampleProject': '导入新建项目',
@@ -465,7 +484,7 @@ class StudioLocalizations {
     'deletedProject': '已删除“{name}”，备份可在应用数据 recyclebin/projects_bin 找回',
     'removeMissingMessage': '以下 {count} 个项目的目录已不存在，将仅从列表移除：\n\n{names}',
     'cloudRefreshFailed': '云端列表刷新失败：{message}',
-    'refreshProjectsFailed': '暂时无法刷新项目列表，请重试',
+    'refreshProjectsFailed': '项目列表刷新失败，请重试',
     'examplesCount': '{count} 个示例',
     'runMode': '运行方式：',
     'limits': '限制：',
@@ -519,7 +538,7 @@ class StudioLocalizations {
     'noWorkingDirectory': '沒有可用的本機工作目錄。',
     'localTutorialMissing': '本機教學檔案不存在或無法讀取。',
     'localExamplesMissing': '本機範例程式碼不存在或無法讀取。',
-    'savedExamplesUnavailable': '已儲存的範例暫時無法讀取，正在顯示內建範例。',
+    'savedExamplesUnavailable': '已儲存的範例讀取失敗。顯示已載入的範例。',
     'copyExample': '複製範例程式碼',
     'exampleCopied': '範例程式碼已複製',
     'importExampleProject': '匯入並建立專案',
@@ -588,7 +607,7 @@ class StudioLocalizations {
     'deletedProject': '已刪除「{name}」，備份可在應用程式資料 recyclebin/projects_bin 找回',
     'removeMissingMessage': '以下 {count} 個專案的目錄已不存在，只會從清單移除：\n\n{names}',
     'cloudRefreshFailed': '雲端清單更新失敗：{message}',
-    'refreshProjectsFailed': '暫時無法更新專案清單，請重試',
+    'refreshProjectsFailed': '專案清單更新失敗，請重試',
     'examplesCount': '{count} 個範例',
     'runMode': '執行方式：',
     'limits': '限制：',
@@ -643,7 +662,7 @@ class StudioLocalizations {
     'localTutorialMissing': 'The local tutorial file is missing or unreadable.',
     'localExamplesMissing': 'Local examples are missing or unreadable.',
     'savedExamplesUnavailable':
-        'Saved examples are unavailable. Showing bundled examples.',
+        'Saved examples could not be loaded. Showing loaded examples.',
     'copyExample': 'Copy example code',
     'exampleCopied': 'Example code copied',
     'importExampleProject': 'Import into new project',
@@ -721,7 +740,7 @@ class StudioLocalizations {
     'removeMissingMessage':
         'The directories for these {count} projects no longer exist. Only remove them from the list:\n\n{names}',
     'cloudRefreshFailed': 'Cloud project refresh failed: {message}',
-    'refreshProjectsFailed': 'Unable to refresh projects. Please try again.',
+    'refreshProjectsFailed': 'Project refresh failed. Try again.',
     'examplesCount': '{count} examples',
     'runMode': 'Runtime: ',
     'limits': 'Limits: ',

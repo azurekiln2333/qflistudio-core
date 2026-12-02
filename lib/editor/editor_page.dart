@@ -523,6 +523,8 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
     _analysis = EditorAnalysisController(
       editor: _editor,
       analyzer: StudioProfile.current?.codeAnalyzer,
+      formatFailure: (error) =>
+          StudioLocalizations.of(context).localAnalysisFailed(error.toString()),
     );
     _debugger = EditorDebugController(
       editor: _editor,

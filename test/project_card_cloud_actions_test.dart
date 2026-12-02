@@ -1,6 +1,7 @@
 // UI regressions for cloud CI. Do not execute tests locally.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qfli_studio_core/i18n/studio_localizations.dart';
 import 'package:qfli_studio_core/models/cloud_project.dart';
 import 'package:qfli_studio_core/models/project.dart';
 import 'package:qfli_studio_core/widgets/project_card.dart';
@@ -45,52 +46,107 @@ void main() {
     ),
   );
 
-  testWidgets('R8 renders all four cache states and snapshot metadata', (
+  String cacheTooltip(WidgetTester tester) => tester
+      .widget<Tooltip>(
+        find
+            .ancestor(
+              of: find.byKey(const ValueKey('cloud-cache-status')),
+              matching: find.byType(Tooltip),
+            )
+            .first,
+      )
+      .message!;
+
+  testWidgets('R8 renders cache states with and without complete snapshots', (
     tester,
   ) async {
+    final snapshotTime = DateTime(2026, 11, 21, 14, 35);
     for (final entry in <(CloudCachePhase, String)>[
       (CloudCachePhase.notCached, '未缓存'),
       (CloudCachePhase.caching, '缓存中'),
       (CloudCachePhase.cached, '已缓存'),
       (CloudCachePhase.failed, '同步失败'),
     ]) {
-      await mount(
-        tester,
-        CloudCacheStatus(
+      for (final cachedAt in <DateTime?>[null, snapshotTime]) {
+        final status = CloudCacheStatus(
           phase: entry.$1,
           fileCount: 7,
           bytes: 2048,
           completedFiles: 2,
           totalFiles: 8,
           downloadedBytes: 1024,
-          cachedAt: DateTime.utc(2026, 11, 21),
-        ),
-      );
-      final label = tester
-          .widget<Text>(find.byKey(const ValueKey('cloud-cache-status')))
-          .data!;
-      expect(label, contains(entry.$2));
-      expect(
-        label,
-        contains(entry.$1 == CloudCachePhase.caching ? '2 / 8' : '7 个文件'),
-      );
-      expect(
-        label,
-        contains(entry.$1 == CloudCachePhase.caching ? '1.0 KiB' : '2.0 KiB'),
-      );
-      expect(find.byKey(const ValueKey('cloud-cache-time')), findsOneWidget);
-      if (entry.$1 == CloudCachePhase.caching) {
-        expect(
-          tester
-              .widget<LinearProgressIndicator>(
-                find.byType(LinearProgressIndicator),
-              )
-              .value,
-          0.25,
+          cachedAt: cachedAt,
+          error: entry.$1 == CloudCachePhase.failed
+              ? 'cache request failed'
+              : null,
         );
+        await mount(tester, status);
+        final statusFinder = find.byKey(const ValueKey('cloud-cache-status'));
+        final l10n = StudioLocalizations.of(tester.element(statusFinder));
+        final label = tester.widget<Text>(statusFinder).data!;
+        final tooltip = cacheTooltip(tester);
+        final counts = entry.$1 == CloudCachePhase.caching
+            ? l10n.cacheFileProgress(2, 8)
+            : l10n.cacheFileCount(7);
+        final bytes = entry.$1 == CloudCachePhase.caching ? '1.0 KiB' : '2.0 KiB';
+        expect(label, contains(entry.$2));
+        expect(label, contains(counts));
+        expect(label, contains(bytes));
+        expect(tooltip, contains(entry.$2));
+        expect(tooltip, contains(counts));
+        expect(tooltip, contains(bytes));
+        expect(tooltip.contains(l10n.cacheSnapshotHint), cachedAt != null);
+        expect(
+          find.byKey(const ValueKey('cloud-cache-time')),
+          cachedAt == null ? findsNothing : findsOneWidget,
+        );
+        if (cachedAt != null) {
+          final timeLabel = tester
+              .widget<Text>(find.byKey(const ValueKey('cloud-cache-time')))
+              .data!;
+          expect(timeLabel, l10n.cacheTime('2026-11-21 14:35'));
+          expect(tooltip, contains(timeLabel));
+        }
+        if (status.error != null) expect(tooltip, contains(status.error!));
+        if (entry.$1 == CloudCachePhase.caching) {
+          expect(
+            tester
+                .widget<LinearProgressIndicator>(
+                  find.byType(LinearProgressIndicator),
+                )
+                .value,
+            0.25,
+          );
+          expect(label, isNot(contains(l10n.cacheFileCount(7))));
+        }
+        expect(tester.takeException(), isNull);
       }
-      expect(tester.takeException(), isNull);
     }
+  });
+
+  testWidgets('R8 a complete empty snapshot still has a time and scope hint', (
+    tester,
+  ) async {
+    await mount(
+      tester,
+      CloudCacheStatus(
+        phase: CloudCachePhase.cached,
+        cachedAt: DateTime(2026, 11, 21, 14, 35),
+      ),
+    );
+    final statusFinder = find.byKey(const ValueKey('cloud-cache-status'));
+    final l10n = StudioLocalizations.of(tester.element(statusFinder));
+    final label = tester.widget<Text>(statusFinder).data!;
+    expect(label, contains(l10n.cacheCached));
+    expect(label, contains(l10n.cacheFileCount(0)));
+    expect(label, contains('0 B'));
+    expect(cacheTooltip(tester), contains(l10n.cacheSnapshotHint));
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('cloud-cache-time'))).data,
+      l10n.cacheTime('2026-11-21 14:35'),
+    );
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('R6 cloud cards offer ZIP sharing without a local directory', (

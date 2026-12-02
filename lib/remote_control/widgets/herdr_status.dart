@@ -32,7 +32,7 @@ String herdrStatusHint(HerdrAgentStatus status) {
     case HerdrAgentStatus.done:
       return '任务结束，可以接收输入';
     case HerdrAgentStatus.unknown:
-      return 'Herdr 无法确认该 agent 的状态，不代表已完成';
+      return 'Agent 状态：未知';
   }
 }
 
