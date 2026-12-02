@@ -1,0 +1,8 @@
+{"file":".trellis/spec/guides/cloud-only-verification.md","reason":"All product verification must stay on hosted Actions."}
+{"file":".trellis/spec/guides/portable-agent-context.md","reason":"Review durable Trellis outputs and exclude local state."}
+{"file":".trellis/spec/frontend/quality-guidelines.md","reason":"Shared UI and cloud regression requirements."}
+{"file":".trellis/tasks/12-02-product-rollout/research/collaboration-rules.md","reason":"Exact approved rule payload and latest amendments."}
+{"file":".trellis/tasks/12-02-product-rollout/research/trellis-ci.md","reason":"Portable provenance and remaining PR formatting gate."}
+{"file":".trellis/tasks/12-02-product-rollout/research/ui-copy.md","reason":"State-backed copy pairs and final coordinator disposition."}
+{"file":".trellis/tasks/12-02-product-rollout/research/readme-plan.md","reason":"Three-language facts, dependency snippet and lossless relocation."}
+{"file":".trellis/tasks/12-02-product-rollout/research/branch-inventory.md","reason":"Immutable ref ledger and preservation before retirement."}
