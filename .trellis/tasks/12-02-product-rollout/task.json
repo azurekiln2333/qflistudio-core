@@ -21,6 +21,6 @@
   "children": [],
   "parent": null,
   "relatedFiles": [],
-  "notes": "The user approved plan 31a633c. Core owns S3 of the frozen Next cross-app contract at 8be1e97651bd7a3ebd64e1ef2018bd5328b8ee5c. S3 implementation follows this rollout. Language integrations pin the merged Core revision after hosted validation.",
+  "notes": "The user approved plan 31a633c. Core owns S3 of the Next cross-app contract. Amendment 1 is frozen at Next commit a22773e89f6a04bfcb3006342c10da84fd1217cb and supersedes original freeze 8be1e97651bd7a3ebd64e1ef2018bd5328b8ee5c; see research/cross-app-amendment-receipt.md for exact Git blob evidence. The contract pin changes; rollout scope and P2 priority remain unchanged. Core S3 remains downstream of this product rollout. No green S3 implementation, PR, or API acceptance receipt exists yet; schema/examples do not establish delivery. Language integrations pin the merged Core revision after hosted validation.",
   "meta": {}
 }
