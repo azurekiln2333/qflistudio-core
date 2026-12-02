@@ -655,6 +655,9 @@ void main() {
         expect(find.textContaining('list read failed'), findsNothing);
         expect(find.text(copy.unavailable), findsNothing);
         await tester.tap(find.byKey(const ValueKey('hub-session-refresh')));
+        await tester.runAsync(() async {
+          await Future<void>.delayed(Duration.zero);
+        });
         await _settle(tester);
         expect(source.subscriptions, 2);
         expect(find.text(copy.failed), findsNothing);

@@ -144,6 +144,14 @@ compatibility, cache behavior, direct/relay defaults, prior-token late writes,
 credential-free cache bytes and outgoing model/effort fields.
 Candidate coverage must pass hosted checks before claiming validation.
 
+Session refresh widget tests must exercise the real refresh button and retain
+the broadcast stream fixture. `HarnessHub.refresh` awaits subscription
+cancellation before resubscribing. After the tap, allow one real event-loop turn
+through `tester.runAsync`, then pump the widget before asserting the new
+subscription and cleared error. Fake-clock pumps alone do not flush every
+root-zone cancellation continuation. Do not await the whole refresh operation
+inside `runAsync` or replace production callbacks to accommodate a test clock.
+
 ## 7. Wrong vs Correct
 
 Wrong: collect multiple large history candidates before checking the newest,
