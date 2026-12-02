@@ -88,7 +88,9 @@ void main() {
         final counts = entry.$1 == CloudCachePhase.caching
             ? l10n.cacheFileProgress(2, 8)
             : l10n.cacheFileCount(7);
-        final bytes = entry.$1 == CloudCachePhase.caching ? '1.0 KiB' : '2.0 KiB';
+        final bytes = entry.$1 == CloudCachePhase.caching
+            ? '1.0 KiB'
+            : '2.0 KiB';
         expect(label, contains(entry.$2));
         expect(label, contains(counts));
         expect(label, contains(bytes));

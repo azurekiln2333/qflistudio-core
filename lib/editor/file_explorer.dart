@@ -870,9 +870,7 @@ class _FileExplorerState extends State<FileExplorer> {
     if (_listingFailureShown) return;
     _listingFailureShown = true;
     _listingFailurePath = path;
-    ScaffoldMessenger.maybeOf(
-      context,
-    )?.showSnackBar(
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
       SnackBar(
         content: Text(
           StudioLocalizations.of(

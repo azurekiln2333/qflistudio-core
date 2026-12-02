@@ -21,10 +21,11 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     fields: <ToolField>[
       ToolField(id: 'host', label: '主机或 URL', hint: 'example.com'),
       ToolField(
-          id: 'port',
-          label: '端口',
-          initialValue: '443',
-          keyboardType: TextInputType.number),
+        id: 'port',
+        label: '端口',
+        initialValue: '443',
+        keyboardType: TextInputType.number,
+      ),
     ],
     run: _runReachability,
   ),
@@ -38,10 +39,11 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     fields: <ToolField>[
       ToolField(id: 'host', label: '主机或 URL', hint: 'example.com'),
       ToolField(
-          id: 'port',
-          label: '端口',
-          initialValue: '80',
-          keyboardType: TextInputType.number),
+        id: 'port',
+        label: '端口',
+        initialValue: '80',
+        keyboardType: TextInputType.number,
+      ),
     ],
     run: _runPortCheck,
   ),
@@ -55,10 +57,11 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     fields: <ToolField>[
       ToolField(id: 'host', label: '主机或 URL', hint: '127.0.0.1'),
       ToolField(
-          id: 'ports',
-          label: '端口列表',
-          initialValue: '22,80,443,8000-8003',
-          hint: '22,80,8000-8010'),
+        id: 'ports',
+        label: '端口列表',
+        initialValue: '22,80,443,8000-8003',
+        hint: '22,80,8000-8010',
+      ),
     ],
     run: _runPortScan,
   ),
@@ -93,7 +96,7 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     category: ToolCategory.dns,
     icon: Icons.travel_explore_outlined,
     fields: <ToolField>[
-      ToolField(id: 'host', label: '域名或主机', hint: 'example.com')
+      ToolField(id: 'host', label: '域名或主机', hint: 'example.com'),
     ],
     run: _runHostnameLookup,
   ),
@@ -157,23 +160,26 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     icon: Icons.http_outlined,
     fields: <ToolField>[
       ToolField(
-          id: 'method',
-          label: '方法',
-          type: ToolFieldType.select,
-          initialValue: 'GET',
-          options: <String>['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD']),
+        id: 'method',
+        label: '方法',
+        type: ToolFieldType.select,
+        initialValue: 'GET',
+        options: <String>['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'],
+      ),
       ToolField(id: 'url', label: 'URL', hint: 'https://example.com'),
       ToolField(
-          id: 'headers',
-          label: '请求头',
-          type: ToolFieldType.multiline,
-          required: false,
-          hint: 'Accept: application/json'),
+        id: 'headers',
+        label: '请求头',
+        type: ToolFieldType.multiline,
+        required: false,
+        hint: 'Accept: application/json',
+      ),
       ToolField(
-          id: 'body',
-          label: '请求体',
-          type: ToolFieldType.multiline,
-          required: false),
+        id: 'body',
+        label: '请求体',
+        type: ToolFieldType.multiline,
+        required: false,
+      ),
     ],
     run: _runHttpRequest,
   ),
@@ -186,14 +192,16 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     icon: Icons.cable_outlined,
     fields: <ToolField>[
       ToolField(
-          id: 'url',
-          label: 'WebSocket URL',
-          hint: 'wss://echo.websocket.events'),
+        id: 'url',
+        label: 'WebSocket URL',
+        hint: 'wss://echo.websocket.events',
+      ),
       ToolField(
-          id: 'message',
-          label: '发送消息',
-          required: false,
-          initialValue: 'hello from Netrix'),
+        id: 'message',
+        label: '发送消息',
+        required: false,
+        initialValue: 'hello from Netrix',
+      ),
     ],
     run: _runWebSocket,
   ),
@@ -206,9 +214,10 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     icon: Icons.link_outlined,
     fields: <ToolField>[
       ToolField(
-          id: 'url',
-          label: 'URL',
-          initialValue: 'https://example.com/path?query=1#section')
+        id: 'url',
+        label: 'URL',
+        initialValue: 'https://example.com/path?query=1#section',
+      ),
     ],
     run: _runUrlParser,
   ),
@@ -221,10 +230,11 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     icon: Icons.data_object_outlined,
     fields: <ToolField>[
       ToolField(
-          id: 'input',
-          label: 'JSON',
-          type: ToolFieldType.multiline,
-          initialValue: '{"name":"Netrix","ok":true}')
+        id: 'input',
+        label: 'JSON',
+        type: ToolFieldType.multiline,
+        initialValue: '{"name":"Netrix","ok":true}',
+      ),
     ],
     run: _runJson,
   ),
@@ -237,11 +247,12 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     icon: Icons.swap_horiz_outlined,
     fields: <ToolField>[
       ToolField(
-          id: 'mode',
-          label: '模式',
-          type: ToolFieldType.select,
-          initialValue: 'encode',
-          options: <String>['encode', 'decode']),
+        id: 'mode',
+        label: '模式',
+        type: ToolFieldType.select,
+        initialValue: 'encode',
+        options: <String>['encode', 'decode'],
+      ),
       ToolField(id: 'input', label: '内容', type: ToolFieldType.multiline),
     ],
     run: _runBase64,
@@ -255,11 +266,12 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     icon: Icons.link_off_outlined,
     fields: <ToolField>[
       ToolField(
-          id: 'mode',
-          label: '模式',
-          type: ToolFieldType.select,
-          initialValue: 'encode',
-          options: <String>['encode', 'decode']),
+        id: 'mode',
+        label: '模式',
+        type: ToolFieldType.select,
+        initialValue: 'encode',
+        options: <String>['encode', 'decode'],
+      ),
       ToolField(id: 'input', label: '内容', type: ToolFieldType.multiline),
     ],
     run: _runUrlCodec,
@@ -273,11 +285,12 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     icon: Icons.code_outlined,
     fields: <ToolField>[
       ToolField(
-          id: 'mode',
-          label: '模式',
-          type: ToolFieldType.select,
-          initialValue: 'encode',
-          options: <String>['encode', 'decode']),
+        id: 'mode',
+        label: '模式',
+        type: ToolFieldType.select,
+        initialValue: 'encode',
+        options: <String>['encode', 'decode'],
+      ),
       ToolField(id: 'input', label: '内容', type: ToolFieldType.multiline),
     ],
     run: _runHex,
@@ -291,11 +304,12 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     icon: Icons.fingerprint_outlined,
     fields: <ToolField>[
       ToolField(
-          id: 'algorithm',
-          label: '算法',
-          type: ToolFieldType.select,
-          initialValue: 'sha256',
-          options: <String>['md5', 'sha1', 'sha256', 'sha512']),
+        id: 'algorithm',
+        label: '算法',
+        type: ToolFieldType.select,
+        initialValue: 'sha256',
+        options: <String>['md5', 'sha1', 'sha256', 'sha512'],
+      ),
       ToolField(id: 'input', label: '内容', type: ToolFieldType.multiline),
     ],
     run: _runDigest,
@@ -308,7 +322,7 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     category: ToolCategory.security,
     icon: Icons.key_outlined,
     fields: <ToolField>[
-      ToolField(id: 'token', label: 'JWT', type: ToolFieldType.multiline)
+      ToolField(id: 'token', label: 'JWT', type: ToolFieldType.multiline),
     ],
     run: _runJwt,
   ),
@@ -322,10 +336,11 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     fields: <ToolField>[
       ToolField(id: 'cidr', label: '父网段', initialValue: '10.0.0.0/16'),
       ToolField(
-          id: 'prefix',
-          label: '新前缀',
-          initialValue: '24',
-          keyboardType: TextInputType.number),
+        id: 'prefix',
+        label: '新前缀',
+        initialValue: '24',
+        keyboardType: TextInputType.number,
+      ),
     ],
     run: _runSubnetSplitter,
   ),
@@ -351,10 +366,11 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     icon: Icons.merge_type_outlined,
     fields: <ToolField>[
       ToolField(
-          id: 'cidrs',
-          label: 'CIDR 列表',
-          type: ToolFieldType.multiline,
-          initialValue: '10.0.0.0/25\n10.0.0.128/25'),
+        id: 'cidrs',
+        label: 'CIDR 列表',
+        type: ToolFieldType.multiline,
+        initialValue: '10.0.0.0/25\n10.0.0.128/25',
+      ),
     ],
     run: _runCidrAggregate,
   ),
@@ -366,7 +382,7 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     category: ToolCategory.address,
     icon: Icons.calculate_outlined,
     fields: <ToolField>[
-      ToolField(id: 'ip', label: 'IPv4 地址', initialValue: '192.168.1.1')
+      ToolField(id: 'ip', label: 'IPv4 地址', initialValue: '192.168.1.1'),
     ],
     run: _runIpConverter,
   ),
@@ -379,10 +395,11 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     icon: Icons.filter_alt_outlined,
     fields: <ToolField>[
       ToolField(
-          id: 'prefix',
-          label: '前缀长度',
-          initialValue: '24',
-          keyboardType: TextInputType.number)
+        id: 'prefix',
+        label: '前缀长度',
+        initialValue: '24',
+        keyboardType: TextInputType.number,
+      ),
     ],
     run: _runWildcardMask,
   ),
@@ -394,7 +411,7 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     category: ToolCategory.address,
     icon: Icons.account_tree_outlined,
     fields: <ToolField>[
-      ToolField(id: 'ip', label: 'IP 地址', initialValue: '2001:db8::1')
+      ToolField(id: 'ip', label: 'IP 地址', initialValue: '2001:db8::1'),
     ],
     run: _runIpInspector,
   ),
@@ -406,7 +423,7 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     category: ToolCategory.local,
     icon: Icons.devices_other_outlined,
     fields: <ToolField>[
-      ToolField(id: 'mac', label: 'MAC 地址', initialValue: '00-11-22-33-44-55')
+      ToolField(id: 'mac', label: 'MAC 地址', initialValue: '00-11-22-33-44-55'),
     ],
     run: _runMacNormalizer,
   ),
@@ -420,11 +437,12 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     fields: <ToolField>[
       ToolField(id: 'name', label: '域名', initialValue: 'example.com'),
       ToolField(
-          id: 'type',
-          label: '记录类型',
-          type: ToolFieldType.select,
-          initialValue: 'A',
-          options: <String>['A', 'AAAA', 'CNAME', 'MX', 'NS', 'TXT']),
+        id: 'type',
+        label: '记录类型',
+        type: ToolFieldType.select,
+        initialValue: 'A',
+        options: <String>['A', 'AAAA', 'CNAME', 'MX', 'NS', 'TXT'],
+      ),
     ],
     run: _runDnsPropagation,
   ),
@@ -436,7 +454,7 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     category: ToolCategory.diagnostics,
     icon: Icons.badge_outlined,
     fields: <ToolField>[
-      ToolField(id: 'target', label: 'IP 或域名', initialValue: '8.8.8.8')
+      ToolField(id: 'target', label: 'IP 或域名', initialValue: '8.8.8.8'),
     ],
     run: _runRdap,
   ),
@@ -450,10 +468,11 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     fields: <ToolField>[
       ToolField(id: 'host', label: '主机或 URL', initialValue: 'example.com'),
       ToolField(
-          id: 'port',
-          label: '端口',
-          initialValue: '443',
-          keyboardType: TextInputType.number),
+        id: 'port',
+        label: '端口',
+        initialValue: '443',
+        keyboardType: TextInputType.number,
+      ),
     ],
     run: _runTlsInspector,
   ),
@@ -466,10 +485,11 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     icon: Icons.rule_outlined,
     fields: <ToolField>[
       ToolField(
-          id: 'code',
-          label: '状态码',
-          initialValue: '503',
-          keyboardType: TextInputType.number)
+        id: 'code',
+        label: '状态码',
+        initialValue: '503',
+        keyboardType: TextInputType.number,
+      ),
     ],
     run: _runHttpStatus,
   ),
@@ -482,10 +502,11 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     icon: Icons.list_alt_outlined,
     fields: <ToolField>[
       ToolField(
-          id: 'port',
-          label: '端口',
-          initialValue: '443',
-          keyboardType: TextInputType.number)
+        id: 'port',
+        label: '端口',
+        initialValue: '443',
+        keyboardType: TextInputType.number,
+      ),
     ],
     run: _runPortReference,
   ),
@@ -498,10 +519,11 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     icon: Icons.subject_outlined,
     fields: <ToolField>[
       ToolField(
-          id: 'headers',
-          label: '请求头',
-          type: ToolFieldType.multiline,
-          initialValue: 'Host: example.com\nAccept: application/json')
+        id: 'headers',
+        label: '请求头',
+        type: ToolFieldType.multiline,
+        initialValue: 'Host: example.com\nAccept: application/json',
+      ),
     ],
     run: _runHeadersParser,
   ),
@@ -514,24 +536,30 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     icon: Icons.terminal_outlined,
     fields: <ToolField>[
       ToolField(
-          id: 'method',
-          label: '方法',
-          type: ToolFieldType.select,
-          initialValue: 'GET',
-          options: <String>['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD']),
+        id: 'method',
+        label: '方法',
+        type: ToolFieldType.select,
+        initialValue: 'GET',
+        options: <String>['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'],
+      ),
       ToolField(
-          id: 'url', label: 'URL', initialValue: 'https://example.com/api'),
+        id: 'url',
+        label: 'URL',
+        initialValue: 'https://example.com/api',
+      ),
       ToolField(
-          id: 'headers',
-          label: '请求头',
-          type: ToolFieldType.multiline,
-          required: false,
-          initialValue: 'Accept: application/json'),
+        id: 'headers',
+        label: '请求头',
+        type: ToolFieldType.multiline,
+        required: false,
+        initialValue: 'Accept: application/json',
+      ),
       ToolField(
-          id: 'body',
-          label: '请求体',
-          type: ToolFieldType.multiline,
-          required: false),
+        id: 'body',
+        label: '请求体',
+        type: ToolFieldType.multiline,
+        required: false,
+      ),
     ],
     run: _runCurlBuilder,
   ),
@@ -556,7 +584,7 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     category: ToolCategory.address,
     icon: Icons.swap_calls_outlined,
     fields: <ToolField>[
-      ToolField(id: 'cidr', label: 'CIDR 网段', initialValue: '10.0.0.0/24')
+      ToolField(id: 'cidr', label: 'CIDR 网段', initialValue: '10.0.0.0/24'),
     ],
     run: _runIpRange,
   ),
@@ -568,7 +596,7 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     category: ToolCategory.dns,
     icon: Icons.dns_outlined,
     fields: <ToolField>[
-      ToolField(id: 'ip', label: 'IP 地址', initialValue: '192.0.2.1')
+      ToolField(id: 'ip', label: 'IP 地址', initialValue: '192.0.2.1'),
     ],
     run: _runReverseDns,
   ),
@@ -580,7 +608,7 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     category: ToolCategory.dns,
     icon: Icons.travel_explore_outlined,
     fields: <ToolField>[
-      ToolField(id: 'name', label: 'DNS 名称', initialValue: 'Api.Example.com.')
+      ToolField(id: 'name', label: 'DNS 名称', initialValue: 'Api.Example.com.'),
     ],
     run: _runDnsName,
   ),
@@ -593,7 +621,10 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     icon: Icons.subject_outlined,
     fields: <ToolField>[
       ToolField(
-          id: 'query', label: '查询字符串', initialValue: 'q=netrix&page=1&page=2')
+        id: 'query',
+        label: '查询字符串',
+        initialValue: 'q=netrix&page=1&page=2',
+      ),
     ],
     run: _runQueryParser,
   ),
@@ -606,10 +637,11 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     icon: Icons.link_outlined,
     fields: <ToolField>[
       ToolField(
-          id: 'parameters',
-          label: '参数',
-          type: ToolFieldType.multiline,
-          initialValue: 'q=network toolbox\npage=1'),
+        id: 'parameters',
+        label: '参数',
+        type: ToolFieldType.multiline,
+        initialValue: 'q=network toolbox\npage=1',
+      ),
     ],
     run: _runQueryBuilder,
   ),
@@ -622,9 +654,10 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     icon: Icons.http_outlined,
     fields: <ToolField>[
       ToolField(
-          id: 'contentType',
-          label: 'Content-Type',
-          initialValue: 'application/json; charset=utf-8')
+        id: 'contentType',
+        label: 'Content-Type',
+        initialValue: 'application/json; charset=utf-8',
+      ),
     ],
     run: _runHttpContentType,
   ),
@@ -637,9 +670,10 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     icon: Icons.rule_outlined,
     fields: <ToolField>[
       ToolField(
-          id: 'header',
-          label: 'Cache-Control',
-          initialValue: 'public, max-age=3600, no-cache')
+        id: 'header',
+        label: 'Cache-Control',
+        initialValue: 'public, max-age=3600, no-cache',
+      ),
     ],
     run: _runHttpCacheControl,
   ),
@@ -652,9 +686,10 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     icon: Icons.schedule_outlined,
     fields: <ToolField>[
       ToolField(
-          id: 'date',
-          label: 'HTTP 日期',
-          initialValue: 'Tue, 15 Nov 1994 08:12:31 GMT')
+        id: 'date',
+        label: 'HTTP 日期',
+        initialValue: 'Tue, 15 Nov 1994 08:12:31 GMT',
+      ),
     ],
     run: _runHttpDate,
   ),
@@ -668,10 +703,11 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     fields: <ToolField>[
       ToolField(id: 'username', label: '用户名', initialValue: 'netrix'),
       ToolField(
-          id: 'password',
-          label: '密码',
-          initialValue: 'secret',
-          obscureText: true),
+        id: 'password',
+        label: '密码',
+        initialValue: 'secret',
+        obscureText: true,
+      ),
     ],
     run: _runBasicAuth,
   ),
@@ -684,10 +720,11 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     icon: Icons.schedule_outlined,
     fields: <ToolField>[
       ToolField(
-          id: 'timestamp',
-          label: '时间戳',
-          initialValue: '1720000000',
-          keyboardType: TextInputType.number)
+        id: 'timestamp',
+        label: '时间戳',
+        initialValue: '1720000000',
+        keyboardType: TextInputType.number,
+      ),
     ],
     run: _runTimestamp,
   ),
@@ -700,10 +737,11 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     icon: Icons.filter_alt_outlined,
     fields: <ToolField>[
       ToolField(
-          id: 'prefix',
-          label: '前缀长度',
-          initialValue: '24',
-          keyboardType: TextInputType.number)
+        id: 'prefix',
+        label: '前缀长度',
+        initialValue: '24',
+        keyboardType: TextInputType.number,
+      ),
     ],
     run: _runPrefixMask,
   ),
@@ -715,7 +753,7 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     category: ToolCategory.address,
     icon: Icons.compare_arrows_outlined,
     fields: <ToolField>[
-      ToolField(id: 'mask', label: '子网掩码', initialValue: '255.255.255.0')
+      ToolField(id: 'mask', label: '子网掩码', initialValue: '255.255.255.0'),
     ],
     run: _runMaskPrefix,
   ),
@@ -727,7 +765,7 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     category: ToolCategory.diagnostics,
     icon: Icons.list_alt_outlined,
     fields: <ToolField>[
-      ToolField(id: 'ports', label: '端口范围', initialValue: '8000-8080')
+      ToolField(id: 'ports', label: '端口范围', initialValue: '8000-8080'),
     ],
     run: _runPortRange,
   ),
@@ -739,7 +777,7 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     category: ToolCategory.address,
     icon: Icons.category_outlined,
     fields: <ToolField>[
-      ToolField(id: 'ip', label: 'IPv4 地址', initialValue: '192.168.1.1')
+      ToolField(id: 'ip', label: 'IPv4 地址', initialValue: '192.168.1.1'),
     ],
     run: _runIpv4Classifier,
   ),
@@ -751,7 +789,7 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     category: ToolCategory.address,
     icon: Icons.public_outlined,
     fields: <ToolField>[
-      ToolField(id: 'ip', label: 'IPv4 地址', initialValue: '10.0.0.1')
+      ToolField(id: 'ip', label: 'IPv4 地址', initialValue: '10.0.0.1'),
     ],
     run: _runIpv4Scope,
   ),
@@ -764,9 +802,10 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     icon: Icons.subject_outlined,
     fields: <ToolField>[
       ToolField(
-          id: 'cookie',
-          label: 'Cookie',
-          initialValue: 'session=abc123; theme=dark')
+        id: 'cookie',
+        label: 'Cookie',
+        initialValue: 'session=abc123; theme=dark',
+      ),
     ],
     run: _runCookieParser,
   ),
@@ -779,9 +818,10 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     icon: Icons.link_outlined,
     fields: <ToolField>[
       ToolField(
-          id: 'base',
-          label: '基础 URL',
-          initialValue: 'https://example.com/api/'),
+        id: 'base',
+        label: '基础 URL',
+        initialValue: 'https://example.com/api/',
+      ),
       ToolField(id: 'path', label: '相对路径', initialValue: 'v1/status'),
     ],
     run: _runUrlJoin,
@@ -795,20 +835,21 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     icon: Icons.rule_outlined,
     fields: <ToolField>[
       ToolField(
-          id: 'method',
-          label: '方法',
-          type: ToolFieldType.select,
-          initialValue: 'GET',
-          options: <String>[
-            'GET',
-            'POST',
-            'PUT',
-            'PATCH',
-            'DELETE',
-            'HEAD',
-            'OPTIONS',
-            'TRACE'
-          ]),
+        id: 'method',
+        label: '方法',
+        type: ToolFieldType.select,
+        initialValue: 'GET',
+        options: <String>[
+          'GET',
+          'POST',
+          'PUT',
+          'PATCH',
+          'DELETE',
+          'HEAD',
+          'OPTIONS',
+          'TRACE',
+        ],
+      ),
     ],
     run: _runHttpMethod,
   ),
@@ -820,7 +861,7 @@ final List<ToolDefinition> kTools = <ToolDefinition>[
     category: ToolCategory.dns,
     icon: Icons.dns_outlined,
     fields: <ToolField>[
-      ToolField(id: 'label', label: 'DNS 标签', initialValue: 'gateway-01')
+      ToolField(id: 'label', label: 'DNS 标签', initialValue: 'gateway-01'),
     ],
     run: _runDnsLabel,
   ),
@@ -845,15 +886,17 @@ Future<ToolResult> _runReachability(Map<String, String> values) async {
 
 Future<ToolResult> _runPortCheck(Map<String, String> values) async {
   final int port = requirePort(values['port'] ?? '');
-  final PortProbe probe =
-      await _network.checkPort(rawHost: values['host'] ?? '', port: port);
+  final PortProbe probe = await _network.checkPort(
+    rawHost: values['host'] ?? '',
+    port: port,
+  );
   return ToolResult(
     title: probe.open ? '端口开放或接受连接' : '端口未接受连接',
     ok: probe.open,
     summary: '${values['host']}:$port',
     rows: <ResultRow>[
       ResultRow('端口', '$port'),
-      ResultRow('耗时', formatDuration(probe.elapsed))
+      ResultRow('耗时', formatDuration(probe.elapsed)),
     ],
   );
 }
@@ -863,24 +906,30 @@ Future<ToolResult> _runPortScan(Map<String, String> values) async {
     rawHost: values['host'] ?? '',
     ports: parsePortList(values['ports'] ?? ''),
   );
-  final List<PortProbe> open =
-      probes.where((PortProbe probe) => probe.open).toList();
+  final List<PortProbe> open = probes
+      .where((PortProbe probe) => probe.open)
+      .toList();
   return ToolResult(
     title: '端口探测完成',
     summary: '开放或接受连接的端口：${open.length}/${probes.length}',
     rows: open.isEmpty
         ? <ResultRow>[const ResultRow('结果', '没有发现可连接端口', mono: false)]
         : open
-            .map((PortProbe probe) =>
-                ResultRow('${probe.port}', formatDuration(probe.elapsed)))
-            .toList(),
+              .map(
+                (PortProbe probe) =>
+                    ResultRow('${probe.port}', formatDuration(probe.elapsed)),
+              )
+              .toList(),
     panels: <ToolPanel>[
       ToolPanel(
-          title: '全部结果',
-          text: probes
-              .map((PortProbe probe) =>
-                  '${probe.port}\t${probe.open ? 'open' : 'closed'}')
-              .join('\n')),
+        title: '全部结果',
+        text: probes
+            .map(
+              (PortProbe probe) =>
+                  '${probe.port}\t${probe.open ? 'open' : 'closed'}',
+            )
+            .join('\n'),
+      ),
     ],
   );
 }
@@ -890,21 +939,22 @@ Future<ToolResult> _runHostScan(Map<String, String> values) async {
     rawCidr: values['cidr'] ?? '',
     ports: parsePortList(values['ports'] ?? ''),
   );
-  final List<HostProbe> open =
-      probes.where((HostProbe probe) => probe.open).toList();
+  final List<HostProbe> open = probes
+      .where((HostProbe probe) => probe.open)
+      .toList();
   return ToolResult(
     title: '主机扫描完成',
     summary: 'TCP 探测发现 ${open.length} 个可连接的主机端口',
     rows: open.isEmpty
         ? <ResultRow>[const ResultRow('结果', '没有发现可连接主机端口', mono: false)]
         : open
-            .map(
-              (HostProbe probe) => ResultRow(
-                '${probe.host}:${probe.port}',
-                formatDuration(probe.elapsed),
-              ),
-            )
-            .toList(),
+              .map(
+                (HostProbe probe) => ResultRow(
+                  '${probe.host}:${probe.port}',
+                  formatDuration(probe.elapsed),
+                ),
+              )
+              .toList(),
     panels: <ToolPanel>[
       ToolPanel(
         title: '全部 TCP 结果',
@@ -920,8 +970,9 @@ Future<ToolResult> _runHostScan(Map<String, String> values) async {
 }
 
 Future<ToolResult> _runHostnameLookup(Map<String, String> values) async {
-  final List<dynamic> addresses =
-      await _network.resolveHost(values['host'] ?? '');
+  final List<dynamic> addresses = await _network.resolveHost(
+    values['host'] ?? '',
+  );
   return ToolResult(
     title: '解析完成',
     summary: '共找到 ${addresses.length} 个地址',
@@ -938,8 +989,9 @@ Future<ToolResult> _runDnsRecord(Map<String, String> values) async {
   );
   return ToolResult(
     title: '${result.type} 记录',
-    summary:
-        result.records.isEmpty ? '没有返回记录' : '返回 ${result.records.length} 条记录',
+    summary: result.records.isEmpty
+        ? '没有返回记录'
+        : '返回 ${result.records.length} 条记录',
     rows: result.records
         .map((String value) => ResultRow('记录', value, mono: false))
         .toList(),
@@ -965,7 +1017,9 @@ Future<ToolResult> _runSubnet(Map<String, String> values) async {
 Future<ToolResult> _runPublicIp(Map<String, String> values) async {
   final String address = await _network.publicIp();
   return ToolResult(
-      title: '公网 IP', rows: <ResultRow>[ResultRow('地址', address)]);
+    title: '公网 IP',
+    rows: <ResultRow>[ResultRow('地址', address)],
+  );
 }
 
 Future<ToolResult> _runLocalInterfaces(Map<String, String> values) async {
@@ -973,8 +1027,10 @@ Future<ToolResult> _runLocalInterfaces(Map<String, String> values) async {
   return ToolResult(
     title: '本机网络接口',
     rows: interfaces
-        .map((LocalInterfaceInfo item) =>
-            ResultRow(item.name, item.addresses.join(', ')))
+        .map(
+          (LocalInterfaceInfo item) =>
+              ResultRow(item.name, item.addresses.join(', ')),
+        )
         .toList(),
   );
 }
@@ -999,13 +1055,18 @@ Future<ToolResult> _runHttpRequest(Map<String, String> values) async {
     ],
     panels: <ToolPanel>[
       ToolPanel(
-          title: '响应头',
-          text: response.headers.entries
-              .map((MapEntry<String, String> entry) =>
-                  '${entry.key}: ${entry.value}')
-              .join('\n')),
+        title: '响应头',
+        text: response.headers.entries
+            .map(
+              (MapEntry<String, String> entry) =>
+                  '${entry.key}: ${entry.value}',
+            )
+            .join('\n'),
+      ),
       ToolPanel(
-          title: '响应体', text: response.body.isEmpty ? '(空)' : response.body),
+        title: '响应体',
+        text: response.body.isEmpty ? '(空)' : response.body,
+      ),
     ],
   );
 }
@@ -1016,8 +1077,9 @@ Future<ToolResult> _runWebSocket(Map<String, String> values) async {
     message: values['message'] ?? '',
   );
   return ToolResult(
-      title: 'WebSocket 收到响应',
-      panels: <ToolPanel>[ToolPanel(title: '消息', text: response)]);
+    title: 'WebSocket 收到响应',
+    panels: <ToolPanel>[ToolPanel(title: '消息', text: response)],
+  );
 }
 
 Future<ToolResult> _runUrlParser(Map<String, String> values) async {
@@ -1040,71 +1102,86 @@ Future<ToolResult> _runUrlParser(Map<String, String> values) async {
 }
 
 Future<ToolResult> _runJson(Map<String, String> values) async {
-  return ToolResult(title: 'JSON 有效', panels: <ToolPanel>[
-    ToolPanel(title: '格式化结果', text: formatJson(values['input'] ?? ''))
-  ]);
+  return ToolResult(
+    title: 'JSON 有效',
+    panels: <ToolPanel>[
+      ToolPanel(title: '格式化结果', text: formatJson(values['input'] ?? '')),
+    ],
+  );
 }
 
 Future<ToolResult> _runBase64(Map<String, String> values) async {
   final bool encode = values['mode'] != 'decode';
   final String input = values['input'] ?? '';
   return ToolResult(
-      title: encode ? 'Base64 编码完成' : 'Base64 解码完成',
-      panels: <ToolPanel>[
-        ToolPanel(
-            title: '结果',
-            text: encode ? base64EncodeText(input) : base64DecodeText(input))
-      ]);
+    title: encode ? 'Base64 编码完成' : 'Base64 解码完成',
+    panels: <ToolPanel>[
+      ToolPanel(
+        title: '结果',
+        text: encode ? base64EncodeText(input) : base64DecodeText(input),
+      ),
+    ],
+  );
 }
 
 Future<ToolResult> _runUrlCodec(Map<String, String> values) async {
   final bool encode = values['mode'] != 'decode';
   final String input = values['input'] ?? '';
   return ToolResult(
-      title: encode ? 'URL 编码完成' : 'URL 解码完成',
-      panels: <ToolPanel>[
-        ToolPanel(
-            title: '结果',
-            text: encode ? urlEncodeText(input) : urlDecodeText(input))
-      ]);
+    title: encode ? 'URL 编码完成' : 'URL 解码完成',
+    panels: <ToolPanel>[
+      ToolPanel(
+        title: '结果',
+        text: encode ? urlEncodeText(input) : urlDecodeText(input),
+      ),
+    ],
+  );
 }
 
 Future<ToolResult> _runHex(Map<String, String> values) async {
   final bool encode = values['mode'] != 'decode';
   final String input = values['input'] ?? '';
   return ToolResult(
-      title: encode ? 'Hex 编码完成' : 'Hex 解码完成',
-      panels: <ToolPanel>[
-        ToolPanel(
-            title: '结果',
-            text: encode ? hexEncodeText(input) : hexDecodeText(input))
-      ]);
+    title: encode ? 'Hex 编码完成' : 'Hex 解码完成',
+    panels: <ToolPanel>[
+      ToolPanel(
+        title: '结果',
+        text: encode ? hexEncodeText(input) : hexDecodeText(input),
+      ),
+    ],
+  );
 }
 
 Future<ToolResult> _runDigest(Map<String, String> values) async {
   final String algorithm = values['algorithm'] ?? 'sha256';
-  return ToolResult(title: '$algorithm 摘要完成', panels: <ToolPanel>[
-    ToolPanel(title: '摘要', text: digestText(values['input'] ?? '', algorithm))
-  ]);
+  return ToolResult(
+    title: '$algorithm 摘要完成',
+    panels: <ToolPanel>[
+      ToolPanel(
+        title: '摘要',
+        text: digestText(values['input'] ?? '', algorithm),
+      ),
+    ],
+  );
 }
 
 Future<ToolResult> _runJwt(Map<String, String> values) async {
   final JwtDecodeResult result = decodeJwt(values['token'] ?? '');
   return ToolResult(
     title: 'JWT 已解码',
-    summary: result.hasSignature
-        ? '已解码 Header 和 Payload。签名未校验。'
-        : '签名段为空。',
+    summary: result.hasSignature ? '已解码 Header 和 Payload。签名未校验。' : '签名段为空。',
     summaryKey: result.hasSignature
         ? 'jwtDecodedSignatureUnchecked'
         : 'jwtNoSignatureSegment',
     panels: <ToolPanel>[
       ToolPanel(
-          title: 'Header',
-          text: const JsonEncoder.withIndent('  ').convert(result.header)),
+        title: 'Header',
+        text: const JsonEncoder.withIndent('  ').convert(result.header),
+      ),
       ToolPanel(
-          title: 'Payload',
-          text: const JsonEncoder.withIndent('  ').convert(result.payload)),
+        title: 'Payload',
+        text: const JsonEncoder.withIndent('  ').convert(result.payload),
+      ),
     ],
   );
 }
@@ -1133,8 +1210,10 @@ Future<ToolResult> _runSubnetSplitter(Map<String, String> values) async {
 }
 
 Future<ToolResult> _runRangeToCidr(Map<String, String> values) async {
-  final List<String> cidrs =
-      rangeToCidrs(values['start'] ?? '', values['end'] ?? '');
+  final List<String> cidrs = rangeToCidrs(
+    values['start'] ?? '',
+    values['end'] ?? '',
+  );
   return ToolResult(
     title: '范围转换完成',
     summary: '生成 ${cidrs.length} 个 CIDR',
@@ -1197,8 +1276,10 @@ Future<ToolResult> _runMacNormalizer(Map<String, String> values) async {
     rows: <ResultRow>[
       ResultRow('冒号格式', normalized),
       ResultRow('短横线格式', normalized.replaceAll(':', '-')),
-      ResultRow('点分格式',
-          '${hex.substring(0, 4)}.${hex.substring(4, 8)}.${hex.substring(8)}'),
+      ResultRow(
+        '点分格式',
+        '${hex.substring(0, 4)}.${hex.substring(4, 8)}.${hex.substring(8)}',
+      ),
     ],
   );
 }
@@ -1208,18 +1289,21 @@ Future<ToolResult> _runDnsPropagation(Map<String, String> values) async {
     rawName: values['name'] ?? '',
     type: values['type'] ?? 'A',
   );
-  final int successCount =
-      results.where((DnsResolverResult item) => item.error == null).length;
+  final int successCount = results
+      .where((DnsResolverResult item) => item.error == null)
+      .length;
   return ToolResult(
     title: 'DNS 解析器对比',
     summary: '$successCount/${results.length} 个解析器返回结果',
     rows: results
-        .map((DnsResolverResult item) => ResultRow(
-              item.resolver,
-              item.error ??
-                  (item.records.isEmpty ? '(无记录)' : item.records.join(', ')),
-              mono: false,
-            ))
+        .map(
+          (DnsResolverResult item) => ResultRow(
+            item.resolver,
+            item.error ??
+                (item.records.isEmpty ? '(无记录)' : item.records.join(', ')),
+            mono: false,
+          ),
+        )
         .toList(),
   );
 }
@@ -1233,10 +1317,16 @@ Future<ToolResult> _runRdap(Map<String, String> values) async {
       ResultRow('类型', result.kind),
       ResultRow('名称', result.name ?? '-'),
       ResultRow('句柄', result.handle ?? '-'),
-      ResultRow('状态', result.status.isEmpty ? '-' : result.status.join(', '),
-          mono: false),
-      ResultRow('事件', result.events.isEmpty ? '-' : result.events.join('\n'),
-          mono: false),
+      ResultRow(
+        '状态',
+        result.status.isEmpty ? '-' : result.status.join(', '),
+        mono: false,
+      ),
+      ResultRow(
+        '事件',
+        result.events.isEmpty ? '-' : result.events.join('\n'),
+        mono: false,
+      ),
     ],
     panels: <ToolPanel>[ToolPanel(title: 'RDAP JSON', text: result.body)],
   );
@@ -1302,8 +1392,10 @@ Future<ToolResult> _runHeadersParser(Map<String, String> values) async {
     title: '请求头解析完成',
     summary: '共 ${headers.length} 个字段',
     rows: headers.entries
-        .map((MapEntry<String, String> entry) =>
-            ResultRow(entry.key, entry.value, mono: false))
+        .map(
+          (MapEntry<String, String> entry) =>
+              ResultRow(entry.key, entry.value, mono: false),
+        )
         .toList(),
   );
 }
@@ -1324,8 +1416,9 @@ Future<ToolResult> _runCurlBuilder(Map<String, String> values) async {
   }
   parts.add(_shellQuote(url));
   return ToolResult(
-      title: 'cURL 命令已生成',
-      panels: <ToolPanel>[ToolPanel(title: '命令', text: parts.join(' '))]);
+    title: 'cURL 命令已生成',
+    panels: <ToolPanel>[ToolPanel(title: '命令', text: parts.join(' '))],
+  );
 }
 
 Future<ToolResult> _runIpMembership(Map<String, String> values) async {
@@ -1383,14 +1476,16 @@ Future<ToolResult> _runDnsName(Map<String, String> values) async {
 }
 
 Future<ToolResult> _runQueryParser(Map<String, String> values) async {
-  final List<QueryParameter> parameters =
-      parseQueryString(values['query'] ?? '');
+  final List<QueryParameter> parameters = parseQueryString(
+    values['query'] ?? '',
+  );
   return ToolResult(
     title: '查询字符串解析完成',
     summary: '${parameters.length} 个参数',
     rows: parameters
-        .map((QueryParameter item) =>
-            ResultRow(item.key, item.value, mono: false))
+        .map(
+          (QueryParameter item) => ResultRow(item.key, item.value, mono: false),
+        )
         .toList(),
   );
 }
@@ -1400,7 +1495,9 @@ Future<ToolResult> _runQueryBuilder(Map<String, String> values) async {
     title: '查询字符串已生成',
     panels: <ToolPanel>[
       ToolPanel(
-          title: '结果', text: buildQueryString(values['parameters'] ?? '')),
+        title: '结果',
+        text: buildQueryString(values['parameters'] ?? ''),
+      ),
     ],
   );
 }
@@ -1420,8 +1517,8 @@ Future<ToolResult> _runHttpContentType(Map<String, String> values) async {
         text: info.parameters.isEmpty
             ? '(无)'
             : info.parameters
-                .map((HeaderPair item) => '${item.name}=${item.value}')
-                .join('\n'),
+                  .map((HeaderPair item) => '${item.name}=${item.value}')
+                  .join('\n'),
       ),
     ],
   );
@@ -1432,9 +1529,13 @@ Future<ToolResult> _runHttpCacheControl(Map<String, String> values) async {
   return ToolResult(
     title: 'Cache-Control 解析完成',
     rows: directives
-        .map((HeaderPair item) => ResultRow(
-            item.name, item.value.isEmpty ? '(无值)' : item.value,
-            mono: false))
+        .map(
+          (HeaderPair item) => ResultRow(
+            item.name,
+            item.value.isEmpty ? '(无值)' : item.value,
+            mono: false,
+          ),
+        )
         .toList(),
   );
 }
@@ -1456,8 +1557,10 @@ Future<ToolResult> _runBasicAuth(Map<String, String> values) async {
     panels: <ToolPanel>[
       ToolPanel(
         title: 'Authorization',
-        text:
-            basicAuthHeader(values['username'] ?? '', values['password'] ?? ''),
+        text: basicAuthHeader(
+          values['username'] ?? '',
+          values['password'] ?? '',
+        ),
       ),
     ],
   );
@@ -1578,15 +1681,17 @@ Future<ToolResult> _runHttpMethod(Map<String, String> values) async {
     'PUT',
     'DELETE',
     'OPTIONS',
-    'TRACE'
+    'TRACE',
   };
   return ToolResult(
     title: '$method 方法参考',
     rows: <ResultRow>[
       ResultRow('安全方法', safe.contains(method) ? '是' : '否'),
       ResultRow('幂等方法', idempotent.contains(method) ? '是' : '否'),
-      ResultRow('通常有请求体',
-          <String>{'POST', 'PUT', 'PATCH'}.contains(method) ? '是' : '否'),
+      ResultRow(
+        '通常有请求体',
+        <String>{'POST', 'PUT', 'PATCH'}.contains(method) ? '是' : '否',
+      ),
     ],
   );
 }

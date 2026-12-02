@@ -12,8 +12,9 @@ class ToolResultView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    final Color accent =
-        result.ok ? theme.colorScheme.primary : theme.colorScheme.error;
+    final Color accent = result.ok
+        ? theme.colorScheme.primary
+        : theme.colorScheme.error;
     final String? fallbackSummary = result.summary;
     final String? summaryKey = result.summaryKey;
     final String? summary = fallbackSummary != null && summaryKey != null
@@ -34,10 +35,9 @@ class ToolResultView extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Icon(
-                    result.ok
-                        ? Icons.check_circle_outline
-                        : Icons.error_outline,
-                    color: accent),
+                  result.ok ? Icons.check_circle_outline : Icons.error_outline,
+                  color: accent,
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -50,15 +50,19 @@ class ToolResultView extends StatelessWidget {
                       ],
                       if (result.error != null) ...<Widget>[
                         const SizedBox(height: 8),
-                        Text(result.error!,
-                            style: TextStyle(color: theme.colorScheme.error)),
+                        Text(
+                          result.error!,
+                          style: TextStyle(color: theme.colorScheme.error),
+                        ),
                       ],
                     ],
                   ),
                 ),
                 if (result.elapsed != null)
-                  Text(formatDuration(result.elapsed),
-                      style: theme.textTheme.labelMedium),
+                  Text(
+                    formatDuration(result.elapsed),
+                    style: theme.textTheme.labelMedium,
+                  ),
               ],
             ),
             if (result.rows.isNotEmpty) ...<Widget>[
@@ -100,8 +104,9 @@ class _ResultRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           SizedBox(
-              width: 116,
-              child: Text(row.label, style: theme.textTheme.labelLarge)),
+            width: 116,
+            child: Text(row.label, style: theme.textTheme.labelLarge),
+          ),
           Expanded(
             child: SelectableText(
               row.value,
@@ -130,14 +135,16 @@ class _TextPanel extends StatelessWidget {
         Row(
           children: <Widget>[
             Expanded(
-                child: Text(panel.title, style: theme.textTheme.titleSmall)),
+              child: Text(panel.title, style: theme.textTheme.titleSmall),
+            ),
             IconButton(
               tooltip: '复制',
               onPressed: () async {
                 await Clipboard.setData(ClipboardData(text: panel.text));
                 if (context.mounted) {
-                  ScaffoldMessenger.of(context)
-                      .showSnackBar(const SnackBar(content: Text('已复制')));
+                  ScaffoldMessenger.of(
+                    context,
+                  ).showSnackBar(const SnackBar(content: Text('已复制')));
                 }
               },
               icon: const Icon(Icons.copy_outlined),
@@ -149,13 +156,16 @@ class _TextPanel extends StatelessWidget {
           constraints: const BoxConstraints(maxHeight: 420),
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: theme.colorScheme.surfaceContainerHighest
-                .withValues(alpha: 0.45),
+            color: theme.colorScheme.surfaceContainerHighest.withValues(
+              alpha: 0.45,
+            ),
             borderRadius: BorderRadius.circular(12),
           ),
           child: SingleChildScrollView(
-            child: SelectableText(panel.text,
-                style: const TextStyle(fontFamily: 'monospace')),
+            child: SelectableText(
+              panel.text,
+              style: const TextStyle(fontFamily: 'monospace'),
+            ),
           ),
         ),
       ],

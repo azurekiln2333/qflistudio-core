@@ -191,19 +191,13 @@ class StudioLocalizations {
   );
   String cacheTime(String time) =>
       _pick('缓存时间 $time', '快取時間 $time', 'Cached $time');
-  String get cacheSnapshotHint => _pick(
-    '显示上次完整缓存',
-    '顯示上次完整快取',
-    'Showing the last complete cache.',
-  );
+  String get cacheSnapshotHint =>
+      _pick('显示上次完整缓存', '顯示上次完整快取', 'Showing the last complete cache.');
 
   String get huaweiAccountPhoneLabel =>
       _pick('华为账号手机号', '華為帳號手機號碼', 'Huawei account phone number');
-  String get backupDirectoryPathUnavailable => _pick(
-    '未取得备份目录路径',
-    '未取得備份目錄路徑',
-    'Backup directory path unavailable.',
-  );
+  String get backupDirectoryPathUnavailable =>
+      _pick('未取得备份目录路径', '未取得備份目錄路徑', 'Backup directory path unavailable.');
   String get backupDirectoryPathLoading => _pick('正在读取…', '正在讀取…', 'Reading…');
   String externalFolderReadFailed(String name) => _pick(
     '无法读取外部文件夹：$name',

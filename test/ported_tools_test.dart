@@ -183,10 +183,10 @@ void main() {
       expect(claimedNetrixIds, hasLength(47));
       expect(mergedNetrixIds, hasLength(5));
       expect(claimedNetrixIds.length + mergedNetrixIds.length, 52);
-      expect(
-        <String>{...claimedNetrixIds, ...mergedNetrixIds},
-        netrixToolIds.toSet(),
-      );
+      expect(<String>{
+        ...claimedNetrixIds,
+        ...mergedNetrixIds,
+      }, netrixToolIds.toSet());
     });
 
     test('the three batches are disjoint and add up to the registry', () {
@@ -208,58 +208,64 @@ void main() {
     });
 
     test('batch 2 covers the 27 inventoried address and network tools', () {
-      expect(<String>[for (final e in portedBatch2) e.tool.id], <String>[
-        'subnet-calculator',
-        'subnet-splitter',
-        'range-to-cidr',
-        'cidr-aggregate',
-        'ip-converter',
-        'wildcard-mask',
-        'ip-inspector',
-        'ip-membership',
-        'ip-range',
-        'prefix-mask',
-        'mask-prefix',
-        'ipv4-classifier',
-        'ipv4-scope',
-        'reachability',
-        'port-check',
-        'port-scan',
-        'host-scan',
-        'hostname-lookup',
-        'dns-record',
-        'public-ip',
-        'local-interfaces',
-        'http-request',
-        'websocket',
-        'mac-normalizer',
-        'dns-propagation',
-        'rdap',
-        'tls-inspector',
-      ]);
+      expect(
+        <String>[for (final e in portedBatch2) e.tool.id],
+        <String>[
+          'subnet-calculator',
+          'subnet-splitter',
+          'range-to-cidr',
+          'cidr-aggregate',
+          'ip-converter',
+          'wildcard-mask',
+          'ip-inspector',
+          'ip-membership',
+          'ip-range',
+          'prefix-mask',
+          'mask-prefix',
+          'ipv4-classifier',
+          'ipv4-scope',
+          'reachability',
+          'port-check',
+          'port-scan',
+          'host-scan',
+          'hostname-lookup',
+          'dns-record',
+          'public-ip',
+          'local-interfaces',
+          'http-request',
+          'websocket',
+          'mac-normalizer',
+          'dns-propagation',
+          'rdap',
+          'tls-inspector',
+        ],
+      );
     });
 
     test('batch 3 covers the 18 remaining tools', () {
-      expect(<String>[for (final e in portedBatch3) e.tool.id], <String>[
-        'url-parser',
-        'http-status',
-        'port-reference',
-        'headers-parser',
-        'curl-builder',
-        'reverse-dns',
-        'dns-name',
-        'query-parser',
-        'query-builder',
-        'http-content-type',
-        'http-cache-control',
-        'http-date',
-        'basic-auth',
-        'port-range',
-        'cookie-parser',
-        'url-join',
-        'http-method',
-        'dns-label',
-      ]);
+      expect(
+        <String>[for (final e in portedBatch3) e.tool.id],
+        <String>[
+          'url-parser',
+          'http-status',
+          'port-reference',
+          'headers-parser',
+          'curl-builder',
+          'reverse-dns',
+          'dns-name',
+          'query-parser',
+          'query-builder',
+          'http-content-type',
+          'http-cache-control',
+          'http-date',
+          'basic-auth',
+          'port-range',
+          'cookie-parser',
+          'url-join',
+          'http-method',
+          'dns-label',
+        ],
+      );
       expect(portedBatch3Ids, isNot(contains('timestamp-converter')));
     });
 

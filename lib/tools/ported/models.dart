@@ -65,7 +65,8 @@ class ToolResult {
       title: title,
       ok: false,
       elapsed: elapsed,
-      error: localizedMessage ??
+      error:
+          localizedMessage ??
           (error is ToolException ? error.message : error.toString()),
     );
   }
