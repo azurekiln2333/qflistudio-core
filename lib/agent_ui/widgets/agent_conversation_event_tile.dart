@@ -197,10 +197,8 @@ class _AgentConversationEventTileState
                 ? _buildText(context, fallbackText)
                 : ValueListenableBuilder<String>(
                     valueListenable: liveText,
-                    builder: (context, text, _) => _buildText(
-                      context,
-                      text.isEmpty ? fallbackText : text,
-                    ),
+                    builder: (context, text, _) =>
+                        _buildText(context, text.isEmpty ? fallbackText : text),
                   ),
           ),
         for (final file in event.files) _buildFile(context, file),
