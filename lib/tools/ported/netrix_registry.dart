@@ -1092,7 +1092,12 @@ Future<ToolResult> _runJwt(Map<String, String> values) async {
   final JwtDecodeResult result = decodeJwt(values['token'] ?? '');
   return ToolResult(
     title: 'JWT 已解码',
-    summary: result.hasSignature ? '仅解码，不代表签名有效。' : '此 JWT 没有签名段。',
+    summary: result.hasSignature
+        ? '已解码 Header 和 Payload。签名未校验。'
+        : '签名段为空。',
+    summaryKey: result.hasSignature
+        ? 'jwtDecodedSignatureUnchecked'
+        : 'jwtNoSignatureSegment',
     panels: <ToolPanel>[
       ToolPanel(
           title: 'Header',
@@ -1244,7 +1249,8 @@ Future<ToolResult> _runTlsInspector(Map<String, String> values) async {
   );
   return ToolResult(
     title: 'TLS 证书已读取',
-    summary: '此工具为读取证书而接受无效证书，不代表证书可信。',
+    summary: '证书读取模式：接受校验失败的证书。',
+    summaryKey: 'tlsInspectionMode',
     rows: <ResultRow>[
       ResultRow('主机', '${info.host}:${info.port}'),
       ResultRow('Subject', info.subject, mono: false),
@@ -1277,7 +1283,11 @@ Future<ToolResult> _runPortReference(Map<String, String> values) async {
   final String? service = _commonPorts[port];
   return ToolResult(
     title: service == null ? '端口 $port' : '$port / $service',
-    summary: service == null ? '本地参考表没有收录此端口' : '常见服务参考，不代表目标实际运行该服务。',
+    summary: service == null ? '本地参考表没有收录此端口' : '本地端口表：$port → $service',
+    summaryKey: service == null ? 'portReferenceMissing' : 'portReferenceMatch',
+    summaryArguments: service == null
+        ? const <String, String>{}
+        : <String, String>{'port': '$port', 'service': service},
     rows: <ResultRow>[
       ResultRow('端口', '$port'),
       ResultRow('常见服务', service ?? '-'),

@@ -530,7 +530,7 @@ Future<NetrixToolResult> _runTlsInspector(Map<String, String> values) async {
   );
   return NetrixToolResult(
     title: 'TLS 证书已读取',
-    summary: '此工具为读取证书而接受无效证书，不代表证书可信。',
+    summary: '证书读取模式：接受校验失败的证书。',
     rows: <NetrixResultRow>[
       NetrixResultRow('主机', '${info.host}:${info.port}'),
       NetrixResultRow('Subject', info.subject, mono: false),

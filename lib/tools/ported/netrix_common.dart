@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'models.dart';
+import 'netrix_localizations.dart';
 
 class ToolResultView extends StatelessWidget {
   const ToolResultView({super.key, required this.result});
@@ -13,6 +14,15 @@ class ToolResultView extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     final Color accent =
         result.ok ? theme.colorScheme.primary : theme.colorScheme.error;
+    final String? fallbackSummary = result.summary;
+    final String? summaryKey = result.summaryKey;
+    final String? summary = fallbackSummary != null && summaryKey != null
+        ? NetrixLocalizations.of(context).resultSummary(
+            summaryKey,
+            result.summaryArguments,
+            fallback: fallbackSummary,
+          )
+        : fallbackSummary;
     return Card(
       color: theme.colorScheme.surfaceContainerLow,
       child: Padding(
@@ -34,10 +44,9 @@ class ToolResultView extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(result.title, style: theme.textTheme.titleLarge),
-                      if (result.summary != null) ...<Widget>[
+                      if (summary != null) ...<Widget>[
                         const SizedBox(height: 4),
-                        Text(result.summary!,
-                            style: theme.textTheme.bodyMedium),
+                        Text(summary, style: theme.textTheme.bodyMedium),
                       ],
                       if (result.error != null) ...<Widget>[
                         const SizedBox(height: 8),

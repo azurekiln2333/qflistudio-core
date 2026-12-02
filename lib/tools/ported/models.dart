@@ -32,6 +32,8 @@ class ToolResult {
   const ToolResult({
     required this.title,
     this.summary,
+    this.summaryKey,
+    this.summaryArguments = const <String, String>{},
     this.rows = const <ResultRow>[],
     this.panels = const <ToolPanel>[],
     this.ok = true,
@@ -40,7 +42,13 @@ class ToolResult {
   });
 
   final String title;
+
+  /// Fallback summary for callers that do not render localized results.
   final String? summary;
+
+  /// Optional Netrix catalog key resolved by the result view.
+  final String? summaryKey;
+  final Map<String, String> summaryArguments;
   final List<ResultRow> rows;
   final List<ToolPanel> panels;
   final bool ok;
