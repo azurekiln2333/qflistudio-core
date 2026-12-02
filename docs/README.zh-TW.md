@@ -10,7 +10,7 @@
 - 瀏覽教學和範例程式碼。
 - 匯出和還原專案封存檔。
 - 使用 Base64、URL 轉換、雜湊摘要和正規表示式工具。
-- 選擇淺色或深色主題。
+- 選擇淺色、深色或跟隨系統的主題。
 
 ## 使用此核心的應用程式
 
@@ -38,7 +38,7 @@ Core 在所選的應用程式內執行。
 ### 整合
 
 將 Core 儲存庫與應用程式儲存庫放在同層目錄。
-加入以下相依套件和必要的編輯器覆寫設定：
+加入以下相依套件及編輯器和終端機覆寫設定：
 
 ```yaml
 dependencies:
@@ -47,6 +47,8 @@ dependencies:
 dependency_overrides:
   re_editor:
     path: ../qflistudio-core/vendor/re_editor
+  xterm:
+    path: ../qflistudio-core/vendor/xterm
 ```
 
 ## 相關專案
