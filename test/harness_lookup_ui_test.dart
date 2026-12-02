@@ -69,7 +69,11 @@ void main() {
         host.open('w1:p9'),
         throwsA(
           isA<HerdrException>()
-              .having((error) => error.failure, 'failure', HerdrFailure.notFound)
+              .having(
+                (error) => error.failure,
+                'failure',
+                HerdrFailure.notFound,
+              )
               .having(
                 (error) => error.message,
                 'message',

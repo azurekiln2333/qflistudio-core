@@ -432,63 +432,67 @@ void main() {
     await host.dispose();
   });
 
-  testWidgets('missing remote entries retain their type and retry after refresh', (
-    tester,
-  ) async {
-    final remote = FakeRemoteSessionPort();
-    final herdrPort = FakeRemoteHerdrPort();
-    final codex = FakeRemoteCodexPort(threads: <protocol.CodexThread>[]);
-    final host = tracked(
-      RemoteHarnessHost(
-        remote: remote,
-        herdr: herdrPort,
-        codex: codex,
-        cacheTranscripts: false,
-      ),
-    );
-    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
-    for (final locale in const <Locale>[
-      Locale('zh', 'CN'),
-      Locale('zh', 'TW'),
-      Locale('en'),
-    ]) {
-      tester.platformDispatcher.localeTestValue = locale;
-      final labels = StudioLocalizations(locale);
-      for (final id in ['session:missing', 'codex:missing']) {
+  testWidgets(
+    'missing remote entries retain their type and retry after refresh',
+    (tester) async {
+      final remote = FakeRemoteSessionPort();
+      final herdrPort = FakeRemoteHerdrPort();
+      final codex = FakeRemoteCodexPort(threads: <protocol.CodexThread>[]);
+      final host = tracked(
+        RemoteHarnessHost(
+          remote: remote,
+          herdr: herdrPort,
+          codex: codex,
+          cacheTranscripts: false,
+        ),
+      );
+      addTearDown(tester.platformDispatcher.clearLocaleTestValue);
+      for (final locale in const <Locale>[
+        Locale('zh', 'CN'),
+        Locale('zh', 'TW'),
+        Locale('en'),
+      ]) {
+        tester.platformDispatcher.localeTestValue = locale;
+        final labels = StudioLocalizations(locale);
+        for (final id in ['session:missing', 'codex:missing']) {
+          await expectLater(
+            host.open(id),
+            throwsA(
+              isA<StateError>().having(
+                (error) => error.message,
+                'message',
+                id == 'codex:missing'
+                    ? labels.codexThreadNotInLoadedList
+                    : labels.remoteSessionNotFound,
+              ),
+            ),
+          );
+        }
         await expectLater(
-          host.open(id),
+          host.open('herdr:w37:p14'),
           throwsA(
             isA<StateError>().having(
               (error) => error.message,
               'message',
-              id == 'codex:missing'
-                  ? labels.codexThreadNotInLoadedList
-                  : labels.remoteSessionNotFound,
+              labels.herdrPaneNotFound,
             ),
           ),
         );
       }
-      await expectLater(
-        host.open('herdr:w37:p14'),
-        throwsA(
-          isA<StateError>().having(
-            (error) => error.message,
-            'message',
-            labels.herdrPaneNotFound,
-          ),
-        ),
+      expect(
+        remote.calls.where((call) => call.startsWith('subscribe:')),
+        isEmpty,
       );
-    }
-    expect(remote.calls.where((call) => call.startsWith('subscribe:')), isEmpty);
-    expect(herdrPort.calls, isNot(contains('closePane:w37:p14')));
+      expect(herdrPort.calls, isNot(contains('closePane:w37:p14')));
 
-    remote.put(_session(id: 'missing'));
-    final handle = await host.open('session:missing');
-    expect(handle.info.id, 'session:missing');
-    expect(handle.transcript, isNotNull);
-    await handle.detach();
-    await host.dispose();
-  });
+      remote.put(_session(id: 'missing'));
+      final handle = await host.open('session:missing');
+      expect(handle.info.id, 'session:missing');
+      expect(handle.transcript, isNotNull);
+      await handle.detach();
+      await host.dispose();
+    },
+  );
 
   testT('maps statuses and capabilities per surface', () async {
     final remote = FakeRemoteSessionPort();

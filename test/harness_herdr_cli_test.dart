@@ -156,61 +156,68 @@ void main() {
     );
   });
 
-  testWidgets('lookup failures use the current locale and retain codes and detail', (
-    tester,
-  ) async {
-    final fake = _FakeHerdr(
-      responses: <String, HerdrProcessResult>{
-        'pane read': ok(
-          '{"error":{"code":"pane_not_found","message":"server pane w1:p9"}}',
-        ),
-        'agent prompt': ok(
-          '{"error":{"code":"agent_not_found","message":"server agent pi-ui"}}',
-        ),
-      },
-    );
-    final cli = fake.cli();
-    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
-    for (final locale in const <Locale>[
-      Locale('zh', 'CN'),
-      Locale('zh', 'TW'),
-      Locale('en'),
-    ]) {
-      tester.platformDispatcher.localeTestValue = locale;
-      final labels = StudioLocalizations(locale);
-      await expectLater(
-        cli.readPane('w1:p9'),
-        throwsA(
-          isA<HerdrException>()
-              .having((e) => e.failure, 'failure', HerdrFailure.notFound)
-              .having((e) => e.herdrCode, 'code', 'pane_not_found')
-              .having(
-                (e) => e.message,
-                'message',
-                '${labels.herdrPaneNotFound}（server pane w1:p9）',
-              ),
-        ),
+  testWidgets(
+    'lookup failures use the current locale and retain codes and detail',
+    (tester) async {
+      final fake = _FakeHerdr(
+        responses: <String, HerdrProcessResult>{
+          'pane read': ok(
+            '{"error":{"code":"pane_not_found","message":"server pane w1:p9"}}',
+          ),
+          'agent prompt': ok(
+            '{"error":{"code":"agent_not_found","message":"server agent pi-ui"}}',
+          ),
+        },
       );
-      await expectLater(
-        cli.prompt('pi-ui', 'continue'),
-        throwsA(
-          isA<HerdrException>()
-              .having((e) => e.failure, 'failure', HerdrFailure.notFound)
-              .having((e) => e.herdrCode, 'code', 'agent_not_found')
-              .having(
-                (e) => e.message,
-                'message',
-                '${labels.herdrAgentNotFound}（server agent pi-ui）',
-              ),
-        ),
+      final cli = fake.cli();
+      addTearDown(tester.platformDispatcher.clearLocaleTestValue);
+      for (final locale in const <Locale>[
+        Locale('zh', 'CN'),
+        Locale('zh', 'TW'),
+        Locale('en'),
+      ]) {
+        tester.platformDispatcher.localeTestValue = locale;
+        final labels = StudioLocalizations(locale);
+        await expectLater(
+          cli.readPane('w1:p9'),
+          throwsA(
+            isA<HerdrException>()
+                .having((e) => e.failure, 'failure', HerdrFailure.notFound)
+                .having((e) => e.herdrCode, 'code', 'pane_not_found')
+                .having(
+                  (e) => e.message,
+                  'message',
+                  '${labels.herdrPaneNotFound}（server pane w1:p9）',
+                ),
+          ),
+        );
+        await expectLater(
+          cli.prompt('pi-ui', 'continue'),
+          throwsA(
+            isA<HerdrException>()
+                .having((e) => e.failure, 'failure', HerdrFailure.notFound)
+                .having((e) => e.herdrCode, 'code', 'agent_not_found')
+                .having(
+                  (e) => e.message,
+                  'message',
+                  '${labels.herdrAgentNotFound}（server agent pi-ui）',
+                ),
+          ),
+        );
+      }
+      expect(
+        fake.argv,
+        hasLength(6),
+        reason: 'Failed prompts are not replayed.',
       );
-    }
-    expect(fake.argv, hasLength(6), reason: 'Failed prompts are not replayed.');
-    expect(
-      fake.argv.where((command) => command.take(2).join(' ') == 'agent prompt'),
-      hasLength(3),
-    );
-  });
+      expect(
+        fake.argv.where(
+          (command) => command.take(2).join(' ') == 'agent prompt',
+        ),
+        hasLength(3),
+      );
+    },
+  );
 
   testWidgets('a missing pane payload keeps its typed lookup failure', (
     tester,
