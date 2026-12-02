@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show Locale;
 
 import '../models/terminal_session.dart';
 import '../shell/local_shell.dart';
@@ -16,6 +17,9 @@ class TerminalManager extends ChangeNotifier {
 
   /// Display label of the sandbox backend.
   String shellLabel = 'Sandbox';
+
+  /// Reads the active host locale when a process-start diagnostic is emitted.
+  Locale Function()? localeProvider;
 
   List<TerminalSession> get sessions => List<TerminalSession>.unmodifiable(_sessions);
 
@@ -48,6 +52,7 @@ class TerminalManager extends ChangeNotifier {
       startDirectory: startDirectory,
       label: shellLabel,
       delegate: commandDelegate,
+      localeProvider: localeProvider,
     );
 
     final session = TerminalSession(

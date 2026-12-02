@@ -40,6 +40,9 @@ class _TerminaxTerminalPageState extends State<TerminaxTerminalPage> {
     // hook, so `java`/`javac` (and future profiles' tools) work here too. The
     // shared core stays product-agnostic: the profile is the only coupling.
     _manager.commandDelegate = StudioProfile.current?.terminalCommandDelegate;
+    _manager.localeProvider = () => mounted
+        ? Localizations.localeOf(context)
+        : const Locale('zh', 'CN');
     _manager.addListener(_handleManagerChanged);
     _pages.addListener(_handlePageChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) async {

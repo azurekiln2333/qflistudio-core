@@ -1,10 +1,14 @@
+import 'package:flutter/widgets.dart' show Locale;
+
 import 'shell_backend.dart';
 import 'sandbox_shell_backend.dart';
 
 /// Web (and any platform without `dart:io`) cannot spawn processes, so this
 /// backend reports the limitation and points at the sandbox shell instead.
-ShellBackend createLocalShell({String? workingDirectory}) =>
-    _UnsupportedShellBackend(workingDirectory);
+ShellBackend createLocalShell({
+  String? workingDirectory,
+  Locale Function()? localeProvider,
+}) => _UnsupportedShellBackend(workingDirectory);
 
 /// Web cannot read the real filesystem either, so the unified sandbox reports
 /// the platform limitation honestly.
@@ -13,6 +17,7 @@ ShellBackend createSandboxShell({
   String? startDirectory,
   String label = 'Sandbox',
   TerminalCommandDelegate? delegate,
+  Locale Function()? localeProvider,
 }) => _UnsupportedShellBackend(startDirectory ?? sandboxRoot);
 
 /// No `dart:io`, so there is no way to start a process at all.
