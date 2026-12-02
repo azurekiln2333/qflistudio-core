@@ -10,7 +10,7 @@ QFLIStudio Core is the shared Flutter editor library for QFLIStudioN and languag
 - Browse tutorials and example code.
 - Export and restore project archives.
 - Use Base64, URL conversion, hash digest, and regular expression tools.
-- Choose a light or dark theme.
+- Choose a light or dark theme, or follow the system theme.
 
 ## Used by
 
@@ -37,7 +37,7 @@ Check that app's repository for its supported platforms.
 
 ### For integrations
 
-Place this checkout beside a consumer repository. Add the shared package and its required editor override:
+Place this checkout beside a consumer repository. Add the shared package and the editor and terminal overrides:
 
 ```yaml
 dependencies:
@@ -46,6 +46,8 @@ dependencies:
 dependency_overrides:
   re_editor:
     path: ../qflistudio-core/vendor/re_editor
+  xterm:
+    path: ../qflistudio-core/vendor/xterm
 ```
 
 ## Related projects
