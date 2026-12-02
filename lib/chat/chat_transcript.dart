@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../agent_ui/widgets/agent_conversation_event_tile.dart';
+import '../i18n/studio_localizations.dart';
 import '../vibe_coding/vibe_agent_facade.dart';
 import '../vibe_coding/vibe_coding_widgets.dart';
 import 'agent_message_event.dart';
@@ -639,19 +640,27 @@ class _ChatTranscriptState extends State<ChatTranscript> {
   }
 
   /// 详情区的文本：状态码单独一行，后面跟多行说明。
-  static String _detailTextOf(AgentErrorInfo info) {
-    final detail = info.detail.trim();
-    return <String>[
-      if (info.statusCode != null) '状态码：${info.statusCode}',
-      if (detail.isNotEmpty) detail,
-    ].join('\n');
-  }
+  static String _statusCodeText(StudioLocalizations labels, int code) =>
+      labels.isEnglish
+      ? 'Status code: $code'
+      : labels.isTraditionalChinese
+      ? '狀態碼：$code'
+      : '状态码：$code';
 
   /// 复制用的文本：详情加一行设备时间，方便和日志对上。
-  static String _copyTextOf(AgentErrorInfo info) {
-    final stamp = '复制于 ${_formatDeviceTime(DateTime.now())}';
-    final body = _detailTextOf(info);
-    return body.isEmpty ? stamp : '$body\n$stamp';
+  static String _copyTextOf(AgentErrorInfo info, StudioLocalizations labels) {
+    final detail = info.detailForLocale(labels.locale).trim();
+    final copiedAt = _formatDeviceTime(DateTime.now());
+    return [
+      if (info.statusCode case final code?) _statusCodeText(labels, code),
+      if (detail.isNotEmpty) detail,
+      if (labels.isEnglish)
+        'Copied at $copiedAt'
+      else if (labels.isTraditionalChinese)
+        '複製於 $copiedAt'
+      else
+        '复制于 $copiedAt',
+    ].join('\n');
   }
 
   static String _formatDeviceTime(DateTime time) {
@@ -679,7 +688,8 @@ class _ChatTranscriptState extends State<ChatTranscript> {
   }
 
   Future<void> _copyDetails(AgentErrorInfo info) async {
-    await Clipboard.setData(ClipboardData(text: _copyTextOf(info)));
+    final labels = StudioLocalizations.of(context);
+    await Clipboard.setData(ClipboardData(text: _copyTextOf(info, labels)));
     if (!mounted) return;
     setState(() => _copied = true);
   }
@@ -790,7 +800,8 @@ class _ChatTranscriptState extends State<ChatTranscript> {
   Widget _buildErrorDetails(BuildContext context, AgentErrorInfo info) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final detail = info.detail.trim();
+    final labels = StudioLocalizations.of(context);
+    final detail = info.detailForLocale(labels.locale).trim();
     final signature = _signatureOf(info);
     final diagnosis = _diagnosisFor == signature ? _diagnosis : null;
     final monospace = theme.textTheme.bodySmall?.copyWith(
@@ -813,9 +824,9 @@ class _ChatTranscriptState extends State<ChatTranscript> {
           ),
         ),
         children: [
-          if (info.statusCode != null)
+          if (info.statusCode case final code?)
             Text(
-              '状态码：${info.statusCode}',
+              _statusCodeText(labels, code),
               key: const ValueKey('chat-error-status'),
               style: theme.textTheme.bodySmall?.copyWith(
                 fontFamily: 'monospace',

@@ -10,9 +10,11 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show Locale;
 import 'package:path/path.dart' as p;
 
 import '../agent_ui/models/agent_conversation_event.dart' as conversation;
+import '../i18n/studio_localizations.dart';
 import '../interop/interop_runner.dart';
 import '../services/api_client.dart';
 import '../services/file_backup.dart';
@@ -250,7 +252,14 @@ class AgentErrorInfo {
     this.detail = '',
     this.host = '',
     this.phase = AgentErrorPhase.other,
-  });
+    String Function(Locale locale)? detailFormatter,
+  }) : _detailFormatter = detailFormatter;
+
+  final String Function(Locale locale)? _detailFormatter;
+
+  /// Formats safe structured details at the active host's display boundary.
+  String detailForLocale(Locale locale) =>
+      _detailFormatter?.call(locale) ?? detail;
 
   final AgentErrorKind kind;
 
@@ -551,6 +560,9 @@ class VibeAgentFacade extends AgentFacade {
   @override
   String? get lastError => _controller.lastError;
 
+  ApiException? _observedApiError;
+  AgentErrorInfo? _observedErrorInfo;
+
   @override
   AgentContextUsage get contextUsage {
     final usage = _controller.contextUsage;
@@ -561,19 +573,27 @@ class VibeAgentFacade extends AgentFacade {
 
   @override
   AgentErrorInfo? get lastErrorInfo {
-    final api = _controller.lastApiError;
+    if (_observedErrorInfo case final info?) return info;
     final message = _controller.lastError;
-    if (api == null) {
-      if (message == null) return null;
-      return AgentErrorInfo(kind: _kindOfMessage(message), detail: message);
-    }
+    if (message == null) return null;
+    return AgentErrorInfo(kind: _kindOfMessage(message), detail: message);
+  }
+
+  static AgentErrorInfo _describeError(ApiException api, DateTime observedAt) {
     final phase = _phaseOf(api.details['phase']);
+    String describe(Locale locale) => _errorDetail(
+      api,
+      phase: phase,
+      observedAt: observedAt,
+      labels: StudioLocalizations(StudioLocalizations.resolveLocale(locale)),
+    );
     return AgentErrorInfo(
       kind: _kindOf(api),
       statusCode: api.statusCode,
       host: _hostOf(api.details),
       phase: phase,
-      detail: _errorDetail(api, phase: phase),
+      detail: describe(const Locale('zh', 'CN')),
+      detailFormatter: phase == AgentErrorPhase.connect ? describe : null,
     );
   }
 
@@ -583,41 +603,69 @@ class VibeAgentFacade extends AgentFacade {
   static String _errorDetail(
     ApiException error, {
     required AgentErrorPhase phase,
+    required StudioLocalizations labels,
+    required DateTime observedAt,
   }) {
     final details = error.details;
     if (details['phase'] is! String) return error.message;
+    final english = labels.isEnglish;
+    final traditional = labels.isTraditionalChinese;
+    String label(String simplified, String taiwan, String en) =>
+        english ? en : traditional ? taiwan : simplified;
     final lines = <String>[];
     final method = details['method'];
     final path = details['path'];
     if (method is String && path is String) {
-      lines.add('请求：$method $path');
+      lines.add('${label('请求：', '請求：', 'Request: ')}$method $path');
     }
     final host = _hostOf(details);
-    if (host.isNotEmpty) lines.add('服务器：$host');
-    lines.add('失败步骤：${_phaseLabel(phase)}');
+    if (host.isNotEmpty) {
+      lines.add('${label('服务器：', '伺服器：', 'Server: ')}$host');
+    }
+    final phaseLabel = phase == AgentErrorPhase.connect
+        ? label('TCP 连接', 'TCP 連線', 'TCP connection')
+        : _phaseLabel(phase);
+    lines.add('${label('失败步骤：', '失敗步驟：', 'Failed stage: ')}$phaseLabel');
     final statusCode = details['statusCode'];
-    if (statusCode is int) lines.add('状态码：$statusCode');
+    if (statusCode is int) {
+      lines.add('${label('状态码：', '狀態碼：', 'Status code: ')}$statusCode');
+    }
     final exception = details['exception'];
     if (exception is String && exception.isNotEmpty) {
-      lines.add('异常：$exception');
+      lines.add('${label('异常：', '例外：', 'Exception: ')}$exception');
     }
     final osMessage = details['osMessage'];
     if (osMessage is String && osMessage.isNotEmpty) {
-      lines.add('系统信息：$osMessage');
+      lines.add('${label('系统信息：', '系統資訊：', 'System message: ')}$osMessage');
     }
     final serverError = details['serverError'];
     if (serverError is String && serverError.isNotEmpty) {
-      lines.add('服务端信息：$serverError');
+      lines.add('${label('服务端信息：', '伺服器資訊：', 'Server message: ')}$serverError');
     }
     final elapsed = details['elapsedMs'];
-    if (elapsed is int && elapsed >= 0) lines.add('用时：${_seconds(elapsed)}');
-    lines.add('设备时间：${_deviceTime(DateTime.now())}');
+    if (elapsed is int && elapsed >= 0) {
+      final duration = english
+          ? elapsed < 1000
+                ? '$elapsed ms'
+                : '${(elapsed / 1000).toStringAsFixed(1)} s'
+          : _seconds(elapsed);
+      lines.add('${label('用时：', '耗時：', 'Elapsed: ')}$duration');
+    }
+    lines.add(
+      '${label('设备时间：', '裝置時間：', 'Device time: ')}${_deviceTime(observedAt)}',
+    );
     final requestId = details['requestId'];
     if (requestId is String && requestId.isNotEmpty) {
-      lines.add('请求 ID：$requestId');
+      lines.add('${label('请求 ID：', '請求 ID：', 'Request ID: ')}$requestId');
     }
-    final advice = _advice(phase, osMessage is String ? osMessage : '');
-    if (advice.isNotEmpty) lines.add('建议：$advice');
+    final advice = _advice(
+      phase,
+      osMessage is String ? osMessage : '',
+      labels: labels,
+    );
+    if (advice.isNotEmpty) {
+      lines.add('${label('建议：', '建議：', 'Advice: ')}$advice');
+    }
     return lines.join('\n');
   }
 
@@ -650,13 +698,23 @@ class VibeAgentFacade extends AgentFacade {
   };
 
   /// 下一步该做什么。TLS 失败只在证书过期或尚未生效时提设备时间。
-  static String _advice(AgentErrorPhase phase, String osMessage) {
+  static String _advice(
+    AgentErrorPhase phase,
+    String osMessage, {
+    required StudioLocalizations labels,
+  }) {
     final text = osMessage.toLowerCase();
     switch (phase) {
       case AgentErrorPhase.dns:
         return '域名解析失败，检查网络和 DNS 设置，或换一个网络试试';
       case AgentErrorPhase.connect:
-        return '连不上服务器的端口，可能被网络拦截，换一个网络试试';
+        if (labels.isEnglish) {
+          return 'TCP connection failed. Check the server address, port and network.';
+        }
+        if (labels.isTraditionalChinese) {
+          return 'TCP 連線失敗，請檢查伺服器位址、連接埠和網路';
+        }
+        return 'TCP 连接失败，请检查服务器地址、端口和网络';
       case AgentErrorPhase.tls:
         if (text.contains('expired') || text.contains('not yet valid')) {
           return '服务器证书已过期或尚未生效，检查设备时间';
@@ -1114,6 +1172,13 @@ class VibeAgentFacade extends AgentFacade {
   /// 把控制器状态搬到视图层，并在本轮结束时落盘。
   void _sync() {
     if (_disposed) return;
+    final api = _controller.lastApiError;
+    if (!identical(api, _observedApiError)) {
+      _observedApiError = api;
+      _observedErrorInfo = api == null
+          ? null
+          : _describeError(api, DateTime.now());
+    }
     final source = _controller.messages;
     _projectMessages(source);
     final phase = _controller.phase;

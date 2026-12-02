@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show Locale;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -358,6 +359,36 @@ void main() {
       expect(info.detail, contains('建议：握手被断开，常见原因'));
     });
 
+    test('certificate validity errors keep their date-specific advice', () async {
+      final info = await failureOf(
+        throwingClient(
+          HandshakeException('CERTIFICATE_VERIFY_FAILED: certificate has expired'),
+        ),
+      );
+      expect(info.phase, AgentErrorPhase.tls);
+      expect(info.detail, contains('服务器证书已过期或尚未生效，检查设备时间'));
+    });
+
+    test('TCP failure retains the same observation in all Studio locales', () async {
+      final info = await failureOf(
+        throwingClient(const SocketException('Connection refused')),
+      );
+      expect(info.phase, AgentErrorPhase.connect);
+      final deviceTime = info.detail.split('设备时间：').last.split('\n').first;
+      expect(deviceTime, contains('UTC'));
+      for (final (locale, advice, timeLabel) in const [
+        (Locale('zh', 'CN'), '请检查服务器地址、端口和网络', '设备时间：'),
+        (Locale('zh', 'TW'), '請檢查伺服器位址、連接埠和網路', '裝置時間：'),
+        (Locale('en'), 'Check the server address, port and network.', 'Device time: '),
+      ]) {
+        final detail = info.detailForLocale(locale);
+        expect(detail, contains(advice));
+        expect(detail, contains('Connection refused'));
+        expect(detail, contains(host));
+        expect(detail, contains('$timeLabel$deviceTime'));
+      }
+    });
+
     test('HTTP 502 的详情带状态码和请求 ID', () async {
       final api = ApiClient(
         transport: MockClient(
@@ -431,6 +462,7 @@ void main() {
       expect(first.phase, AgentErrorPhase.tls);
       expect(first.host, host);
       expect(first.detail, contains('服务器：$host'));
+      expect(facade.lastErrorInfo, same(first));
     });
   });
 }
