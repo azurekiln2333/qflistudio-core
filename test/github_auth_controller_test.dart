@@ -154,10 +154,7 @@ void main() {
       await controller.signInWithPat('ghp_private_test_token');
 
       expect(controller.errorStatusCode, 503);
-      expect(
-        controller.errorMessage,
-        isNot(contains('private response body')),
-      );
+      expect(controller.errorMessage, isNot(contains('private response body')));
       expect(
         controller.errorMessage,
         isNot(contains('ghp_private_test_token')),

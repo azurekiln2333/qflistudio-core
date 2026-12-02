@@ -369,62 +369,61 @@ void main() {
     expect(find.text('two/repo'), findsOneWidget);
   });
 
-  testWidgets(
-    'shows sanitized GitHub 503 status in all Studio locales',
-    (tester) async {
-      const cases = <(Locale, String)>[
-        (Locale('zh', 'CN'), 'GitHub 返回服务器错误（HTTP 503），请重试'),
-        (Locale('zh', 'TW'), 'GitHub 回傳伺服器錯誤（HTTP 503），請重試'),
-        (Locale('en'), 'GitHub returned HTTP 503. Try again.'),
-      ];
-      for (final (locale, expected) in cases) {
-        final auth = _WidgetAuth(signedIn: true)
-          ..apiErrorMessage = 'private response body must stay hidden'
-          ..apiErrorStatusCode = 503;
-        addTearDown(auth.dispose);
-        await tester.pumpWidget(
-          MaterialApp(
-            locale: locale,
-            supportedLocales: StudioLocalizations.supportedLocales,
-            localizationsDelegates: const [
-              StudioLocalizations.delegate,
-              GlobalMaterialLocalizations.delegate,
-              GlobalWidgetsLocalizations.delegate,
-              GlobalCupertinoLocalizations.delegate,
-            ],
-            home: Scaffold(body: GitHubConnectionPanel(controller: auth)),
-          ),
-        );
-        await tester.pumpAndSettle();
-        expect(find.text(expected), findsOneWidget);
-        expect(find.textContaining('private response body'), findsNothing);
+  testWidgets('shows sanitized GitHub 503 status in all Studio locales', (
+    tester,
+  ) async {
+    const cases = <(Locale, String)>[
+      (Locale('zh', 'CN'), 'GitHub 返回服务器错误（HTTP 503），请重试'),
+      (Locale('zh', 'TW'), 'GitHub 回傳伺服器錯誤（HTTP 503），請重試'),
+      (Locale('en'), 'GitHub returned HTTP 503. Try again.'),
+    ];
+    for (final (locale, expected) in cases) {
+      final auth = _WidgetAuth(signedIn: true)
+        ..apiErrorMessage = 'private response body must stay hidden'
+        ..apiErrorStatusCode = 503;
+      addTearDown(auth.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: locale,
+          supportedLocales: StudioLocalizations.supportedLocales,
+          localizationsDelegates: const [
+            StudioLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: Scaffold(body: GitHubConnectionPanel(controller: auth)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(expected), findsOneWidget);
+      expect(find.textContaining('private response body'), findsNothing);
 
-        await tester.pumpWidget(
-          MaterialApp(
-            locale: locale,
-            supportedLocales: StudioLocalizations.supportedLocales,
-            localizationsDelegates: const [
-              StudioLocalizations.delegate,
-              GlobalMaterialLocalizations.delegate,
-              GlobalWidgetsLocalizations.delegate,
-              GlobalCupertinoLocalizations.delegate,
-            ],
-            home: Scaffold(
-              body: GitHubRepositoryList(
-                controller: auth,
-                onOpenRepository: (_) async {},
-                onConnect: () {},
-              ),
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: locale,
+          supportedLocales: StudioLocalizations.supportedLocales,
+          localizationsDelegates: const [
+            StudioLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: Scaffold(
+            body: GitHubRepositoryList(
+              controller: auth,
+              onOpenRepository: (_) async {},
+              onConnect: () {},
             ),
           ),
-        );
-        await tester.pumpAndSettle();
-        expect(find.text(expected), findsOneWidget);
-        expect(_key('github-error'), findsOneWidget);
-        expect(find.textContaining('private response body'), findsNothing);
-      }
-    },
-  );
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(expected), findsOneWidget);
+      expect(_key('github-error'), findsOneWidget);
+      expect(find.textContaining('private response body'), findsNothing);
+    }
+  });
 
   testWidgets(
     'clone failure retries inline and a mapped repository opens locally',

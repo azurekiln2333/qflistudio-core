@@ -318,22 +318,10 @@ class GitHubApi {
   }
 
   GitHubApiException _statusException(int status) => switch (status) {
-    401 => GitHubApiException(
-      'GitHub 凭据无效或已撤销，请重新登录。',
-      statusCode: status,
-    ),
-    403 => GitHubApiException(
-      'GitHub 拒绝了请求；请检查授权范围或稍后重试。',
-      statusCode: status,
-    ),
-    404 => GitHubApiException(
-      'GitHub API 未找到请求的资源。',
-      statusCode: status,
-    ),
-    429 => GitHubApiException(
-      'GitHub 请求过于频繁，请稍后重试。',
-      statusCode: status,
-    ),
+    401 => GitHubApiException('GitHub 凭据无效或已撤销，请重新登录。', statusCode: status),
+    403 => GitHubApiException('GitHub 拒绝了请求；请检查授权范围或稍后重试。', statusCode: status),
+    404 => GitHubApiException('GitHub API 未找到请求的资源。', statusCode: status),
+    429 => GitHubApiException('GitHub 请求过于频繁，请稍后重试。', statusCode: status),
     >= 500 && <= 599 => GitHubApiException(
       'GitHub HTTP $status server error. Try again.',
       statusCode: status,
