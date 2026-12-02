@@ -2,9 +2,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../agent_ui/widgets/agent_conversation_event_tile.dart';
 import '../vibe_coding/vibe_agent_facade.dart';
 import '../vibe_coding/vibe_coding_widgets.dart';
-import 'thinking_bubble.dart';
+import 'agent_message_event.dart';
 import 'write_approval_card.dart';
 
 /// 对话流：一个会话的消息列表。
@@ -139,9 +140,8 @@ class _ChatTranscriptState extends State<ChatTranscript> {
   /// 每个缓存条目建出来时的动作指纹。
   final Map<String, String> _actionStamps = <String, String>{};
 
-  /// 用户手动展开或收起的思考气泡，按消息 id 记。不落盘
-  /// （design §6：用户操作过的气泡不再自动展开或收起）。
-  final Map<String, bool> _thinkingExpanded = <String, bool>{};
+  /// Expansion state is scoped to this session, including lazily evicted rows.
+  PageStorageBucket _rowStorage = PageStorageBucket();
 
   /// 整个列表最近一次的动作指纹。
   String _lastActionStamp = '';
@@ -189,6 +189,12 @@ class _ChatTranscriptState extends State<ChatTranscript> {
     }
     _refreshActionsIfNeeded();
     final messages = widget.messages;
+    if (identical(messages, oldWidget.messages)) {
+      if (_followBottom && widget.hasEarlier != oldWidget.hasEarlier) {
+        _scheduleScrollToBottom();
+      }
+      return;
+    }
     final tail = messages.isEmpty ? '' : _tailOf(messages.last);
     final ids = [for (final message in messages) message.id];
     if (_sameIds(ids, _lastIds) && tail == _lastTail) {
@@ -249,27 +255,24 @@ class _ChatTranscriptState extends State<ChatTranscript> {
     if (_tiles.length >= _tileCacheLimit) {
       _tiles.clear();
       _rendered.clear();
+      _actionStamps.clear();
     }
-    final tile = _buildTile(message);
+    final tile = SizeChangedLayoutNotifier(
+      key: ValueKey((widget.sessionKey, message.id)),
+      child: _buildTile(message),
+    );
     _tiles[message.id] = tile;
     _rendered[message.id] = message;
     _actionStamps[message.id] = _actionStamp();
     return tile;
   }
 
-  /// 造一条消息的条目。思考消息走思考气泡，其余走通用消息条目。
+  /// Shared message rows retain the built-in actions and prompt metadata.
   Widget _buildTile(AgentMessageView message) {
     final key = ValueKey('chat-message-${message.id}');
-    final liveText = widget.liveTextOf?.call(message.id);
-    if (message.role == 'reasoning') {
-      return ThinkingBubble(
-        key: key,
-        message: message,
-        liveText: liveText,
-        expanded: _thinkingExpanded[message.id],
-        onToggle: (value) => _onThinkingToggle(message.id, value),
-      );
-    }
+    final liveText = message.pending
+        ? widget.liveTextOf?.call(message.id)
+        : null;
     // 只有用户的提问能编辑或重发；助手与工具条目不是提示词。
     // 回声消息（这一条还在发送中）也还不是可编辑的历史。
     final isUser = message.role == 'user';
@@ -282,6 +285,7 @@ class _ChatTranscriptState extends State<ChatTranscript> {
     return ChatMessageTile(
       key: key,
       message: message,
+      sessionKey: widget.sessionKey,
       onOpenFile: widget.onOpenFile,
       fileExists: widget.fileExists,
       liveText: liveText,
@@ -304,18 +308,6 @@ class _ChatTranscriptState extends State<ChatTranscript> {
             : null,
       ),
     );
-  }
-
-  /// 记住用户对思考气泡的选择，丢掉这一条缓存让气泡按新状态重建。
-  ///
-  /// 选择只活在这个 State 里，换会话或重开应用后回到自动规则（prd R10）。
-  void _onThinkingToggle(String id, bool expanded) {
-    setState(() {
-      _thinkingExpanded[id] = expanded;
-      _tiles.remove(id);
-      _rendered.remove(id);
-      _actionStamps.remove(id);
-    });
   }
 
   /// 动作可用性是否变了的指纹。
@@ -341,9 +333,9 @@ class _ChatTranscriptState extends State<ChatTranscript> {
     AgentMessageView message,
   ) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
-    final text = message.text.trim();
-    if (text.isEmpty) return;
-    await Clipboard.setData(ClipboardData(text: message.text));
+    final text = message.conversationEvent?.text ?? message.text;
+    if (text.trim().isEmpty) return;
+    await Clipboard.setData(ClipboardData(text: text));
     messenger
       ?..clearSnackBars()
       ..showSnackBar(
@@ -361,6 +353,7 @@ class _ChatTranscriptState extends State<ChatTranscript> {
       a.durationMs == b.durationMs &&
       a.sourceText == b.sourceText &&
       a.aiGenerated == b.aiGenerated &&
+      identical(a.conversationEvent, b.conversationEvent) &&
       listEquals(a.changedPaths, b.changedPaths) &&
       listEquals(a.attachedPaths, b.attachedPaths);
 
@@ -369,7 +362,7 @@ class _ChatTranscriptState extends State<ChatTranscript> {
     _tiles.clear();
     _rendered.clear();
     _actionStamps.clear();
-    _thinkingExpanded.clear();
+    _rowStorage = PageStorageBucket();
     _earlierCount = 0;
     _lastPixels = 0;
     _lastIds = [for (final message in widget.messages) message.id];
@@ -510,12 +503,28 @@ class _ChatTranscriptState extends State<ChatTranscript> {
         ),
       ],
     );
-    if (!busy) return list;
+    final transcript = PageStorage(
+      bucket: _rowStorage,
+      child: NotificationListener<SizeChangedLayoutNotification>(
+        onNotification: (_) {
+          if (_followBottom) _scheduleScrollToBottom();
+          return false;
+        },
+        child: NotificationListener<ScrollMetricsNotification>(
+          onNotification: (_) {
+            if (_followBottom) _scheduleScrollToBottom();
+            return false;
+          },
+          child: list,
+        ),
+      ),
+    );
+    if (!busy) return transcript;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _buildStatusHeader(context),
-        Expanded(child: list),
+        Expanded(child: transcript),
       ],
     );
   }
@@ -905,9 +914,11 @@ class ChatMessageTile extends StatelessWidget {
     this.onOpenFile,
     this.fileExists,
     this.liveText,
+    this.sessionKey,
   });
 
   final AgentMessageView message;
+  final Object? sessionKey;
 
   /// 消息动作；为空或全部不可用时只显示正文。
   final ChatMessageActions? actions;
@@ -917,6 +928,7 @@ class ChatMessageTile extends StatelessWidget {
 
   /// 文件现在是否还在磁盘上；为空时按存在处理。
   final bool Function(String path)? fileExists;
+
   /// 流式中的实时文本。为空时用 [message] 自己的文本。
   final ValueListenable<String>? liveText;
 
@@ -929,306 +941,22 @@ class ChatMessageTile extends StatelessWidget {
       debugBuildCount++;
       return true;
     }());
-    final role = message.role;
-    if (role == 'user') return _buildUser(context);
-    if (role == 'tool') return _buildTool(context);
-    return _buildAssistant(context);
-  }
-
-  Widget _buildUser(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Align(
-      alignment: Alignment.centerRight,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 10, left: 40),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: scheme.primaryContainer,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: SelectableText(
-                message.text,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: scheme.onPrimaryContainer,
-                ),
-              ),
-            ),
-            _MessageActionsButton(message: message, actions: actions),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildAssistant(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 12, right: 20),
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainerHighest.withValues(alpha: 0.45),
-          borderRadius: BorderRadius.circular(12),
-          border: message.isError
-              ? Border.all(color: scheme.error, width: 1)
-              : null,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (_bodyVisible) _buildAssistantBody(theme, scheme),
-            if (message.aiGenerated && _bodyVisible) const AiGeneratedBadge(),
-            if (message.pending)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SizedBox(
-                      width: 12,
-                      height: 12,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: scheme.primary,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      '处理中…',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            _MessageActionsButton(message: message, actions: actions),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// 正文现在是否有内容可显示。流式中以实时文本为准。
-  bool get _bodyVisible =>
-      message.text.trim().isNotEmpty || (liveText != null && message.pending);
-
-  /// 助手正文。流式中只重绘这一条，并用分块渲染避开长文本的整体重排。
-  ///
-  /// 流式用普通 `Text`，结束后换成可选中的 `SelectableText`（design §6.1）。
-  Widget _buildAssistantBody(ThemeData theme, ColorScheme scheme) {
-    final style = theme.textTheme.bodyMedium?.copyWith(
-      color: message.isError ? scheme.error : null,
-    );
-    final live = liveText;
-    if (live == null || !message.pending) {
-      return SelectableText(message.text, style: style);
-    }
-    return ValueListenableBuilder<String>(
-      valueListenable: live,
-      builder: (context, value, _) {
-        final text = value.isEmpty ? message.text : value;
-        if (text.trim().isEmpty) return const SizedBox.shrink();
-        return ChunkedText(
-          key: ValueKey('assistant-live-${message.id}'),
-          text: text,
-          style: style,
-          keyPrefix: 'assistant-${message.id}',
-        );
-      },
-    );
-  }
-
-  Widget _buildTool(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final name = message.toolName ?? '';
-    final failed = message.isError;
-    final pending = message.pending;
-    final color = pending
-        ? scheme.primary
-        : (failed ? scheme.error : scheme.primary);
-    final label = pending ? '执行中' : (failed ? '失败' : '完成');
-    final detail = message.text.trim();
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest.withValues(alpha: 0.3),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Column(
+    return AgentConversationEventTile(
+      key: ValueKey((sessionKey, message.id)),
+      event: agentMessageEvent(message),
+      liveText: message.pending ? liveText : null,
+      onOpenFile: onOpenFile,
+      fileExists: fileExists,
+      trailingBuilder: (context, event) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              // 运行中转圈，完成后对勾或叉（design.md §11.6 第 4 条）。
-              if (pending)
-                SizedBox(
-                  key: ValueKey('tool-spinner-${message.id}'),
-                  width: 14,
-                  height: 14,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: color,
-                  ),
-                )
-              else
-                Icon(
-                  key: ValueKey('tool-done-${message.id}'),
-                  failed ? Icons.cancel_outlined : Icons.check_circle_outline,
-                  size: 16,
-                  color: color,
-                ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  vibeToolLabel(name),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelMedium,
-                ),
-              ),
-              Text(
-                label,
-                style: theme.textTheme.labelSmall?.copyWith(color: color),
-              ),
-            ],
-          ),
-          if (message.changedPaths.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (final path in message.changedPaths)
-                    _ChangedFileCard(
-                      path: path,
-                      available: fileExists?.call(path) ?? true,
-                      onTap: onOpenFile == null
-                          ? null
-                          : () => onOpenFile!(path),
-                    ),
-                ],
-              ),
-            ),
-          if (detail.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(
-                detail,
-                maxLines: 8,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  fontFamily: 'monospace',
-                  color: failed ? scheme.error : scheme.onSurfaceVariant,
-                ),
-              ),
-            ),
+          if (message.aiGenerated &&
+              (message.role == 'assistant' || message.role == 'reasoning') &&
+              (message.text.isNotEmpty || message.pending))
+            const AiGeneratedBadge(),
+          _MessageActionsButton(message: message, actions: actions),
         ],
-      ),
-    );
-  }
-}
-
-/// 一条工具条目里被写入的一个文件。
-///
-/// 可点时打开编辑器里的那个文件；文件已被删除时只显示禁用状态，
-/// 不确定剩下一个能点的死路径。
-class _ChangedFileCard extends StatelessWidget {
-  const _ChangedFileCard({
-    required this.path,
-    required this.available,
-    this.onTap,
-  });
-
-  final String path;
-
-  /// 文件现在是否还在磁盘上。
-  final bool available;
-
-  final VoidCallback? onTap;
-
-  bool get _enabled => available && onTap != null;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final foreground = _enabled
-        ? scheme.onSurface
-        : scheme.onSurfaceVariant.withValues(alpha: 0.7);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: Material(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(8),
-        child: InkWell(
-          key: ValueKey('chat-file-card-$path'),
-          onTap: _enabled ? onTap : null,
-          borderRadius: BorderRadius.circular(8),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color: scheme.outlineVariant.withValues(
-                  alpha: _enabled ? 1 : 0.5,
-                ),
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  available
-                      ? Icons.description_outlined
-                      : Icons.delete_outline,
-                  size: 16,
-                  color: _enabled ? scheme.primary : scheme.onSurfaceVariant,
-                ),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    path,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      fontFamily: 'monospace',
-                      color: foreground,
-                    ),
-                  ),
-                ),
-                if (!available)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 6),
-                    child: Text(
-                      '已删除',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  )
-                else if (_enabled)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 4),
-                    child: Icon(
-                      Icons.chevron_right,
-                      size: 16,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }

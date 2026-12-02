@@ -2,7 +2,9 @@ name: core-check
 
 on:
   push:
-    branches: ["**"]
+    branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -31,7 +33,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           path: qfli_studio_core
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -63,16 +65,67 @@ jobs:
           flutter config --no-enable-ohos
           flutter pub get
       - name: Check changed Dart formatting
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+          CURRENT_SHA: ${{ github.sha }}
         run: |
-          mapfile -d '' files < <(git diff-tree --root --no-commit-id --name-only --diff-filter=ACMR -r -z HEAD -- '*.dart')
+          set -euo pipefail
+          file_list="$RUNNER_TEMP/core-format-files.nul"
+          : > "$file_list"
+          zero_sha=0000000000000000000000000000000000000000
+
+          collect_diff() {
+            git diff --name-only --diff-filter=ACMR -z "$@" -- '*.dart' >> "$file_list"
+          }
+
+          case "$EVENT_NAME" in
+            pull_request)
+              collect_diff "$PR_BASE_SHA...$PR_HEAD_SHA"
+              ;;
+            push)
+              if [[ -n "$PUSH_BEFORE_SHA" && "$PUSH_BEFORE_SHA" != "$zero_sha" ]]; then
+                collect_diff "$PUSH_BEFORE_SHA" "$CURRENT_SHA"
+              else
+                git ls-files -z -- '*.dart' >> "$file_list"
+              fi
+              ;;
+            workflow_dispatch)
+              git ls-files -z -- '*.dart' >> "$file_list"
+              ;;
+            *)
+              if git rev-parse --verify HEAD^ >/dev/null 2>&1; then
+                collect_diff HEAD^ HEAD
+              else
+                git ls-files -z -- '*.dart' >> "$file_list"
+              fi
+              ;;
+          esac
+
           for required in test/interop_arkts_contract_test.dart test/interop_fixture_roots_test.dart test/support/interop_fixture_roots.dart; do
-            if [ -f "$required" ] && [[ ! " ${files[*]} " == *" $required "* ]]; then
-              files+=("$required")
+            if [ -f "$required" ]; then
+              printf '%s\0' "$required" >> "$file_list"
             fi
           done
+          sort -z -u -o "$file_list" "$file_list"
+          files=()
+          if [ -s "$file_list" ]; then
+            mapfile -d '' -t files < "$file_list"
+            existing_files=()
+            for file in "${files[@]}"; do
+              if [ -f "$file" ]; then
+                existing_files+=("$file")
+              fi
+            done
+            files=("${existing_files[@]}")
+          fi
           if [ "${#files[@]}" -gt 0 ]; then
-            dart format "${files[@]}"
+            format_status=0
+            dart format "${files[@]}" || format_status=$?
             git diff --binary -- "${files[@]}" | tee "$RUNNER_TEMP/core-format.patch"
+            test "$format_status" -eq 0
             test ! -s "$RUNNER_TEMP/core-format.patch"
           fi
       - name: Analyze

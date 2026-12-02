@@ -53,96 +53,101 @@ void main() {
     }
   });
 
-  test('promoted standalone session is distinct and standalone reopens reuse one buffer session', () {
-    final controller = RetainedEditorController();
-    addTearDown(controller.dispose);
-    final workspace = fixture.workspace([fixture.first, fixture.second]);
+  test(
+    'promoted standalone session is distinct and standalone reopens reuse one buffer session',
+    () {
+      final controller = RetainedEditorController();
+      addTearDown(controller.dispose);
+      final workspace = fixture.workspace([fixture.first, fixture.second]);
 
-    controller.open(
-      project: fixture.first,
-      auth: fixture.auth,
-      store: fixture.store,
-      settings: fixture.settings,
-    );
-    controller.attachActiveWorkspace(workspace, [
-      fixture.first,
-      fixture.second,
-    ]);
-    // The first standalone open after promotion creates a fresh session.
-    controller.open(
-      project: fixture.first,
-      auth: fixture.auth,
-      store: fixture.store,
-      settings: fixture.settings,
-    );
-    // The next one must reuse that standalone buffer session, not allocate #3.
-    controller.open(
-      project: fixture.first,
-      auth: fixture.auth,
-      store: fixture.store,
-      settings: fixture.settings,
-    );
-    expect(controller.projects, hasLength(2));
-  });
-
-  test('workspace identity is the workspace id and follows a surviving primary', () {
-    final controller = RetainedEditorController();
-    addTearDown(controller.dispose);
-    final workspace = fixture.workspace([fixture.first, fixture.second]);
-
-    controller.open(
-      project: fixture.first,
-      auth: fixture.auth,
-      store: fixture.store,
-      settings: fixture.settings,
-      workspace: workspace,
-      workspaceProjects: [fixture.first, fixture.second],
-      workspaceStore: fixture.workspaceStore,
-    );
-    // Primary A is gone; Home reopens the same W with surviving primary B.
-    controller.open(
-      project: fixture.second,
-      auth: fixture.auth,
-      store: fixture.store,
-      settings: fixture.settings,
-      workspace: workspace,
-      workspaceProjects: [fixture.second],
-      workspaceStore: fixture.workspaceStore,
-    );
-    expect(controller.projects, hasLength(1));
-    expect(controller.activeProject?.path, fixture.second.path);
-  });
-
-  testWidgets(
-    'main standalone open ignores legacy cross-root history',
-    (tester) async {
-      await tester.runAsync(
-        () => ProjectHistory.save(
-          fixture.first.path,
-          cursors: const {},
-          openFiles: const [],
-          activeFile: null,
-          documents: [
-            ProjectDocumentSession(
-              projectPath: fixture.second.path,
-              relativePath: 'other.cpp',
-              cursor: _cursor,
-              isActive: true,
-            ),
-            ProjectDocumentSession(
-              projectPath: fixture.first.path,
-              relativePath: 'main.dart',
-              cursor: _cursor,
-            ),
-          ],
-        ),
+      controller.open(
+        project: fixture.first,
+        auth: fixture.auth,
+        store: fixture.store,
+        settings: fixture.settings,
       );
-      final editor = await fixture.mount(tester);
-      expect(editor.files.map((file) => file.name), ['main.dart']);
-      expect(editor.files.single.projectRootPath, fixture.first.path);
-      await fixture.unmount(tester);
+      controller.attachActiveWorkspace(workspace, [
+        fixture.first,
+        fixture.second,
+      ]);
+      // The first standalone open after promotion creates a fresh session.
+      controller.open(
+        project: fixture.first,
+        auth: fixture.auth,
+        store: fixture.store,
+        settings: fixture.settings,
+      );
+      // The next one must reuse that standalone buffer session, not allocate #3.
+      controller.open(
+        project: fixture.first,
+        auth: fixture.auth,
+        store: fixture.store,
+        settings: fixture.settings,
+      );
+      expect(controller.projects, hasLength(2));
     },
   );
+
+  test(
+    'workspace identity is the workspace id and follows a surviving primary',
+    () {
+      final controller = RetainedEditorController();
+      addTearDown(controller.dispose);
+      final workspace = fixture.workspace([fixture.first, fixture.second]);
+
+      controller.open(
+        project: fixture.first,
+        auth: fixture.auth,
+        store: fixture.store,
+        settings: fixture.settings,
+        workspace: workspace,
+        workspaceProjects: [fixture.first, fixture.second],
+        workspaceStore: fixture.workspaceStore,
+      );
+      // Primary A is gone; Home reopens the same W with surviving primary B.
+      controller.open(
+        project: fixture.second,
+        auth: fixture.auth,
+        store: fixture.store,
+        settings: fixture.settings,
+        workspace: workspace,
+        workspaceProjects: [fixture.second],
+        workspaceStore: fixture.workspaceStore,
+      );
+      expect(controller.projects, hasLength(1));
+      expect(controller.activeProject?.path, fixture.second.path);
+    },
+  );
+
+  testWidgets('main standalone open ignores legacy cross-root history', (
+    tester,
+  ) async {
+    await tester.runAsync(
+      () => ProjectHistory.save(
+        fixture.first.path,
+        cursors: const {},
+        openFiles: const [],
+        activeFile: null,
+        documents: [
+          ProjectDocumentSession(
+            projectPath: fixture.second.path,
+            relativePath: 'other.cpp',
+            cursor: _cursor,
+            isActive: true,
+          ),
+          ProjectDocumentSession(
+            projectPath: fixture.first.path,
+            relativePath: 'main.dart',
+            cursor: _cursor,
+          ),
+        ],
+      ),
+    );
+    final editor = await fixture.mount(tester);
+    expect(editor.files.map((file) => file.name), ['main.dart']);
+    expect(editor.files.single.projectRootPath, fixture.first.path);
+    await fixture.unmount(tester);
+  });
 
   testWidgets(
     'workspace session restores owners and saves only to the workspace document',
@@ -262,10 +267,7 @@ void main() {
         // A is kept only as a dirty orphan; B stays a normal member tab.
         expected: 2,
       );
-      expect(
-        editor.files.map((file) => file.name),
-        ['main.dart', 'other.cpp'],
-      );
+      expect(editor.files.map((file) => file.name), ['main.dart', 'other.cpp']);
       expect(
         editor.files.firstWhere((file) => file.name == 'main.dart').dirty,
         isTrue,
@@ -321,8 +323,6 @@ void main() {
       );
 
       await fixture.unmount(tester);
-      // Store writes are queued; advance fake time so their timers fire, then
-      // assert the persisted document (the contract) as well as memory.
       final documentFile = File(
         p.join(fixture.directory.path, 'workspaces', '${workspace.id}.json'),
       );
@@ -338,29 +338,31 @@ void main() {
         ];
       }
 
-      for (var attempt = 0; attempt < 100; attempt++) {
-        final current = fixture.workspaceStore.byId(workspace.id);
-        final owners = persistedOwners();
-        if (current != null &&
-            current.session.documents.length == 1 &&
-            owners.length == 1) {
-          break;
-        }
-        await tester.pump(const Duration(milliseconds: 50));
+      // Observe queue completion while pumping continuations registered in
+      // fake time and allowing filesystem work to finish in real time.
+      var drained = false;
+      final pending = fixture.workspaceStore.settle();
+      pending.then((_) => drained = true);
+      for (var attempt = 0; attempt < 500 && !drained; attempt++) {
+        await tester.pump(const Duration(milliseconds: 20));
         await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 2)),
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
         );
       }
+      expect(drained, isTrue, reason: 'workspace save queue must complete');
+      await pending;
       expect(
         persistedOwners(),
         [fixture.second.path],
-        reason: 'orphaned A must not be written back into the workspace session',
+        reason:
+            'orphaned A must not be written back into the workspace session',
       );
       final saved = fixture.workspaceStore.byId(workspace.id)!;
       expect(
         saved.session.documents.map((document) => document.projectPath),
         [fixture.second.path],
-        reason: 'orphaned A must not be written back into the workspace session',
+        reason:
+            'orphaned A must not be written back into the workspace session',
       );
     },
   );
@@ -412,7 +414,13 @@ void main() {
 }
 
 class _Fixture {
-  _Fixture(this.directory, this.store, this.first, this.second, this.workspaceStore);
+  _Fixture(
+    this.directory,
+    this.store,
+    this.first,
+    this.second,
+    this.workspaceStore,
+  );
 
   final Directory directory;
   final ProjectStore store;

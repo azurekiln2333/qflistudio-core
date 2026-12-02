@@ -42,6 +42,18 @@ void main() {
     await tester.pump();
   }
 
+  Future<void> expandTool(WidgetTester tester) async {
+    final toggle = find.byKey(const ValueKey('agent-event-toggle-tool-1'));
+    final details = find.byKey(const ValueKey('agent-event-details-tool-1'));
+    expect(toggle, findsOneWidget);
+    expect(details, findsNothing);
+
+    await tester.tap(toggle);
+    await tester.pump();
+
+    expect(details, findsOneWidget);
+  }
+
   testWidgets('点卡片把路径交给调用方打开', (tester) async {
     final opened = <String>[];
     await mount(
@@ -51,10 +63,14 @@ void main() {
       fileExists: (_) => true,
     );
 
-    final card = find.byKey(const ValueKey('chat-file-card-src/main.dart'));
+    expect(find.text('src/main.dart'), findsNothing);
+    expect(opened, isEmpty);
+    await expandTool(tester);
+
+    final card = find.widgetWithText(TextButton, 'src/main.dart');
     expect(card, findsOneWidget);
-    expect(find.text('src/main.dart'), findsOneWidget);
-    expect(find.text('已删除'), findsNothing);
+    expect(tester.widget<TextButton>(card).onPressed, isNotNull);
+    expect(opened, isEmpty, reason: '展开工具详情不打开文件');
 
     await tester.tap(card);
     await tester.pump();
@@ -71,9 +87,12 @@ void main() {
       fileExists: (_) => false,
     );
 
-    final card = find.byKey(const ValueKey('chat-file-card-src/gone.dart'));
+    expect(find.text('src/gone.dart'), findsNothing);
+    await expandTool(tester);
+
+    final card = find.widgetWithText(TextButton, 'src/gone.dart');
     expect(card, findsOneWidget);
-    expect(find.text('已删除'), findsOneWidget);
+    expect(tester.widget<TextButton>(card).onPressed, isNull);
 
     await tester.tap(card);
     await tester.pump();
@@ -89,9 +108,17 @@ void main() {
       fileExists: (_) => true,
     );
 
-    final inkWell = tester.widget<InkWell>(
-      find.byKey(const ValueKey('chat-file-card-a.txt')),
+    expect(find.text('a.txt'), findsNothing);
+    await expandTool(tester);
+
+    final details = find.byKey(const ValueKey('agent-event-details-tool-1'));
+    expect(
+      find.descendant(of: details, matching: find.text('a.txt')),
+      findsOneWidget,
     );
-    expect(inkWell.onTap, isNull);
+    expect(
+      find.descendant(of: details, matching: find.byType(TextButton)),
+      findsNothing,
+    );
   });
 }

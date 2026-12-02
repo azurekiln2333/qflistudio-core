@@ -256,12 +256,7 @@ void main() {
     (tester) async {
       final unrelated = await tester.runAsync(() => addProject('unrelated'));
       final session = row(cwd: p.join(temp.path, 'missing'));
-      final host = FakeHarnessHost(
-        id: 'local',
-        label: 'Local',
-        kind: HarnessHostKind.local,
-        initialSessions: [session.session],
-      );
+      final host = _EntryViewHost(initialSessions: [session.session]);
       final hub = HarnessHub(hosts: [host], desktop: true);
       final layout = LargeScreenController();
       final editors = RetainedEditorController();
@@ -309,14 +304,15 @@ void main() {
   );
 
   testWidgets(
-    'desktop local session registers directory and opens retained editor',
+    'desktop local session opens a view without registering its directory',
     (tester) async {
       final directory = Directory(p.join(temp.path, 'desktop-local'))
         ..createSync();
       final session = row(cwd: directory.path);
       final layout = LargeScreenController();
       final editors = RetainedEditorController()..setRootBackHandling(false);
-      final hub = HarnessHub(hosts: const [], desktop: true);
+      final host = _EntryViewHost(initialSessions: [session.session]);
+      final hub = HarnessHub(hosts: [host], desktop: true);
       layout.showCenterOverlay((_) => const Text('Old overlay'));
       await pumpEntry(
         tester,
@@ -330,10 +326,15 @@ void main() {
         await pendingOpen;
       });
       await tester.pump();
-      expect(store.projects, hasLength(1));
-      expect(editors.activeProject?.id, store.projects.single.id);
-      expect(p.equals(editors.activeProject!.path, directory.path), isTrue);
-      expect(layout.centerOverlay, isNull);
+      await tester.pump();
+      expect(store.projects, isEmpty);
+      expect(editors.activeProject, isNull);
+      expect(editors.sessionInfos, isEmpty);
+      expect(layout.centerOverlay, isNotNull);
+      expect(find.byType(WorkbenchSessionView), findsOneWidget);
+      expect(find.byType(HubChatView), findsOneWidget);
+      expect(host.opened, ['session-1']);
+      expect(directory.existsSync(), isTrue);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
       editors.dispose();
@@ -342,19 +343,14 @@ void main() {
     },
   );
 
-  testWidgets('registration exception opens chat without opening an editor', (
+  testWidgets('local chat bypasses project registration and the editor', (
     tester,
   ) async {
     final directory = Directory(p.join(temp.path, 'denied'))..createSync();
     final originalStore = store;
     store = _RejectingProjectStore(throwsOnRegistration: true);
     final session = row(cwd: directory.path);
-    final host = FakeHarnessHost(
-      id: 'local',
-      label: 'Local',
-      kind: HarnessHostKind.local,
-      initialSessions: [session.session],
-    );
+    final host = _EntryViewHost(initialSessions: [session.session]);
     final hub = HarnessHub(hosts: [host], desktop: true);
     final layout = LargeScreenController();
     final editors = RetainedEditorController()..setRootBackHandling(false);
@@ -374,6 +370,8 @@ void main() {
     expect(find.byType(HubChatView), findsOneWidget);
     expect(find.byType(AlertDialog), findsNothing);
     expect(editors.activeProject, isNull);
+    expect((store as _RejectingProjectStore).registrationCalls, 0);
+    expect(store.projects, isEmpty);
     expect(directory.existsSync(), isTrue);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
@@ -422,12 +420,23 @@ class _RejectingProjectStore extends ProjectStore {
   _RejectingProjectStore({this.throwsOnRegistration = false});
 
   final bool throwsOnRegistration;
+  int registrationCalls = 0;
 
   @override
   Future<ProjectResult> addExisting(String rawPath) async {
+    registrationCalls++;
     if (throwsOnRegistration) {
       throw const FileSystemException('Permission denied');
     }
     return (error: 'Permission denied', project: null);
   }
+}
+
+class _EntryViewHost extends FakeHarnessHost implements HarnessSessionViewHost {
+  _EntryViewHost({required super.initialSessions})
+    : super(id: 'local', label: 'Local', kind: HarnessHostKind.local);
+
+  @override
+  Future<HarnessSessionHandle> openView(String sessionId) =>
+      super.open(sessionId);
 }

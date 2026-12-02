@@ -71,6 +71,13 @@ void main() {
     expect(find.text('把输出改成大写'), findsOneWidget);
     expect(find.text('先读一下文件。'), findsOneWidget);
     expect(find.text('读取文件'), findsOneWidget);
+    expect(find.text('已完成'), findsOneWidget);
+    expect(find.text('12 行'), findsNothing);
+    expect(find.text('src/Main.java'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('agent-event-toggle-m2')));
+    await tester.pump();
+    expect(find.text('12 行'), findsOneWidget);
     expect(find.text('src/Main.java'), findsOneWidget);
   });
 
@@ -217,6 +224,13 @@ void main() {
       ),
     );
 
+    expect(find.text('写入文件'), findsOneWidget);
+    expect(find.text('失败'), findsOneWidget);
+    expect(find.text('路径超出项目目录'), findsNothing);
+    expect(find.byKey(const ValueKey('agent-event-details-m0')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('agent-event-toggle-m0')));
+    await tester.pump();
     expect(find.text('失败'), findsOneWidget);
     expect(find.text('路径超出项目目录'), findsOneWidget);
   });
@@ -224,7 +238,8 @@ void main() {
   group('错误详情要说清哪里坏了', () {
     const host_ = 'qfli.suanxiwanjie.cn';
     const friendly = '连不上服务器 qfli.suanxiwanjie.cn：TLS 握手失败';
-    const detail = '请求：POST /api/ai/chat\n'
+    const detail =
+        '请求：POST /api/ai/chat\n'
         '服务器：qfli.suanxiwanjie.cn\n'
         '失败步骤：TLS 握手\n'
         '异常：HandshakeException\n'
@@ -391,7 +406,10 @@ void main() {
         find.byKey(const ValueKey('chat-error-diagnose-progress')),
         findsNothing,
       );
-      expect(find.byKey(const ValueKey('chat-error-diagnosis')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('chat-error-diagnosis')),
+        findsOneWidget,
+      );
       expect(find.textContaining('域名解析：成功'), findsOneWidget);
 
       // 再点可以重新诊断。
@@ -429,7 +447,8 @@ void main() {
             width: 390,
             child: transcript(
               errorInfo: info(
-                body: '请求：POST /api/ai/chat\n'
+                body:
+                    '请求：POST /api/ai/chat\n'
                     '服务器：qfli.suanxiwanjie.cn\n'
                     '失败步骤：TLS 握手\n'
                     '系统信息：Connection terminated during handshake',
@@ -449,7 +468,10 @@ void main() {
       await tester.pump();
 
       expect(tester.takeException(), isNull);
-      expect(find.byKey(const ValueKey('chat-error-diagnosis')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('chat-error-diagnosis')),
+        findsOneWidget,
+      );
     });
   });
 }

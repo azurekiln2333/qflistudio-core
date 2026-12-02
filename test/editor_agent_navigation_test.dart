@@ -212,8 +212,27 @@ void main() {
     // 选中会话会切回 Agent 分段。
     expect(find.byType(WorkbenchAgentPane), findsOneWidget);
 
-    final card = find.byKey(const ValueKey('chat-file-card-notes.txt'));
-    expect(card, findsOneWidget, reason: '写入的文件要有卡片');
+    final toggle = find.byKey(const ValueKey('agent-event-toggle-t1'));
+    final details = find.byKey(const ValueKey('agent-event-details-t1'));
+    expect(toggle, findsOneWidget);
+    expect(details, findsNothing);
+    await tester.tap(toggle);
+    await pumpFrames(tester);
+
+    expect(details, findsOneWidget);
+    expect(
+      find.byType(WorkbenchAgentPane),
+      findsOneWidget,
+      reason: '展开工具详情不切回编辑器',
+    );
+    final card = find.descendant(
+      of: details,
+      matching: find.widgetWithText(TextButton, 'notes.txt'),
+    );
+    expect(card, findsOneWidget, reason: '展开后可打开写入的文件');
+    expect(tester.widget<TextButton>(card).onPressed, isNotNull);
+    await tester.ensureVisible(card);
+    await pumpFrames(tester);
     await tester.tap(card);
     await pumpFrames(tester);
 

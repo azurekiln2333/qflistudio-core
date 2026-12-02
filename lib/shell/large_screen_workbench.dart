@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../content/asset_content_repository.dart';
 import '../content/content_repository.dart';
 import '../editor/retained_editor_host.dart';
+import '../harness/herdr/herdr_host.dart';
 import '../harness/hub/harness_hub.dart';
 import '../harness/hub/harness_hosts.dart';
 import '../harness/ui/agent_session_details_page.dart';
@@ -31,6 +32,7 @@ import '../store/settings_store.dart';
 import 'large_screen_controller.dart';
 import 'workbench_chrome.dart';
 import 'workbench_explorer.dart';
+import 'workbench_herdr_workspace_view.dart';
 import 'workbench_theme.dart';
 
 /// One route for project selection and editing on desktop/tablet. Editors stay
@@ -194,6 +196,9 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
         store: widget.store,
         settings: widget.settings,
         harnessHub: hub,
+        onOpenHerdrWorkspace: hub.hosts.any((host) => host is HerdrHost)
+            ? () => _openHerdrWorkspace(hub)
+            : null,
         onOpenSession: (row) => unawaited(
           openAgentSession(
             context,
@@ -207,6 +212,26 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
         onOpenDetails: (row) => Navigator.of(context).push<void>(
           MaterialPageRoute(builder: (_) => AgentSessionDetailsPage(row: row)),
         ),
+      ),
+    );
+  }
+
+  void _openHerdrWorkspace(HarnessHub hub) {
+    HerdrHost? host;
+    for (final candidate in hub.hosts) {
+      if (candidate is HerdrHost) {
+        host = candidate;
+        break;
+      }
+    }
+    if (host == null) return;
+    final target = host;
+    _layout.showCenterOverlay(
+      (_) => WorkbenchHerdrWorkspaceView(
+        key: ObjectKey(target),
+        host: target,
+        hub: hub,
+        onClose: _layout.closeCenterOverlay,
       ),
     );
   }

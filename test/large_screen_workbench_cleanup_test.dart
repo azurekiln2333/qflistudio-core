@@ -10,6 +10,7 @@ import 'package:qfli_studio_core/editor/retained_editor_host.dart';
 import 'package:qfli_studio_core/harness/harness_host.dart';
 import 'package:qfli_studio_core/harness/hub/agents_index.dart';
 import 'package:qfli_studio_core/harness/ui/agents_entry.dart';
+import 'package:qfli_studio_core/harness/ui/hub_chat_view.dart';
 import 'package:qfli_studio_core/shell/workbench_session_view.dart';
 import 'package:qfli_studio_core/harness/harness_session_target.dart';
 import 'package:qfli_studio_core/harness/hub/harness_hub.dart';
@@ -243,15 +244,7 @@ void main() {
     );
     final handle = FakeSessionHandle(info: info);
     final hub = HarnessHub(
-      hosts: [
-        FakeHarnessHost(
-          id: 'local',
-          label: 'Local',
-          kind: HarnessHostKind.local,
-          initialSessions: [info],
-          openHandler: (_) async => handle,
-        ),
-      ],
+      hosts: [_IndependentViewHost(handle)],
       desktop: true,
     );
     await tester.runAsync(
@@ -271,6 +264,11 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.byType(WorkbenchSessionView), findsOneWidget);
+    expect(
+      tester.widget<HubChatView>(find.byType(HubChatView)).handle,
+      same(handle),
+    );
+    expect(hub.activeHandle, isNull);
     expect(find.textContaining('先打开一个项目'), findsNothing);
     expect(fixture.editors.activeSessionKey, sessionKey);
     expect(
@@ -589,4 +587,23 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+}
+
+class _IndependentViewHost extends FakeHarnessHost
+    implements HarnessSessionViewHost {
+  _IndependentViewHost(this.handle)
+    : super(
+        id: 'local',
+        label: 'Local',
+        kind: HarnessHostKind.local,
+        initialSessions: [handle.info],
+      );
+
+  final FakeSessionHandle handle;
+
+  @override
+  Future<HarnessSessionHandle> openView(String sessionId) async {
+    if (sessionId != handle.info.id) throw StateError('Unexpected session');
+    return handle;
+  }
 }

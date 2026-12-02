@@ -17,10 +17,18 @@ import 'package:flutter/foundation.dart';
 import '../harness_host.dart';
 import '../pty/harness_pty.dart';
 import 'herdr_cli.dart';
+import 'herdr_exact_transcript.dart';
 import 'herdr_models.dart';
 import 'herdr_platform.dart';
 import 'herdr_session.dart';
 import 'herdr_terminal.dart';
+import 'herdr_workspace_models.dart';
+
+typedef HerdrExactTranscriptOpener =
+    Future<LocalTranscriptSessionHandle?> Function({
+      required HarnessSessionSource source,
+      required HarnessSessionInfo info,
+    });
 
 /// What the Agents UI shows when Herdr is not installed.
 @immutable
@@ -40,7 +48,7 @@ class HerdrInstallHint {
   final String? resolvedPath;
 }
 
-class HerdrHost implements HarnessHost {
+class HerdrHost implements HarnessHost, HarnessSessionViewHost {
   HerdrHost({
     String? executablePath,
     HerdrCli? cli,
@@ -52,6 +60,7 @@ class HerdrHost implements HarnessHost {
     this.waitBudget = const Duration(seconds: 20),
     this.waitFloor = const Duration(milliseconds: 250),
     this.attachTakeover = false,
+    this.transcriptOpener,
   }) : _executablePath = executablePath,
        _cli = cli,
        _runner = cli == null ? (runner ?? HerdrCliRunner()) : null,
@@ -78,6 +87,11 @@ class HerdrHost implements HarnessHost {
   /// the pane from the user's own Herdr client.
   final bool attachTakeover;
 
+  /// Exact-source local reader port, defaulting to [openExactLocalTranscript].
+  /// Only missing/unsupported bindings return null. Supported read failures
+  /// propagate; no reader falls back to directory/time discovery.
+  final HerdrExactTranscriptOpener? transcriptOpener;
+
   /// Releases [ptyFactory] when this host is disposed.
   ///
   /// The factory owns the launcher and its process supervisor, so whoever
@@ -100,6 +114,9 @@ class HerdrHost implements HarnessHost {
   final Map<String, HerdrAgentInfo> _agents = <String, HerdrAgentInfo>{};
   final Map<String, HerdrSessionHandle> _handles =
       <String, HerdrSessionHandle>{};
+  final Map<String, Future<HarnessSessionHandle>> _opening = {};
+  final Set<HerdrSessionHandle> _viewHandles = {};
+  Future<HerdrWorkspaceSnapshot>? _workspaceReading;
   List<HarnessSessionInfo> _latest = const <HarnessSessionInfo>[];
   List<HarnessProviderInfo>? _providers;
 
@@ -193,7 +210,16 @@ class HerdrHost implements HarnessHost {
   void refreshProviders() => _providers = null;
 
   @override
-  Future<HarnessSessionHandle> open(String sessionId) async {
+  Future<HarnessSessionHandle> open(String sessionId) {
+    if (_disposed) return Future.error(StateError('Herdr host disposed'));
+    return _opening[sessionId] ??= _openCached(sessionId).whenComplete(() {
+      // remove() returns this wrapper Future. Returning it from whenComplete
+      // would make completion wait on itself and hang every legacy open.
+      _opening.remove(sessionId);
+    });
+  }
+
+  Future<HarnessSessionHandle> _openCached(String sessionId) async {
     final cli = await _ensureInitialized();
     if (cli == null) {
       throw const HerdrException(
@@ -208,6 +234,7 @@ class HerdrHost implements HarnessHost {
       // every keystroke.
       if (!cached.isEnded) return cached;
       _handles.remove(sessionId);
+      await cached.dispose();
     }
 
     var agent = _agents[sessionId];
@@ -219,7 +246,12 @@ class HerdrHost implements HarnessHost {
     if (agent == null) {
       throw const HerdrException(HerdrFailure.notFound, '找不到该 Herdr 面板，可能已关闭。');
     }
+    if (_disposed) throw StateError('Herdr host disposed');
     final terminal = await _createTerminal(agent);
+    if (_disposed) {
+      await terminal.close();
+      throw StateError('Herdr host disposed');
+    }
     final handle = HerdrSessionHandle(
       cli: cli,
       agent: agent,
@@ -235,6 +267,143 @@ class HerdrHost implements HarnessHost {
     );
     _handles[sessionId] = handle;
     return handle;
+  }
+
+  /// A fresh, independently detachable view. Legacy open() keeps its cached
+  /// handle for the retained editor. No lease owns or steals a PTY attachment.
+  @override
+  Future<HarnessSessionHandle> openView(String sessionId) async {
+    final cli = await localWorkspaceClient();
+    final agent = await cli.pane(sessionId);
+    if (_disposed) throw StateError('Herdr host disposed');
+    final transcript = await _openExactTranscript(agent);
+    if (_disposed) {
+      await _releaseTranscriptQuietly(transcript);
+      throw StateError('Herdr host disposed');
+    }
+    final HerdrTerminal terminal;
+    try {
+      terminal = await _createTerminal(agent, independent: true);
+    } on Object {
+      await _releaseTranscriptQuietly(transcript);
+      rethrow;
+    }
+    if (_disposed) {
+      await _releaseViewResources(terminal: terminal, transcript: transcript);
+      throw StateError('Herdr host disposed');
+    }
+    final handle = HerdrSessionHandle(
+      cli: cli,
+      agent: agent,
+      terminal: terminal,
+      hostId: id,
+      exactTarget: true,
+      transcriptHandle: transcript,
+      validateBinding: () => _validateBinding(agent),
+      onChanged: refreshNow,
+      onDetached: (detached) async {
+        if (_viewHandles.remove(detached)) await detached.dispose();
+      },
+    );
+    _viewHandles.add(handle);
+    return handle;
+  }
+
+  Future<LocalTranscriptSessionHandle?> _openExactTranscript(
+    HerdrAgentInfo agent,
+  ) async {
+    final source = agent.agentSession;
+    if (source == null ||
+        !source.isComplete ||
+        source.agent != agent.agentKind) {
+      return null;
+    }
+    final opener = transcriptOpener ?? openExactLocalTranscript;
+    final exactSource = HarnessSessionSource(
+      agent: source.agent,
+      kind: source.kind,
+      source: source.source,
+      value: source.value,
+    );
+    final reader = await opener(
+      source: exactSource,
+      info: agent.toSessionInfo(hostId: id),
+    );
+    if (reader == null) return null;
+    try {
+      await _validateBinding(agent);
+      return reader;
+    } on Object {
+      await _releaseTranscriptQuietly(reader);
+      rethrow;
+    }
+  }
+
+  Future<void> _releaseViewResources({
+    required HerdrTerminal terminal,
+    required LocalTranscriptSessionHandle? transcript,
+  }) async {
+    await Future.wait<void>(<Future<void>>[
+      terminal.close(),
+      if (transcript != null) transcript.detach(),
+    ]);
+  }
+
+  Future<void> _releaseTranscriptQuietly(
+    LocalTranscriptSessionHandle? transcript,
+  ) async {
+    try {
+      await transcript?.detach();
+    } on Object {
+      // Preserve the open/validation failure while still attempting release.
+    }
+  }
+
+  Future<void> _validateBinding(HerdrAgentInfo expected) async {
+    if (_disposed) throw StateError('Herdr host disposed');
+    final cli = await localWorkspaceClient();
+    final current = await cli.pane(expected.paneId);
+    if (_disposed ||
+        current.agentSession != expected.agentSession ||
+        current.agentKind != expected.agentKind ||
+        current.terminalId != expected.terminalId) {
+      throw StateError(
+        'Herdr pane session changed; reopen its current session',
+      );
+    }
+  }
+
+  /// Adapter-only local command port. Never exposes a socket/path API to UI.
+  Future<HerdrCli> localWorkspaceClient() async {
+    if (_disposed) throw StateError('Herdr host disposed');
+    final cli = await _ensureInitialized();
+    if (cli == null)
+      throw const HerdrException(HerdrFailure.unavailable, '本机 Herdr 不可用');
+    return cli;
+  }
+
+  Future<HerdrWorkspaceSnapshot> workspaceSnapshot() {
+    if (_disposed) return Future.error(StateError('Herdr host disposed'));
+    return _workspaceReading ??= _readWorkspaceSnapshot().whenComplete(
+      () => _workspaceReading = null,
+    );
+  }
+
+  Future<HerdrWorkspaceSnapshot> _readWorkspaceSnapshot() async {
+    final cli = await localWorkspaceClient();
+    final snapshot = await cli.workspaceSnapshot();
+    if (_disposed) throw StateError('Herdr host disposed');
+    // Metadata refresh updates existing leases only; it never opens terminals.
+    final panes = {for (final pane in snapshot.panes) pane.paneId: pane};
+    for (final handle in _viewHandles.toList()) {
+      final pane = panes[handle.agent.paneId];
+      if (pane == null) {
+        handle.markExited();
+      } else {
+        handle.update(pane);
+      }
+    }
+    return snapshot;
   }
 
   @override
@@ -284,21 +453,30 @@ class HerdrHost implements HarnessHost {
     _disposed = true;
     final wake = _wake;
     if (wake != null && !wake.isCompleted) wake.complete();
-    final handles = _handles.values.toList();
+    final handles = {..._handles.values, ..._viewHandles}.toList();
     _handles.clear();
-    for (final handle in handles) {
-      // 等 attach 客户端真的被 kill：主机释放完应用马上退，不 wait 就会
-      // 留下孤儿进程占着窗格。
-      await handle.dispose();
-    }
-    await _sessions.close();
-    _state.dispose();
-    if (_ownsRunner) await _runner?.dispose();
-    // 工厂握着 PTY 启动器与它的进程订阅：不释放就等于每关一个编辑页漏一套。
+    _viewHandles.clear();
     try {
-      await disposePtyFactory?.call();
-    } on Object {
-      // 释放失败不该挡住主机自己的收尾。
+      // Release every owned view even when another view's terminal or reader
+      // fails to detach. No release closes the underlying pane or real agent.
+      await Future.wait<void>([
+        for (final handle in handles) Future<void>.sync(handle.dispose),
+      ]);
+    } finally {
+      try {
+        await _sessions.close();
+      } finally {
+        _state.dispose();
+        try {
+          if (_ownsRunner) await _runner?.dispose();
+        } finally {
+          try {
+            await disposePtyFactory?.call();
+          } on Object {
+            // Factory release failure must not block the host's cleanup.
+          }
+        }
+      }
     }
   }
 
@@ -536,7 +714,7 @@ class HerdrHost implements HarnessHost {
     final infos = <HarnessSessionInfo>[
       for (final agent in _agents.values) agent.toSessionInfo(hostId: id),
     ];
-    infos.sort(_compareSessions);
+    // Herdr's sequence is authoritative; status/title sorting changes topology.
     _latest = List<HarnessSessionInfo>.unmodifiable(infos);
     for (final entry in _handles.entries.toList()) {
       final agent = _agents[entry.key];
@@ -546,42 +724,25 @@ class HerdrHost implements HarnessHost {
         entry.value.update(agent);
       }
     }
-    if (!_sessions.isClosed) _sessions.add(_latest);
-  }
-
-  /// Attention first, then most recently completed: `blocked`/`done` are the
-  /// two states that need the user; `working` needs nothing.
-  static int _compareSessions(HarnessSessionInfo a, HarnessSessionInfo b) {
-    int rank(HarnessSessionStatus status) {
-      switch (status) {
-        case HarnessSessionStatus.blocked:
-          return 0;
-        case HarnessSessionStatus.done:
-          return 1;
-        case HarnessSessionStatus.working:
-          return 2;
-        case HarnessSessionStatus.idle:
-          return 3;
-        case HarnessSessionStatus.unknown:
-          return 4;
-        case HarnessSessionStatus.exited:
-          return 5;
-      }
+    for (final handle in _viewHandles.toList()) {
+      final agent = _agents[handle.agent.paneId];
+      if (agent != null) handle.update(agent);
+      // agent list omits shells; only a full snapshot can mark those exited.
     }
-
-    final byRank = rank(a.status).compareTo(rank(b.status));
-    if (byRank != 0) return byRank;
-    return a.title.toLowerCase().compareTo(b.title.toLowerCase());
+    if (!_sessions.isClosed) _sessions.add(_latest);
   }
 
   // -------------------------------------------------------------------------
   // Terminal creation
   // -------------------------------------------------------------------------
 
-  Future<HerdrTerminal> _createTerminal(HerdrAgentInfo agent) async {
+  Future<HerdrTerminal> _createTerminal(
+    HerdrAgentInfo agent, {
+    bool independent = false,
+  }) async {
     final cli = _cli!;
     final factory = _ptyFactory;
-    if (factory != null) {
+    if (factory != null && !independent) {
       try {
         return await HerdrPtyTerminal.start(
           factory: factory,
@@ -601,13 +762,23 @@ class HerdrHost implements HarnessHost {
       }
     }
     return HerdrSnapshotTerminal(
-      readPane: () => cli.readPane(agent.paneId),
-      sendText: (text) => cli.sendText(agent.paneId, text),
-      sendKeys: (keys) => cli.sendKeys(agent.target, keys),
+      readPane: () async {
+        if (independent) await _validateBinding(agent);
+        return cli.readPane(agent.paneId);
+      },
+      sendText: (text) async {
+        if (independent) await _validateBinding(agent);
+        await cli.sendText(agent.paneId, text);
+      },
+      sendKeys: (keys) async {
+        if (independent) await _validateBinding(agent);
+        await cli.sendKeys(independent ? agent.paneId : agent.target, keys);
+      },
+      startOnListen: independent,
       onError: (error) {
         _lastError = error is HerdrException ? error.message : '$error';
       },
-    )..start();
+    )..startIfNeeded(independent: independent);
   }
 
   /// A short, Herdr-legal agent name. Herdr labels are single-line and are also

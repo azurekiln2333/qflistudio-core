@@ -15,6 +15,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
@@ -1190,40 +1191,43 @@ class _LineTail {
         await handle.setPosition(start);
         final chunk = await handle.read(position - start);
         position = start;
-        final parts = <List<int>>[];
-        var current = <int>[];
-        for (final byte in chunk) {
-          if (byte == 0x0A) {
-            parts.add(current);
-            current = <int>[];
-          } else {
-            current.add(byte);
+        FutureOr<bool> flushCarry() {
+          if (carryLength == 0) return true;
+          final result = emit(_joinReversed(carryParts, carryLength));
+          carryParts.clear();
+          carryLength = 0;
+          return result;
+        }
+
+        // Find line boundaries from the right instead of appending every byte
+        // to a growable list. This keeps the large-record path linear while
+        // still copying each segment exactly once for the existing join.
+        var cursor = chunk.length;
+        while (cursor > 0) {
+          final newline = chunk.lastIndexOf(0x0A, cursor - 1);
+          if (newline < 0) {
+            // The prefix may continue into the previous block. Keep it in the
+            // carry until that block supplies the rest of the line.
+            carryParts.add(Uint8List.sublistView(chunk, 0, cursor));
+            carryLength += cursor;
+            break;
           }
-        }
-        parts.add(current);
-        final tail = parts.removeLast();
-        if (tail.isNotEmpty) {
-          carryParts.add(tail);
-          carryLength += tail.length;
-        }
-        if (parts.isEmpty) {
-          // 这一块里没有换行：整行还没读完，继续往左拼。
-          continue;
-        }
-        final joined = _joinReversed(carryParts, carryLength);
-        carryParts.clear();
-        carryLength = 0;
-        if (position > 0) {
-          final head = parts.removeAt(0);
-          if (head.isNotEmpty) {
-            carryParts.add(head);
-            carryLength += head.length;
+
+          // Bytes after this newline form a complete line, except for the
+          // rightmost segment which may need the carry from the next block.
+          if (newline + 1 < cursor) {
+            carryParts.add(Uint8List.sublistView(chunk, newline + 1, cursor));
+            carryLength += cursor - newline - 1;
           }
+          final result = flushCarry();
+          if (!(result is bool ? result : await result)) return;
+          cursor = newline;
         }
-        final joinedResult = emit(joined);
-        if (!(joinedResult is bool ? joinedResult : await joinedResult)) return;
-        for (var index = parts.length - 1; index >= 0; index--) {
-          final result = emit(parts[index]);
+
+        // At the beginning of the file the remaining prefix is a complete
+        // line. Else it is the left side of a line crossing into this block.
+        if (position == 0 && carryLength > 0) {
+          final result = flushCarry();
           if (!(result is bool ? result : await result)) return;
         }
       }

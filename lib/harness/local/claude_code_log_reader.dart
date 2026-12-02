@@ -8,18 +8,31 @@
 /// 界面只显示对话记录，不伪造审批入口。
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
+import '../../agent_ui/models/agent_conversation_event.dart';
 import '../harness_host.dart';
 import 'harness_provider.dart';
 import 'transcript_log_reader.dart';
 
 class ClaudeCodeLogReader extends TranscriptLogReader {
-  ClaudeCodeLogReader({required super.providerId, required super.rootPath})
-    : super(format: HarnessLogFormat.claude);
+  @override
+  bool get parseRecordsOffIsolate => true;
+
+  ClaudeCodeLogReader({
+    required super.providerId,
+    required super.rootPath,
+    super.source,
+  }) : super(format: HarnessLogFormat.claude);
 
   @override
   Future<List<LogSessionRef>> listSessions({int maxSessions = 40}) async {
+    if (sourceBinding != null) {
+      throw UnsupportedError(
+        'An exact transcript reader cannot discover sessions.',
+      );
+    }
     final files = recentJsonlFiles(
       Directory(rootPath),
       maxSessions: maxSessions,
@@ -87,83 +100,363 @@ class ClaudeCodeLogReader extends TranscriptLogReader {
     final base = logSessionId(providerId, filePath, rootPath: rootPath);
     final events = <TranscriptEvent>[];
     for (final line in lines) {
-      events.addAll(_parseLine(line.text, base, line.offset));
+      events.addAll(parseRecord(line.text, base, line.offset));
     }
     if (events.length <= maxEvents) return events;
     return events.sublist(events.length - maxEvents);
   }
 
-  /// 解析一行；一段内容可能展开成多个事件（文本与多个工具调用）。
-  List<TranscriptEvent> _parseLine(String line, String base, int offset) {
-    final decoded = decodeJsonLine(line);
+  @override
+  bool get supportsRecordParsing => true;
+
+  /// One source record may contain text, recorded thinking and tool blocks.
+  @override
+  List<TranscriptEvent> parseRecord(String text, String base, int offset) {
+    final decoded = decodeJsonLine(text);
     if (decoded is! Map) return const <TranscriptEvent>[];
-    final type = decoded['type'];
-    if (type != 'user' && type != 'assistant' && type != 'system') {
-      return const <TranscriptEvent>[];
-    }
-    final at = parseLogTimestamp(decoded['timestamp']);
-    if (type == 'system') {
-      final text = summarizeText(textFromContent(decoded['content']));
-      if (text.isEmpty) return const <TranscriptEvent>[];
-      return <TranscriptEvent>[
-        TranscriptEvent(
-          id: logEventId(base, offset),
-          role: TranscriptRole.system,
-          text: text,
-          at: at,
-        ),
-      ];
-    }
     final message = decoded['message'];
-    final content = message is Map ? message['content'] : decoded['content'];
-    final role = type == 'user'
+    final envelope = message is Map ? message : decoded;
+    final at =
+        parseLogTimestamp(decoded['timestamp']) ??
+        parseLogTimestamp(envelope['timestamp']);
+    final rawRole = envelope['role'] ?? decoded['type'];
+    final role = rawRole == 'user'
         ? TranscriptRole.user
-        : TranscriptRole.assistant;
+        : rawRole == 'assistant'
+        ? TranscriptRole.assistant
+        : TranscriptRole.system;
+    final kind = rawRole == 'user'
+        ? AgentEventKind.user
+        : rawRole == 'assistant'
+        ? AgentEventKind.assistant
+        : AgentEventKind.system;
     final events = <TranscriptEvent>[];
     var part = 0;
-    void addText(String value, {TranscriptRole? as}) {
-      final text = summarizeText(value);
-      if (text.isEmpty) return;
+
+    void add(
+      AgentEventKind eventKind,
+      String detail, {
+      TranscriptRole? as,
+      Map<dynamic, dynamic>? source,
+      String? legacyText,
+      String? toolName,
+      String? toolCallId,
+    }) {
+      final data = source ?? envelope;
+      final id = logEventId(base, offset, part++);
+      final rawStatus =
+          _string(data, const ['status']) ??
+          (source == null
+              ? _string(envelope, const ['status']) ??
+                    _string(decoded, const ['status'])
+              : null);
+      final status = _status(
+        data,
+        rawStatus,
+        envelope: source == null ? envelope : null,
+        record: source == null || eventKind == AgentEventKind.assistant
+            ? decoded
+            : null,
+      );
+      final input = data['input'];
+      final inputMap = input is Map ? input : const <String, Object?>{};
       events.add(
         TranscriptEvent(
-          id: logEventId(base, offset, part++),
+          id: id,
           role: as ?? role,
-          text: text,
+          text: legacyText ?? summarizeText(detail),
           at: at,
+          conversationEvent: AgentConversationEvent(
+            id: id,
+            kind: eventKind,
+            text: detail,
+            summary: legacyText,
+            at: at,
+            status: status,
+            rawStatus: status == AgentEventStatus.unknown ? rawStatus : null,
+            durationMs:
+                _durationMs(data) ??
+                (source == null
+                    ? _durationMs(envelope) ?? _durationMs(decoded)
+                    : null),
+            turnId:
+                _string(data, const ['turnId', 'turn_id']) ??
+                _string(envelope, const ['turnId', 'turn_id']) ??
+                _string(decoded, const ['turnId', 'turn_id']),
+            parentId: _string(decoded, const [
+              'parentUuid',
+              'parentId',
+              'parent_id',
+            ]),
+            toolCallId:
+                toolCallId ??
+                _string(data, const ['tool_use_id', 'tool_call_id']),
+            toolName: toolName ?? _string(data, const ['name', 'tool_name']),
+            plan: _plan(
+              data['plan'] ??
+                  data['steps'] ??
+                  inputMap['plan'] ??
+                  inputMap['todos'],
+            ),
+            files: _files(
+              data['files'] ??
+                  data['changes'] ??
+                  (source == null
+                      ? decoded['files'] ?? decoded['changes']
+                      : null) ??
+                  (eventKind == AgentEventKind.toolResult
+                      ? _fileResult(decoded['toolUseResult'])
+                      : null) ??
+                  (eventKind == AgentEventKind.fileChange &&
+                          _string(data, const [
+                                'path',
+                                'file_path',
+                                'filePath',
+                              ]) !=
+                              null
+                      ? data
+                      : null),
+            ),
+            detailsAvailable:
+                eventKind != AgentEventKind.user &&
+                eventKind != AgentEventKind.assistant,
+            extra: <String, Object?>{
+              'sourceRecord': decoded,
+              if (source != null) 'sourceBlock': source,
+            },
+          ),
         ),
       );
     }
 
-    if (content is String) {
-      addText(content);
+    if (decoded['type'] == 'summary') {
+      // Discovery uses this title metadata; it is not a transcript message.
+      return const <TranscriptEvent>[];
+    }
+    if (decoded['type'] == 'system') {
+      add(
+        AgentEventKind.system,
+        _content(decoded['content'] ?? decoded['message'] ?? decoded),
+        as: TranscriptRole.system,
+      );
       return events;
     }
-    if (content is! List) return events;
+    if (decoded['type'] != 'user' && decoded['type'] != 'assistant') {
+      add(
+        AgentEventKind.unknown,
+        jsonEncode(decoded),
+        as: TranscriptRole.system,
+      );
+      return events;
+    }
+    final content = envelope['content'] ?? decoded['content'];
+    if (content is String) {
+      add(kind, content);
+      return events;
+    }
+    if (content is! List || content.isEmpty) {
+      add(
+        AgentEventKind.unknown,
+        jsonEncode(decoded),
+        as: TranscriptRole.system,
+      );
+      return events;
+    }
     for (final block in content) {
       if (block is String) {
-        addText(block);
+        add(kind, block);
         continue;
       }
-      if (block is! Map) continue;
+      if (block is! Map) {
+        add(
+          AgentEventKind.unknown,
+          jsonEncode(block),
+          as: TranscriptRole.system,
+        );
+        continue;
+      }
       switch (block['type']) {
         case 'text':
-          addText(textFromContent(block));
+          add(kind, _content(block), source: block);
+        case 'thinking':
+          add(
+            AgentEventKind.reasoning,
+            _content(block['thinking'] ?? block['text']),
+            as: TranscriptRole.assistant,
+            source: block,
+          );
         case 'tool_use':
-          final name = block['name'] is String
-              ? block['name'] as String
-              : 'tool';
-          final detail = _describeInput(block['input']);
-          addText(
-            detail.isEmpty ? name : '$name · $detail',
+        case 'server_tool_use':
+          final name = _string(block, const ['name']);
+          final brief = _describeInput(block['input']);
+          final input = block['input'];
+          add(
+            AgentEventKind.toolCall,
+            input == null
+                ? ''
+                : input is String
+                ? input
+                : jsonEncode(input),
             as: TranscriptRole.tool,
+            source: block,
+            legacyText: brief.isEmpty
+                ? name ?? 'tool'
+                : '${name ?? 'tool'} · $brief',
+            toolName: name,
+            toolCallId: _string(block, const ['id']),
           );
         case 'tool_result':
-          addText(textFromContent(block['content']), as: TranscriptRole.tool);
+          add(
+            AgentEventKind.toolResult,
+            _content(block['content']),
+            as: TranscriptRole.tool,
+            source: block,
+            toolCallId: _string(block, const ['tool_use_id', 'tool_call_id']),
+          );
+        case 'plan':
+          add(
+            AgentEventKind.plan,
+            _content(block),
+            as: TranscriptRole.tool,
+            source: block,
+          );
+        case 'file_change':
+          add(
+            AgentEventKind.fileChange,
+            _content(block),
+            as: TranscriptRole.tool,
+            source: block,
+          );
         default:
-          break;
+          // Includes redacted_thinking: retain the opaque source, never turn
+          // encrypted/redacted data into purported readable reasoning.
+          add(
+            AgentEventKind.unknown,
+            jsonEncode(block),
+            as: TranscriptRole.system,
+            source: block,
+          );
       }
     }
     return events;
+  }
+
+  String? _string(Map<dynamic, dynamic> value, List<String> keys) {
+    for (final key in keys) {
+      final candidate = value[key];
+      if (candidate is String && candidate.trim().isNotEmpty) return candidate;
+    }
+    return null;
+  }
+
+  String _content(Object? value) {
+    if (value == null) return '';
+    if (value is String) return value;
+    if (value is List) return value.map(_content).join('\n');
+    if (value is Map) {
+      if (value['text'] is String) return value['text'] as String;
+      if (value['content'] != null) return _content(value['content']);
+    }
+    return jsonEncode(value);
+  }
+
+  AgentEventStatus _status(
+    Map<dynamic, dynamic> value,
+    String? raw, {
+    Map<dynamic, dynamic>? envelope,
+    Map<dynamic, dynamic>? record,
+  }) {
+    if (value['is_error'] == true ||
+        value['isError'] == true ||
+        value['isApiErrorMessage'] == true ||
+        envelope?['is_error'] == true ||
+        record?['isApiErrorMessage'] == true)
+      return AgentEventStatus.error;
+    return switch (raw) {
+      'pending' || 'queued' => AgentEventStatus.queued,
+      'in_progress' || 'running' => AgentEventStatus.running,
+      'completed' ||
+      'complete' ||
+      'done' ||
+      'success' => AgentEventStatus.completed,
+      'error' || 'failed' => AgentEventStatus.error,
+      'cancelled' || 'canceled' || 'aborted' => AgentEventStatus.cancelled,
+      _ => AgentEventStatus.unknown,
+    };
+  }
+
+  int? _durationMs(Map<dynamic, dynamic> value) {
+    final duration = value['durationMs'] ?? value['duration_ms'];
+    return duration is num && duration.isFinite && duration >= 0
+        ? duration.round()
+        : null;
+  }
+
+  List<AgentPlanStep> _plan(Object? value) {
+    if (value is! List) return const <AgentPlanStep>[];
+    return <AgentPlanStep>[
+      for (final step in value)
+        if (step is String)
+          AgentPlanStep(text: step)
+        else if (step is Map)
+          AgentPlanStep(
+            text: _content(
+              step['text'] ?? step['step'] ?? step['content'] ?? step,
+            ),
+            status: _status(step, _string(step, const ['status'])),
+            rawStatus:
+                _status(step, _string(step, const ['status'])) ==
+                    AgentEventStatus.unknown
+                ? _string(step, const ['status'])
+                : null,
+            extra: <String, Object?>{'sourceStep': step},
+          ),
+    ];
+  }
+
+  Object? _fileResult(Object? value) =>
+      value is Map &&
+          _string(value, const ['path', 'file_path', 'filePath']) != null
+      ? value
+      : null;
+
+  List<AgentFileChange> _files(Object? value) {
+    final result = <AgentFileChange>[];
+    void add(String path, Object? raw) {
+      final file = raw is Map ? raw : const <String, Object?>{};
+      final additions = file['additions'];
+      final deletions = file['deletions'];
+      result.add(
+        AgentFileChange(
+          path: path,
+          additions: additions is int && additions >= 0 ? additions : null,
+          deletions: deletions is int && deletions >= 0 ? deletions : null,
+          diff: _string(file, const ['diff', 'unified_diff', 'patch']),
+          extra: <String, Object?>{'sourceChange': raw},
+        ),
+      );
+    }
+
+    if (value is Map) {
+      final path = _string(value, const ['path', 'file_path', 'filePath']);
+      if (path != null) {
+        add(path, value);
+      } else {
+        for (final entry in value.entries) {
+          if (entry.key is String) add(entry.key as String, entry.value);
+        }
+      }
+    } else if (value is List) {
+      for (final file in value) {
+        if (file is String) {
+          add(file, null);
+        } else if (file is Map) {
+          final path = _string(file, const ['path', 'file_path', 'filePath']);
+          if (path != null) add(path, file);
+        }
+      }
+    }
+    return result;
   }
 
   /// 工具入参的紧凑描述：只保留前几个字段。

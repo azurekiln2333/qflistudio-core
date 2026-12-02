@@ -14,6 +14,7 @@ import 'dart:convert';
 
 import '../harness_host.dart' show HarnessCapability;
 import 'herdr_models.dart';
+import 'herdr_workspace_models.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -250,6 +251,113 @@ class HerdrCli {
   // -------------------------------------------------------------------------
   // Reads
   // -------------------------------------------------------------------------
+
+  /// Atomic ordered topology; avoids one list/layout process per workspace.
+  Future<HerdrWorkspaceSnapshot> workspaceSnapshot() async {
+    final result = await _json(const ['api', 'snapshot']);
+    final snapshot = result['snapshot'];
+    if (snapshot is! Json) {
+      throw const HerdrException(HerdrFailure.failed, 'Herdr 未返回工作区快照');
+    }
+    return HerdrWorkspaceSnapshot.fromJson(snapshot);
+  }
+
+  Future<HerdrAgentInfo> pane(String paneId) async {
+    final result = await _json(['pane', 'get', _requirePaneId(paneId)]);
+    final raw = result['pane'];
+    if (raw is! Json)
+      throw const HerdrException(HerdrFailure.notFound, '找不到 Herdr 面板');
+    return HerdrAgentInfo.fromJson(raw);
+  }
+
+  Future<void> focusAgentPane(String paneId) async {
+    await _json(['agent', 'focus', _requirePaneId(paneId)], allowEmpty: true);
+  }
+
+  Future<void> splitPane(String paneId, String direction, {String? cwd}) async {
+    if (direction != 'right' && direction != 'down')
+      throw ArgumentError.value(direction, 'direction');
+    await _json([
+      'pane',
+      'split',
+      _requirePaneId(paneId),
+      '--direction',
+      direction,
+      if (cwd != null && cwd.isNotEmpty) ...['--cwd', cwd],
+      '--no-focus',
+    ]);
+  }
+
+  Future<void> resizePane(
+    String paneId,
+    String direction,
+    double amount,
+  ) async {
+    _requireDirection(direction);
+    if (!amount.isFinite || amount <= 0 || amount >= 1)
+      throw ArgumentError.value(amount, 'amount');
+    await _json([
+      'pane',
+      'resize',
+      '--pane',
+      _requirePaneId(paneId),
+      '--direction',
+      direction,
+      '--amount',
+      '$amount',
+    ], allowEmpty: true);
+  }
+
+  Future<void> swapPanes(String sourceId, String targetId) async {
+    await _json([
+      'pane',
+      'swap',
+      '--source-pane',
+      _requirePaneId(sourceId),
+      '--target-pane',
+      _requirePaneId(targetId),
+    ], allowEmpty: true);
+  }
+
+  Future<void> movePane(
+    String paneId, {
+    required String targetTabId,
+    String? targetPaneId,
+    String direction = 'right',
+  }) async {
+    if (!RegExp(r'^w[0-9A-Za-z]+:t[0-9A-Za-z]+$').hasMatch(targetTabId))
+      throw ArgumentError.value(targetTabId, 'targetTabId');
+    if (direction != 'right' && direction != 'down')
+      throw ArgumentError.value(direction, 'direction');
+    await _json([
+      'pane',
+      'move',
+      _requirePaneId(paneId),
+      '--tab',
+      targetTabId,
+      if (targetPaneId != null) ...[
+        '--target-pane',
+        _requirePaneId(targetPaneId),
+        '--split',
+        direction,
+      ],
+      '--no-focus',
+    ]);
+  }
+
+  Future<void> zoomPane(String paneId, bool zoomed) async {
+    await _json([
+      'pane',
+      'zoom',
+      _requirePaneId(paneId),
+      zoomed ? '--on' : '--off',
+    ], allowEmpty: true);
+  }
+
+  static void _requireDirection(String direction) {
+    if (!const ['left', 'right', 'up', 'down'].contains(direction))
+      throw ArgumentError.value(direction, 'direction');
+  }
 
   Future<List<HerdrAgentInfo>> agents() async {
     final result = await _json(const <String>['agent', 'list']);

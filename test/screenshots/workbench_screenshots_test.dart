@@ -8,8 +8,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+import 'package:qfli_studio_core/agent_ui/widgets/agent_conversation_event_tile.dart';
 import 'package:qfli_studio_core/app.dart';
-import 'package:qfli_studio_core/chat/chat_transcript.dart';
 import 'package:qfli_studio_core/editor/agent/agent_dock.dart';
 import 'package:qfli_studio_core/editor/editor_controller.dart';
 import 'package:qfli_studio_core/editor/editor_page.dart';
@@ -275,9 +275,9 @@ Future<void> _configuration(
           find
               .byWidgetPredicate(
                 (widget) =>
-                    widget is ChatMessageTile &&
-                    widget.message.id == 'greeting' &&
-                    widget.message.text == '已打开示例项目，可以开始编辑。',
+                    widget is AgentConversationEventTile &&
+                    widget.event.id == 'greeting' &&
+                    widget.event.text == '已打开示例项目，可以开始编辑。',
               )
               .evaluate()
               .length ==
