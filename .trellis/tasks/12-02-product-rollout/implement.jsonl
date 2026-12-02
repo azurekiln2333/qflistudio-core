@@ -1,8 +1,10 @@
-{"file":".trellis/spec/guides/cloud-only-verification.md","reason":"All product verification must stay on hosted Actions."}
-{"file":".trellis/spec/guides/portable-agent-context.md","reason":"Review durable Trellis outputs and exclude local state."}
-{"file":".trellis/spec/frontend/quality-guidelines.md","reason":"Shared UI and cloud regression requirements."}
-{"file":".trellis/tasks/12-02-product-rollout/research/collaboration-rules.md","reason":"Exact approved rule payload and latest amendments."}
-{"file":".trellis/tasks/12-02-product-rollout/research/trellis-ci.md","reason":"Portable provenance and remaining PR formatting gate."}
-{"file":".trellis/tasks/12-02-product-rollout/research/ui-copy.md","reason":"State-backed copy pairs and final coordinator disposition."}
-{"file":".trellis/tasks/12-02-product-rollout/research/readme-plan.md","reason":"Three-language facts, dependency snippet and lossless relocation."}
-{"file":".trellis/tasks/12-02-product-rollout/research/branch-inventory.md","reason":"Immutable ref ledger and preservation before retirement."}
+{"file":".trellis/spec/guides/cloud-only-verification.md","reason":"Use hosted jobs for product validation and record exact revision and run IDs."}
+{"file":".trellis/spec/guides/portable-agent-context.md","reason":"Preserve portable policies and exclude local state."}
+{"file":".trellis/spec/frontend/quality-guidelines.md","reason":"Check localized rendering and state-dependent regressions."}
+{"file":".trellis/tasks/12-02-product-rollout/research/ui-postmerge-patch-plan.md","reason":"C1–C5 and the earlier sharing, folder, analysis and unknown-status cases at the merged baseline."}
+{"file":".trellis/tasks/12-02-product-rollout/research/agent-copy-implementation.md","reason":"C6–C12 Agent, model selection, shell and service diagnostics at the merged baseline."}
+{"file":".trellis/tasks/12-02-product-rollout/research/tool-copy-implementation.md","reason":"T1–T3 tool summary rendering and retained security boundaries."}
+{"file":".trellis/tasks/12-02-product-rollout/research/readme-parity-review.md","reason":"Use the same product facts, language links and dependency snippet, and preserve developer information."}
+{"file":".trellis/tasks/12-02-product-rollout/research/readme-plan.md","reason":"Verify library capabilities, consumer override and third-party license facts."}
+{"file":".trellis/tasks/12-02-product-rollout/research/rollout-current-review.md","reason":"PR and postmerge evidence. Current ownership is recorded in the PRD."}
+{"file":".trellis/tasks/12-02-product-rollout/research/branch-inventory.md","reason":"Historical per-ref tips. Refresh all refs before retirement."}

@@ -21,6 +21,6 @@
   "children": [],
   "parent": null,
   "relatedFiles": [],
-  "notes": "Final planning review required before start. Next w6D:p1 owns PR #1, feature branch/worktree, AGENTS and workflows until integration. Queue cross-app-toolchains after rollout; implementation waits for contract freeze.",
+  "notes": "Core owns rollout after integrated PR #1 at acf0720a. The expanded section 1.3 plan is ready for review. The separate toolchain work awaits the Next contract freeze.",
   "meta": {}
 }

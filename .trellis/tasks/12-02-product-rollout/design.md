@@ -1,12 +1,23 @@
-# Design
-Core coordinator owns this rollout's task metadata, later owned commits/PR, historical archive tags and final verification. Next coordinator w6D:p1 exclusively owns Core PR #1, its feature branch/worktree, AGENTS.md and the two workflows until integration. Four workspace Pi researched disjoint policy, UI, portable-context/CI and history topics; a separate research agent mapped README facts. Preserve concurrent work and recheck explicit paths before mutations.
+# Core rollout design
 
-After the owner handoff, compare the merged policy with the approved block, README rule and Pi fallback. Apply only missing rules. Existing portable Trellis baseline is complete; leave local template hashes ignored. UI edits follow the final disposition in research/ui-copy.md, preserving state, error details and existing locale architecture. Update the two existing sharing-title assertions; do not add string-mirror tests.
+Core owns the merged source at `acf0720a4b75f2b27ce800b0f7259be0ae68f0c6`. Use one task for the shared acceptance revision, with independently reviewable documentation commits, UI changes and history preservation. The handoff, review points and CI evidence are in the PRD.
 
-Existing core-check and core-consumer-check remain cloud gates. PR #1 owner adds pull_request to main and narrows push to main to avoid duplicate branch runs. Verify the changed-Dart selection covers PR changes at merge refs and coordinate residual fixes after handoff. No matrix/job reduction or branch-protection changes. Code/workflow patches use a PR with all-success checks before merge; documentation/Trellis commits may go to main.
+## UI boundaries
 
-README work is an independent documentation package. Use English first, then Simplified Chinese and Taiwan Traditional Chinese, with aligned sections/facts. Move all former developer material into docs/development.md with adjusted links. Preserve the required dependency override, truthful missing Core-license statement and actual third-party license links. Use the invoked writing skill's 中文-顺 mode. Four files receive four separate commits.
+Use the existing Studio localization layer at widget boundaries and the existing Netrix catalog in the tools UI. For context-free diagnostics, retain typed causes and variables until formatting at a display boundary where practical. Keep non-UI callers compatible. Avoid translating by parsing rendered error text or adding a second locale registry. The root integrates edits to shared localization files through one writer.
 
-Compare branches to freshly fetched origin/main using ancestry and git cherry. Preserve ci/mobile-diag and wsui/integration tips with remotely verified archive tags. Other contained refs need no content merge. Let w6D:p1 finish PR #1 and recycle its feature worktree; do not adopt it. Verify absolute Temp-root containment before detaching and moving any rollout-owned worktree into ARecyclerBin. Detached copies remain intact and registered.
+C1 changes a tooltip condition. Evaluate `cachedAt != null` independently of phase and counts. Preserve the prior manifest when a later cache operation runs or fails. C2 uses the catalog that survived a load failure. C8 changes what the chip/menu reports, not the selection used to send a message. Preserve auth, empty, loading and error distinctions across producer and display. C9–C12 retain actual status values and safe diagnostics.
 
-Dependencies are explicit: ownership handoff precedes policy/workflow edits; PR #1 integration precedes rollout source edits and final README fact refresh; all owned delivery/CI and feature-owner cleanup precede single-main acceptance. One task retains these work packages because acceptance is the shared final main SHA, while each file/PR remains independently reviewable. The later cross-app contract task stays separate and gated on contract freeze.
+Use the existing Netrix result view to render localized summaries for T1–T3 and preserve supported callers that read the result directly. Keep the TLS inspection setting, certificate fields, JWT decoder and local dictionary lookup. Avoid unused metadata on the duplicate batch2 surface. For inactive catalog entries and helpers, update existing text without inventing callers or public extension points.
+
+The CI test adjustment with the greatest behavioral impact is the cache tooltip: exercise null and present timestamps, including a completed empty snapshot and a later failed/caching state. Exercise a retained selected model with a missing list and preserve the existing send behavior. Retain meaningful assertions for archive bytes, cancellation, custom examples, agent errors and JWT decoding. Prefer existing suites and test fixtures.
+
+## Documentation and collaboration rules
+
+The three READMEs use the same order, six verified capabilities, twelve app entries, dependency and override, and actual license facts. The development guide retains the existing operator commands and explains which directory relative paths use. Use the requested writing skill with 中文-顺 and current canonical sibling `qflistudio-next`. Keep historical checkout names identified as historical. Commit each of the four files separately.
+
+The merged workflows already run on PRs and main. Treat their seven plus two jobs as the gate. Add only the missing README rule and align the existing Pi recovery instructions with the user's port-exhaustion clarification.
+
+## Integration and preservation
+
+The root assigns non-overlapping work in a Core Temp worktree, stages exact paths after checking status, pushes each completed unit, and owns the PR. Use a passing PR for every source/workflow change. Recheck the two archive tips and verify the remote tag targets before retiring their refs. Keep the already recycled detached PR #1 worktree intact. The final inventory includes the canonical checkout and preserved detached worktrees. Cross-app research has a separate downstream contract gate.

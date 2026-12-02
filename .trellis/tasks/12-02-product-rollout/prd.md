@@ -1,41 +1,49 @@
 # Core product rollout
 
-## Goal and approval
+QFLIStudio Core provides the editor shared by QFLIStudio applications. This task covers sections 0, 1 and 5 of the approved Next rollout PRD. Core ships as a library. Application packaging and signing belong to the application and release repositories.
 
-Apply the approved product-rollout sections 0, 1 and 5 to QFLIStudio Core: portable collaboration rules, factual UI text, readable user documentation, green PR checks and preserved branch history. Core is a shared library, so section 2 application packaging does not apply. The user authorized task creation, changes, individual commits/pushes, PRs, archival tags and branch retirement. The active workflow still requires review of these final artifacts before `task.py start`; this task remains planning.
+## Handoff and evidence
 
-Authoritative source: `E:/MyNewProjects/QFLIProjects/qflistudio-next/.trellis/tasks/12-02-product-rollout/prd.md`, including the later README, recycler and Pi concurrency-fallback amendments supplied on 2026-12-02.
+Core owns its policy, workflows, source, Git operations and historical branch retirement. Next merged PR #1 at `acf0720a4b75f2b27ce800b0f7259be0ae68f0c6` and returned the canonical checkout at that commit. Its second parent is the complete feature head `cd2a2d32d031ef664a4d2003cb096fe7cf149c3e`. The feature refs are retired and the detached worktree is registered under `E:/MyNewProjects/Temp/ARecyclerBin/qflistudio-core-agent-conversation-ui-20261202`. Next owns its application pins.
 
-## Confirmed facts and dependencies
+The seven Core jobs and both consumer jobs passed on PR #1 (46788671094, 46788671089) and on the merge (46793028408, 46793028602). Earlier planning and migration revisions have their own evidence in Git history. Validate the rollout revision separately.
 
-- Initial product baseline `bdf86f922eb259f191f4313508ed7156493b0cf1` passed core-check `46083260928` and consumer `46083260917`. Planning SHA `285747a00c2b3e4b7b15f54c417bb4aeb20e5501` subsequently passed `46724771637` and `46724771883`. Later documentation SHAs require their own cloud evidence.
-- Main model was verified as gpt-6-astra / ultra; all four workspace Pi were switched to newapi/gpt-6.1-sol / max. Recovery uses `/new` and full reassignment, with the approved three-failure concurrency fallback. See `research/collaboration-rules.md` and the global rules.
-- Trellis 0.6.17 durable files and reviewed adapters already exist in main. The ignored template manifest describes local Claude outputs and stays ignored; `research/trellis-ci.md` records blob/provenance evidence.
-- Next coordinator **w6D:p1 owns Core PR #1**, `feat/agent-conversation-ui`, and `E:/MyNewProjects/Temp/agent-conversation-ui-20261201/qflistudio-core`, including its Git, merge, recycling and App pins. The owner's latest reported head is `d58631c`; source product work remains based on `cc67cea`. The owner is adopting AGENTS rules and both workflow triggers. **Freeze AGENTS.md and both workflow files until that integration/handoff.**
-- The same owner will reconcile main before merging PR #1. Rollout code work depends on that merge and a refreshed ownership/file review; standalone planning and README documents are independent. Main-source additions must be rechecked before README claims.
-- Inventory found ten contained remote feature/history heads, two archive candidates and the active PR #1 branch. `research/branch-inventory.md` freezes exact tips and dirty-work evidence; its earlier owner-unknown observation is superseded by the explicit handoff above.
-- Core has no top-level license file or Core screenshots. User README text must report the license state accurately and omit invented screenshots. The minimal consumer dependency example requires the re_editor override; see `research/readme-plan.md`.
+## Requirements and acceptance
 
-## Requirements and acceptance mapping
-
-| ID | Requirement | Observable acceptance |
+| ID | Requirement | Evidence for acceptance |
 | --- | --- | --- |
-| R1 | Reconcile repository AGENTS with approved section 1.1, README rule and Pi fallback after PR #1 owner releases those paths. | Committed rules include slash-command handling, PR success gates, hosted-only verification, single-main refs and recycler preservation; no competing policy edit. |
-| R2 | Preserve durable Trellis context and publish the provenance review. | Existing 0.6.17 version/adapters remain tracked; local hashes, runtime data, secrets and user icon sources remain excluded. No bulk hidden-directory staging. |
-| R3 | Replace the exact factual-copy candidates in `research/ui-copy.md`, final planning disposition, across existing language variants. | Read failures/unknown states and last-complete-cache coverage are direct; bundled fallback, ZIP/source preservation, real runtime/tutorial/security limits and locale behavior remain intact. Existing matching widget assertions are updated; no tests merely duplicating string implementation. |
-| R4 | Verify PR #1's two workflow triggers and PR changed-Dart formatting; coordinate any residual fix with its owner. | Both workflows run on PRs to main; current owner uses main-only push to avoid duplicate branch-push jobs. All existing jobs/matrices remain. Actual changed PR Dart files reach formatting, including merge-ref runs. No new aggregate jobs or GitHub settings changes. |
-| R5 | Rewrite README.md, docs/README.zh-CN.md and docs/README.zh-TW.md for users; relocate developer notes to docs/development.md. | Same QFLIStudio Core title, facts/order and language links; 40–100 body lines each. Used by and How to use replace app-specific sections. No CI/build/signing/evidence content in user READMEs. All original developer information survives or links to existing specs. Each document has its own prescribed commit. |
-| R6 | Finish branch/PR retirement with immutable preservation and owner handoffs. | Archive tags for ci/mobile-diag and wsui/integration resolve to reviewed exact tips before branch retirement. PR #1 owner completes its merge/ref/worktree cleanup. Only main/origin/main branch refs remain and open PR list is empty. |
-| R7 | Commit/push every completed change and validate only on GitHub-hosted Actions. | English imperative Conventional Commits, no AI attribution, only owned paths staged. Code/workflows use green PRs. Final clean main equals GitHub and every workflow/job on that SHA succeeds, with run IDs recorded. |
+| R1 | Keep repository instructions usable from a fresh clone. Add the section 5.6 README rule to the collaboration section. Distinguish local port exhaustion from model rate limits. | Instructions cover per-change commits/pushes, PR checks, single-main retirement, worktree recycling, Git Bash slash commands and Pi recovery. |
+| R2 | Preserve the existing tracked Trellis 0.6.17 policies, adapters, scripts and research. | Tracked and ignored files match the provenance review in `research/trellis-ci.md`. |
+| R3 | Apply the section 1.3 audit below in Simplified Chinese, Taiwan Traditional Chinese and English. | Each surface reports the state available at its caller. Existing failure details, observable behavior and technical limits survive. Verify data-dependent cases through the hosted suite. |
+| R4 | Preserve both PR-to-main workflows and changed-Dart formatting. | PR #1 delivered seven Core and two consumer jobs with PR and main triggers. Confirm both workflows on the rollout PR. |
+| R5 | Deliver `README.md`, `docs/README.zh-CN.md`, `docs/README.zh-TW.md` and `docs/development.md`. | All three user documents use QFLIStudio Core, the prescribed language links, matching features and applications, and the usable path dependency example. Each has 40–100 lines. The development guide retains the old developer information. Each file has its own commit. |
+| R6 | Preserve the two unique historical histories and retire all non-main branch refs. | Verify remote archive tags against the tips for `ci/mobile-diag` and `wsui/integration` before removing those branches. Refresh ancestry for the ten contained refs. Preserve worktrees per repository policy. |
+| R7 | Validate the final revision on GitHub. | Clean local main equals live main, only main branch heads remain, open PR list is empty, both workflows and all their jobs succeed on the final SHA. Record the run IDs. |
 
-## Execution boundaries and retained facts
+## Section 1.3 UI acceptance
 
-- Scope is source text, documentation, policy, CI-trigger correctness and history retirement. No feature redesign, new localization architecture, package/API rename, dependency change, or weakened check.
-- Preserve comments/tutorial facts, JWT signature and TLS trust limits, binary/size restrictions, unknown delivery/install state, server error details and backup/source integrity.
-- New temporary worktrees/files live only under `E:/MyNewProjects/Temp/qflistudio-core-<purpose>-20261202`. After acceptance, detach and use `git worktree move` into `ARecyclerBin`; never delete files. Outside-Temp worktrees are report-only. Preserve concurrent dirty bytes.
-- No application packaging, signing-secret work, sibling mutation, local product build/test/analyze/format/install/download, WSL operation or cleanup deletion.
-- Queued after this rollout: the user-approved cross-app-toolchains task at `qflistudio-next/.trellis/tasks/12-02-cross-app-toolchains/prd.md`, Core scope section 4. Implementation must wait for **w6D:p1's explicit contract-freeze notice**. It is not implementation scope of this task.
+These rows incorporate the Next UI audit and supersede the preliminary wording in `research/ui-copy.md`. The Core reports trace the findings to the merged source: [cache, content and account](research/ui-postmerge-patch-plan.md), [agent and service diagnostics](research/agent-copy-implementation.md), and [tool results](research/tool-copy-implementation.md). Next owns the native sibling-app probe.
 
-## Planning readiness
+| Group | Required observation |
+| --- | --- |
+| C1 Cache | Show the last-complete-cache hint only when `cachedAt` exists. Keep phase, progress, count, bytes, time and error. A completed empty snapshot is valid. |
+| C2 Saved examples | Report the read failure and show already loaded examples. These may include custom records. Preserve the store and the visible catalog. |
+| C3 Projects | Report refresh failure and offer retry. API failures keep their own reason. |
+| C4 Account | Label the masked value as the Huawei account phone number. Preserve missing/loading/error states. |
+| C5 Backup | Show the resolved path, the pending label, or the absence of a resolved path. |
+| C6 Agent | Report runtime load failure. Preserve the optional retry action. |
+| C7 Sessions | Distinguish a session-list read error from unavailable session management on the current host. |
+| C8 Models | Distinguish loading, empty, read failure and sign-in required. Show the retained model ID when selected. A null selection uses settings. Keep outgoing model IDs and reasoning effort. |
+| C9 Missing entries | Identify the missing Agent, Herdr pane or session. Retain existing returned details. Only offer actions supported by the current surface. |
+| C10 System shell | Keep the executable and process-start error. Offer the sandbox terminal. |
+| C11 Connection | Report the TCP connection failure and suggest checking the server address, port and network. Keep safe details and the separate certificate-date branch. |
+| C12 GitHub | Report the actual HTTP server-error status. Keep authentication, permission, missing-resource and rate-limit distinctions. |
+| T1 JWT | State that header and payload were decoded and the signature was not checked. Preserve the branch for an empty signature segment. |
+| T2 TLS | State that inspection accepts certificates that fail validation. Keep certificate fields on both existing surfaces. |
+| T3 Port table | Show the matched port and service as a local reference entry. Keep the missing-entry branch. |
 
-Research is complete for policy, Trellis/CI, UI text, history and README structure. `design.md`, `implement.md`, `implement.jsonl` and `check.jsonl` are curated. No user-owned product choice remains unresolved. The remaining gates are final artifact review, PR #1 integration/ownership handoff, exact-candidate cloud checks and branch preservation verification.
+Also retain the earlier bounded edits for unavailable file sharing, external-folder read errors, unavailable local analysis, the Netrix local-address resource and the unused Herdr unknown-status label. Preserve ZIP/source files, analysis reasons, tutorial facts, size and binary restrictions, uncertain delivery and installation, and backup integrity.
+
+## Dependencies and review
+
+Reviewed baseline and workflow evidence are complete. Research and execution use separate stages. The queued cross-app toolchain task covers the shared OHOS receiver, capabilities and Dart caller API after Next announces the contract freeze. Its preflight records the Dart owner's platform-specific input. No cross-app implementation is part of this rollout.
