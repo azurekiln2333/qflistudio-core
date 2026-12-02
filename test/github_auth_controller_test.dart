@@ -58,6 +58,12 @@ class _DelayedVault implements GitHubCredentialStore {
   }
 }
 
+class _ThrowingPatApi extends GitHubApi {
+  @override
+  Future<GitHubAccount> getAuthenticatedUser(String token) =>
+      Future<GitHubAccount>.error('PAT request reflected $token');
+}
+
 GitHubAuthController _controller({
   required _DelayedVault vault,
   required String login,
@@ -86,6 +92,97 @@ void main() {
     expect(vault.readStarted!.isCompleted, isFalse);
     expect(controller.status, GitHubAuthStatus.signedOut);
     controller.dispose();
+  });
+
+  test(
+    'HTTP errors retain their status category without response bodies',
+    () async {
+      const cases = <(int, String)>[
+        (401, 'GitHub 凭据无效或已撤销，请重新登录。'),
+        (403, 'GitHub 拒绝了请求；请检查授权范围或稍后重试。'),
+        (404, 'GitHub API 未找到请求的资源。'),
+        (429, 'GitHub 请求过于频繁，请稍后重试。'),
+        (502, 'GitHub HTTP 502 server error. Try again.'),
+      ];
+      for (final (status, message) in cases) {
+        final api = GitHubApi(
+          client: MockClient(
+            (_) async => http.Response(
+              '{"message":"private response body"}',
+              status,
+              headers: const {'content-type': 'application/json'},
+            ),
+          ),
+        );
+        try {
+          await expectLater(
+            api.getAuthenticatedUser('test-token'),
+            throwsA(
+              isA<GitHubApiException>()
+                  .having((error) => error.statusCode, 'statusCode', status)
+                  .having((error) => error.message, 'message', message),
+            ),
+          );
+        } finally {
+          api.close();
+        }
+      }
+    },
+  );
+
+  test(
+    'controller retains GitHub 5xx status and redacts response body and token',
+    () async {
+      final vault = _DelayedVault();
+      final api = GitHubApi(
+        client: MockClient(
+          (_) async => http.Response(
+            '{"message":"private response body must stay hidden"}',
+            503,
+            headers: const {'content-type': 'application/json'},
+          ),
+        ),
+      );
+      final controller = GitHubAuthController(
+        clientId: 'public-test-client-id',
+        credentialStore: vault,
+        api: api,
+      );
+      addTearDown(controller.dispose);
+      addTearDown(api.close);
+
+      await controller.signInWithPat('ghp_private_test_token');
+
+      expect(controller.errorStatusCode, 503);
+      expect(
+        controller.errorMessage,
+        isNot(contains('private response body')),
+      );
+      expect(
+        controller.errorMessage,
+        isNot(contains('ghp_private_test_token')),
+      );
+    },
+  );
+
+  test('PAT thrown-string errors never expose the token', () async {
+    const token = 'ghp_private_thrown_string_token';
+    final vault = _DelayedVault();
+    final api = _ThrowingPatApi();
+    final controller = GitHubAuthController(credentialStore: vault, api: api);
+    addTearDown(controller.dispose);
+    addTearDown(api.close);
+
+    await controller.signInWithPat(token);
+
+    expect(controller.status, GitHubAuthStatus.error);
+    expect(controller.errorMessage, 'GitHub 操作失败，请重试。');
+    expect(controller.errorMessage, isNot(contains(token)));
+    expect(controller.errorStatusCode, isNull);
+    expect(controller.isBusy, isFalse);
+    expect(controller.cloneCredential, isNull);
+    expect(vault.writes, 0);
+    expect(vault.token, isNull);
   });
 
   test(
