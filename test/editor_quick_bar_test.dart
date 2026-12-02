@@ -345,9 +345,8 @@ void main() {
     await tester.tap(find.byTooltip('打开 Agent 面板'));
     await pumpFrames(tester);
 
-    InkWell stop() => tester.widget<InkWell>(
-      find.byKey(const ValueKey('quick-agent-stop')),
-    );
+    InkWell stop() =>
+        tester.widget<InkWell>(find.byKey(const ValueKey('quick-agent-stop')));
 
     expect(stop().onTap, isNull, reason: '没有会话在跑时停止不可点');
 
@@ -405,7 +404,11 @@ void main() {
   });
 
   testWidgets('栏高就是旧版的 25 dp：手机与平板都是', (tester) async {
-    expect(EditorQuickBar.height, 25, reason: '旧版 editor_opeartions_bar 就是 25 dp');
+    expect(
+      EditorQuickBar.height,
+      25,
+      reason: '旧版 editor_opeartions_bar 就是 25 dp',
+    );
     for (final size in const [Size(393, 852), Size(1280, 800)]) {
       await mount(
         tester,
