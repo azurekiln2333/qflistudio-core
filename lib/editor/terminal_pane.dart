@@ -548,9 +548,8 @@ class TerminalPaneState extends State<TerminalPane> {
       startDirectory: widget.workingDirectory,
       label: StudioProfile.current?.appTitle ?? 'Sandbox',
       delegate: StudioProfile.current?.terminalCommandDelegate,
-      localeProvider: () => mounted
-          ? Localizations.localeOf(context)
-          : const Locale('zh', 'CN'),
+      localeProvider: () =>
+          mounted ? Localizations.localeOf(context) : const Locale('zh', 'CN'),
     );
     session.backend = backend;
     session.backendSub = backend.output.listen(

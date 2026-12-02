@@ -21,7 +21,8 @@ class TerminalManager extends ChangeNotifier {
   /// Reads the active host locale when a process-start diagnostic is emitted.
   Locale Function()? localeProvider;
 
-  List<TerminalSession> get sessions => List<TerminalSession>.unmodifiable(_sessions);
+  List<TerminalSession> get sessions =>
+      List<TerminalSession>.unmodifiable(_sessions);
 
   int get sessionCount => _sessions.length;
 
@@ -45,7 +46,10 @@ class TerminalManager extends ChangeNotifier {
   /// [sandboxRoot] is the directory the sandbox is confined to: the current
   /// project when opened from the editor, or the app private data directory
   /// when opened from the app, so every project file is reachable.
-  TerminalSession create({required String sandboxRoot, String? startDirectory}) {
+  TerminalSession create({
+    required String sandboxRoot,
+    String? startDirectory,
+  }) {
     _counter++;
     final backend = createSandboxShell(
       sandboxRoot: sandboxRoot,

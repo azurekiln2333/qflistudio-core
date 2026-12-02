@@ -610,8 +610,11 @@ class VibeAgentFacade extends AgentFacade {
     if (details['phase'] is! String) return error.message;
     final english = labels.isEnglish;
     final traditional = labels.isTraditionalChinese;
-    String label(String simplified, String taiwan, String en) =>
-        english ? en : traditional ? taiwan : simplified;
+    String label(String simplified, String taiwan, String en) => english
+        ? en
+        : traditional
+        ? taiwan
+        : simplified;
     final lines = <String>[];
     final method = details['method'];
     final path = details['path'];

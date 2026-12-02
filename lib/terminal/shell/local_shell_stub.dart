@@ -52,9 +52,6 @@ class _UnsupportedShellBackend extends BaseShellBackend {
 
   @override
   Future<void> runExternal(String command) async {
-    emitLine(
-      '当前平台不支持执行系统命令（Web 环境限制），请改用「沙盒终端」。',
-      OutputKind.stderr,
-    );
+    emitLine('当前平台不支持执行系统命令（Web 环境限制），请改用「沙盒终端」。', OutputKind.stderr);
   }
 }

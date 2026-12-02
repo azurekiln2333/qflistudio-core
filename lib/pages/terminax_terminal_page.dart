@@ -40,9 +40,8 @@ class _TerminaxTerminalPageState extends State<TerminaxTerminalPage> {
     // hook, so `java`/`javac` (and future profiles' tools) work here too. The
     // shared core stays product-agnostic: the profile is the only coupling.
     _manager.commandDelegate = StudioProfile.current?.terminalCommandDelegate;
-    _manager.localeProvider = () => mounted
-        ? Localizations.localeOf(context)
-        : const Locale('zh', 'CN');
+    _manager.localeProvider = () =>
+        mounted ? Localizations.localeOf(context) : const Locale('zh', 'CN');
     _manager.addListener(_handleManagerChanged);
     _pages.addListener(_handlePageChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -149,7 +148,9 @@ class _TerminaxTerminalPageState extends State<TerminaxTerminalPage> {
     final start = value.selection.start < 0
         ? value.text.length
         : value.selection.start;
-    final end = value.selection.end < 0 ? value.text.length : value.selection.end;
+    final end = value.selection.end < 0
+        ? value.text.length
+        : value.selection.end;
     final result =
         '${value.text.substring(0, start)}$text${value.text.substring(end)}';
     editor.controller.value = TextEditingValue(
@@ -160,8 +161,10 @@ class _TerminaxTerminalPageState extends State<TerminaxTerminalPage> {
 
   void _moveCursor(_SessionEditor editor, int delta) {
     final selection = editor.controller.selection;
-    final offset = (selection.extentOffset + delta)
-        .clamp(0, editor.controller.text.length);
+    final offset = (selection.extentOffset + delta).clamp(
+      0,
+      editor.controller.text.length,
+    );
     editor.controller.selection = TextSelection.collapsed(offset: offset);
   }
 
@@ -241,7 +244,8 @@ class _TerminaxTerminalPageState extends State<TerminaxTerminalPage> {
       case 'W':
         final text = editor.controller.text;
         final offset = editor.controller.selection.extentOffset;
-        final start = text.substring(0, offset).trimRight().lastIndexOf(' ') + 1;
+        final start =
+            text.substring(0, offset).trimRight().lastIndexOf(' ') + 1;
         editor.controller.value = TextEditingValue(
           text: '${text.substring(0, start)}${text.substring(offset)}',
           selection: TextSelection.collapsed(offset: start),
@@ -268,7 +272,10 @@ class _TerminaxTerminalPageState extends State<TerminaxTerminalPage> {
       _insertText(editor, '');
       return;
     }
-    final offset = selection.extentOffset.clamp(0, editor.controller.text.length);
+    final offset = selection.extentOffset.clamp(
+      0,
+      editor.controller.text.length,
+    );
     if (offset == 0) return;
     editor.controller.value = TextEditingValue(
       text:
@@ -404,7 +411,8 @@ class _TerminaxTerminalPageState extends State<TerminaxTerminalPage> {
                 onExpandedChanged: (value) => setState(() => _expanded = value),
                 onText: (value) {
                   final session = _manager.active;
-                  if (session != null) _insertText(_editorFor(session.id), value);
+                  if (session != null)
+                    _insertText(_editorFor(session.id), value);
                 },
                 onKey: _handleShortcut,
                 onCtrlLetter: _handleCtrlLetter,

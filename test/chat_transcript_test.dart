@@ -340,14 +340,18 @@ void main() {
       expect(find.text('已复制'), findsOneWidget);
     });
 
-    testWidgets('renders and copies TCP details in the host locale', (tester) async {
+    testWidgets('renders and copies TCP details in the host locale', (
+      tester,
+    ) async {
       final written = mockClipboard();
-      const shown = 'TCP connection failed. Check the server address, port and network.';
+      const shown =
+          'TCP connection failed. Check the server address, port and network.';
       final error = AgentErrorInfo(
         kind: AgentErrorKind.offline,
         phase: AgentErrorPhase.connect,
         detail: 'TCP 连接失败',
-        detailFormatter: (locale) => locale.languageCode == 'en' ? shown : 'TCP 连接失败',
+        detailFormatter: (locale) =>
+            locale.languageCode == 'en' ? shown : 'TCP 连接失败',
       );
       await tester.pumpWidget(
         MaterialApp(
