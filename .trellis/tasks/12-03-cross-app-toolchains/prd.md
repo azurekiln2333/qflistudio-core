@@ -1,0 +1,39 @@
+# Shared cross-app toolchain contracts
+
+## Goal
+
+Give QFLI applications one strict platform-specific toolchain contract and one shared OHOS receiver. Language repositories receive a reviewed source candidate first, then the accepted merged Core SHA, exported APIs and hosted run IDs.
+
+## Approved contract and ownership
+
+The user approved Core cross-app work after product rollout and authorized implementation after the Next contract freeze. The source is Next commit `a22773e89f6a04bfcb3006342c10da84fd1217cb`, revision 1 amendment 1. Its design blob is `777e94c40eb613f293701019f4b1f3fee5012310`; its implementation-plan blob is `c19c6c191fbd4f0d30aa9beae1061631dd57080d`.
+
+Core owns codec/catalog/caller code, shared OHOS receiver source, synchronization/provenance and tests. Next owns discovery, installed snapshot validation, Android supervision and application integration. Language owners own runtime adapters, packaging and capability inputs. Release owns signing and promotion. Report schema conflicts to Next before changing the frozen contract.
+
+## Requirements
+
+| ID | Required behavior |
+| --- | --- |
+| S3-1 | Parse the closed capability schema strictly. Reject duplicate keys, floating values, unknown fields/enums, invalid Unicode/NUL and oversized canonical content. Canonicalize deterministically and project only the current platform. |
+| S3-2 | Supply the eleven-product catalog and derive Android queries and OHOS identities from one source. Unknown or unavailable data must not become runnable support. |
+| S3-3 | Preserve legacy qfli-interop/1 decoding and payload-free Java probing. Negotiate revision 1 before new actions and enforce amended scalar/session/stdin/result contracts. |
+| S3-4 | Provide bounded JSONL parsing/correlation and cancellable Dart dispatch. Register session/generation/deadline before asynchronous work and report real terminal/output states. |
+| S3-5 | Deliver shared authenticated OHOS receiver source, bounded ready queue, authoritative generation/busy state, exactly-once terminal lifecycle, payload validation and cleanup-owned stop acknowledgement. |
+| S3-6 | Enforce expiry-only 15-minute artifact grants and preview lifetime. Reject untrusted callers before state mutation/callback. Distinguish receiver identity and session token. |
+| S3-7 | Supply deterministic receiver synchronization/provenance and executable hosted tests. Source inspection does not establish device execution. |
+| S3-8 | Add an optional asynchronous cancellable product formatter using captured unsaved input and stale-result protection. Let a product replace the common JSON tool entry. Keep synchronous defaults and incremental parsing. |
+
+## Acceptance criteria
+
+- Core and consumer PR workflows pass at the exact implementation head, followed by merge-SHA verification.
+- Hosted vectors cover canonical bytes/digests, strict rejection, platform separation, legacy compatibility, JSONL bounds/order, authentication and queue/cancel/timeout races.
+- Receiver synchronization reproduces exact source bytes with immutable provenance; tampered inputs fail hosted checks.
+- Formatting tests preserve newer edits, cancel on document changes and use captured unsaved text. Tool replacement leaves one intended JSON entry.
+- Language handoff identifies codec/catalog/caller/receiver/sync exports, reviewed source SHA, accepted merge SHA and run IDs separately.
+- Next/language/release execution and packaging gates remain distinct from Core acceptance.
+
+## Constraints and integration order
+
+Finish rollout first. Preserve timeline and Next-owned CLI history and ownership. Reconcile accepted main before implementation. The frozen contract and synthetic examples are not implementation receipts.
+
+Read/edit text locally; run all product validation on GitHub-hosted runners. Root owns Git and merge order. Commit/push each completed change, use a code PR and recycle accepted worktrees without deleting files. Do not invent capabilities, API receipts or release eligibility.
