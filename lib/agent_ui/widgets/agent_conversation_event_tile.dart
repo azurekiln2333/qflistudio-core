@@ -140,10 +140,7 @@ class _AgentConversationEventTileState
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (_ordinary)
-          _buildMessage(context)
-        else
-          _buildHeader(context),
+        if (_ordinary) _buildMessage(context) else _buildHeader(context),
         if (!_ordinary || event.files.isNotEmpty) _buildVisibleContent(context),
         if (_hasExpandableDetails && _expanded) _buildDetails(context),
         // Pending decisions are not hidden with historical process details.
@@ -161,10 +158,7 @@ class _AgentConversationEventTileState
               color: Theme.of(context).colorScheme.primaryContainer,
               borderRadius: BorderRadius.circular(16),
               clipBehavior: Clip.antiAlias,
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: content,
-              ),
+              child: Padding(padding: const EdgeInsets.all(12), child: content),
             )
           : content,
     );
@@ -176,10 +170,8 @@ class _AgentConversationEventTileState
     if (text != null) {
       return ValueListenableBuilder<String>(
         valueListenable: text,
-        builder: (context, value, _) => _buildText(
-          context,
-          value.isEmpty ? event.text : value,
-        ),
+        builder: (context, value, _) =>
+            _buildText(context, value.isEmpty ? event.text : value),
       );
     }
     if (event.text.isNotEmpty) return _buildText(context, event.text);
@@ -325,7 +317,7 @@ class _AgentConversationEventTileState
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (!_textIsAlwaysVisible && widget.liveText case final liveText?)
+          if (widget.liveText case final liveText? when !_textIsAlwaysVisible)
             ValueListenableBuilder<String>(
               valueListenable: liveText,
               builder: (context, text, _) =>
@@ -438,17 +430,16 @@ class _AgentConversationEventTileState
     BuildContext context,
     AgentFileChange file,
     String diff,
-  ) =>
-      Padding(
-        padding: const EdgeInsets.only(top: 4),
-        child: AgentConversationText(
-          text: diff,
-          keyPrefix: 'agent-event-${widget.event.id}-diff-${file.path}',
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            fontFamily: 'RobotoMono',
-          ),
-        ),
-      );
+  ) => Padding(
+    padding: const EdgeInsets.only(top: 4),
+    child: AgentConversationText(
+      text: diff,
+      keyPrefix: 'agent-event-${widget.event.id}-diff-${file.path}',
+      style: Theme.of(
+        context,
+      ).textTheme.bodySmall?.copyWith(fontFamily: 'RobotoMono'),
+    ),
+  );
 
   static String _title(AgentConversationEvent event) => switch (event.kind) {
     AgentEventKind.user => '你',

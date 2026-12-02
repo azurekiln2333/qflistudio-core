@@ -219,11 +219,8 @@ class _AgentConversationTimelineState extends State<AgentConversationTimeline> {
   _GroupChoice? _groupChoice(_GroupIdentity identity, int start, int end) {
     _GroupChoice? latest;
     for (var index = start; index < end; index++) {
-      final choice = _groupChoices[(
-        identity.$1,
-        identity.$2,
-        widget.events[index].id,
-      )];
+      final choice =
+          _groupChoices[(identity.$1, identity.$2, widget.events[index].id)];
       if (choice != null &&
           (latest == null || choice.revision > latest.revision)) {
         latest = choice;
@@ -613,9 +610,11 @@ class _AgentConversationTimelineState extends State<AgentConversationTimeline> {
   Widget _centered(Widget child) => LayoutBuilder(
     builder: (context, constraints) {
       final compact = constraints.maxWidth < 480;
-      final horizontal = math.max(widget.padding.left, compact ? 12.0 : 16.0)
+      final horizontal = math
+          .max(widget.padding.left, compact ? 12.0 : 16.0)
           .toDouble();
-      final right = math.max(widget.padding.right, compact ? 12.0 : 16.0)
+      final right = math
+          .max(widget.padding.right, compact ? 12.0 : 16.0)
           .toDouble();
       final available = constraints.maxWidth.isFinite
           ? math.max(0.0, constraints.maxWidth - horizontal - right).toDouble()
@@ -650,9 +649,7 @@ class _AgentConversationTimelineState extends State<AgentConversationTimeline> {
             icon: Icon(
               widget.loadingEarlier ? Icons.hourglass_top : Icons.history,
             ),
-            label: Text(
-              widget.loadingEarlier ? '正在载入更早的消息…' : '载入更早的消息',
-            ),
+            label: Text(widget.loadingEarlier ? '正在载入更早的消息…' : '载入更早的消息'),
           ),
         ),
       ),
@@ -693,10 +690,8 @@ class _AgentConversationTimelineState extends State<AgentConversationTimeline> {
                 padding: EdgeInsets.only(bottom: widget.padding.bottom),
                 sliver: SliverList(
                   delegate: SliverChildBuilderDelegate(
-                    (context, index) => _buildEntry(
-                      context,
-                      _recentEntries[index],
-                    ),
+                    (context, index) =>
+                        _buildEntry(context, _recentEntries[index]),
                     childCount: _recentEntries.length,
                     findChildIndexCallback: _recentIndexOf,
                   ),

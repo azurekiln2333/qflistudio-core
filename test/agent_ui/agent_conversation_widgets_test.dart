@@ -461,14 +461,13 @@ void main() {
     tester,
   ) async {
     final events = [
-      _process('top-reason').copyWith(
-        parentId: null,
-        summary: 'Checking the supplied input.',
-      ),
-      _process('top-plan', kind: AgentEventKind.plan).copyWith(
-        parentId: null,
-        summary: 'Prepared the recorded steps.',
-      ),
+      _process(
+        'top-reason',
+      ).copyWith(parentId: null, summary: 'Checking the supplied input.'),
+      _process(
+        'top-plan',
+        kind: AgentEventKind.plan,
+      ).copyWith(parentId: null, summary: 'Prepared the recorded steps.'),
     ];
     await tester.pumpWidget(_timelineHost(events));
     await tester.pumpAndSettle();
@@ -538,16 +537,13 @@ void main() {
       final session = 'visible-${visible.id}';
       final event = visible.copyWith(turnId: 'turn', parentId: 'root');
       await tester.pumpWidget(
-        _timelineHost(
-          [
-            _process('before-1'),
-            _process('before-2'),
-            event,
-            _process('after-1'),
-            _process('after-2'),
-          ],
-          sessionKey: session,
-        ),
+        _timelineHost([
+          _process('before-1'),
+          _process('before-2'),
+          event,
+          _process('after-1'),
+          _process('after-2'),
+        ], sessionKey: session),
       );
       await tester.pumpAndSettle();
       expect(_groupToggle('before-1'), findsOneWidget);
@@ -773,10 +769,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     final materialFinder = find
-        .ancestor(
-          of: _groupToggle('plain-1'),
-          matching: find.byType(Material),
-        )
+        .ancestor(of: _groupToggle('plain-1'), matching: find.byType(Material))
         .first;
     final material = tester.widget<Material>(materialFinder);
     expect(material.type, MaterialType.transparency);
@@ -789,10 +782,12 @@ void main() {
     await tester.tap(_groupToggle('plain-1'));
     await tester.pumpAndSettle();
     final rule = tester.widget<DecoratedBox>(
-      find.descendant(
-        of: _groupDetails('plain-1'),
-        matching: find.byType(DecoratedBox),
-      ).first,
+      find
+          .descendant(
+            of: _groupDetails('plain-1'),
+            matching: find.byType(DecoratedBox),
+          )
+          .first,
     );
     final decoration = rule.decoration as BoxDecoration;
     final border = decoration.border! as Border;
@@ -851,14 +846,11 @@ void main() {
     final anchorY = tester.getTopLeft(anchor).dy;
     final anchorKey = tester.widget(anchor).key;
     await tester.pumpWidget(
-      _timelineHost(
-        [
-          for (var index = 0; index < 4; index++)
-            _process('older-grouped-$index'),
-          ...events,
-        ],
-        hasEarlier: true,
-      ),
+      _timelineHost([
+        for (var index = 0; index < 4; index++)
+          _process('older-grouped-$index'),
+        ...events,
+      ], hasEarlier: true),
     );
     await tester.pumpAndSettle();
     expect(_groupDetails('older-grouped-0'), findsOneWidget);

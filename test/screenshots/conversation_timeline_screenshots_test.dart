@@ -153,13 +153,12 @@ void main() {
             viewport.size.width < 480 ? viewport.size.width - 24 : 760,
           );
           expect(
-            find.text('Updated profile spacing. Changed 2 files (+18/-6 lines).'),
+            find.text(
+              'Updated profile spacing. Changed 2 files (+18/-6 lines).',
+            ),
             findsOneWidget,
           );
-          expect(
-            find.textContaining('2 个文件 +18 -6'),
-            findsOneWidget,
-          );
+          expect(find.textContaining('2 个文件 +18 -6'), findsOneWidget);
         }
         expect(tester.takeException(), isNull);
         await _capture(tester, viewport.name);
@@ -216,7 +215,9 @@ Widget _scene() => MaterialApp(
 Future<void> _capture(WidgetTester tester, String viewport) async {
   final phase = _phase;
   if (!_enabled || phase == null) {
-    throw StateError('Set QFLI_CONVERSATION_SCREENSHOT_PHASE to before or after.');
+    throw StateError(
+      'Set QFLI_CONVERSATION_SCREENSHOT_PHASE to before or after.',
+    );
   }
   final boundary = tester.renderObject<RenderRepaintBoundary>(
     find.byKey(_rootKey),

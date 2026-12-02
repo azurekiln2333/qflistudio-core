@@ -81,9 +81,8 @@ class _AgentConversationTextState extends State<AgentConversationText> {
       }
       // Text widgets already form separate paragraphs. Consume the boundary
       // newline instead of adding an empty trailing line to the settled chunk.
-      final newlineLength = endedAtLineBreak &&
-              end > start + 1 &&
-              text.codeUnitAt(end - 2) == 13
+      final newlineLength =
+          endedAtLineBreak && end > start + 1 && text.codeUnitAt(end - 2) == 13
           ? 2
           : endedAtLineBreak
           ? 1
