@@ -1664,7 +1664,8 @@ class VibeAgentRuntime implements AgentRuntime, AgentModelListLoader {
         );
       }
     } on Object catch (error) {
-      status = error is AgentLoginRequired ||
+      status =
+          error is AgentLoginRequired ||
               (error is ApiException && error.statusCode == 401)
           ? AgentModelListStatus.signInRequired
           : AgentModelListStatus.failed;

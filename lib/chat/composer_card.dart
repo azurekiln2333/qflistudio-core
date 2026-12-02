@@ -642,7 +642,8 @@ class _ComposerCardState extends State<ComposerCard> {
 
   String _defaultModelLabel(BuildContext context) =>
       switch (widget.modelDefaultSource) {
-        AgentModelDefaultSource.settings => context.agentUi.agentModelFromSettings,
+        AgentModelDefaultSource.settings =>
+          context.agentUi.agentModelFromSettings,
         AgentModelDefaultSource.server => context.agentUi.agentModelFromServer,
         AgentModelDefaultSource.unknown => context.agentUi.agentModelDefault,
       };

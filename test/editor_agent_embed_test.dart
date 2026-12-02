@@ -643,20 +643,28 @@ void main() {
           await tester.pumpAndSettle();
           expect(find.text(copy.failed), findsOneWidget);
           expect(find.byType(CircularProgressIndicator), findsNothing);
-          expect(find.textContaining('runtime initialization failed'), findsNothing);
+          expect(
+            find.textContaining('runtime initialization failed'),
+            findsNothing,
+          );
           if (canRetry) {
             expect(find.text(copy.retry), findsOneWidget);
             await tester.tap(find.byKey(const ValueKey('editor-agent-retry')));
             expect(retries, 1);
           } else {
-            expect(find.byKey(const ValueKey('editor-agent-retry')), findsNothing);
+            expect(
+              find.byKey(const ValueKey('editor-agent-retry')),
+              findsNothing,
+            );
           }
           await tester.pumpWidget(const SizedBox.shrink());
         });
       }
     }
 
-    testWidgets('C6 an unresolved runtime keeps its loading state', (tester) async {
+    testWidgets('C6 an unresolved runtime keeps its loading state', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(

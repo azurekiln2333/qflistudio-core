@@ -839,7 +839,9 @@ void main() {
     ),
   ]) {
     for (final source in AgentModelDefaultSource.values) {
-      testWidgets('null model follows $source in ${copy.locale}', (tester) async {
+      testWidgets('null model follows $source in ${copy.locale}', (
+        tester,
+      ) async {
         final label = switch (source) {
           AgentModelDefaultSource.unknown => copy.unknown,
           AgentModelDefaultSource.settings => copy.settings,
@@ -865,7 +867,13 @@ void main() {
       });
     }
     for (final selected in [false, true]) {
-      for (final phase in ['loading', 'empty', 'failed', 'sign-in', 'missing']) {
+      for (final phase in [
+        'loading',
+        'empty',
+        'failed',
+        'sign-in',
+        'missing',
+      ]) {
         testWidgets(
           'model selection survives $phase, selected=$selected, ${copy.locale}',
           (tester) async {

@@ -50,28 +50,16 @@ class AgentUiCopy {
     '模型清單讀取失敗，請重試',
     'Model list loading failed. Try again.',
   );
-  String get agentModelsSignInRequired => _text(
-    '登录后才能读取模型列表。',
-    '登入後才能讀取模型清單。',
-    'Sign in to load the model list.',
-  );
-  String agentCurrentModel(String modelId) => _text(
-    '当前模型：$modelId',
-    '目前模型：$modelId',
-    'Current model: $modelId',
-  );
+  String get agentModelsSignInRequired =>
+      _text('登录后才能读取模型列表。', '登入後才能讀取模型清單。', 'Sign in to load the model list.');
+  String agentCurrentModel(String modelId) =>
+      _text('当前模型：$modelId', '目前模型：$modelId', 'Current model: $modelId');
   String get agentModelDefault =>
       _text('使用默认模型', '使用預設模型', 'Using the default model.');
-  String get agentModelFromServer => _text(
-    '使用服务端默认模型',
-    '使用伺服器預設模型',
-    'Using the server default model.',
-  );
-  String get agentModelFromSettings => _text(
-    '使用设置中的默认模型',
-    '使用設定中的預設模型',
-    'Using the model from settings.',
-  );
+  String get agentModelFromServer =>
+      _text('使用服务端默认模型', '使用伺服器預設模型', 'Using the server default model.');
+  String get agentModelFromSettings =>
+      _text('使用设置中的默认模型', '使用設定中的預設模型', 'Using the model from settings.');
 }
 
 extension AgentUiBuildContextCopy on BuildContext {

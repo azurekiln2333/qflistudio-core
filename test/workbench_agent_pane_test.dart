@@ -425,7 +425,10 @@ void main() {
 
   group('D 输入卡片', () {
     testWidgets('D1 工具行有加号、权限、模型、推理强度、发送', (tester) async {
-      final composer = ComposerState(modelId: 'model-a', reasoningEffort: 'low');
+      final composer = ComposerState(
+        modelId: 'model-a',
+        reasoningEffort: 'low',
+      );
       addTearDown(composer.dispose);
       final auth = await loggedIn();
       final store = MemoryAgentSessionStore();
@@ -554,7 +557,10 @@ void main() {
       final defaults = MemoryComposerDefaults();
       await defaults.write(
         'p1',
-        const ComposerDefaults(modelId: 'retained-model', reasoningEffort: 'max'),
+        const ComposerDefaults(
+          modelId: 'retained-model',
+          reasoningEffort: 'max',
+        ),
       );
       final first = await store.create('p1', title: '会话一');
       final second = await store.create('p1', title: '会话二');
@@ -685,7 +691,13 @@ void main() {
       ),
     ]) {
       for (final selected in [false, true]) {
-        for (final phase in ['loading', 'empty', 'failed', 'sign-in', 'missing']) {
+        for (final phase in [
+          'loading',
+          'empty',
+          'failed',
+          'sign-in',
+          'missing',
+        ]) {
           testWidgets(
             'C8 $phase keeps outgoing selection=$selected in ${copy.locale}',
             (tester) async {
@@ -773,144 +785,148 @@ void main() {
     }
 
     for (final selected in [false, true]) {
-      testWidgets('C8 sign-out retains selection=$selected and fences late lists', (
-        tester,
-      ) async {
-        final auth = await loggedIn();
-        final user = auth.user!;
-        final store = MemoryAgentSessionStore();
-        final meta = await store.create('p1');
-        final composer = ComposerState(
-          modelId: selected ? 'retained-model' : null,
-          reasoningEffort: selected ? 'max' : null,
-        );
-        addTearDown(composer.dispose);
-        final oldList = Completer<void>();
-        final currentList = Completer<void>();
-        final runtime = _ModelRuntime(
-          sessions: store,
-          modelOptions: const [AgentModelOption(id: 'other', label: 'Other')],
-        )..modelsGate = oldList;
-        final facade = FakeAgentFacade(sessionId: meta.id);
-        runtime.facades[meta.id] = facade;
-        await tester.pumpWidget(
-          host(
-            auth: auth,
-            runtime: runtime,
-            sessionId: meta.id,
-            composer: composer,
-          ),
-        );
-        await settle(tester);
-        await auth.clearLocalData();
-        await tester.pump();
-        expect(find.byType(LoginGuideCard), findsOneWidget);
-        expect(find.byType(ComposerCard), findsNothing);
-        expect(composer.modelId, selected ? 'retained-model' : null);
-        expect(composer.reasoningEffort, selected ? 'max' : null);
-        runtime.modelsGate = currentList;
-        await auth.signIn('restored-token', user);
-        await settle(tester);
-        expect(runtime.modelCalls, 2);
-        oldList.complete();
-        await settle(tester);
-        final card = tester.widget<ComposerCard>(find.byType(ComposerCard));
-        expect(card.modelsLoading, isTrue);
-        expect(card.models, isEmpty);
-        currentList.complete();
-        await settle(tester);
-        expect(
-          find.text(selected ? 'retained-model' : '使用默认模型'),
-          findsOneWidget,
-        );
-        await tester.enterText(
-          find.byKey(const ValueKey('composer-input')),
-          'after sign-in',
-        );
-        await tester.pump();
-        await tester.tap(find.byKey(const ValueKey('composer-send')));
-        await settle(tester);
-        expect(facade.sentModels, [selected ? 'retained-model' : null]);
-        expect(facade.sentEfforts, [selected ? 'max' : null]);
-        await unmount(tester);
-      });
+      testWidgets(
+        'C8 sign-out retains selection=$selected and fences late lists',
+        (tester) async {
+          final auth = await loggedIn();
+          final user = auth.user!;
+          final store = MemoryAgentSessionStore();
+          final meta = await store.create('p1');
+          final composer = ComposerState(
+            modelId: selected ? 'retained-model' : null,
+            reasoningEffort: selected ? 'max' : null,
+          );
+          addTearDown(composer.dispose);
+          final oldList = Completer<void>();
+          final currentList = Completer<void>();
+          final runtime = _ModelRuntime(
+            sessions: store,
+            modelOptions: const [AgentModelOption(id: 'other', label: 'Other')],
+          )..modelsGate = oldList;
+          final facade = FakeAgentFacade(sessionId: meta.id);
+          runtime.facades[meta.id] = facade;
+          await tester.pumpWidget(
+            host(
+              auth: auth,
+              runtime: runtime,
+              sessionId: meta.id,
+              composer: composer,
+            ),
+          );
+          await settle(tester);
+          await auth.clearLocalData();
+          await tester.pump();
+          expect(find.byType(LoginGuideCard), findsOneWidget);
+          expect(find.byType(ComposerCard), findsNothing);
+          expect(composer.modelId, selected ? 'retained-model' : null);
+          expect(composer.reasoningEffort, selected ? 'max' : null);
+          runtime.modelsGate = currentList;
+          await auth.signIn('restored-token', user);
+          await settle(tester);
+          expect(runtime.modelCalls, 2);
+          oldList.complete();
+          await settle(tester);
+          final card = tester.widget<ComposerCard>(find.byType(ComposerCard));
+          expect(card.modelsLoading, isTrue);
+          expect(card.models, isEmpty);
+          currentList.complete();
+          await settle(tester);
+          expect(
+            find.text(selected ? 'retained-model' : '使用默认模型'),
+            findsOneWidget,
+          );
+          await tester.enterText(
+            find.byKey(const ValueKey('composer-input')),
+            'after sign-in',
+          );
+          await tester.pump();
+          await tester.tap(find.byKey(const ValueKey('composer-send')));
+          await settle(tester);
+          expect(facade.sentModels, [selected ? 'retained-model' : null]);
+          expect(facade.sentEfforts, [selected ? 'max' : null]);
+          await unmount(tester);
+        },
+      );
     }
 
     for (final status in [503, 401]) {
       for (final configured in [false, true]) {
-        testWidgets('C8 real runtime HTTP $status, settings choice=$configured', (
-          tester,
-        ) async {
-          final previousProfile = StudioProfile.current;
-          StudioProfile.current = null;
-          addTearDown(() => StudioProfile.current = previousProfile);
-          final auth = await loggedIn();
-          final store = MemoryAgentSessionStore();
-          final composer = ComposerState(
-            modelId: 'retained-model',
-            reasoningEffort: 'max',
-          );
-          addTearDown(composer.dispose);
-          var modelCalls = 0;
-          final transport = MockClient.streaming((request, body) async {
-            expect(request.url.path, '/api/ai/models');
-            modelCalls++;
-            return http.StreamedResponse(
-              Stream.value(
-                utf8.encode(jsonEncode({'error': 'private catalog detail'})),
-              ),
-              status,
-              headers: {'content-type': 'application/json'},
+        testWidgets(
+          'C8 real runtime HTTP $status, settings choice=$configured',
+          (tester) async {
+            final previousProfile = StudioProfile.current;
+            StudioProfile.current = null;
+            addTearDown(() => StudioProfile.current = previousProfile);
+            final auth = await loggedIn();
+            final store = MemoryAgentSessionStore();
+            final composer = ComposerState(
+              modelId: 'retained-model',
+              reasoningEffort: 'max',
             );
-          });
-          addTearDown(transport.close);
-          // Production loader, with only I/O-free skill/session dependencies.
-          final AgentRuntime runtime = VibeAgentRuntime(
-            api: ApiClient(transport: transport),
-            tokenProvider: () => auth.token,
-            sessions: store,
-            projectRootOf: (_) => 'demo',
-            configuredModel: configured ? () => 'configured-model' : null,
-            skillLibraryFactory: (root, _) => _EmptySkillLibrary(root),
-          );
-          await tester.pumpWidget(
-            host(auth: auth, runtime: runtime, composer: composer),
-          );
-          await settle(tester);
-          await tester.pump();
-          expect(modelCalls, 1);
-          expect(find.text('retained-model'), findsOneWidget);
-          expect(find.byTooltip('推理强度：max'), findsOneWidget);
-          await tester.tap(find.byKey(const ValueKey('composer-model')));
-          await tester.pumpAndSettle();
-          expect(find.text('当前模型：retained-model'), findsOneWidget);
-          expect(
-            find.text(status == 401 ? '登录后才能读取模型列表。' : '模型列表读取失败，请重试'),
-            findsOneWidget,
-          );
-          expect(find.textContaining('private catalog detail'), findsNothing);
-          expect(find.text('模型列表为空'), findsNothing);
-          expect(find.text('使用设置中的默认模型'), findsNothing);
-          expect(
-            find.text('configured-model'),
-            configured ? findsOneWidget : findsNothing,
-          );
-          await tester.tap(find.byKey(const ValueKey('composer-model-retry')));
-          await tester.pumpAndSettle();
-          expect(modelCalls, 2);
-          expect(composer.modelId, 'retained-model');
-          expect(composer.reasoningEffort, 'max');
-          if (configured) {
+            addTearDown(composer.dispose);
+            var modelCalls = 0;
+            final transport = MockClient.streaming((request, body) async {
+              expect(request.url.path, '/api/ai/models');
+              modelCalls++;
+              return http.StreamedResponse(
+                Stream.value(
+                  utf8.encode(jsonEncode({'error': 'private catalog detail'})),
+                ),
+                status,
+                headers: {'content-type': 'application/json'},
+              );
+            });
+            addTearDown(transport.close);
+            // Production loader, with only I/O-free skill/session dependencies.
+            final AgentRuntime runtime = VibeAgentRuntime(
+              api: ApiClient(transport: transport),
+              tokenProvider: () => auth.token,
+              sessions: store,
+              projectRootOf: (_) => 'demo',
+              configuredModel: configured ? () => 'configured-model' : null,
+              skillLibraryFactory: (root, _) => _EmptySkillLibrary(root),
+            );
+            await tester.pumpWidget(
+              host(auth: auth, runtime: runtime, composer: composer),
+            );
+            await settle(tester);
+            await tester.pump();
+            expect(modelCalls, 1);
+            expect(find.text('retained-model'), findsOneWidget);
+            expect(find.byTooltip('推理强度：max'), findsOneWidget);
             await tester.tap(find.byKey(const ValueKey('composer-model')));
             await tester.pumpAndSettle();
-            await tester.tap(find.text('configured-model'));
+            expect(find.text('当前模型：retained-model'), findsOneWidget);
+            expect(
+              find.text(status == 401 ? '登录后才能读取模型列表。' : '模型列表读取失败，请重试'),
+              findsOneWidget,
+            );
+            expect(find.textContaining('private catalog detail'), findsNothing);
+            expect(find.text('模型列表为空'), findsNothing);
+            expect(find.text('使用设置中的默认模型'), findsNothing);
+            expect(
+              find.text('configured-model'),
+              configured ? findsOneWidget : findsNothing,
+            );
+            await tester.tap(
+              find.byKey(const ValueKey('composer-model-retry')),
+            );
             await tester.pumpAndSettle();
-            expect(composer.modelId, 'configured-model');
-            expect(composer.reasoningEffort, isNull);
-          }
-          await unmount(tester);
-          store.dispose();
-        });
+            expect(modelCalls, 2);
+            expect(composer.modelId, 'retained-model');
+            expect(composer.reasoningEffort, 'max');
+            if (configured) {
+              await tester.tap(find.byKey(const ValueKey('composer-model')));
+              await tester.pumpAndSettle();
+              await tester.tap(find.text('configured-model'));
+              await tester.pumpAndSettle();
+              expect(composer.modelId, 'configured-model');
+              expect(composer.reasoningEffort, isNull);
+            }
+            await unmount(tester);
+            store.dispose();
+          },
+        );
       }
     }
 
@@ -925,11 +941,13 @@ void main() {
         final store = MemoryAgentSessionStore();
         final composer = ComposerState();
         addTearDown(composer.dispose);
-        final transport = MockClient((request) async => http.Response(
-          jsonEncode({'object': 'list', 'data': []}),
-          200,
-          headers: {'content-type': 'application/json'},
-        ));
+        final transport = MockClient(
+          (request) async => http.Response(
+            jsonEncode({'object': 'list', 'data': []}),
+            200,
+            headers: {'content-type': 'application/json'},
+          ),
+        );
         addTearDown(transport.close);
         final AgentRuntime runtime = VibeAgentRuntime(
           api: ApiClient(transport: transport),
@@ -1143,7 +1161,10 @@ void main() {
     });
 
     testWidgets('窄卡片下工具行不溢出，权限与推理强度只留图标和提示', (tester) async {
-      final composer = ComposerState(modelId: 'model-a', reasoningEffort: 'high');
+      final composer = ComposerState(
+        modelId: 'model-a',
+        reasoningEffort: 'high',
+      );
       addTearDown(composer.dispose);
       final auth = await loggedIn();
       final store = MemoryAgentSessionStore();
@@ -1659,7 +1680,10 @@ void main() {
     });
 
     testWidgets('文字缩放 1.3 时工具行与对话流不溢出', (tester) async {
-      final composer = ComposerState(modelId: 'model-a', reasoningEffort: 'low');
+      final composer = ComposerState(
+        modelId: 'model-a',
+        reasoningEffort: 'low',
+      );
       addTearDown(composer.dispose);
       final auth = await loggedIn();
       final store = MemoryAgentSessionStore();

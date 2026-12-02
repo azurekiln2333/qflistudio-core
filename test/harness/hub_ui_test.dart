@@ -619,53 +619,55 @@ void main() {
       unavailable: 'Session management is unavailable for this host.',
       connecting: 'Connecting…',
       offline: 'Computer disconnected.',
-      empty: 'No sessions yet. Start a harness with the new-session button above.',
+      empty:
+          'No sessions yet. Start a harness with the new-session button above.',
       refresh: 'Refresh',
     ),
   ]) {
-    testWidgets('C7 session errors keep loaded rows and support refresh: ${copy.locale}', (
-      tester,
-    ) async {
-      final source = _SessionListHost();
-      final hub = HarnessHub(
-        hosts: [source],
-        desktop: true,
-        initialHostId: source.id,
-        ownsHosts: false,
-      );
-      addTearDown(() async {
-        hub.dispose();
-        await source.dispose();
-      });
-      await tester.pumpWidget(
-        _wrap(
-          HubSessionListSection(hub: hub, cwd: 'D:/proj'),
-          locale: copy.locale,
-        ),
-      );
-      source.updates.add([
-        fakeSession(hostId: source.id, id: 'one', title: 'Retained session'),
-      ]);
-      await _settle(tester);
-      source.updates.addError(StateError('list read failed'));
-      await _settle(tester);
-      expect(find.text(copy.failed), findsOneWidget);
-      expect(find.text('Retained session'), findsOneWidget);
-      expect(find.textContaining('list read failed'), findsNothing);
-      expect(find.text(copy.unavailable), findsNothing);
-      await tester.tap(find.byKey(const ValueKey('hub-session-refresh')));
-      await _settle(tester);
-      expect(source.subscriptions, 2);
-      expect(find.text(copy.failed), findsNothing);
-      source.updates.add(const []);
-      await _settle(tester);
-      source.updates.addError(StateError('empty list read failed'));
-      await _settle(tester);
-      expect(find.text(copy.failed), findsOneWidget);
-      expect(find.text(copy.empty), findsNothing);
-      expect(find.byTooltip(copy.refresh), findsOneWidget);
-      await tester.pumpWidget(const SizedBox.shrink());
-    });
+    testWidgets(
+      'C7 session errors keep loaded rows and support refresh: ${copy.locale}',
+      (tester) async {
+        final source = _SessionListHost();
+        final hub = HarnessHub(
+          hosts: [source],
+          desktop: true,
+          initialHostId: source.id,
+          ownsHosts: false,
+        );
+        addTearDown(() async {
+          hub.dispose();
+          await source.dispose();
+        });
+        await tester.pumpWidget(
+          _wrap(
+            HubSessionListSection(hub: hub, cwd: 'D:/proj'),
+            locale: copy.locale,
+          ),
+        );
+        source.updates.add([
+          fakeSession(hostId: source.id, id: 'one', title: 'Retained session'),
+        ]);
+        await _settle(tester);
+        source.updates.addError(StateError('list read failed'));
+        await _settle(tester);
+        expect(find.text(copy.failed), findsOneWidget);
+        expect(find.text('Retained session'), findsOneWidget);
+        expect(find.textContaining('list read failed'), findsNothing);
+        expect(find.text(copy.unavailable), findsNothing);
+        await tester.tap(find.byKey(const ValueKey('hub-session-refresh')));
+        await _settle(tester);
+        expect(source.subscriptions, 2);
+        expect(find.text(copy.failed), findsNothing);
+        source.updates.add(const []);
+        await _settle(tester);
+        source.updates.addError(StateError('empty list read failed'));
+        await _settle(tester);
+        expect(find.text(copy.failed), findsOneWidget);
+        expect(find.text(copy.empty), findsNothing);
+        expect(find.byTooltip(copy.refresh), findsOneWidget);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
 
     testWidgets('C7 host states stay distinct: ${copy.locale}', (tester) async {
       final source = FakeHarnessHost(

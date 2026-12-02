@@ -488,32 +488,35 @@ void main() {
       });
     }
 
-    test('HTTP $status preserves the selected model and effort on send', () async {
-      final relay = _FakeRelay()
-        ..modelsStatus = status
-        ..chatReplies.add(_textReply('done'));
-      final agent = runtime(relay, configuredModel: () => 'configured-model');
-      final composer = ComposerState(
-        modelId: 'retained-model',
-        reasoningEffort: 'max',
-      );
-      addTearDown(composer.dispose);
-      final result = await agent.loadModelList();
-      expect(result.models.single.id, 'configured-model');
-      expect(composer.modelId, 'retained-model');
-      expect(composer.reasoningEffort, 'max');
-      final meta = await store.create('p1');
-      final facade = await agent.open('p1', meta.id);
-      await facade.send(
-        'keep the selected model',
-        permission: composer.permission,
-        modelId: composer.modelId,
-        reasoningEffort: composer.reasoningEffort,
-      );
-      await settle(facade);
-      expect(relay.chatBodies.single['model'], 'retained-model');
-      expect(relay.chatBodies.single['reasoning_effort'], 'max');
-    });
+    test(
+      'HTTP $status preserves the selected model and effort on send',
+      () async {
+        final relay = _FakeRelay()
+          ..modelsStatus = status
+          ..chatReplies.add(_textReply('done'));
+        final agent = runtime(relay, configuredModel: () => 'configured-model');
+        final composer = ComposerState(
+          modelId: 'retained-model',
+          reasoningEffort: 'max',
+        );
+        addTearDown(composer.dispose);
+        final result = await agent.loadModelList();
+        expect(result.models.single.id, 'configured-model');
+        expect(composer.modelId, 'retained-model');
+        expect(composer.reasoningEffort, 'max');
+        final meta = await store.create('p1');
+        final facade = await agent.open('p1', meta.id);
+        await facade.send(
+          'keep the selected model',
+          permission: composer.permission,
+          modelId: composer.modelId,
+          reasoningEffort: composer.reasoningEffort,
+        );
+        await settle(facade);
+        expect(relay.chatBodies.single['model'], 'retained-model');
+        expect(relay.chatBodies.single['reasoning_effort'], 'max');
+      },
+    );
   }
 
   test('an empty catalog stays distinct from settings choices', () async {
@@ -544,24 +547,27 @@ void main() {
     await expectLater(agent.models(), throwsA(isA<AgentLoginRequired>()));
   });
 
-  test('direct model settings remain usable without a catalog request', () async {
-    final relay = _FakeRelay();
-    final agent = runtime(
-      relay,
-      configuredModel: () => 'configured-model',
-      endpointProvider: () => const AiEndpoint.direct(
-        baseUrl: 'https://example.com/v1',
-        apiKey: 'test-key',
-        model: 'configured-model',
-      ),
-    );
-    expect(agent.modelDefaultSource, AgentModelDefaultSource.settings);
-    final result = await agent.loadModelList();
-    expect(result.status, AgentModelListStatus.empty);
-    expect(result.models.single.id, 'configured-model');
-    expect((await agent.models()).single.id, 'configured-model');
-    expect(relay.requestCount, 0);
-  });
+  test(
+    'direct model settings remain usable without a catalog request',
+    () async {
+      final relay = _FakeRelay();
+      final agent = runtime(
+        relay,
+        configuredModel: () => 'configured-model',
+        endpointProvider: () => const AiEndpoint.direct(
+          baseUrl: 'https://example.com/v1',
+          apiKey: 'test-key',
+          model: 'configured-model',
+        ),
+      );
+      expect(agent.modelDefaultSource, AgentModelDefaultSource.settings);
+      final result = await agent.loadModelList();
+      expect(result.status, AgentModelListStatus.empty);
+      expect(result.models.single.id, 'configured-model');
+      expect((await agent.models()).single.id, 'configured-model');
+      expect(relay.requestCount, 0);
+    },
+  );
 
   test('relay null selection omits model fields despite settings', () async {
     final relay = _FakeRelay()..chatReplies.add(_textReply('default'));
@@ -578,31 +584,34 @@ void main() {
     expect(relay.chatBodies.single.containsKey('reasoning_effort'), isFalse);
   });
 
-  test('model listing retries a failure instead of caching the fallback', () async {
-    final relay = _FakeRelay()..modelsStatus = 503;
-    final agent = runtime(relay, configuredModel: () => 'configured-model');
-    expect((await agent.loadModelList()).status, AgentModelListStatus.failed);
-    relay
-      ..modelsStatus = 200
-      ..models = {
-        'object': 'list',
-        'data': [
-          {
-            'id': 'recovered-model',
-            'reasoning_efforts': ['low', 'high'],
-            'context_window': 128000,
-          },
-        ],
-      };
-    final recovered = await agent.loadModelList();
-    expect(recovered.status, AgentModelListStatus.ready);
-    expect(recovered.models.single.id, 'recovered-model');
-    expect(recovered.models.single.reasoningEfforts, ['low', 'high']);
-    expect(recovered.models.single.contextWindowTokens, 128000);
-    expect(relay.modelRequests, 2);
-    expect((await agent.loadModelList()).status, AgentModelListStatus.ready);
-    expect(relay.modelRequests, 2);
-  });
+  test(
+    'model listing retries a failure instead of caching the fallback',
+    () async {
+      final relay = _FakeRelay()..modelsStatus = 503;
+      final agent = runtime(relay, configuredModel: () => 'configured-model');
+      expect((await agent.loadModelList()).status, AgentModelListStatus.failed);
+      relay
+        ..modelsStatus = 200
+        ..models = {
+          'object': 'list',
+          'data': [
+            {
+              'id': 'recovered-model',
+              'reasoning_efforts': ['low', 'high'],
+              'context_window': 128000,
+            },
+          ],
+        };
+      final recovered = await agent.loadModelList();
+      expect(recovered.status, AgentModelListStatus.ready);
+      expect(recovered.models.single.id, 'recovered-model');
+      expect(recovered.models.single.reasoningEfforts, ['low', 'high']);
+      expect(recovered.models.single.contextWindowTokens, 128000);
+      expect(relay.modelRequests, 2);
+      expect((await agent.loadModelList()).status, AgentModelListStatus.ready);
+      expect(relay.modelRequests, 2);
+    },
+  );
 
   test('skills lists project skills for the sidebar', () async {
     Directory(
@@ -818,7 +827,10 @@ void main() {
           {'id': 'cold-model', 'object': 'model'},
         ],
       };
-    final agent = runtime(relay, cacheDir: Directory(p.join(root.path, 'cold')));
+    final agent = runtime(
+      relay,
+      cacheDir: Directory(p.join(root.path, 'cold')),
+    );
 
     final results = await Future.wait([
       agent.loadModelList(),
@@ -829,8 +841,10 @@ void main() {
       results.map((result) => result.status),
       everyElement(AgentModelListStatus.ready),
     );
-    expect(results.map((result) => result.models.single.id),
-        everyElement('cold-model'));
+    expect(
+      results.map((result) => result.models.single.id),
+      everyElement('cold-model'),
+    );
     expect(relay.modelRequests, 2);
   });
 
@@ -842,7 +856,10 @@ void main() {
           {'id': 'warm-model', 'object': 'model'},
         ],
       };
-    final agent = runtime(relay, cacheDir: Directory(p.join(root.path, 'warm')));
+    final agent = runtime(
+      relay,
+      cacheDir: Directory(p.join(root.path, 'warm')),
+    );
     expect((await agent.loadModelList()).status, AgentModelListStatus.ready);
 
     final results = await Future.wait([
@@ -854,8 +871,10 @@ void main() {
       results.map((result) => result.status),
       everyElement(AgentModelListStatus.ready),
     );
-    expect(results.map((result) => result.models.single.id),
-        everyElement('warm-model'));
+    expect(
+      results.map((result) => result.models.single.id),
+      everyElement('warm-model'),
+    );
     expect(relay.modelRequests, 1);
   });
   test('a late prior-token catalog cannot overwrite the new cache', () async {
@@ -866,18 +885,23 @@ void main() {
     final transport = MockClient.streaming((request, body) async {
       expect(request.url.path, '/api/ai/models');
       requests++;
-      final prior = request.headers['authorization'] == 'Bearer catalog-token-A';
+      final prior =
+          request.headers['authorization'] == 'Bearer catalog-token-A';
       if (prior) {
         started.complete();
         await release.future;
       }
       return http.StreamedResponse(
-        Stream.value(utf8.encode(jsonEncode({
-          'object': 'list',
-          'data': [
-            {'id': prior ? 'old-model' : 'new-model'},
-          ],
-        }))),
+        Stream.value(
+          utf8.encode(
+            jsonEncode({
+              'object': 'list',
+              'data': [
+                {'id': prior ? 'old-model' : 'new-model'},
+              ],
+            }),
+          ),
+        ),
         200,
         headers: {'content-type': 'application/json'},
       );
