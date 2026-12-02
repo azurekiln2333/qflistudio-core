@@ -12,6 +12,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfli_studio_core/harness/harness_host.dart';
 import 'package:qfli_studio_core/harness/hub/harness_hub.dart';
@@ -22,14 +23,47 @@ import 'package:qfli_studio_core/harness/ui/hub_session_list.dart';
 import 'package:qfli_studio_core/harness/ui/hub_session_view.dart';
 import 'package:qfli_studio_core/harness/ui/hub_terminal_key_bar.dart';
 import 'package:qfli_studio_core/harness/ui/hub_terminal_view.dart';
+import 'package:qfli_studio_core/i18n/studio_localizations.dart';
 import 'package:xterm/xterm.dart';
 
 import '../support/fake_harness_host.dart';
 
-Widget _wrap(Widget child) => MaterialApp(
+Widget _wrap(Widget child, {Locale? locale}) => MaterialApp(
   theme: ThemeData(useMaterial3: true),
+  locale: locale,
+  supportedLocales: locale == null
+      ? const [Locale('en', 'US')]
+      : StudioLocalizations.supportedLocales,
+  localizationsDelegates: locale == null
+      ? const []
+      : const [
+          StudioLocalizations.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
   home: Scaffold(body: child),
 );
+
+class _SessionListHost extends FakeHarnessHost {
+  _SessionListHost()
+    : super(id: 'session-list', label: 'Host', kind: HarnessHostKind.local);
+
+  final updates = StreamController<List<HarnessSessionInfo>>.broadcast();
+  int subscriptions = 0;
+
+  @override
+  Stream<List<HarnessSessionInfo>> watchSessions() {
+    subscriptions++;
+    return updates.stream;
+  }
+
+  @override
+  Future<void> dispose() async {
+    await updates.close();
+    await super.dispose();
+  }
+}
 
 /// 推进固定帧数，代替会一直转圈的 `pumpAndSettle()`。
 ///
@@ -559,6 +593,119 @@ void main() {
     hub.dispose();
     await studio.dispose();
   });
+
+  for (final copy in const [
+    (
+      locale: Locale('zh', 'CN'),
+      failed: '会话列表读取失败，请刷新',
+      unavailable: '当前主机的会话管理不可用',
+      connecting: '正在连接…',
+      offline: '电脑未连接。',
+      empty: '还没有会话，用右上角的新建按钮启动一个 harness。',
+      refresh: '刷新',
+    ),
+    (
+      locale: Locale('zh', 'TW'),
+      failed: '工作階段清單讀取失敗，請重新整理',
+      unavailable: '目前主機的工作階段管理無法使用',
+      connecting: '正在連線…',
+      offline: '電腦未連線。',
+      empty: '還沒有工作階段，請用右上角的新增按鈕啟動 harness。',
+      refresh: '重新整理',
+    ),
+    (
+      locale: Locale('en'),
+      failed: 'Session list loading failed. Refresh the list.',
+      unavailable: 'Session management is unavailable for this host.',
+      connecting: 'Connecting…',
+      offline: 'Computer disconnected.',
+      empty: 'No sessions yet. Start a harness with the new-session button above.',
+      refresh: 'Refresh',
+    ),
+  ]) {
+    testWidgets('C7 session errors keep loaded rows and support refresh: ${copy.locale}', (
+      tester,
+    ) async {
+      final source = _SessionListHost();
+      final hub = HarnessHub(
+        hosts: [source],
+        desktop: true,
+        initialHostId: source.id,
+        ownsHosts: false,
+      );
+      addTearDown(() async {
+        hub.dispose();
+        await source.dispose();
+      });
+      await tester.pumpWidget(
+        _wrap(
+          HubSessionListSection(hub: hub, cwd: 'D:/proj'),
+          locale: copy.locale,
+        ),
+      );
+      source.updates.add([
+        fakeSession(hostId: source.id, id: 'one', title: 'Retained session'),
+      ]);
+      await _settle(tester);
+      source.updates.addError(StateError('list read failed'));
+      await _settle(tester);
+      expect(find.text(copy.failed), findsOneWidget);
+      expect(find.text('Retained session'), findsOneWidget);
+      expect(find.textContaining('list read failed'), findsNothing);
+      expect(find.text(copy.unavailable), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('hub-session-refresh')));
+      await _settle(tester);
+      expect(source.subscriptions, 2);
+      expect(find.text(copy.failed), findsNothing);
+      source.updates.add(const []);
+      await _settle(tester);
+      source.updates.addError(StateError('empty list read failed'));
+      await _settle(tester);
+      expect(find.text(copy.failed), findsOneWidget);
+      expect(find.text(copy.empty), findsNothing);
+      expect(find.byTooltip(copy.refresh), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('C7 host states stay distinct: ${copy.locale}', (tester) async {
+      final source = FakeHarnessHost(
+        id: 'empty',
+        label: 'Host',
+        kind: HarnessHostKind.local,
+        initialState: HarnessHostState.unsupported,
+      );
+      final hub = HarnessHub(
+        hosts: [source],
+        desktop: true,
+        initialHostId: source.id,
+        ownsHosts: false,
+      );
+      addTearDown(() async {
+        hub.dispose();
+        await source.dispose();
+      });
+      await tester.pumpWidget(
+        _wrap(
+          HubSessionListSection(hub: hub, cwd: 'D:/proj'),
+          locale: copy.locale,
+        ),
+      );
+      await tester.pump();
+      for (final entry in [
+        (HarnessHostState.unsupported, copy.unavailable),
+        (HarnessHostState.connecting, copy.connecting),
+        (HarnessHostState.offline, copy.offline),
+        (HarnessHostState.online, copy.empty),
+      ]) {
+        source.setState(entry.$1);
+        await _settle(tester);
+        expect(find.text(entry.$2), findsOneWidget);
+        expect(find.text(copy.failed), findsNothing);
+        expect(find.byKey(const ValueKey('hub-session-refresh')), findsNothing);
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 
   testWidgets(
     'terminal view joins a multi-byte character split in two chunks',

@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfli_studio_core/chat/attachment_picker.dart';
 import 'package:qfli_studio_core/chat/composer_card.dart';
 import 'package:qfli_studio_core/chat/composer_state.dart';
+import 'package:qfli_studio_core/i18n/studio_localizations.dart';
 import 'package:qfli_studio_core/vibe_coding/vibe_agent_facade.dart';
 
 void main() {
@@ -14,7 +16,19 @@ void main() {
   setUp(() => state = ComposerState());
   tearDown(() => state.dispose());
 
-  Widget host(Widget child) => MaterialApp(
+  Widget host(Widget child, {Locale? locale}) => MaterialApp(
+    locale: locale,
+    supportedLocales: locale == null
+        ? const [Locale('en', 'US')]
+        : StudioLocalizations.supportedLocales,
+    localizationsDelegates: locale == null
+        ? const []
+        : const [
+            StudioLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
     home: Scaffold(
       body: Align(alignment: Alignment.bottomCenter, child: child),
     ),
@@ -23,6 +37,9 @@ void main() {
   testWidgets('the tool row carries plus, permission, model and reasoning', (
     tester,
   ) async {
+    state
+      ..modelId = 'model-a'
+      ..reasoningEffort = 'low';
     await tester.pumpWidget(
       host(
         ComposerCard(
@@ -53,6 +70,7 @@ void main() {
   testWidgets('the reasoning selector hides when the model has no efforts', (
     tester,
   ) async {
+    state.modelId = 'plain';
     await tester.pumpWidget(
       host(
         ComposerCard(
@@ -397,6 +415,9 @@ void main() {
   const double cardWidth390 = 374;
 
   testWidgets('390 宽下模型名和权限文案都看得见', (tester) async {
+    state
+      ..modelId = 'deepseek-v4.1-flash'
+      ..reasoningEffort = 'low';
     await tester.pumpWidget(
       hostAt(
         cardWidth390,
@@ -434,6 +455,7 @@ void main() {
 
   testWidgets('长模型名省略时至少还能看见六个字', (tester) async {
     const label = '这是一个特别长的模型名字用来验证省略';
+    state.modelId = 'long';
     await tester.pumpWidget(
       hostAt(
         cardWidth390,
@@ -458,6 +480,9 @@ void main() {
   });
 
   testWidgets('窗口再宽时推理强度也带文字', (tester) async {
+    state
+      ..modelId = 'model-a'
+      ..reasoningEffort = 'low';
     await tester.pumpWidget(
       hostAt(
         600,
@@ -480,6 +505,9 @@ void main() {
   });
 
   testWidgets('every tool row target is at least 44 high', (tester) async {
+    state
+      ..modelId = 'model-a'
+      ..reasoningEffort = 'high';
     await tester.pumpWidget(
       host(
         ComposerCard(
@@ -584,6 +612,9 @@ void main() {
   testWidgets('a real gap stays between plus and the selectors when narrow', (
     tester,
   ) async {
+    state
+      ..modelId = 'deepseek-v4.1-flash'
+      ..reasoningEffort = 'low';
     // 320 宽 + 1.3 缩放是最挤的情况：原来 Spacer 会缩成 0，两个 chip 贴着。
     await tester.pumpWidget(
       hostAt(
@@ -623,6 +654,9 @@ void main() {
   testWidgets('the selector group is separated from plus and from send', (
     tester,
   ) async {
+    state
+      ..modelId = 'deepseek-v4.1-flash'
+      ..reasoningEffort = 'low';
     await tester.pumpWidget(
       hostAt(
         424,
@@ -734,7 +768,7 @@ void main() {
     );
 
     expect(find.byKey(const ValueKey('composer-model')), findsOneWidget);
-    expect(find.text('模型…'), findsOneWidget);
+    expect(find.text('使用默认模型'), findsOneWidget);
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('composer-model')),
@@ -744,7 +778,7 @@ void main() {
     );
   });
 
-  testWidgets('an empty model list falls back to the default model', (
+  testWidgets('a failed model list keeps the settings selection and retry', (
     tester,
   ) async {
     var retries = 0;
@@ -759,7 +793,7 @@ void main() {
       ),
     );
 
-    expect(find.text('默认模型'), findsOneWidget);
+    expect(find.text('使用默认模型'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('composer-model')));
     await tester.pumpAndSettle();
     expect(find.text('模型列表读取失败'), findsOneWidget);
@@ -769,7 +803,313 @@ void main() {
     expect(retries, 1);
   });
 
+  for (final copy in const [
+    (
+      locale: Locale('zh', 'CN'),
+      settings: '使用设置中的默认模型',
+      server: '使用服务端默认模型',
+      unknown: '使用默认模型',
+      current: '当前模型：retained-model',
+      loading: '模型列表加载中',
+      empty: '模型列表为空',
+      failed: '模型列表读取失败，请重试',
+      signIn: '登录后才能读取模型列表。',
+    ),
+    (
+      locale: Locale('zh', 'TW'),
+      settings: '使用設定中的預設模型',
+      server: '使用伺服器預設模型',
+      unknown: '使用預設模型',
+      current: '目前模型：retained-model',
+      loading: '模型清單載入中',
+      empty: '模型清單為空',
+      failed: '模型清單讀取失敗，請重試',
+      signIn: '登入後才能讀取模型清單。',
+    ),
+    (
+      locale: Locale('en'),
+      settings: 'Using the model from settings.',
+      server: 'Using the server default model.',
+      unknown: 'Using the default model.',
+      current: 'Current model: retained-model',
+      loading: 'Loading models.',
+      empty: 'The model list is empty.',
+      failed: 'Model list loading failed. Try again.',
+      signIn: 'Sign in to load the model list.',
+    ),
+  ]) {
+    for (final source in AgentModelDefaultSource.values) {
+      testWidgets('null model follows $source in ${copy.locale}', (tester) async {
+        final label = switch (source) {
+          AgentModelDefaultSource.unknown => copy.unknown,
+          AgentModelDefaultSource.settings => copy.settings,
+          AgentModelDefaultSource.server => copy.server,
+        };
+        await tester.pumpWidget(
+          host(
+            ComposerCard(
+              state: state,
+              onSend: (text, attachments) async => true,
+              modelDefaultSource: source,
+            ),
+            locale: copy.locale,
+          ),
+        );
+        await tester.pump();
+        expect(find.text(label), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('composer-model')));
+        await tester.pumpAndSettle();
+        expect(find.text(label), findsNWidgets(2));
+        expect(state.modelId, isNull);
+        expect(state.reasoningEffort, isNull);
+      });
+    }
+    for (final selected in [false, true]) {
+      for (final phase in ['loading', 'empty', 'failed', 'sign-in', 'missing']) {
+        testWidgets(
+          'model selection survives $phase, selected=$selected, ${copy.locale}',
+          (tester) async {
+            if (selected) {
+              state
+                ..modelId = 'retained-model'
+                ..reasoningEffort = 'max';
+            }
+            var retries = 0;
+            final reason = switch (phase) {
+              'loading' => copy.loading,
+              'empty' => copy.empty,
+              'failed' => copy.failed,
+              'sign-in' => copy.signIn,
+              _ => null,
+            };
+            await tester.pumpWidget(
+              host(
+                ComposerCard(
+                  state: state,
+                  onSend: (text, attachments) async => true,
+                  modelDefaultSource: AgentModelDefaultSource.settings,
+                  models: phase == 'missing'
+                      ? const [AgentModelOption(id: 'other', label: 'Other')]
+                      : const [],
+                  modelsLoading: phase == 'loading',
+                  modelsError: phase == 'failed' || phase == 'sign-in'
+                      ? reason
+                      : null,
+                  onRetryModels: () => retries++,
+                ),
+                locale: copy.locale,
+              ),
+            );
+            await tester.pump();
+
+            expect(state.modelId, selected ? 'retained-model' : null);
+            expect(state.reasoningEffort, selected ? 'max' : null);
+            expect(
+              find.text(selected ? 'retained-model' : copy.settings),
+              findsOneWidget,
+            );
+            if (selected) {
+              expect(find.byTooltip(copy.current), findsOneWidget);
+              expect(find.text(copy.settings), findsNothing);
+              expect(find.byTooltip('推理强度：max'), findsOneWidget);
+            }
+
+            await tester.tap(find.byKey(const ValueKey('composer-model')));
+            // Loading includes an indeterminate spinner.
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 300));
+            final current = find.byKey(const ValueKey('composer-model-empty'));
+            expect(
+              find.descendant(
+                of: current,
+                matching: find.text(selected ? copy.current : copy.settings),
+              ),
+              findsOneWidget,
+            );
+            expect(
+              tester.widget<PopupMenuItem<Object>>(current).enabled,
+              isFalse,
+            );
+            if (reason != null) {
+              expect(find.text(reason), findsOneWidget);
+              await tester.tap(
+                find.byKey(const ValueKey('composer-model-retry')),
+              );
+              await tester.pump();
+              await tester.pump(const Duration(milliseconds: 300));
+              expect(retries, 1);
+            } else {
+              expect(find.text('Other'), findsOneWidget);
+              expect(
+                find.byKey(const ValueKey('composer-model-retry')),
+                findsNothing,
+              );
+              await tester.tapAt(const Offset(5, 5));
+              await tester.pump();
+              await tester.pump(const Duration(milliseconds: 300));
+            }
+            expect(state.modelId, selected ? 'retained-model' : null);
+            expect(state.reasoningEffort, selected ? 'max' : null);
+          },
+        );
+      }
+    }
+  }
+
+  testWidgets('late and refreshed lists never replace the retained selection', (
+    tester,
+  ) async {
+    state
+      ..modelId = 'retained-model'
+      ..reasoningEffort = 'max';
+    for (final models in const <List<AgentModelOption>>[
+      [],
+      [AgentModelOption(id: 'other', label: 'Other')],
+      [
+        AgentModelOption(
+          id: 'retained-model',
+          label: 'Retained model',
+          reasoningEfforts: ['low', 'max'],
+        ),
+      ],
+      [],
+    ]) {
+      await tester.pumpWidget(
+        host(
+          ComposerCard(
+            state: state,
+            onSend: (text, attachments) async => true,
+            models: models,
+          ),
+        ),
+      );
+      expect(state.modelId, 'retained-model');
+      expect(state.reasoningEffort, 'max');
+      expect(
+        find.text(
+          models.any((model) => model.id == 'retained-model')
+              ? 'Retained model'
+              : 'retained-model',
+        ),
+        findsOneWidget,
+      );
+    }
+  });
+
+  testWidgets('switching composers does not seed a model from the list', (
+    tester,
+  ) async {
+    final second = ComposerState(
+      modelId: 'retained-model',
+      reasoningEffort: 'max',
+    );
+    addTearDown(second.dispose);
+    for (final composer in [state, second, state]) {
+      await tester.pumpWidget(
+        host(
+          ComposerCard(
+            state: composer,
+            onSend: (text, attachments) async => true,
+            models: const [AgentModelOption(id: 'other', label: 'Other')],
+          ),
+        ),
+      );
+      expect(state.modelId, isNull);
+      expect(state.reasoningEffort, isNull);
+      expect(second.modelId, 'retained-model');
+      expect(second.reasoningEffort, 'max');
+    }
+  });
+
+  testWidgets('a refreshed cached list still exposes its failure and retry', (
+    tester,
+  ) async {
+    state
+      ..modelId = 'retained-model'
+      ..reasoningEffort = 'max';
+    var retries = 0;
+    await tester.pumpWidget(
+      host(
+        ComposerCard(
+          state: state,
+          onSend: (text, attachments) async => true,
+          models: const [AgentModelOption(id: 'other', label: 'Other')],
+          modelsError: '模型列表读取失败，请重试',
+          onRetryModels: () => retries++,
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('composer-model')));
+    await tester.pumpAndSettle();
+    expect(find.text('当前模型：retained-model'), findsOneWidget);
+    expect(find.text('模型列表读取失败，请重试'), findsOneWidget);
+    expect(find.text('Other'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('composer-model-retry')));
+    await tester.pumpAndSettle();
+    expect(retries, 1);
+    expect(state.modelId, 'retained-model');
+    expect(state.reasoningEffort, 'max');
+  });
+
+  testWidgets('reselecting the current model keeps its reasoning effort', (
+    tester,
+  ) async {
+    state
+      ..modelId = 'retained-model'
+      ..reasoningEffort = 'max';
+    await tester.pumpWidget(
+      host(
+        ComposerCard(
+          state: state,
+          onSend: (text, attachments) async => true,
+          models: const [
+            AgentModelOption(
+              id: 'retained-model',
+              label: 'Retained model',
+              reasoningEfforts: ['low', 'max'],
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('composer-model')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Retained model').last);
+    await tester.pumpAndSettle();
+    expect(state.modelId, 'retained-model');
+    expect(state.reasoningEffort, 'max');
+  });
+
+  testWidgets('a settings fallback for the selected ID retains its effort', (
+    tester,
+  ) async {
+    state
+      ..modelId = 'configured-model'
+      ..reasoningEffort = 'max';
+    await tester.pumpWidget(
+      host(
+        ComposerCard(
+          state: state,
+          onSend: (text, attachments) async => true,
+          models: const [
+            AgentModelOption(id: 'configured-model', label: 'configured-model'),
+          ],
+          modelsError: '模型列表读取失败，请重试',
+        ),
+      ),
+    );
+    expect(find.byTooltip('推理强度：max'), findsOneWidget);
+    expect(state.modelId, 'configured-model');
+    expect(state.reasoningEffort, 'max');
+  });
+
   group('工具行按可用宽度决定文字', () {
+    setUp(() {
+      state
+        ..modelId = 'deepseek-v4.1-flash'
+        ..reasoningEffort = 'low';
+    });
+
     const models = [
       AgentModelOption(
         id: 'deepseek-v4.1-flash',
@@ -891,7 +1231,7 @@ void main() {
       // 收掉文字后仍有图标和提示，不是空白。
       expect(find.byTooltip('权限模式：每次询问'), findsOneWidget);
       expect(find.byTooltip('推理强度：low'), findsOneWidget);
-      expect(find.byTooltip('模型：deepseek-v4.1-flash'), findsOneWidget);
+      expect(find.byTooltip('当前模型：deepseek-v4.1-flash'), findsOneWidget);
     });
   });
 }

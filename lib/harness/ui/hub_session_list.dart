@@ -4,6 +4,7 @@
 
 import 'package:flutter/material.dart';
 
+import '../../i18n/agent_ui_localizations.dart';
 import '../harness_host.dart';
 import '../hub/harness_hub.dart';
 import 'hub_status.dart';
@@ -372,6 +373,7 @@ class HubSessionListSection extends StatelessWidget {
         if (host.kind == HarnessHostKind.studio) {
           return const SizedBox.shrink();
         }
+        final l10n = context.agentUi;
         final groups = hub.groupsOf(host.id);
         final theme = Theme.of(context);
         final scheme = theme.colorScheme;
@@ -410,24 +412,36 @@ class HubSessionListSection extends StatelessWidget {
             if (error != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                child: Text(
-                  '会话列表暂时取不到，稍后刷新。',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: scheme.error,
-                  ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        l10n.agentSessionListFailed,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: scheme.error,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      key: const ValueKey('hub-session-refresh'),
+                      tooltip: l10n.agentRefresh,
+                      onPressed: hub.refresh,
+                      icon: const Icon(Icons.refresh),
+                    ),
+                  ],
                 ),
               ),
-            if (groups.isEmpty)
+            if (groups.isEmpty && error == null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
                 child: Text(
-                  _emptyHint(hub.stateOf(host.id)),
+                  _emptyHint(hub.stateOf(host.id), l10n),
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
                 ),
               )
-            else
+            else if (groups.isNotEmpty)
               HubSessionGroups(
                 hub: hub,
                 hostId: host.id,
@@ -441,10 +455,11 @@ class HubSessionListSection extends StatelessWidget {
     );
   }
 
-  static String _emptyHint(HarnessHostState state) => switch (state) {
-    HarnessHostState.unsupported => '这台电脑暂不可用，检查是否已安装对应程序。',
-    HarnessHostState.connecting => '正在连接…',
-    HarnessHostState.offline => '电脑未连接，恢复后会话会重新出现。',
-    HarnessHostState.online => '还没有会话，用右上角的新建按钮启动一个 harness。',
-  };
+  static String _emptyHint(HarnessHostState state, AgentUiCopy l10n) =>
+      switch (state) {
+        HarnessHostState.unsupported => l10n.agentSessionManagementUnavailable,
+        HarnessHostState.connecting => l10n.agentHostConnecting,
+        HarnessHostState.offline => l10n.agentHostOffline,
+        HarnessHostState.online => l10n.agentHostSessionsEmpty,
+      };
 }

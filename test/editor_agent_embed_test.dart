@@ -4,6 +4,7 @@ library;
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:qfli_studio_core/community/models.dart';
@@ -16,6 +17,7 @@ import 'package:qfli_studio_core/editor/ai_panel.dart';
 import 'package:qfli_studio_core/editor/editor_page.dart';
 import 'package:qfli_studio_core/editor/file_explorer.dart';
 import 'package:qfli_studio_core/editor/retained_editor_host.dart';
+import 'package:qfli_studio_core/i18n/studio_localizations.dart';
 import 'package:qfli_studio_core/layout/breakpoints.dart';
 import 'package:qfli_studio_core/models/project.dart';
 import 'package:qfli_studio_core/services/studio_profile.dart';
@@ -602,6 +604,75 @@ void main() {
 
       expect(find.text('需要登录'), findsOneWidget);
       expect(find.byKey(const ValueKey('login-guide-action')), findsOneWidget);
+    });
+  });
+
+  group('Agent runtime loading', () {
+    for (final copy in const [
+      (locale: Locale('zh', 'CN'), failed: 'Agent 加载失败', retry: '重试'),
+      (locale: Locale('zh', 'TW'), failed: 'Agent 載入失敗', retry: '重試'),
+      (locale: Locale('en'), failed: 'Agent loading failed.', retry: 'Retry'),
+    ]) {
+      for (final canRetry in [false, true]) {
+        testWidgets('C6 runtime failure in ${copy.locale}, retry=$canRetry', (
+          tester,
+        ) async {
+          var retries = 0;
+          await tester.pumpWidget(
+            MaterialApp(
+              locale: copy.locale,
+              supportedLocales: StudioLocalizations.supportedLocales,
+              localizationsDelegates: const [
+                StudioLocalizations.delegate,
+                GlobalMaterialLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+              ],
+              home: Scaffold(
+                body: EditorAgentPane(
+                  project: project,
+                  runtime: null,
+                  auth: auth,
+                  settings: settings,
+                  error: StateError('runtime initialization failed'),
+                  onRetry: canRetry ? () => retries++ : null,
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text(copy.failed), findsOneWidget);
+          expect(find.byType(CircularProgressIndicator), findsNothing);
+          expect(find.textContaining('runtime initialization failed'), findsNothing);
+          if (canRetry) {
+            expect(find.text(copy.retry), findsOneWidget);
+            await tester.tap(find.byKey(const ValueKey('editor-agent-retry')));
+            expect(retries, 1);
+          } else {
+            expect(find.byKey(const ValueKey('editor-agent-retry')), findsNothing);
+          }
+          await tester.pumpWidget(const SizedBox.shrink());
+        });
+      }
+    }
+
+    testWidgets('C6 an unresolved runtime keeps its loading state', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: EditorAgentPane(
+              project: project,
+              runtime: null,
+              auth: auth,
+              settings: settings,
+            ),
+          ),
+        ),
+      );
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.text('Agent 加载失败'), findsNothing);
+      expect(find.byKey(const ValueKey('editor-agent-retry')), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
     });
   });
 

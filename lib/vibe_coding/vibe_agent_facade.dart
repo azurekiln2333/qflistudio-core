@@ -82,6 +82,25 @@ class AgentModelOption {
   bool get supportsReasoning => reasoningEfforts.isNotEmpty;
 }
 
+/// Catalog status is independent of usable choices from settings.
+enum AgentModelListStatus { ready, empty, failed, signInRequired }
+
+/// Where a null explicit selection gets its model.
+enum AgentModelDefaultSource { unknown, settings, server }
+
+class AgentModelListResult {
+  const AgentModelListResult({required this.models, required this.status});
+
+  final List<AgentModelOption> models;
+  final AgentModelListStatus status;
+}
+
+/// Optional status-aware API. Existing AgentRuntime implementations stay valid.
+abstract class AgentModelListLoader {
+  AgentModelDefaultSource get modelDefaultSource;
+  Future<AgentModelListResult> loadModelList();
+}
+
 /// 技能索引条目；正文只在模型调用 `use_skill` 时取。
 class AgentSkillRef {
   const AgentSkillRef({required this.name, required this.description});
@@ -397,6 +416,41 @@ abstract class AgentRuntime {
   /// 只连接 API 服务器，不连接任何其他主机。返回多行文本，可直接显示。
   /// 由 pi-B 在第四轮实现；基线是占位，返回空文本。
   Future<String> diagnoseConnection();
+}
+
+/// Loads catalog status without inferring success from fallback choices.
+extension AgentRuntimeModelListing on AgentRuntime {
+  AgentModelDefaultSource get modelDefaultSource {
+    if (this case final AgentModelListLoader loader) {
+      return loader.modelDefaultSource;
+    }
+    return AgentModelDefaultSource.unknown;
+  }
+
+  Future<AgentModelListResult> loadModelList() async {
+    if (this case final AgentModelListLoader loader) {
+      return loader.loadModelList();
+    }
+    try {
+      final options = await models();
+      return AgentModelListResult(
+        models: options,
+        status: options.isEmpty
+            ? AgentModelListStatus.empty
+            : AgentModelListStatus.ready,
+      );
+    } on AgentLoginRequired {
+      return const AgentModelListResult(
+        models: [],
+        status: AgentModelListStatus.signInRequired,
+      );
+    } on Object {
+      return const AgentModelListResult(
+        models: [],
+        status: AgentModelListStatus.failed,
+      );
+    }
+  }
 }
 
 /// 基于 [VibeCodingController] 的会话实现。
@@ -1358,7 +1412,7 @@ class VibeAgentFacade extends AgentFacade {
 /// 一个会话一个实例，按 `sessionId` 复用。切换会话只是换一个实例显示，
 /// 不会停掉原来那个。空闲且已读的实例超过 [maxIdleFacades] 时销毁最久未用的；
 /// 运行中的永不销毁。
-class VibeAgentRuntime implements AgentRuntime {
+class VibeAgentRuntime implements AgentRuntime, AgentModelListLoader {
   VibeAgentRuntime({
     required ApiClient api,
     required String? Function() tokenProvider,
@@ -1435,6 +1489,13 @@ class VibeAgentRuntime implements AgentRuntime {
 
   List<AgentModelOption>? _memoryModels;
   DateTime? _memoryModelsAt;
+  int _modelListGeneration = 0;
+  int _modelListAccountGeneration = 0;
+
+  // Session identity stays in memory only; it is never serialized in the cache.
+  String? _modelListToken;
+  bool _readDiskModels = true;
+  Future<void> _modelCacheWrites = Future<void>.value();
 
   /// agent 文件变更事件。广播流：没有监听方时也不会卡住。
   final StreamController<AgentFileChange> _fileChanges =
@@ -1517,11 +1578,70 @@ class VibeAgentRuntime implements AgentRuntime {
   }
 
   @override
+  AgentModelDefaultSource get modelDefaultSource =>
+      _endpointProvider?.call().route == AiRoute.direct
+      ? AgentModelDefaultSource.settings
+      : AgentModelDefaultSource.server;
+
+  @override
   Future<List<AgentModelOption>> models() async {
     final token = _tokenProvider();
-    if (token == null || token.isEmpty) throw const AgentLoginRequired();
-    final cached = await _readModelsCache();
-    if (cached != null) return cached;
+    if (token == null || token.isEmpty) {
+      _beginModelList(token);
+      throw const AgentLoginRequired();
+    }
+    return (await _loadModelList(token)).models;
+  }
+
+  @override
+  Future<AgentModelListResult> loadModelList() async {
+    final token = _tokenProvider();
+    if (token == null || token.isEmpty) {
+      _beginModelList(token);
+      return const AgentModelListResult(
+        models: [],
+        status: AgentModelListStatus.signInRequired,
+      );
+    }
+    return _loadModelList(token);
+  }
+
+  int _beginModelList(String? token) {
+    if (_modelListToken != token) {
+      _modelListAccountGeneration++;
+      if (_modelListToken != null) {
+        _memoryModels = null;
+        _memoryModelsAt = null;
+        _readDiskModels = false;
+      }
+      _modelListToken = token;
+    }
+    return ++_modelListGeneration;
+  }
+
+  Future<AgentModelListResult> _loadModelList(String token) async {
+    final generation = _beginModelList(token);
+    final accountGeneration = _modelListAccountGeneration;
+    bool isAccountCurrent() =>
+        accountGeneration == _modelListAccountGeneration &&
+        _modelListToken == token &&
+        _tokenProvider() == token;
+    bool isCurrent() =>
+        generation == _modelListGeneration && isAccountCurrent();
+    final cached = await _readModelsCache(isAccountCurrent);
+    if (cached != null && isAccountCurrent()) {
+      return AgentModelListResult(
+        models: cached,
+        status: AgentModelListStatus.ready,
+      );
+    }
+    if (!isAccountCurrent()) {
+      return const AgentModelListResult(
+        models: [],
+        status: AgentModelListStatus.failed,
+      );
+    }
+    var status = AgentModelListStatus.empty;
     try {
       final list = await _api.aiModels(
         token: token,
@@ -1537,15 +1657,25 @@ class VibeAgentRuntime implements AgentRuntime {
               contextWindowTokens: model.contextWindowTokens,
             ),
         ];
-        await _writeModelsCache(options);
-        return options;
+        await _writeModelsCache(options, isCurrent);
+        return AgentModelListResult(
+          models: options,
+          status: AgentModelListStatus.ready,
+        );
       }
-    } on Object {
-      // 目录接口不可用时退回设置里的单个模型，不让选择器变成硬错误。
+    } on Object catch (error) {
+      status = error is AgentLoginRequired ||
+              (error is ApiException && error.statusCode == 401)
+          ? AgentModelListStatus.signInRequired
+          : AgentModelListStatus.failed;
     }
     final fallback = _configuredModel?.call().trim() ?? '';
-    if (fallback.isEmpty) return const [];
-    return [AgentModelOption(id: fallback, label: fallback)];
+    return AgentModelListResult(
+      models: fallback.isEmpty
+          ? const []
+          : [AgentModelOption(id: fallback, label: fallback)],
+      status: status,
+    );
   }
 
   @override
@@ -1731,18 +1861,28 @@ class VibeAgentRuntime implements AgentRuntime {
   }
 
   /// 缓存顺次：内存，盘，都不新鲜返回 null。
-  Future<List<AgentModelOption>?> _readModelsCache() async {
+  Future<List<AgentModelOption>?> _readModelsCache(
+    bool Function() isCurrent,
+  ) async {
+    if (!isCurrent()) return null;
     final now = DateTime.now();
     final at = _memoryModelsAt;
     final memory = _memoryModels;
+    if (!isCurrent()) return null;
     if (memory != null && at != null && now.difference(at) < _modelsTtl) {
       return memory;
     }
+    if (!isCurrent()) return null;
     final file = _modelsCacheFile;
-    if (file == null) return null;
+    if (file == null || !_readDiskModels) return null;
     try {
+      await _modelCacheWrites;
+      if (!isCurrent() || !_readDiskModels) return null;
       if (!await file.exists()) return null;
-      final decoded = jsonDecode(await file.readAsString());
+      if (!isCurrent() || !_readDiskModels) return null;
+      final contents = await file.readAsString();
+      if (!isCurrent() || !_readDiskModels) return null;
+      final decoded = jsonDecode(contents);
       if (decoded is! Map) return null;
       final fetched = DateTime.tryParse('${decoded['fetchedAt'] ?? ''}');
       if (fetched == null || now.difference(fetched) >= _modelsTtl) return null;
@@ -1771,7 +1911,7 @@ class VibeAgentRuntime implements AgentRuntime {
           ),
         );
       }
-      if (models.isEmpty) return null;
+      if (models.isEmpty || !isCurrent() || !_readDiskModels) return null;
       _memoryModels = models;
       _memoryModelsAt = fetched;
       return models;
@@ -1781,16 +1921,21 @@ class VibeAgentRuntime implements AgentRuntime {
     }
   }
 
-  Future<void> _writeModelsCache(List<AgentModelOption> models) async {
-    final now = DateTime.now();
-    _memoryModels = models;
-    _memoryModelsAt = now;
+  Future<void> _writeModelsCache(
+    List<AgentModelOption> models,
+    bool Function() isCurrent,
+  ) async {
     final file = _modelsCacheFile;
-    if (file == null) return;
-    try {
-      await file.parent.create(recursive: true);
-      await file.writeAsString(
-        jsonEncode({
+    final write = _modelCacheWrites.then<void>((_) async {
+      if (!isCurrent()) return;
+      final now = DateTime.now();
+      _memoryModels = models;
+      _memoryModelsAt = now;
+      if (file == null) return;
+      try {
+        await file.parent.create(recursive: true);
+        if (!isCurrent()) return;
+        final contents = jsonEncode({
           'fetchedAt': now.toIso8601String(),
           'models': [
             for (final model in models)
@@ -1802,11 +1947,16 @@ class VibeAgentRuntime implements AgentRuntime {
                   'contextWindowTokens': model.contextWindowTokens,
               },
           ],
-        }),
-        flush: true,
-      );
-    } on Object {
-      // 写缓存失败不影响本次结果。
-    }
+        });
+        if (!isCurrent()) return;
+        // No await between the final account fence and the asynchronous write.
+        await file.writeAsString(contents, flush: true);
+        if (isCurrent()) _readDiskModels = true;
+      } on Object {
+        // 写缓存失败不影响本次结果。
+      }
+    });
+    _modelCacheWrites = write;
+    await write;
   }
 }
