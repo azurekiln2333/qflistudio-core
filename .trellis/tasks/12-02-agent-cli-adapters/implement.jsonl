@@ -1,0 +1,7 @@
+{"file":".trellis/tasks/12-02-agent-cli-adapters/prd.md","reason":"User-authorized outcomes, scope boundaries and acceptance criteria"}
+{"file":".trellis/tasks/12-02-agent-cli-adapters/design.md","reason":"Reviewed discovery, process invocation, protocol, identity and history contracts"}
+{"file":".trellis/tasks/12-02-agent-cli-adapters/implement.md","reason":"Reviewed ownership boundaries, execution order and hosted verification matrix"}
+{"file":".trellis/spec/backend/process-supervision.md","reason":"Owned child lifecycle, output drainage, cancellation and shutdown rules"}
+{"file":".trellis/spec/frontend/agent-conversation-ui.md","reason":"Exact session identity, bounded paging, event order and independent view leases"}
+{"file":".trellis/spec/guides/cloud-only-verification.md","reason":"All project validation must run on GitHub-hosted workflows"}
+{"file":".trellis/spec/guides/cross-layer-thinking-guide.md","reason":"Keep discovery, adapters, host and shared UI contracts aligned"}
