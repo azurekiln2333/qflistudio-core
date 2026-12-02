@@ -10,7 +10,7 @@
 - 浏览教程和示例代码。
 - 导出和恢复项目归档。
 - 使用 Base64、URL 转换、哈希摘要和正则表达式工具。
-- 选择浅色或深色主题。
+- 选择浅色、深色或跟随系统的主题。
 
 ## 使用此核心的应用
 
@@ -38,7 +38,7 @@ Core 在所选应用内运行。
 ### 集成
 
 将 Core 仓库与应用仓库放在同级目录。
-添加以下依赖和必要的编辑器覆盖设置：
+添加以下依赖及编辑器和终端覆盖设置：
 
 ```yaml
 dependencies:
@@ -47,6 +47,8 @@ dependencies:
 dependency_overrides:
   re_editor:
     path: ../qflistudio-core/vendor/re_editor
+  xterm:
+    path: ../qflistudio-core/vendor/xterm
 ```
 
 ## 相关项目
