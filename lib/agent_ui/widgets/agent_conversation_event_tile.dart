@@ -185,13 +185,6 @@ class _AgentConversationEventTileState
     final event = widget.event;
     final liveText = widget.liveText;
     final fallbackText = event.text;
-    final visibleText = liveText == null
-        ? _buildText(context, fallbackText)
-        : ValueListenableBuilder<String>(
-            valueListenable: liveText,
-            builder: (context, text, _) =>
-                _buildText(context, text.isEmpty ? fallbackText : text),
-          );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -200,7 +193,15 @@ class _AgentConversationEventTileState
             (_textIsAlwaysVisible && !_ordinary && liveText != null))
           Padding(
             padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
-            child: visibleText,
+            child: liveText == null
+                ? _buildText(context, fallbackText)
+                : ValueListenableBuilder<String>(
+                    valueListenable: liveText,
+                    builder: (context, text, _) => _buildText(
+                      context,
+                      text.isEmpty ? fallbackText : text,
+                    ),
+                  ),
           ),
         for (final file in event.files) _buildFile(context, file),
       ],
