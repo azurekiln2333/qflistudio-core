@@ -225,22 +225,54 @@ void main() {
     }
     await tester.tap(find.text('写一个文件').first);
     await _pumpFrames(tester);
+    expect(find.byType(WorkbenchAgentPane), findsOneWidget);
     expect(barShowsAgent(tester), isTrue);
+    expect(hasSlot('agent-new-session'), isTrue);
+    expect(hasSlot('save'), isFalse);
 
     final toggle = find.byKey(const ValueKey('agent-event-toggle-t1'));
     final details = find.byKey(const ValueKey('agent-event-details-t1'));
+    final card = find.descendant(
+      of: find.byType(WorkbenchAgentPane),
+      matching: find.widgetWithText(TextButton, 'notes.txt'),
+    );
     expect(toggle, findsOneWidget);
     expect(details, findsNothing);
+    expect(card, findsOneWidget);
+    expect(card.hitTestable(), findsOneWidget, reason: '文件行无需展开详情');
+    expect(tester.widget<TextButton>(card).onPressed, isNotNull);
     await tester.tap(toggle);
     await _pumpFrames(tester);
 
     expect(details, findsOneWidget);
+    expect(find.byType(WorkbenchAgentPane), findsOneWidget);
     expect(barShowsAgent(tester), isTrue, reason: '展开工具详情仍保留 Agent 动作');
-    final card = find.descendant(
-      of: details,
-      matching: find.widgetWithText(TextButton, 'notes.txt'),
-    );
+    expect(hasSlot('agent-new-session'), isTrue);
+    expect(hasSlot('save'), isFalse);
     expect(card, findsOneWidget);
+    expect(card.hitTestable(), findsOneWidget);
+    expect(
+      find.descendant(
+        of: details,
+        matching: find.widgetWithText(TextButton, 'notes.txt'),
+      ),
+      findsNothing,
+      reason: '文件行位于工具详情外',
+    );
+    expect(
+      find.descendant(of: details, matching: find.text('已写入 notes.txt')),
+      findsOneWidget,
+    );
+    await tester.tap(toggle);
+    await _pumpFrames(tester);
+
+    expect(details, findsNothing);
+    expect(find.byType(WorkbenchAgentPane), findsOneWidget);
+    expect(barShowsAgent(tester), isTrue, reason: '收起工具详情仍保留 Agent 动作');
+    expect(hasSlot('agent-new-session'), isTrue);
+    expect(hasSlot('save'), isFalse);
+    expect(card, findsOneWidget);
+    expect(card.hitTestable(), findsOneWidget);
     expect(tester.widget<TextButton>(card).onPressed, isNotNull);
     await tester.ensureVisible(card);
     await _pumpFrames(tester);

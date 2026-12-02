@@ -214,8 +214,15 @@ void main() {
 
     final toggle = find.byKey(const ValueKey('agent-event-toggle-t1'));
     final details = find.byKey(const ValueKey('agent-event-details-t1'));
+    final card = find.descendant(
+      of: find.byType(WorkbenchAgentPane),
+      matching: find.widgetWithText(TextButton, 'notes.txt'),
+    );
     expect(toggle, findsOneWidget);
     expect(details, findsNothing);
+    expect(card, findsOneWidget);
+    expect(card.hitTestable(), findsOneWidget, reason: '文件行无需展开详情');
+    expect(tester.widget<TextButton>(card).onPressed, isNotNull);
     await tester.tap(toggle);
     await pumpFrames(tester);
 
@@ -225,11 +232,27 @@ void main() {
       findsOneWidget,
       reason: '展开工具详情不切回编辑器',
     );
-    final card = find.descendant(
-      of: details,
-      matching: find.widgetWithText(TextButton, 'notes.txt'),
+    expect(card, findsOneWidget);
+    expect(card.hitTestable(), findsOneWidget);
+    expect(
+      find.descendant(
+        of: details,
+        matching: find.widgetWithText(TextButton, 'notes.txt'),
+      ),
+      findsNothing,
+      reason: '文件行位于工具详情外',
     );
-    expect(card, findsOneWidget, reason: '展开后可打开写入的文件');
+    expect(
+      find.descendant(of: details, matching: find.text('已写入 notes.txt')),
+      findsOneWidget,
+    );
+    await tester.tap(toggle);
+    await pumpFrames(tester);
+
+    expect(details, findsNothing);
+    expect(find.byType(WorkbenchAgentPane), findsOneWidget);
+    expect(card, findsOneWidget);
+    expect(card.hitTestable(), findsOneWidget);
     expect(tester.widget<TextButton>(card).onPressed, isNotNull);
     await tester.ensureVisible(card);
     await pumpFrames(tester);
