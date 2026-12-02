@@ -247,7 +247,10 @@ void main() {
     await tester.pump();
     expect(find.text('失败'), findsOneWidget);
     expect(find.text('路径超出项目目录'), findsOneWidget);
-    expect(find.byKey(const ValueKey('agent-event-details-m0')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('agent-event-details-m0')),
+      findsOneWidget,
+    );
   });
 
   group('错误详情要说清哪里坏了', () {
