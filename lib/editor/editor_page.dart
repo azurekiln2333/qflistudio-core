@@ -4330,6 +4330,19 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
                                             }
                                             return;
                                           }
+                                          if (value.startsWith('quick:')) {
+                                            final id = value.substring(6);
+                                            for (final action
+                                                in _quickBarFallbackActions(
+                                                  context,
+                                                )) {
+                                              if (action.id == id) {
+                                                action.onPressed?.call();
+                                                break;
+                                              }
+                                            }
+                                            return;
+                                          }
                                           switch (value) {
                                             case 'recover_orphan':
                                               unawaited(_recoverOrphanedFile());
