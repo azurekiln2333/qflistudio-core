@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qfli_studio_core/harness/cli_tools/cli_tool_resolver.dart';
 import 'package:qfli_studio_core/harness/cli_tools/cli_tool_result.dart';
 import 'package:qfli_studio_core/harness/cli_tools/cli_tool_spec.dart';
-import 'package:qfli_studio_core/harness/herdr/herdr_cli.dart';
 import 'package:qfli_studio_core/harness/herdr/herdr_platform_io.dart';
 import 'package:qfli_studio_core/services/process_supervisor.dart';
 
@@ -507,7 +506,7 @@ class _FakeProcess implements Process {
   }) : _exitCode = Completer<int>(),
        _stdoutController = StreamController<List<int>>(),
        _stderrController = StreamController<List<int>>() {
-    _stdinSubscription = _stdinController.stream.listen((_) {});
+    _stdinController.stream.listen((_) {});
     stdout = _stdoutController.stream;
     stderr = _stderrController.stream;
     stdin = IOSink(_stdinController.sink);
@@ -522,7 +521,6 @@ class _FakeProcess implements Process {
   final StreamController<List<int>> _stderrController;
   final StreamController<List<int>> _stdinController =
       StreamController<List<int>>();
-  late final StreamSubscription<List<int>> _stdinSubscription;
   late final int _plannedExitCode;
   late final bool _exitOnOwn;
 

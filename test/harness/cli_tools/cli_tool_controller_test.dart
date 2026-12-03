@@ -16,7 +16,7 @@ void main() {
     final resolver = _RecordingResolver();
     final controller = CliToolController(
       resolver: resolver,
-      store: JsonCliToolStore(backend: _MemoryStore()),
+      store: _MemoryStore(),
     );
     addTearDown(controller.dispose);
 
@@ -122,7 +122,10 @@ void main() {
 
     await controller.redetectAll();
 
-    expect(<CliToolId>[for (final call in resolver.resolveCalls) call.$1], kCliToolOrder);
+    expect(
+      <CliToolId>[for (final call in resolver.resolveCalls) call.$1.id],
+      kCliToolOrder,
+    );
     expect(controller.results, hasLength(13));
   });
 

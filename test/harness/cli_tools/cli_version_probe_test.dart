@@ -264,7 +264,7 @@ class _FakeProcess implements Process {
   }) : _exitCode = Completer<int>(),
        _stdoutController = StreamController<List<int>>(),
        _stderrController = StreamController<List<int>>() {
-    _stdinSubscription = _stdinController.stream.listen((_) {});
+    _stdinController.stream.listen((_) {});
     stdout = _stdoutController.stream;
     stderr = _stderrController.stream;
     stdin = IOSink(_stdinController.sink);
@@ -278,7 +278,6 @@ class _FakeProcess implements Process {
   final StreamController<List<int>> _stderrController;
   final StreamController<List<int>> _stdinController =
       StreamController<List<int>>();
-  late final StreamSubscription<List<int>> _stdinSubscription;
   late final int _plannedExitCode;
 
   @override
