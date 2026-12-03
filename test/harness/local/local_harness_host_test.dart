@@ -8,12 +8,17 @@ library;
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qfli_studio_core/harness/cli_tools/cli_tool_resolver.dart';
+import 'package:qfli_studio_core/harness/cli_tools/cli_tool_result.dart';
+import 'package:qfli_studio_core/harness/cli_tools/cli_tool_spec.dart';
 import 'package:qfli_studio_core/harness/harness_host.dart';
 import 'package:qfli_studio_core/harness/local/executable_locator.dart';
 import 'package:qfli_studio_core/harness/local/local_harness_host.dart';
 import 'package:qfli_studio_core/harness/local/provider_registry.dart';
 import 'package:qfli_studio_core/harness/local/pty_process.dart';
 import 'package:qfli_studio_core/harness/local/studio_mux.dart';
+import 'package:qfli_studio_core/harness/protocol/adapter_registry.dart';
+import 'package:qfli_studio_core/harness/protocol/protocol_types.dart';
 
 import 'support/fake_pty.dart';
 
@@ -38,11 +43,43 @@ ProviderRegistry registryFor({String home = ''}) {
   );
 }
 
+/// An explicitly injected empty registry disables protocol selection in legacy
+/// host tests. Production construction keeps the reviewed default registry.
+LocalHarnessHost legacyHost({
+  required ProviderRegistry registry,
+  required PtyLauncher launcher,
+  StudioMux? mux,
+  required bool supported,
+}) => LocalHarnessHost(
+  registry: registry,
+  launcher: launcher,
+  mux: mux,
+  supported: supported,
+  protocolResolver: _NoProtocolResolver(),
+  protocolRegistry: VerifiedAgentProtocolRegistry(
+    definitions: const <AgentProtocolLaunchDefinition>[],
+    isWindows: false,
+  ),
+);
+
+class _NoProtocolResolver implements CliToolResolver {
+  @override
+  Future<CliToolResult> resolve(CliToolSpec tool, {String? overridePath}) async =>
+      CliToolResult(id: tool.id, status: CliDiscoveryStatus.notFound);
+
+  @override
+  Future<CliToolInvocation> resolveInvocation(CliToolSpec tool, {
+    required List<String> arguments,
+    required String workingDirectory,
+    String? overridePath,
+  }) => throw StateError('No protocol was selected by this regression.');
+}
+
 void main() {
   group('支持的平台', () {
     test('状态为 online 并列出 provider 与历史会话', () async {
       final launcher = FakePtyLauncher();
-      final host = LocalHarnessHost(
+      final host = legacyHost(
         registry: registryFor(),
         mux: StudioMux(launcher: launcher),
         launcher: launcher,
@@ -66,7 +103,7 @@ void main() {
 
     test('历史会话只提供 transcript 能力', () async {
       final launcher = FakePtyLauncher();
-      final host = LocalHarnessHost(
+      final host = legacyHost(
         registry: registryFor(),
         mux: StudioMux(launcher: launcher),
         launcher: launcher,
@@ -92,7 +129,7 @@ void main() {
 
     test('历史会话不能发送提示词', () async {
       final launcher = FakePtyLauncher();
-      final host = LocalHarnessHost(
+      final host = legacyHost(
         registry: registryFor(),
         mux: StudioMux(launcher: launcher),
         launcher: launcher,
@@ -112,7 +149,7 @@ void main() {
 
     test('launch 启动会话并返回终端句柄', () async {
       final launcher = FakePtyLauncher();
-      final host = LocalHarnessHost(
+      final host = legacyHost(
         registry: registryFor(),
         mux: StudioMux(launcher: launcher),
         launcher: launcher,
@@ -146,7 +183,7 @@ void main() {
 
     test('detach 之后重开，对话记录仍能继续推送', () async {
       final launcher = FakePtyLauncher();
-      final host = LocalHarnessHost(
+      final host = legacyHost(
         registry: registryFor(),
         mux: StudioMux(launcher: launcher),
         launcher: launcher,
@@ -180,7 +217,7 @@ void main() {
       final launcher = FakePtyLauncher();
       final mux = StudioMux(launcher: launcher);
       addTearDown(mux.dispose);
-      final host = LocalHarnessHost(
+      final host = legacyHost(
         registry: registryFor(),
         mux: mux,
         launcher: launcher,
@@ -201,7 +238,7 @@ void main() {
 
     test('晚挂载的订阅者也能拿到当前列表', () async {
       final launcher = FakePtyLauncher();
-      final host = LocalHarnessHost(
+      final host = legacyHost(
         registry: registryFor(),
         mux: StudioMux(launcher: launcher),
         launcher: launcher,
@@ -223,7 +260,7 @@ void main() {
 
     test('管道后端不提供需要终端的 harness', () async {
       final launcher = FakePtyLauncher(allocatesTerminal: false);
-      final host = LocalHarnessHost(
+      final host = legacyHost(
         registry: registryFor(),
         mux: StudioMux(launcher: launcher),
         launcher: launcher,
@@ -251,7 +288,7 @@ void main() {
 
     test('没有日志配置的 provider 只有终端', () async {
       final launcher = FakePtyLauncher();
-      final host = LocalHarnessHost(
+      final host = legacyHost(
         registry: registryFor(),
         mux: StudioMux(launcher: launcher),
         launcher: launcher,
@@ -276,7 +313,7 @@ void main() {
 
     test('launch 拒绝未安装的 provider', () async {
       final launcher = FakePtyLauncher();
-      final host = LocalHarnessHost(
+      final host = legacyHost(
         registry: registryFor(),
         mux: StudioMux(launcher: launcher),
         launcher: launcher,
@@ -294,7 +331,7 @@ void main() {
 
     test('launch 拒绝不存在的工作目录', () async {
       final launcher = FakePtyLauncher();
-      final host = LocalHarnessHost(
+      final host = legacyHost(
         registry: registryFor(),
         mux: StudioMux(launcher: launcher),
         launcher: launcher,
@@ -313,9 +350,35 @@ void main() {
       );
     });
 
-    test('未知会话 id 抛 StateError', () async {
+    test('default protocol registry never downgrades a missing built-in CLI to file or PTY', () async {
       final launcher = FakePtyLauncher();
       final host = LocalHarnessHost(
+        registry: registryFor(),
+        launcher: launcher,
+        supported: true,
+        protocolResolver: _NoProtocolResolver(),
+      );
+      addTearDown(host.dispose);
+
+      final providers = await host.providers();
+      expect(providers.firstWhere((provider) => provider.id == 'codex').available, isFalse);
+      await host.refreshLogSessions();
+      final sessions = await host.watchSessions().first;
+      expect(sessions.where((session) => session.providerId == 'codex'), isEmpty);
+      await expectLater(
+        host.launch(HarnessLaunchRequest(
+          providerId: 'codex', cwd: Directory.current.path,
+        )),
+        throwsA(isA<CliToolResolutionException>().having(
+          (error) => error.status, 'status', CliDiscoveryStatus.notFound,
+        )),
+      );
+      expect(launcher.launches, isEmpty);
+    });
+
+    test('未知会话 id 抛 StateError', () async {
+      final launcher = FakePtyLauncher();
+      final host = legacyHost(
         registry: registryFor(),
         mux: StudioMux(launcher: launcher),
         launcher: launcher,
@@ -328,7 +391,7 @@ void main() {
 
     test('重复刷新不会累积重复的历史会话', () async {
       final launcher = FakePtyLauncher();
-      final host = LocalHarnessHost(
+      final host = legacyHost(
         registry: registryFor(),
         mux: StudioMux(launcher: launcher),
         launcher: launcher,
@@ -346,7 +409,7 @@ void main() {
 
     test('结束直播会话后状态为 exited', () async {
       final launcher = FakePtyLauncher();
-      final host = LocalHarnessHost(
+      final host = legacyHost(
         registry: registryFor(),
         mux: StudioMux(launcher: launcher),
         launcher: launcher,
@@ -367,7 +430,7 @@ void main() {
 
   group('不支持的平台', () {
     test('状态为 unsupported 且没有会话', () async {
-      final host = LocalHarnessHost(
+      final host = legacyHost(
         registry: registryFor(),
         // 显式给一个没有后端的 launcher：默认构造会在测试里真的建出平台
         // PTY（Linux 是 ScriptPtyLauncher + ProcessSupervisor）。
@@ -380,7 +443,7 @@ void main() {
       expect(await host.watchSessions().first, isEmpty);
     });
     test('launch 抛 UnsupportedError', () async {
-      final host = LocalHarnessHost(
+      final host = legacyHost(
         registry: registryFor(),
         launcher: const UnsupportedPtyLauncher(),
         supported: false,

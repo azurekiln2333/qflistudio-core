@@ -6,15 +6,33 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
 
 import '../../agent_ui/models/agent_session_identity.dart';
+import '../../services/process_supervisor.dart';
+import '../cli_tools/cli_tool_catalog.dart';
+import '../cli_tools/cli_tool_resolver.dart';
+import '../cli_tools/cli_tool_result.dart';
+import '../cli_tools/cli_tool_spec.dart';
+import '../cli_tools/cli_tool_store.dart';
 import '../harness_host.dart';
+import '../protocol/acp.dart';
+import '../protocol/adapter_registry.dart';
+import '../protocol/claude.dart';
+import '../protocol/codex.dart';
+import '../protocol/pi.dart';
+import '../protocol/protocol_session_pool.dart';
+import '../protocol/protocol_transport.dart';
+import '../protocol/protocol_types.dart';
 import 'exact_local_transcript.dart';
 import 'live_log_follower.dart';
 import 'log_reader_factory.dart';
+import 'pi_log_reader.dart';
+import 'protocol_transcript.dart';
 import 'provider_registry.dart';
 import 'pty_process.dart';
 import 'studio_mux.dart';
@@ -142,7 +160,71 @@ class _LiveSessionHandle implements HarnessSessionHandle {
   }
 }
 
-/// 历史日志会话句柄。只读，不能发送提示词。
+class _ProtocolEntry {
+  _ProtocolEntry({
+    required this.adapter,
+    required this.reference,
+    required this.executable,
+    this.poolAdapter,
+    this.createdArguments,
+  });
+
+  final AgentProtocolAdapter adapter;
+  ProtocolSessionRef reference;
+  final String executable;
+  final AgentProtocolAdapter? poolAdapter;
+  final List<String>? createdArguments;
+
+  HarnessSessionInfo get info => HarnessSessionInfo(
+    id: reference.identity.key,
+    hostId: reference.identity.hostId,
+    providerId: reference.providerId,
+    title: reference.title,
+    cwd: reference.cwd,
+    status: HarnessSessionStatus.idle,
+    capabilities: _protocolHarnessCapabilities(
+      adapter.capabilities,
+      resumable: adapter.capabilities.supports(ProtocolCapability.resumeSession),
+    ),
+    updatedAt: reference.updatedAt,
+    sourceRef: reference.sourceRef ?? reference.sessionId,
+    source: HarnessSessionSource(
+      agent: reference.providerId,
+      kind: reference.identity.sourceKind ?? 'protocol',
+      source: 'protocol',
+      value: reference.sessionId,
+    ),
+  );
+}
+
+
+class _ProtocolSelection {
+  const _ProtocolSelection({
+    required this.adapter,
+    required this.executable,
+    required this.version,
+  });
+
+  final AgentProtocolAdapter adapter;
+  final String executable;
+  final String? version;
+}
+
+Set<HarnessCapability> _protocolHarnessCapabilities(
+  ProtocolCapabilities capabilities, {
+  bool resumable = true,
+}) => <HarnessCapability>{
+  HarnessCapability.transcript,
+  if (resumable && capabilities.supports(ProtocolCapability.sendPrompt))
+    HarnessCapability.prompt,
+  if (resumable && capabilities.supports(ProtocolCapability.interrupt))
+    HarnessCapability.stop,
+  if (resumable &&
+      capabilities.supports(ProtocolCapability.respondToPermission))
+    HarnessCapability.approve,
+};
+
+/// File inventory is read-only when no verified protocol was selected.
 class _LogSessionHandle implements HarnessSessionHandle {
   _LogSessionHandle(
     this._entry, {
@@ -543,6 +625,15 @@ class LocalHarnessHost implements HarnessHost, HarnessSessionViewHost {
     StudioMux? mux,
     PtyLauncher? launcher,
     bool? supported,
+    CliToolResolver? protocolResolver,
+    AgentProtocolRegistry? protocolRegistry,
+    ProtocolSessionPool? protocolSessionPool,
+    ProtocolTransportFactory? protocolTransportFactory,
+    CliToolStore? protocolToolStore,
+    String? protocolWorkingDirectory,
+    String? Function(String providerId)? protocolOverridePath,
+    List<String> Function(String providerId, String sessionId)?
+    protocolLaunchArguments,
     this.logRefreshInterval = const Duration(seconds: 20),
     this.maxLogSessions = 24,
     this.maxSessionEntries = 80,
@@ -550,7 +641,32 @@ class LocalHarnessHost implements HarnessHost, HarnessSessionViewHost {
        _mux = mux,
        _launcher = launcher ?? createPtyLauncher(),
        _ownsLauncher = launcher == null,
+       _protocolPool = protocolSessionPool ?? SharedProtocolSessionPool(),
+       _ownsProtocolPool = protocolSessionPool == null,
+       _protocolLaunchArguments = protocolLaunchArguments,
+       _protocolWorkingDirectory = protocolWorkingDirectory ?? Directory.current.path,
        _supported = supported ?? _platformSupportsLocalSessions() {
+    _protocolResolver = _LocalProtocolResolver(
+      delegate: protocolResolver ??
+          LocalCliToolResolver(legacyProviders: JsonLegacyProviderSource()),
+      store: protocolToolStore,
+      overridePath: protocolOverridePath,
+    );
+    _ownsProtocolRegistry = protocolRegistry == null;
+    if (protocolRegistry != null) {
+      _protocolRegistry = protocolRegistry;
+    } else {
+      final transports = protocolTransportFactory ??
+          SupervisedProtocolTransportFactory(
+            supervisor: _protocolSupervisor = ProcessSupervisor(),
+          );
+      _protocolRegistry = _LocalProtocolRegistry(
+        resolver: _protocolResolver,
+        transports: transports,
+        providers: _registry,
+        workingDirectory: _protocolWorkingDirectory,
+      );
+    }
     if (!_supported) _state.value = HarnessHostState.unsupported;
   }
 
@@ -570,17 +686,36 @@ class LocalHarnessHost implements HarnessHost, HarnessSessionViewHost {
   final PtyLauncher _launcher;
   final bool _ownsLauncher;
   final bool _supported;
+  late final CliToolResolver _protocolResolver;
+  late final AgentProtocolRegistry _protocolRegistry;
+  late final bool _ownsProtocolRegistry;
+  ProcessSupervisor? _protocolSupervisor;
+  final String _protocolWorkingDirectory;
+  final ProtocolSessionPool _protocolPool;
+  final bool _ownsProtocolPool;
+  final List<String> Function(String providerId, String sessionId)?
+      _protocolLaunchArguments;
   final ValueNotifier<HarnessHostState> _state =
       ValueNotifier<HarnessHostState>(HarnessHostState.offline);
   final StreamController<List<HarnessSessionInfo>> _sessions =
       StreamController<List<HarnessSessionInfo>>.broadcast();
   final Map<String, _LogEntry> _logEntries = <String, _LogEntry>{};
+  final Map<String, _ProtocolEntry> _protocolEntries =
+      <String, _ProtocolEntry>{};
+  final Map<String, ProtocolTranscriptSessionHandle> _protocolHandles =
+      <String, ProtocolTranscriptSessionHandle>{};
+  final Set<String> _protocolProviders = <String>{};
+  final Map<String, Future<ProtocolTranscriptSessionHandle>> _openingProtocols =
+      <String, Future<ProtocolTranscriptSessionHandle>>{};
+  final Map<String, Object> _protocolListErrors = <String, Object>{};
+
   final Map<String, LiveLogFollower> _followers = <String, LiveLogFollower>{};
   final Map<String, _LiveSessionHandle> _liveHandles =
       <String, _LiveSessionHandle>{};
   final Map<String, _LogSessionHandle> _logHandles =
       <String, _LogSessionHandle>{};
   final Set<HarnessSessionHandle> _viewHandles = <HarnessSessionHandle>{};
+  final Set<Future<void>> _protocolOperations = <Future<void>>{};
 
   List<HarnessSessionInfo> _latest = const <HarnessSessionInfo>[];
 
@@ -590,6 +725,8 @@ class LocalHarnessHost implements HarnessHost, HarnessSessionViewHost {
   Future<void>? _starting;
   bool _watching = false;
   bool _disposed = false;
+  Future<void>? _disposeFuture;
+  Future<void>? _refreshingLogs;
 
   @override
   String get id => hostId;
@@ -638,12 +775,42 @@ class LocalHarnessHost implements HarnessHost, HarnessSessionViewHost {
   @override
   Future<List<HarnessProviderInfo>> providers() async {
     await _ensureStarted();
-    return _registry.infosFor(allocatesTerminal: _launcher.allocatesTerminal);
+    final result = <HarnessProviderInfo>[];
+    for (final info in _registry.infosFor(
+      allocatesTerminal: _launcher.allocatesTerminal,
+    )) {
+      try {
+        final selection = await _selectProtocol(info.id);
+        result.add(selection == null ? info : HarnessProviderInfo(
+          id: info.id,
+          label: info.label,
+          available: true,
+          executable: selection.executable,
+          builtIn: info.builtIn,
+        ));
+      } on Object catch (error) {
+        _protocolListErrors[info.id] = error;
+        result.add(HarnessProviderInfo(
+          id: info.id,
+          label: info.label,
+          available: false,
+          executable: info.executable,
+          builtIn: info.builtIn,
+        ));
+      }
+    }
+    return result;
   }
 
   @override
   Future<HarnessSessionHandle> open(String sessionId) async {
+    _ensureNotDisposed();
     await _ensureStarted();
+    _ensureNotDisposed();
+    final cachedProtocol = _protocolHandles[sessionId];
+    if (cachedProtocol != null) return cachedProtocol;
+    final knownProtocol = _protocolEntries[sessionId];
+    if (knownProtocol != null) return _openProtocol(knownProtocol, cached: true);
     final live = _mux?.sessionFor(sessionId);
     if (live != null) {
       final cached = _liveHandles[sessionId];
@@ -673,10 +840,14 @@ class LocalHarnessHost implements HarnessHost, HarnessSessionViewHost {
       return handle;
     }
     await refreshLogSessions();
+    _ensureNotDisposed();
+    final protocol = _protocolEntries[sessionId];
+    if (protocol != null) return _openProtocol(protocol, cached: true);
     final entry = _logEntries[sessionId];
     if (entry == null) {
       throw StateError('会话不存在：$sessionId');
     }
+    await _ensureFileTranscriptAllowed(entry.ref.providerId);
     final cached = _logHandles[sessionId];
     if (cached != null) return cached;
     late final _LogSessionHandle handle;
@@ -717,13 +888,17 @@ class LocalHarnessHost implements HarnessHost, HarnessSessionViewHost {
       _viewHandles.add(handle);
       return handle;
     }
+    var protocol = _protocolEntries[sessionId];
     var entry = _logEntries[sessionId];
-    if (entry == null) {
+    if (protocol == null && entry == null) {
       await refreshLogSessions();
+      protocol = _protocolEntries[sessionId];
       entry = _logEntries[sessionId];
     }
+    if (protocol != null) return _openProtocol(protocol, cached: false);
     if (_disposed) throw StateError('Local host has been disposed.');
     if (entry == null) throw StateError('会话不存在：$sessionId');
+    await _ensureFileTranscriptAllowed(entry.ref.providerId);
     final file = await File(entry.ref.filePath).open(mode: FileMode.read);
     await file.close();
     if (_disposed) throw StateError('Local host has been disposed.');
@@ -751,7 +926,9 @@ class LocalHarnessHost implements HarnessHost, HarnessSessionViewHost {
   Future<LocalTranscriptSessionHandle?> openExactSource(
     HarnessSessionSource source,
   ) async {
-    if (_disposed) throw StateError('Local host has been disposed.');
+    _ensureNotDisposed();
+    await _ensureStarted();
+    await _ensureFileTranscriptAllowed(source.agent);
     final lease = await openExactLocalTranscript(
       source: source,
       info: HarnessSessionInfo(
@@ -802,6 +979,17 @@ class LocalHarnessHost implements HarnessHost, HarnessSessionViewHost {
         '未知的 harness',
       );
     }
+    final cwd = request.cwd.trim();
+    if (cwd.isEmpty || !Directory(cwd).existsSync()) {
+      throw ArgumentError.value(request.cwd, 'cwd', '工作目录不存在');
+    }
+    final protocol = await _selectProtocol(request.providerId);
+    if (protocol != null) {
+      if (request.args.isNotEmpty) {
+        throw UnsupportedError('Protocol launch arguments are adapter-owned.');
+      }
+      return _createProtocolSession(protocol, request, cwd);
+    }
     if (!provider.available) {
       throw StateError('未安装 ${provider.spec.label}');
     }
@@ -810,10 +998,6 @@ class LocalHarnessHost implements HarnessHost, HarnessSessionViewHost {
       throw StateError(
         '${provider.spec.label} 需要真实终端，当前后端（${_launcher.strategy}）只有管道',
       );
-    }
-    final cwd = request.cwd.trim();
-    if (cwd.isEmpty || !Directory(cwd).existsSync()) {
-      throw ArgumentError.value(request.cwd, 'cwd', '工作目录不存在');
     }
     final spec = provider.launchSpec;
     final mux = _mux;
@@ -843,6 +1027,489 @@ class LocalHarnessHost implements HarnessHost, HarnessSessionViewHost {
     return handle;
   }
 
+  /// The original discovery error remains available without provider payloads.
+  Map<String, Object> get protocolErrors =>
+      Map<String, Object>.unmodifiable(_protocolListErrors);
+
+  void _ensureNotDisposed() {
+    if (_disposed) throw StateError('Local host has been disposed.');
+  }
+
+  Future<void> _ensureFileTranscriptAllowed(String providerId) async {
+    _ensureNotDisposed();
+    final selection = await _selectProtocol(providerId);
+    _ensureNotDisposed();
+    if (selection != null || _protocolProviders.contains(providerId)) {
+      _protocolProviders.add(providerId);
+      throw UnsupportedError(
+        'Open this provider through its exact protocol session identity.',
+      );
+    }
+  }
+
+  Future<_ProtocolSelection?> _selectProtocol(String providerId) async {
+    _ensureNotDisposed();
+    final providerSpec = _registry.byId(providerId)?.spec;
+    final isOwnedDefaultProtocolProvider =
+        _ownsProtocolRegistry &&
+        _isBuiltInProtocolProvider(providerId) &&
+        providerSpec != null &&
+        providerSpec.args.isEmpty &&
+        providerSpec.environment.isEmpty &&
+        (providerId != 'pi' || providerSpec.hasTranscript);
+    if (isOwnedDefaultProtocolProvider) _protocolProviders.add(providerId);
+    final toolId = CliToolId.fromId(providerId);
+    if (toolId == null || toolId.id != providerId) return null;
+    final spec = cliToolSpecFor(toolId);
+    if (spec == null) return null;
+    final result = await _protocolResolver.resolve(spec);
+    _ensureNotDisposed();
+    final executable = result.resolvedPath;
+    if (result.status == CliDiscoveryStatus.invalidOverride ||
+        result.status == CliDiscoveryStatus.notFound ||
+        result.status == CliDiscoveryStatus.unsupportedPlatform ||
+        executable == null || executable.isEmpty) {
+      if (result.status == CliDiscoveryStatus.invalidOverride ||
+          _protocolProviders.contains(providerId)) {
+        throw CliToolResolutionException(
+          id: toolId,
+          status: result.status,
+          message: 'The selected protocol executable is unavailable.',
+        );
+      }
+      return null;
+    }
+    final adapter = _protocolRegistry.adapterFor(
+      providerId: providerId,
+      executable: executable,
+    );
+    if (adapter == null) {
+      if (_protocolProviders.contains(providerId)) {
+        throw StateError('The selected protocol binding is unavailable.');
+      }
+      return null;
+    }
+    if (adapter.providerId != providerId) {
+      throw StateError('Protocol adapter changed the requested provider.');
+    }
+    // Once a verified adapter has claimed this provider, later discovery,
+    // listing, open, or resume failures remain protocol errors. They must not
+    // reinterpret the same session identity as a file transcript or PTY.
+    _protocolProviders.add(providerId);
+    return _ProtocolSelection(
+      adapter: adapter,
+      executable: executable,
+      version: result.version,
+    );
+  }
+
+  Future<void> _refreshProtocolProvider(_ProtocolSelection selection) async {
+    final adapter = selection.adapter;
+    if (adapter is GlobalProtocolSessionListingAdapter) {
+      _requireProtocolWorkingDirectory();
+    }
+    final capabilities = await adapter.initialize();
+    _ensureNotDisposed();
+    final limit = maxLogSessions.clamp(1, 200).toInt();
+    final List<ProtocolSessionRef> references;
+    if (adapter is ClaudeCodeProtocolAdapter) {
+      // Claude's adapter can expose inventory as a convenience list; it is not
+      // a wire list capability. Use all configured roots without a cwd filter.
+      references = await _protocolInventory(adapter.providerId, limit);
+    } else if (capabilities.supports(ProtocolCapability.listSessions)) {
+      references = await _listProtocolSessions(adapter, limit);
+    } else if (adapter is PiRpcAdapter) {
+      // Pi's public adapter method is explicitly metadata inventory, not RPC.
+      references = (await adapter.listSessions(cwd: '', limit: limit)).sessions;
+    } else {
+      references = await _protocolInventory(adapter.providerId, limit);
+    }
+    _ensureNotDisposed();
+    final fresh = <String, _ProtocolEntry>{};
+    for (final reference in references) {
+      _validateProtocolReference(reference, adapter.providerId);
+      final key = reference.identity.key;
+      if (fresh.containsKey(key)) {
+        throw const FormatException('Duplicate protocol session identity.');
+      }
+      fresh[key] = _ProtocolEntry(
+        adapter: adapter,
+        reference: reference,
+        executable: selection.executable,
+      );
+    }
+    _protocolEntries.removeWhere((key, entry) =>
+        entry.reference.providerId == adapter.providerId &&
+        !_protocolHandles.containsKey(key) &&
+        !_viewHandles.any((handle) => handle.info.id == key) &&
+        !fresh.containsKey(key));
+    for (final entry in fresh.entries) {
+      final current = _protocolEntries[entry.key];
+      if (current?.poolAdapter != null) continue;
+      if (current != null && _sameProtocolBinding(current, entry.value)) {
+        // Metadata refresh is not a new runtime generation. Rebinding any
+        // exact launch/source field replaces the entry, including A-B-A.
+        current.reference = entry.value.reference;
+      } else {
+        _protocolEntries[entry.key] = entry.value;
+      }
+    }
+  }
+
+  Future<List<ProtocolSessionRef>> _listProtocolSessions(
+    AgentProtocolAdapter adapter,
+    int limit,
+  ) async {
+    final result = <ProtocolSessionRef>[];
+    final identities = <String>{};
+    final cursors = <String>{};
+    String? cursor;
+    do {
+      final remaining = limit - result.length;
+      final page = adapter is GlobalProtocolSessionListingAdapter
+          ? await (adapter as GlobalProtocolSessionListingAdapter).listGlobalSessions(
+              workingDirectory: _requireProtocolWorkingDirectory(),
+              cursor: cursor,
+              limit: remaining,
+            )
+          : await adapter.listSessions(
+              cwd: _protocolWorkingDirectory,
+              cursor: cursor,
+              limit: remaining,
+            );
+      if (page.sessions.length > remaining) {
+        throw StateError('Protocol session listing exceeded its requested limit.');
+      }
+      for (final reference in page.sessions) {
+        _validateProtocolReference(reference, adapter.providerId);
+        if (!identities.add(reference.identity.key)) {
+          throw const FormatException('Protocol session listing repeated an identity.');
+        }
+        result.add(reference);
+      }
+      if (!page.hasMore || result.length == limit) break;
+      final nextCursor = page.nextCursor;
+      if (nextCursor == null || nextCursor.isEmpty || !cursors.add(nextCursor)) {
+        throw const FormatException('Protocol session listing cursor did not advance.');
+      }
+      cursor = nextCursor;
+    } while (result.length < limit);
+    return List<ProtocolSessionRef>.unmodifiable(result);
+  }
+
+  String _requireProtocolWorkingDirectory() {
+    if (_protocolWorkingDirectory.trim().isEmpty) {
+      throw ArgumentError.value(
+        _protocolWorkingDirectory,
+        'workingDirectory',
+        'Protocol listing requires a non-empty process working directory.',
+      );
+    }
+    return _protocolWorkingDirectory;
+  }
+
+  Future<List<ProtocolSessionRef>> _protocolInventory(
+    String providerId,
+    int limit,
+  ) async {
+    final provider = _registry.byId(providerId);
+    if (provider == null || !provider.spec.hasTranscript) {
+      return const <ProtocolSessionRef>[];
+    }
+    final reader = createLogReader(
+      providerId: providerId,
+      format: provider.spec.logFormat!,
+      rootPath: _registry.logDirectory(providerId),
+    );
+    if (reader == null) return const <ProtocolSessionRef>[];
+    final refs = await reader.listSessions(maxSessions: limit);
+    final result = <ProtocolSessionRef>[];
+    for (final ref in refs) {
+      // Inventory provides only the recorded exact ID, path and metadata.
+      // It is never read through TranscriptLogReader.read/readPage here.
+      String? exactId;
+      String? sourceKind;
+      if (providerId == 'claude') {
+        exactId = p.basenameWithoutExtension(ref.filePath);
+        sourceKind = 'claude-stream-json';
+      } else if (providerId == 'pi') {
+        final lines = await readJsonlHead(ref.filePath);
+        if (lines.isNotEmpty) {
+          final header = jsonDecode(lines.first);
+          if (header is Map && header['type'] == 'session' &&
+              header['id'] is String) {
+            exactId = header['id'] as String;
+            sourceKind = 'pi-session-path';
+          }
+        }
+      }
+      if (exactId == null || exactId.isEmpty || sourceKind == null) continue;
+      final cwd = ref.workingDirectory;
+      if (cwd == null || cwd.trim().isEmpty) continue;
+      result.add(ProtocolSessionRef(
+        providerId: providerId,
+        sessionId: exactId,
+        cwd: cwd,
+        title: ref.displayTitle,
+        identity: AgentSessionIdentity(
+          hostId: hostId,
+          providerId: providerId,
+          sessionId: exactId,
+          sourceKind: sourceKind,
+          sourceRef: ref.filePath,
+        ),
+        updatedAt: ref.updatedAt,
+        sourceRef: ref.filePath,
+      ));
+    }
+    return result;
+  }
+
+  void _validateProtocolReference(ProtocolSessionRef reference, String providerId) {
+    if (reference.providerId != providerId ||
+        reference.sourceRef != reference.identity.sourceRef ||
+        reference.identity.hostId != hostId ||
+        reference.identity.providerId != providerId ||
+        reference.identity.sessionId != reference.sessionId ||
+        reference.sessionId.isEmpty || reference.cwd.trim().isEmpty) {
+      throw StateError('Protocol returned a different or incomplete session identity.');
+    }
+  }
+
+  Future<ProtocolTranscriptSessionHandle> _openProtocol(
+    _ProtocolEntry entry, {
+    required bool cached,
+  }) {
+    final id = entry.reference.identity.key;
+    if (!cached) return _acquireProtocol(entry, cached: false);
+    final existing = _protocolHandles[id];
+    if (existing != null) return Future.value(existing);
+    return _openingProtocols[id] ??=
+        _acquireProtocol(entry, cached: true).whenComplete(() {
+          _openingProtocols.remove(id);
+        });
+  }
+
+  Future<ProtocolTranscriptSessionHandle> _acquireProtocol(
+    _ProtocolEntry entry, {
+    required bool cached,
+  }) => _trackProtocolOperation(
+    () => _acquireProtocolTracked(entry, cached: cached),
+  );
+
+  Future<ProtocolTranscriptSessionHandle> _acquireProtocolTracked(
+    _ProtocolEntry entry, {
+    required bool cached,
+  }) async {
+    _ensureCurrentProtocolEntry(entry);
+    final reference = entry.reference;
+    final selection = await _selectProtocol(reference.providerId);
+    _ensureCurrentProtocolEntry(entry);
+    if (selection == null || !identical(selection.adapter, entry.adapter) ||
+        !_sameProtocolPath(selection.executable, entry.executable)) {
+      throw StateError('The exact protocol launch binding changed. Refresh and retry.');
+    }
+    await selection.adapter.initialize();
+    _ensureCurrentProtocolEntry(entry);
+    if (entry.poolAdapter == null &&
+        !selection.adapter.capabilities.supports(ProtocolCapability.resumeSession)) {
+      throw const ProtocolCapabilityException(ProtocolCapability.resumeSession);
+    }
+    _ensureNotDisposed();
+    final arguments = entry.createdArguments ??
+        _protocolLaunchArguments?.call(reference.providerId, reference.sessionId) ??
+        _defaultProtocolArguments(
+          reference.providerId,
+          reference.sessionId,
+          adapter: selection.adapter,
+        );
+    final lease = await _protocolPool.acquire(
+      key: ProtocolSessionKey(
+        providerId: reference.providerId,
+        executable: entry.executable,
+        arguments: List<String>.unmodifiable(arguments),
+        cwd: reference.cwd,
+        sessionId: reference.sessionId,
+      ),
+      adapter: entry.poolAdapter ?? selection.adapter,
+      session: reference,
+      // ACP load replays protocol history. Its resume method deliberately
+      // does not, even when the peer also advertises load support.
+      mode: selection.adapter is AcpProtocolAdapter
+          ? ProtocolOpenMode.open
+          : ProtocolOpenMode.resume,
+    );
+    try {
+      _ensureCurrentProtocolEntry(entry);
+      validateProtocolSessionIdentity(expected: reference.identity, session: lease);
+    } on Object {
+      await lease.release();
+      rethrow;
+    }
+    final capabilities = lease.capabilities;
+    final info = HarnessSessionInfo(
+      id: entry.info.id,
+      hostId: hostId,
+      providerId: reference.providerId,
+      title: reference.title,
+      cwd: reference.cwd,
+      status: HarnessSessionStatus.idle,
+      capabilities: _protocolHarnessCapabilities(capabilities),
+      updatedAt: reference.updatedAt,
+      sourceRef: reference.sourceRef ?? reference.sessionId,
+      source: entry.info.source,
+    );
+    final handle = await ProtocolTranscriptSessionHandle.open(
+      session: lease,
+      reference: reference,
+      info: info,
+      allowHistoryUnavailable: reference.providerId == 'claude',
+      onRelease: (released) async {
+        _viewHandles.remove(released);
+        if (identical(_protocolHandles[info.id], released)) {
+          _protocolHandles.remove(info.id);
+        }
+      },
+    );
+    try {
+      _ensureCurrentProtocolEntry(entry);
+    } on Object {
+      await handle.detach();
+      rethrow;
+    }
+    if (cached) {
+      _protocolHandles[info.id] = handle;
+    } else {
+      _viewHandles.add(handle);
+    }
+    return handle;
+  }
+
+  void _ensureCurrentProtocolEntry(_ProtocolEntry entry) {
+    _ensureNotDisposed();
+    if (!identical(_protocolEntries[entry.reference.identity.key], entry)) {
+      throw StateError('The exact protocol session entry changed. Refresh and retry.');
+    }
+  }
+
+  Future<HarnessSessionHandle> _createProtocolSession(
+    _ProtocolSelection selection,
+    HarnessLaunchRequest request,
+    String cwd,
+  ) => _trackProtocolOperation(
+    () => _createProtocolSessionTracked(selection, request, cwd),
+  );
+
+  Future<HarnessSessionHandle> _createProtocolSessionTracked(
+    _ProtocolSelection selection,
+    HarnessLaunchRequest request,
+    String cwd,
+  ) async {
+    final capabilities = await selection.adapter.initialize();
+    if (!capabilities.supports(ProtocolCapability.createSession)) {
+      throw const ProtocolCapabilityException(ProtocolCapability.createSession);
+    }
+    _ensureNotDisposed();
+    final session = await selection.adapter.createSession(
+      cwd: cwd,
+      title: request.title,
+      arguments: request.args,
+    );
+    final poolAdapter = _CreatedProtocolAdapter(selection.adapter, session);
+    try {
+      final identity = session.identity;
+      final reference = ProtocolSessionRef(
+        providerId: request.providerId,
+        sessionId: identity.sessionId,
+        cwd: cwd,
+        title: request.title ?? _registry.byId(request.providerId)!.spec.label,
+        identity: identity,
+        sourceRef: identity.sourceRef,
+      );
+      _validateProtocolReference(reference, request.providerId);
+      _ensureNotDisposed();
+      if (_protocolEntries.containsKey(identity.key)) {
+        throw StateError('Provider created an existing protocol session identity.');
+      }
+      final entry = _ProtocolEntry(
+        adapter: selection.adapter,
+        reference: reference,
+        executable: selection.executable,
+        poolAdapter: poolAdapter,
+        createdArguments: _defaultProtocolArguments(
+          request.providerId,
+          reference.sessionId,
+          adapter: selection.adapter,
+          creating: true,
+        ),
+      );
+      _protocolEntries[identity.key] = entry;
+      _protocolProviders.add(request.providerId);
+      final handle = await _openProtocol(entry, cached: true);
+      await _emitSessions();
+      return handle;
+    } on Object {
+      if (!poolAdapter.claimed) {
+        final key = session.identity.key;
+        if (identical(_protocolEntries[key]?.poolAdapter, poolAdapter)) {
+          _protocolEntries.remove(key);
+        }
+        await session.release();
+      }
+      rethrow;
+    }
+  }
+
+  Future<T> _trackProtocolOperation<T>(Future<T> Function() operation) {
+    _ensureNotDisposed();
+    final completed = Completer<void>();
+    final marker = completed.future;
+    _protocolOperations.add(marker);
+    return _runTrackedProtocolOperation(operation, marker, completed);
+  }
+
+  Future<T> _runTrackedProtocolOperation<T>(
+    Future<T> Function() operation,
+    Future<void> marker,
+    Completer<void> completed,
+  ) async {
+    try {
+      return await operation();
+    } finally {
+      _protocolOperations.remove(marker);
+      if (!completed.isCompleted) completed.complete();
+    }
+  }
+
+  Future<void> _waitForProtocolOperations() async {
+    while (_protocolOperations.isNotEmpty) {
+      await Future.wait<void>(
+        _protocolOperations.toList(growable: false),
+        eagerError: false,
+      );
+    }
+  }
+
+  List<String> _defaultProtocolArguments(
+    String providerId,
+    String sessionId, {
+    required AgentProtocolAdapter adapter,
+    bool creating = false,
+  }) => switch (providerId) {
+    'codex' => const <String>['app-server', '--stdio'],
+    'pi' => PiRpcAdapter.rpcArguments,
+    'claude' => <String>[
+      '--print', '--input-format', 'stream-json', '--output-format',
+      'stream-json', '--verbose', '--include-partial-messages',
+      if (adapter is ClaudeCodeProtocolAdapter &&
+          RegExp(r'^2\.1\.332(?:\s|$)').hasMatch(adapter.version ?? ''))
+        '--permission-prompt-tool=stdio',
+      if (creating) '--session-id=$sessionId' else '--resume=$sessionId',
+    ],
+    'opencode' => const <String>['acp'],
+    _ => const <String>[],
+  };
+
   /// 为直播会话建立日志跟随；没有日志配置时返回 null。
   LiveLogFollower? _startFollower(
     String providerId,
@@ -868,13 +1535,41 @@ class LocalHarnessHost implements HarnessHost, HarnessSessionViewHost {
   }
 
   /// 重新读取日志目录。界面下拉刷新时调用。
-  Future<void> refreshLogSessions() async {
-    if (!_supported || _disposed) return;
+  Future<void> refreshLogSessions() {
+    if (!_supported || _disposed) return Future<void>.value();
+    return _refreshingLogs ??= _trackProtocolOperation(
+      _refreshSessions,
+    ).whenComplete(() {
+      _refreshingLogs = null;
+    });
+  }
+
+  Future<void> _refreshSessions() async {
     await _ensureStarted();
+    if (_disposed) return;
     _logWarnings.clear();
     final entries = <String, _LogEntry>{};
     for (final provider in _registry.resolved) {
       final spec = provider.spec;
+      try {
+        final selection = await _selectProtocol(spec.id);
+        if (_disposed) return;
+        if (selection != null) {
+          _protocolProviders.add(spec.id);
+          await _refreshProtocolProvider(selection);
+          _protocolListErrors.remove(spec.id);
+          continue;
+        }
+        // Selection is sticky for an already published protocol identity.
+        // A changed/missing binding is retryable, never a file downgrade.
+        if (_protocolProviders.contains(spec.id)) {
+          throw StateError('The selected protocol binding is unavailable.');
+        }
+      } on Object catch (error) {
+        _protocolListErrors[spec.id] = error;
+        _logWarnings.add('${spec.id}: protocol session discovery failed');
+        continue;
+      }
       if (!spec.hasTranscript) continue;
       final reader = createLogReader(
         providerId: spec.id,
@@ -897,6 +1592,7 @@ class LocalHarnessHost implements HarnessHost, HarnessSessionViewHost {
         _logWarnings.add('${spec.id}: 日志格式无法识别');
       }
     }
+    if (_disposed) return;
     _logEntries
       ..clear()
       ..addAll(entries);
@@ -909,17 +1605,37 @@ class LocalHarnessHost implements HarnessHost, HarnessSessionViewHost {
   }
 
   @override
-  Future<void> dispose() async {
+  Future<void> dispose() => _disposeFuture ??= _dispose();
+
+  Future<void> _dispose() async {
     if (_disposed) return;
     _disposed = true;
     _refreshTimer?.cancel();
     _refreshTimer = null;
     await _muxEvents?.cancel();
     _muxEvents = null;
+    // A protocol create starts before it can be handed to the canonical pool.
+    // Wait for its exact runtime to be adopted or released before disposing
+    // adapters and the process supervisor.
+    await _waitForProtocolOperations();
     for (final handle in _viewHandles.toList()) {
       await handle.detach();
     }
     _viewHandles.clear();
+    for (final handle in _protocolHandles.values.toList(growable: false)) {
+      await handle.detach();
+    }
+    _protocolHandles.clear();
+    if (_ownsProtocolPool) {
+      await _protocolPool.dispose();
+      // Disposing a registry also disposes its adapters. When the pool is
+      // caller-owned, those adapters may still back runtimes retained by it.
+      if (_ownsProtocolRegistry) {
+        await (_protocolRegistry as _LocalProtocolRegistry).dispose();
+      }
+      await _protocolSupervisor?.dispose();
+    }
+    _protocolEntries.clear();
     for (final follower in _followers.values) {
       await follower.stop();
     }
@@ -1006,6 +1722,9 @@ class LocalHarnessHost implements HarnessHost, HarnessSessionViewHost {
     for (final entry in _logEntries.values) {
       infos.add(entry.info);
     }
+    for (final entry in _protocolEntries.values) {
+      infos.add(_protocolHandles[entry.info.id]?.info ?? entry.info);
+    }
     infos.sort((HarnessSessionInfo a, HarnessSessionInfo b) {
       final left = a.updatedAt ?? DateTime.fromMillisecondsSinceEpoch(0);
       final right = b.updatedAt ?? DateTime.fromMillisecondsSinceEpoch(0);
@@ -1040,4 +1759,253 @@ class LocalHarnessHost implements HarnessHost, HarnessSessionViewHost {
       _ => false,
     };
   }
+}
+
+bool _isBuiltInProtocolProvider(String providerId) =>
+    const <String>{'claude', 'codex', 'pi', 'opencode'}
+        .contains(providerId);
+
+bool _sameProtocolBinding(_ProtocolEntry left, _ProtocolEntry right) =>
+    identical(left.adapter, right.adapter) &&
+    identical(left.poolAdapter, right.poolAdapter) &&
+    left.reference.identity == right.reference.identity &&
+    left.reference.providerId == right.reference.providerId &&
+    left.reference.sessionId == right.reference.sessionId &&
+    left.reference.cwd == right.reference.cwd &&
+    left.reference.sourceRef == right.reference.sourceRef &&
+    _sameProtocolPath(left.executable, right.executable) &&
+    _sameProtocolArguments(left.createdArguments, right.createdArguments);
+
+bool _sameProtocolArguments(List<String>? left, List<String>? right) {
+  if (left == null || right == null) return left == right;
+  if (left.length != right.length) return false;
+  for (var index = 0; index < left.length; index++) {
+    if (left[index] != right[index]) return false;
+  }
+  return true;
+}
+
+bool _sameProtocolPath(String left, String right) =>
+    Platform.isWindows ? left.toLowerCase() == right.toLowerCase() : left == right;
+
+/// Reads current overrides, never the cached discovery result used by Settings.
+class _LocalProtocolResolver implements CliToolResolver {
+  _LocalProtocolResolver({
+    required this.delegate,
+    required this.store,
+    required this.overridePath,
+  });
+
+  final CliToolResolver delegate;
+  final CliToolStore? store;
+  final String? Function(String providerId)? overridePath;
+
+  Future<String?> _override(CliToolId id, String? explicit) async {
+    if (explicit != null) return explicit;
+    final supplied = overridePath?.call(id.id);
+    if (supplied != null) return supplied;
+    // A separate settings-page store can write while the host is alive.
+    // Recreate the default read-only snapshot rather than caching its load.
+    return (await (store ?? JsonCliToolStore()).load()).overrides[id];
+  }
+
+  @override
+  Future<CliToolResult> resolve(CliToolSpec tool, {String? overridePath}) async =>
+      delegate.resolve(tool, overridePath: await _override(tool.id, overridePath));
+
+  @override
+  Future<CliToolInvocation> resolveInvocation(
+    CliToolSpec tool, {
+    required List<String> arguments,
+    required String workingDirectory,
+    String? overridePath,
+  }) async => delegate.resolveInvocation(
+    tool,
+    arguments: arguments,
+    workingDirectory: workingDirectory,
+    overridePath: await _override(tool.id, overridePath),
+  );
+}
+
+/// Production routing binds only reviewed provider/launch definitions to an
+/// exact freshly resolved executable. Unknown/custom launch vectors keep PTY.
+class _LocalProtocolRegistry implements AgentProtocolRegistry {
+  _LocalProtocolRegistry({
+    required this.resolver,
+    required this.transports,
+    required this.providers,
+    required this.workingDirectory,
+  });
+
+  final CliToolResolver resolver;
+  final ProtocolTransportFactory transports;
+  final ProviderRegistry providers;
+  final String workingDirectory;
+  final Map<String, VerifiedAgentProtocolRegistry> _bindings =
+      <String, VerifiedAgentProtocolRegistry>{};
+  final Set<AgentProtocolAdapter> _ownedAdapters = <AgentProtocolAdapter>{};
+  bool _disposed = false;
+
+  @override
+  AgentProtocolAdapter? adapterFor({
+    required String providerId,
+    required String executable,
+  }) {
+    if (_disposed) throw StateError('Local protocol registry is disposed.');
+    final spec = providers.byId(providerId)?.spec;
+    if (spec == null || spec.args.isNotEmpty || spec.environment.isNotEmpty) {
+      return null;
+    }
+    // A custom provider's flags/environment are not evidence for a protocol.
+    // Explicit injected registries can supply additional reviewed definitions.
+    if (!const <String>{'claude', 'codex', 'pi', 'opencode'}
+        .contains(providerId)) {
+      return null;
+    }
+    final key = jsonEncode(<String>[
+      providerId,
+      Platform.isWindows ? executable.toLowerCase() : executable,
+    ]);
+    final existing = _bindings[key];
+    if (existing != null) {
+      return existing.adapterFor(providerId: providerId, executable: executable);
+    }
+    final invocationFactory = _BoundProtocolTransportFactory(
+      executable: executable,
+      delegate: transports,
+    );
+    final AgentProtocolAdapter adapter;
+    switch (providerId) {
+      case 'claude':
+        adapter = ClaudeCodeProtocolAdapter(
+          resolver: resolver,
+          transportFactory: invocationFactory,
+          hostId: LocalHarnessHost.hostId,
+        );
+      case 'codex':
+        adapter = CodexAppServerAdapter(
+          resolver: resolver,
+          transportFactory: invocationFactory,
+          hostId: LocalHarnessHost.hostId,
+        );
+      case 'pi':
+        final root = providers.logDirectory(providerId);
+        if (root == null) return null;
+        adapter = PiRpcAdapter(
+          hostId: LocalHarnessHost.hostId,
+          inventory: PiLogReader(providerId: providerId, rootPath: root),
+          resolveInvocation: ({
+            required List<String> arguments,
+            required String workingDirectory,
+          }) =>
+              resolver.resolveInvocation(
+                cliToolSpecFor(CliToolId.pi)!,
+                arguments: arguments,
+                workingDirectory: workingDirectory,
+              ),
+          transports: invocationFactory,
+        );
+      default:
+        // OpenCode documents `opencode acp` at opencode.ai/docs/acp.
+        // Each child still negotiates optional ACP methods independently.
+        adapter = AcpProtocolAdapter(
+          resolver: resolver,
+          transportFactory: invocationFactory,
+          providerId: providerId,
+          launchArguments: const <String>['acp'],
+          hostId: LocalHarnessHost.hostId,
+          workingDirectory: workingDirectory,
+        );
+    }
+    final binding = VerifiedAgentProtocolRegistry(
+      definitions: <AgentProtocolLaunchDefinition>[
+        AgentProtocolLaunchDefinition(
+          providerId: providerId,
+          executable: executable,
+          adapter: adapter,
+        ),
+      ],
+      isWindows: Platform.isWindows,
+    );
+    _bindings[key] = binding;
+    _ownedAdapters.add(adapter);
+    return binding.adapterFor(providerId: providerId, executable: executable);
+  }
+
+  Future<void> dispose() async {
+    if (_disposed) return;
+    _disposed = true;
+    await Future.wait<void>(_ownedAdapters.map((adapter) => adapter.dispose()));
+    _ownedAdapters.clear();
+    _bindings.clear();
+  }
+}
+
+/// Re-resolution happens inside each adapter immediately before process start.
+/// Reject a changed target instead of running it under an older pool key.
+class _BoundProtocolTransportFactory implements ProtocolTransportFactory {
+  _BoundProtocolTransportFactory({required this.executable, required this.delegate});
+
+  final String executable;
+  final ProtocolTransportFactory delegate;
+
+  @override
+  Future<ProtocolTransport> start({required CliToolInvocation invocation}) {
+    if (!invocation.canLaunch || invocation.runInShell) {
+      throw StateError('The resolved protocol invocation is unsupported.');
+    }
+    if (!_sameProtocolPath(invocation.executable, executable)) {
+      // The resolver alone owns reviewed cmd.exe quoting for .cmd/.bat.
+      final shim = Platform.isWindows && isWindowsBatchFile(executable)
+          ? windowsShellShimInvocation(
+              scriptPath: executable,
+              arguments: const <String>[],
+            )
+          : null;
+      if (shim == null || invocation.arguments.length != 3 ||
+          invocation.arguments[0] != '/s' || invocation.arguments[1] != '/c' ||
+          !invocation.arguments[2].startsWith(shim[2])) {
+        throw StateError('Protocol executable changed before process startup.');
+      }
+    }
+    return delegate.start(invocation: invocation);
+  }
+}
+
+/// Hands a newly created runtime to the same pool used by opened views, without
+/// opening/resuming a second child for its just-created provider identity.
+class _CreatedProtocolAdapter implements AgentProtocolAdapter {
+  _CreatedProtocolAdapter(this.delegate, this.created);
+
+  final AgentProtocolAdapter delegate;
+  final ProtocolSession created;
+  bool claimed = false;
+
+  @override
+  String get providerId => delegate.providerId;
+  @override
+  ProtocolCapabilities get capabilities => delegate.capabilities;
+  @override
+  Future<ProtocolCapabilities> initialize() => delegate.initialize();
+  @override
+  Future<ProtocolSessionPage> listSessions({
+    required String cwd, String? cursor, int limit = 80,
+  }) => delegate.listSessions(cwd: cwd, cursor: cursor, limit: limit);
+  @override
+  Future<ProtocolSession> openSession(ProtocolSessionRef session) async {
+    if (session.identity != created.identity || claimed) {
+      throw StateError('The created protocol runtime was already claimed.');
+    }
+    claimed = true;
+    return created;
+  }
+  @override
+  Future<ProtocolSession> resumeSession(ProtocolSessionRef session) =>
+      openSession(session);
+  @override
+  Future<ProtocolSession> createSession({
+    required String cwd, String? title, List<String> arguments = const <String>[],
+  }) => delegate.createSession(cwd: cwd, title: title, arguments: arguments);
+  @override
+  Future<void> dispose() async {}
 }
