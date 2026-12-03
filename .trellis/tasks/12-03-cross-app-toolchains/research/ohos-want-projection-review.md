@@ -103,8 +103,8 @@ Every key is optional: absence needs no replacement or default. When present, it
 
 | Review-only candidate | PID representation | Other five representations | SDK/route evidence status |
 | --- | --- | --- | --- |
-| N | I32 only | As specified above | No selected SDK/API or delivered-ArkTS receipt in these pins; native integer writes alone do not select N |
-| S | D32 only | As specified above | No selected SDK/API or delivered-ArkTS receipt in these pins; the documented PID string alone does not select S |
+| N | I32 only | As specified above | The packaged SDK declaration receipt below supplies no PID/route binding or delivered-ArkTS receipt; native integer writes alone do not select N |
+| S | D32 only | As specified above | The packaged SDK declaration receipt below supplies no PID/route binding or delivered-ArkTS receipt; the documented PID string alone does not select S |
 
 Both candidates concern the **same proposed ordinary local, non-as-caller Ability-delivery boundary** already scoped above. They add no route. Before adoption, Core/Next must bind exactly one candidate to the installed adapter's immutable source revision, exact SDK/API build and selected delivery entrypoint, with actual cold/warm delivered-key/type evidence for that entrypoint. The `ability_manager_service.cpp` callsites are native control-flow receipts, not proof of those ArkTS representations. Record any runtime/base/SDK pairing only with its own manifest receipt; none is supplied here. The installed adapter selects the profile, never the incoming Want, and no numeric/string fallback or representation auto-detection is proposed.
 
@@ -147,3 +147,21 @@ Use real cold and warm local Ability delivery at the exact selected SDK/API, ada
 Adoption requires Core/Next approval of the exact six-key predicate table, one SDK/route representation binding and the helper boundary. A separate root/Next decision still owns transport. Any implementation must carry its own exact source pin and hosted behavior checks; consumer/device receipts must separately establish delivered representations and local OS provenance. No proposed change is adopted by this report.
 
 All repository/source inspection was read-only. The only workspace write authorized for this task is this research document. No peer production files, Git state, artifacts or running product processes were changed.
+
+## Java packaged SDK declaration receipt — supplement only
+
+Java receipt: `4b6efd1bd76ea157219ed173e139dfdeccba431b`, `.trellis/tasks/12-03-cross-app-toolchains/research/hosted-sdk-identity.md:7–53` (blob `ab0560ad5d5211dfaafc12b87a3e0629a7f44c30`). Independently checked against exact Git objects and the hosted job log; no local SDK or artifact download.
+
+- **Source/result distinction:** run `47194481820`, attempt 1, reports PR head `f939bac506d65fe91ad2a9adb60b190714409c36`. OHOS job `144575648671` actually checked out synthetic merge `8c22c74fb8aff6c7b71f911969c57f9f94455e04` (log `2026-12-03T20:38:08.7060090Z`). Both revisions have identical complete tree `cb8c9dd632eaf8f514071a1cfa2eb48f0a5b14a5`. The OHOS job succeeded; the whole run failed, including separate Android extension job `144575648296`. Neither the PR source nor the later receipt commit is a fully green acceptance receipt.
+- **Packaged SDK:** the job log at `2026-12-03T20:39:41.4767676Z` prints `ohos-sdk-identity-api.json`, schema 1/status `success`, release `26.0.0.821`, API 26, archive SHA-256 `0cbdf7ac5c1be1e42694d448ffaee0c0be0ba9a948197e2bc5b61ca5bdc481f2`. `default/sdk-pkg.json` is 322 bytes, SHA-256 `285eded3340dc45d56395792eea52cbc60cfb62cfcb7abed923a0505fac05724`. At the PR source above, `tools/ci_app_package.py:503–518` verifies the archive before collecting declarations.
+
+Declaration paths below are relative to `default/openharmony/ets/api`. Hashes identify raw packaged bytes; line numbers identify the report's declaration/comment excerpts.
+
+| File | Bytes | SHA-256 | Recorded declarations/comments |
+| --- | ---: | --- | --- |
+| `@ohos.app.ability.Want.d.ts` | 9237 | `01fe0cb09dec5add50713939b915c4170dd04ada26cd3614718f0591a687f1bc` | L161: `parameters?: Record<string, Object>;`. Attached comments: system-assigned/manual-settings-ineffective note L112; `ohos.aafwk.param.callerBundleName` string L116; `ohos.aafwk.param.callerToken` string L122; `ohos.aafwk.param.callerUid` number L123–124. These trio types are comment-contract evidence, not per-key runtime declarations. |
+| `@ohos.bundle.bundleManager.d.ts` | 77405 | `028179012ff719ab9468f0ea77ff5fbecc9d119fce0e62ac4227ac9198f70d83` | `GET_BUNDLE_INFO_DEFAULT=0` L60; `GET_BUNDLE_INFO_WITH_APPLICATION=1` L70; `getBundleInfoForSelf` Promise overload L1011 and callback overload L1027; `getBundleInfoForSelfSync` L1041. |
+| `bundleManager/BundleInfo.d.ts` | 15724 | `5985add501834928e4db59d01d0b90d8c31af6877b7f7da9863f361736c4e673` | `name: string` L45; `versionCode: number` L65; `appInfo: ApplicationInfo` L106. |
+| `bundleManager/ApplicationInfo.d.ts` | 17470 | `5bcaf115d406116662aedc334ff6e256144ee8aeab302f395b3898970a26d1b0` | `accessTokenId: number` L195; `uid: number` L204. |
+
+**Remaining boundary:** this closes packaged declaration presence only. At the same PR source, `tools/ci_ohos_sdk_identity.py:361–418` captures the Want map/comment/trio, not any of the six metadata fields; report omission does not establish field absence. All six metadata representation/route bindings remain unselected; neither PID candidate N nor S is selected. Their I32/D32/T predicates remain proposals. No delivered cold/warm types, reserved-field overwrite/provenance, native-to-ArkTS conversion, runtime/base/SDK pairing, upstream source ancestry, cross-device authentication, executed self lookup or equality/range relation between `accessTokenId` and Want `callerToken` is established. Existing trio normalization and the native-integer/documented-string discrepancy remain unchanged. The job used Core `8e031313ffc8d531c5a6b4d131f721f35da04c86`, not a Core S3 acceptance revision. No projection, protocol, transport, budget or production change is adopted.
