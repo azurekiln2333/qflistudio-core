@@ -9,9 +9,11 @@ This guide describes Core source interfaces, not an accepted dependency pin, dev
 | `009fbc3` | Shared OHOS receiver source and adapter-facing contract. |
 | `f3fc4a3` | Additive Dart toolchain barrel. |
 | `6bd2bda` | Immutable Android editor-buffer snapshot input. |
-| `0f2bc08` | Latest handoff source; genuine ArkTS compilation is wired but its acceptance is pending. |
+| `0f2bc08` | Genuine ArkTS compilation wiring; acceptance pending. |
+| `e1a872f` | Existing source handoff receipt, not green acceptance. |
+| `03fc46d09481cb5003e9447cc251a56507ab5046` | Shared capability-producer CLI using the production Dart codec. |
 
-These commit prefixes identify source contributions, not approved consumer pins. No source pin advances in this handoff. Synchronization requires the corresponding full immutable Core SHA supplied by root.
+These source revisions identify contributions, not approved consumer pins. No source pin advances in this handoff. Synchronization requires the corresponding full immutable Core SHA supplied by root.
 
 The Android driver protocol is `qfli-toolchain/1`. It is separate from the existing OHOS `qfli-interop/1` Want protocol.
 
@@ -49,6 +51,32 @@ final ToolchainActionDescriptor? run = android.action('run');
 Android and OHOS profiles remain isolated. A declared action does not prove installation, signer trust, runtime readiness, or authorization to execute.
 
 `ToolchainProducts` exposes `all`, `byId`, `byAndroidExtensionId`, and `byReceiverBundle`. Its eleven rows contain only `id`, `primaryLanguage`, `androidExtensionId`, and `ohosBundleName`. The catalog supplies no support flags, Ability names, labels, aliases, suffixes, or runnable fallback. It does not expand legacy `InteropTargets` routing.
+
+### Shared capability producer (hosted only)
+
+[`tool/interop/canonicalize_capabilities.dart` at the producer source receipt](https://github.com/azurekiln2333/qflistudio-core/blob/03fc46d09481cb5003e9447cc251a56507ab5046/tool/interop/canonicalize_capabilities.dart) reads a capability input and calls the actual `ToolchainCapabilities.decode`, then reuses its `canonicalUtf8` and `sha256`. It does not implement a second canonicalizer or infer product support.
+
+Run from the Core repository root in an already-prepared GitHub-hosted job. Both generation and check mode require runner-provided `GITHUB_ACTIONS=true` and `RUNNER_ENVIRONMENT=github-hosted`; the CLI checks these before argument parsing or filesystem access. Do not run locally or set these variables to bypass the guard.
+
+```sh
+# Generate the two packaging outputs on the hosted runner.
+dart run tool/interop/canonicalize_capabilities.dart \
+  --input "$CAPABILITIES_INPUT" \
+  --output "$CANONICAL_OUTPUT" \
+  --digest-output "$DIGEST_OUTPUT"
+
+# Check exact bytes without creating or repairing outputs.
+dart run tool/interop/canonicalize_capabilities.dart \
+  --input "$CAPABILITIES_INPUT" \
+  --output "$CANONICAL_OUTPUT" \
+  --digest-output "$DIGEST_OUTPUT" --check
+```
+
+All three path options are required. `--output` receives the codec's exact canonical UTF-8 bytes **without a trailing LF**. `--digest-output` receives exactly **64 lowercase hexadecimal ASCII bytes**, also **without a trailing LF**. This digest is SHA-256 of those canonical bytes, not of the raw input. Unlike the receiver provenance file `CORE-SOURCE.sha256`, this digest file has no final LF.
+
+Before any output is created or rewritten, the CLI preflights every input/output leaf and parent: the input must be an existing regular file, outputs must be absent or regular files, and existing parents must be directories. It rejects symlinks, special files, aliased paths (including existing hard links), and ancestor relationships among the three file paths. Complete schema validation and reads of both existing outputs also precede writes; generation creates missing output parents and writes only missing or changed outputs.
+
+`--check` compares both files byte-for-byte. Missing files, changed whitespace, digest casing, or a final LF are drift. It returns `0` for an exact match and `1` for drift or an error, with diagnostics on stderr; it never creates directories, writes outputs, or repairs drift. The producer source receipt adds no green acceptance or consumer-pin approval.
 
 ## Lease and request boundary
 
@@ -244,7 +272,7 @@ The hosted receipt supplied for this handoff is narrower than whole-Core accepta
 | Evidence | Recorded state | Scope |
 | --- | --- | --- |
 | Node behavior `interop-contract` | First **SUCCESS** at `b13acbf`, run `47087608065`, job `144187766624`. | Hosted generation/provenance checks and production receiver behavior executed through the Node/TypeScript harness. This is not genuine SDK ArkTS compilation or a green receipt for another source revision. |
-| Genuine SDK `interop-arkts` | Wired in the latest handoff source `0f2bc08`; acceptance pending. | `tool/interop/compile_receiver_arkts.sh` stages unchanged production `.ets` bytes into the pinned SDK compile fixture. Workflow wiring and Node success do not establish compiler success. |
+| Genuine SDK `interop-arkts` | Wired in source `0f2bc08`; acceptance pending. | `tool/interop/compile_receiver_arkts.sh` stages unchanged production `.ets` bytes into the pinned SDK compile fixture. Workflow wiring and Node success do not establish compiler success. |
 | Whole Core | **Not green; acceptance pending.** | Required Core and consumer checks must pass at the exact candidate, followed by merge-SHA verification. No accepted implementation SHA or dependency-pin advance is established here. |
 | Platform execution and release | Separate evidence required. | Actual caller/receiver identity, URI grants, runtime/input cleanup, preview ownership, device execution, signing, packaging, and release promotion. |
 
