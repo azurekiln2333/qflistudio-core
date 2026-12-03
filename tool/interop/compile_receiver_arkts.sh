@@ -189,26 +189,62 @@ roots.write_text(
 write_json(evidence / "receiver-sources.json", {"schema": 1, "sourceCommit": commit,
            "sourceRoot": "interop/ohos/receiver/v1", "files": files})
 
-# Discover only within this verified archive. Ambiguity or a missing locked
-# entry is a failure, not a reason to fetch another plugin or use a warm cache.
+# Inventory archive paths and discover bundled packages by declared identity,
+# never by a presumed parent-directory basename.
+archive_layout = evidence / "sdk-archive-layout.txt"
+hvigor_paths = [line for line in archive_layout.read_text(encoding="utf-8").splitlines()
+                if "hvigor" in line.lower()]
+(evidence / "archive-hvigor-paths.txt").write_text(
+    "\n".join(hvigor_paths) + ("\n" if hvigor_paths else "<no Hvigor-named archive paths>\n"),
+    encoding="utf-8",
+)
+
+
+def fail_package(message):
+    print(f"Verified archive Hvigor layout: {len(hvigor_paths)} matching paths")
+    for path in hvigor_paths[:100]:
+        print(f"  {path}")
+    if not hvigor_paths:
+        print("  <no Hvigor-named archive paths>")
+    elif len(hvigor_paths) > 100:
+        print(f"  ... {len(hvigor_paths) - 100} additional paths in archive-hvigor-paths.txt")
+    fail(message)
+
+
+expected_by_name = {item["name"]: item for item in lock["bundledPackages"]}
+found_by_name = {name: [] for name in expected_by_name}
+verified_tools = tools.resolve()
+for manifest in sorted(tools.rglob("package.json")):
+    if not manifest.resolve().is_relative_to(verified_tools):
+        fail_package(f"bundled package manifest escapes the verified tools root: {manifest}")
+    try:
+        package = json.loads(manifest.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        continue
+    name = package.get("name") if isinstance(package, dict) else None
+    if isinstance(name, str) and name in found_by_name:
+        found_by_name[name].append((manifest, package))
+        print(f"Bundled package: {manifest.relative_to(tools)} name={name} version={package.get('version')!r}")
+
 packages = []
 for expected in lock["bundledPackages"]:
-    candidates = []
-    for manifest in (tools / "tool").rglob("package.json"):
-        if manifest.parent.name != expected["name"].rsplit("/", 1)[-1]:
-            continue
-        package = json.loads(manifest.read_text(encoding="utf-8"))
-        if package.get("name") == expected["name"]:
-            candidates.append((manifest, package))
+    candidates = found_by_name[expected["name"]]
     if len(candidates) != 1:
-        fail(f"expected one bundled {expected['name']}; found {[str(p) for p, _ in candidates]}")
+        found = [{"path": str(manifest), "version": package.get("version")}
+                 for manifest, package in candidates]
+        fail_package(f"expected one bundled {expected['name']}; found {found}; "
+                     f"see {evidence / 'archive-hvigor-paths.txt'}")
     manifest, package = candidates[0]
     directory = manifest.parent.resolve()
     entry = (directory / expected["entry"]).resolve()
-    if package.get("version") != expected["version"] or not entry.is_file():
-        fail(f"bundled package version/entry mismatch: {manifest}")
+    if not directory.is_relative_to(verified_tools):
+        fail_package(f"bundled package directory escapes the verified tools root: {directory}")
     if not entry.is_relative_to(directory):
-        fail(f"bundled package entry escapes its directory: {entry}")
+        fail_package(f"bundled package entry escapes its directory: {entry}")
+    if package.get("version") != expected["version"] or not entry.is_file():
+        fail_package(f"bundled package version/entry mismatch: {manifest} "
+                     f"(name={package.get('name')!r}, version={package.get('version')!r}, "
+                     f"expectedVersion={expected['version']!r}, entry={expected['entry']!r})")
     packages.append({"name": expected["name"], "version": package["version"],
                      "directory": str(directory), "entry": str(entry),
                      "manifestSha256": hashlib.sha256(manifest.read_bytes()).hexdigest()})
