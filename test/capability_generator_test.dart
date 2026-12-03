@@ -53,7 +53,10 @@ void main() {
       expect(result.canonicalUtf8.last, 0x7d);
       expect(result.digestAscii, ascii.encode(_digest));
       expect(ascii.decode(result.digestAscii), decoded.sha256);
-      expect(ascii.decode(result.digestAscii), matches(RegExp(r'^[0-9a-f]{64}$')));
+      expect(
+        ascii.decode(result.digestAscii),
+        matches(RegExp(r'^[0-9a-f]{64}$')),
+      );
       expect(result.digestAscii, hasLength(64));
       expect(result.digestAscii, isNot(contains(0x0a)));
       expect(() => result.canonicalUtf8[0] = 0, throwsUnsupportedError);
@@ -135,7 +138,9 @@ void main() {
     ];
     for (final vector in vectors) {
       test('matches frozen vector ${vector.digest.substring(0, 8)}', () {
-        final bytes = canonicalCapabilityJsonUtf8(parseStrictJson(vector.input));
+        final bytes = canonicalCapabilityJsonUtf8(
+          parseStrictJson(vector.input),
+        );
         expect(
           bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join(),
           vector.hex,
@@ -227,28 +232,38 @@ void main() {
   });
 
   group('pure drift comparison and argument parsing', () {
-    test('detects missing, modified, uppercase and LF outputs independently', () {
-      final expected = generator.canonicalizeCapabilities(utf8.encode(_source));
-      List<String> drift(List<int>? canonical, List<int>? digest) =>
-          generator.capabilityOutputDrift(
-            expected,
-            canonicalUtf8: canonical,
-            digestAscii: digest,
-          );
-      expect(drift(utf8.encode(_canonical), ascii.encode(_digest)), isEmpty);
-      expect(drift(null, null), <String>[
-        'missing: canonical output',
-        'missing: SHA-256 output',
-      ]);
-      expect(drift(utf8.encode('$_canonical\n'), ascii.encode(_digest)), <String>[
-        'modified: canonical output',
-      ]);
-      for (final digest in <String>['$_digest\n', _digest.toUpperCase(), '0']) {
-        expect(drift(utf8.encode(_canonical), ascii.encode(digest)), <String>[
-          'modified: SHA-256 output',
+    test(
+      'detects missing, modified, uppercase and LF outputs independently',
+      () {
+        final expected = generator.canonicalizeCapabilities(
+          utf8.encode(_source),
+        );
+        List<String> drift(List<int>? canonical, List<int>? digest) =>
+            generator.capabilityOutputDrift(
+              expected,
+              canonicalUtf8: canonical,
+              digestAscii: digest,
+            );
+        expect(drift(utf8.encode(_canonical), ascii.encode(_digest)), isEmpty);
+        expect(drift(null, null), <String>[
+          'missing: canonical output',
+          'missing: SHA-256 output',
         ]);
-      }
-    });
+        expect(
+          drift(utf8.encode('$_canonical\n'), ascii.encode(_digest)),
+          <String>['modified: canonical output'],
+        );
+        for (final digest in <String>[
+          '$_digest\n',
+          _digest.toUpperCase(),
+          '0',
+        ]) {
+          expect(drift(utf8.encode(_canonical), ascii.encode(digest)), <String>[
+            'modified: SHA-256 output',
+          ]);
+        }
+      },
+    );
 
     test('accepts required paths with optional check in either order', () {
       final options = generator.parseCapabilityArguments(<String>[
@@ -265,7 +280,9 @@ void main() {
       expect(options.digestOutput, 'sha256');
       expect(options.check, isTrue);
       expect(
-        generator.parseCapabilityArguments(_arguments('in', 'out', 'sha')).check,
+        generator
+            .parseCapabilityArguments(_arguments('in', 'out', 'sha'))
+            .check,
         isFalse,
       );
     });
@@ -345,44 +362,53 @@ void main() {
       diagnostics: diagnostics,
     );
 
-    test('generates exact bytes, checks, and repeats without byte drift', () async {
-      expect(await run(), 0);
-      expect(await output.readAsBytes(), utf8.encode(_canonical));
-      expect(await digest.readAsBytes(), ascii.encode(_digest));
-      expect(await input.readAsBytes(), utf8.encode(_source));
-      expect(await run(check: true), 0);
-      expect(await run(), 0);
-      expect(await output.readAsBytes(), utf8.encode(_canonical));
-      expect(await digest.readAsBytes(), ascii.encode(_digest));
-      expect(diagnostics.toString(), isEmpty);
-    });
+    test(
+      'generates exact bytes, checks, and repeats without byte drift',
+      () async {
+        expect(await run(), 0);
+        expect(await output.readAsBytes(), utf8.encode(_canonical));
+        expect(await digest.readAsBytes(), ascii.encode(_digest));
+        expect(await input.readAsBytes(), utf8.encode(_source));
+        expect(await run(check: true), 0);
+        expect(await run(), 0);
+        expect(await output.readAsBytes(), utf8.encode(_canonical));
+        expect(await digest.readAsBytes(), ascii.encode(_digest));
+        expect(diagnostics.toString(), isEmpty);
+      },
+    );
 
-    test('check reports missing outputs without creating their parent', () async {
-      expect(await run(check: true), 1);
-      expect(await output.parent.exists(), isFalse);
-      expect(await output.exists(), isFalse);
-      expect(await digest.exists(), isFalse);
-      expect(diagnostics.toString(), contains('missing: canonical output'));
-      expect(diagnostics.toString(), contains('missing: SHA-256 output'));
-    });
+    test(
+      'check reports missing outputs without creating their parent',
+      () async {
+        expect(await run(check: true), 1);
+        expect(await output.parent.exists(), isFalse);
+        expect(await output.exists(), isFalse);
+        expect(await digest.exists(), isFalse);
+        expect(diagnostics.toString(), contains('missing: canonical output'));
+        expect(diagnostics.toString(), contains('missing: SHA-256 output'));
+      },
+    );
 
-    test('check does not repair whitespace, casing, or a missing digest', () async {
-      expect(await run(), 0);
-      final changedCanonical = utf8.encode('$_canonical\n');
-      final changedDigest = ascii.encode('${_digest.toUpperCase()}\n');
-      await output.writeAsBytes(changedCanonical);
-      await digest.writeAsBytes(changedDigest);
-      expect(await run(check: true), 1);
-      expect(await output.readAsBytes(), changedCanonical);
-      expect(await digest.readAsBytes(), changedDigest);
-      expect(diagnostics.toString(), contains('modified: canonical output'));
-      expect(diagnostics.toString(), contains('modified: SHA-256 output'));
-      await digest.delete();
-      expect(await run(check: true), 1);
-      expect(await digest.exists(), isFalse);
-      expect(await output.readAsBytes(), changedCanonical);
-      expect(await input.readAsBytes(), utf8.encode(_source));
-    });
+    test(
+      'check does not repair whitespace, casing, or a missing digest',
+      () async {
+        expect(await run(), 0);
+        final changedCanonical = utf8.encode('$_canonical\n');
+        final changedDigest = ascii.encode('${_digest.toUpperCase()}\n');
+        await output.writeAsBytes(changedCanonical);
+        await digest.writeAsBytes(changedDigest);
+        expect(await run(check: true), 1);
+        expect(await output.readAsBytes(), changedCanonical);
+        expect(await digest.readAsBytes(), changedDigest);
+        expect(diagnostics.toString(), contains('modified: canonical output'));
+        expect(diagnostics.toString(), contains('modified: SHA-256 output'));
+        await digest.delete();
+        expect(await run(check: true), 1);
+        expect(await digest.exists(), isFalse);
+        expect(await output.readAsBytes(), changedCanonical);
+        expect(await input.readAsBytes(), utf8.encode(_source));
+      },
+    );
 
     test('changed source fails check without repairing outputs', () async {
       expect(await run(), 0);
@@ -394,40 +420,46 @@ void main() {
       expect(await digest.readAsBytes(), ascii.encode(_digest));
     });
 
-    test('invalid schema leaves existing outputs intact in both modes', () async {
-      expect(await run(), 0);
-      await input.writeAsString(
-        _source.replaceFirst('"schema": 1', '"schema": 2'),
-      );
-      for (final check in <bool>[false, true]) {
-        expect(await run(check: check), 1);
-        expect(await output.readAsBytes(), utf8.encode(_canonical));
-        expect(await digest.readAsBytes(), ascii.encode(_digest));
-      }
-    });
-
-    test('refuses local and self-hosted generation and check before IO', () async {
-      expect(await run(), 0);
-      await input.delete();
-      for (final environment in _refusedEnvironments) {
+    test(
+      'invalid schema leaves existing outputs intact in both modes',
+      () async {
+        expect(await run(), 0);
+        await input.writeAsString(
+          _source.replaceFirst('"schema": 1', '"schema": 2'),
+        );
         for (final check in <bool>[false, true]) {
-          expect(await run(check: check, environment: environment), 1);
+          expect(await run(check: check), 1);
           expect(await output.readAsBytes(), utf8.encode(_canonical));
           expect(await digest.readAsBytes(), ascii.encode(_digest));
         }
-      }
-      expect(diagnostics.toString(), contains('GitHub-hosted'));
-      expect(diagnostics.toString(), isNot(contains('FileSystemException')));
-      expect(
-        await generator.runCapabilityGenerator(
-          <String>[],
-          environment: const <String, String>{},
-          diagnostics: diagnostics,
-        ),
-        1,
-      );
-      expect(diagnostics.toString(), isNot(contains('Required argument')));
-    });
+      },
+    );
+
+    test(
+      'refuses local and self-hosted generation and check before IO',
+      () async {
+        expect(await run(), 0);
+        await input.delete();
+        for (final environment in _refusedEnvironments) {
+          for (final check in <bool>[false, true]) {
+            expect(await run(check: check, environment: environment), 1);
+            expect(await output.readAsBytes(), utf8.encode(_canonical));
+            expect(await digest.readAsBytes(), ascii.encode(_digest));
+          }
+        }
+        expect(diagnostics.toString(), contains('GitHub-hosted'));
+        expect(diagnostics.toString(), isNot(contains('FileSystemException')));
+        expect(
+          await generator.runCapabilityGenerator(
+            <String>[],
+            environment: const <String, String>{},
+            diagnostics: diagnostics,
+          ),
+          1,
+        );
+        expect(diagnostics.toString(), isNot(contains('Required argument')));
+      },
+    );
 
     test('missing input returns failure without creating outputs', () async {
       await input.delete();
@@ -436,31 +468,34 @@ void main() {
       expect(diagnostics.toString(), contains('Capability generation failed'));
     });
 
-    test('rejects normalized file collisions before overwriting input', () async {
-      for (final paths in <List<String>>[
-        _arguments(input.path, input.path, digest.path),
-        _arguments(input.path, output.path, input.path),
-        _arguments(
-          input.path,
-          output.path,
-          '${output.parent.path}/./capabilities.json',
-        ),
-      ]) {
-        for (final check in <bool>[false, true]) {
-          expect(
-            await generator.runCapabilityGenerator(
-              <String>[...paths, if (check) '--check'],
-              environment: _hosted,
-              diagnostics: diagnostics,
-            ),
-            1,
-          );
-          expect(await input.readAsBytes(), utf8.encode(_source));
-          expect(await output.parent.exists(), isFalse);
+    test(
+      'rejects normalized file collisions before overwriting input',
+      () async {
+        for (final paths in <List<String>>[
+          _arguments(input.path, input.path, digest.path),
+          _arguments(input.path, output.path, input.path),
+          _arguments(
+            input.path,
+            output.path,
+            '${output.parent.path}/./capabilities.json',
+          ),
+        ]) {
+          for (final check in <bool>[false, true]) {
+            expect(
+              await generator.runCapabilityGenerator(
+                <String>[...paths, if (check) '--check'],
+                environment: _hosted,
+                diagnostics: diagnostics,
+              ),
+              1,
+            );
+            expect(await input.readAsBytes(), utf8.encode(_source));
+            expect(await output.parent.exists(), isFalse);
+          }
         }
-      }
-      expect(diagnostics.toString(), contains('distinct files'));
-    });
+        expect(diagnostics.toString(), contains('distinct files'));
+      },
+    );
 
     test('preflights both output types before changing either file', () async {
       expect(await run(), 0);
@@ -487,11 +522,7 @@ void main() {
         expect(
           await generator.runCapabilityGenerator(
             <String>[
-              ..._arguments(
-                input.path,
-                output.path,
-                '${blocker.path}/digest',
-              ),
+              ..._arguments(input.path, output.path, '${blocker.path}/digest'),
               if (check) '--check',
             ],
             environment: _hosted,
@@ -529,64 +560,87 @@ void main() {
       expect(diagnostics.toString(), contains('ancestor relationship'));
     });
 
-    test('rejects symlink leaves and parents without changing targets', () async {
-      expect(await run(), 0);
-      final changedSource = _source.replaceFirst(
-        '"revision": 1',
-        '"revision": 2',
-      );
-      await input.writeAsString(changedSource);
-      final targetDirectory = await Directory('${directory.path}/target').create();
-      final target = File('${targetDirectory.path}/existing');
-      await target.writeAsString('preserve');
-      final sourceLink = await Link('${directory.path}/source-link').create(
-        input.path,
-      );
-      final targetLink = await Link('${directory.path}/target-link').create(
-        target.path,
-      );
-      final danglingLink = await Link('${directory.path}/dangling-link').create(
-        '${targetDirectory.path}/missing',
-      );
-      final parentLink = await Link('${directory.path}/parent-link').create(
-        targetDirectory.path,
-      );
-      for (final paths in <List<String>>[
-        _arguments(sourceLink.path, output.path, digest.path),
-        _arguments(input.path, targetLink.path, digest.path),
-        _arguments(input.path, output.path, targetLink.path),
-        _arguments(input.path, output.path, danglingLink.path),
-        _arguments(input.path, output.path, '${parentLink.path}/nested/digest'),
-        _arguments(input.path, output.path, '${parentLink.path}/./new-digest'),
-        _arguments(input.path, output.path, '${parentLink.path}/../new-digest'),
-      ]) {
-        for (final check in <bool>[false, true]) {
-          expect(
-            await generator.runCapabilityGenerator(
-              <String>[...paths, if (check) '--check'],
-              environment: _hosted,
-              diagnostics: diagnostics,
-            ),
-            1,
-          );
-          expect(await output.readAsBytes(), utf8.encode(_canonical));
-          expect(await digest.readAsBytes(), ascii.encode(_digest));
-          expect(await target.readAsString(), 'preserve');
-          expect(await input.readAsString(), changedSource);
-          expect(await File('${targetDirectory.path}/missing').exists(), isFalse);
-          expect(
-            await Directory('${targetDirectory.path}/nested').exists(),
-            isFalse,
-          );
-          expect(
-            await File('${targetDirectory.path}/new-digest').exists(),
-            isFalse,
-          );
-          expect(await File('${directory.path}/new-digest').exists(), isFalse);
+    test(
+      'rejects symlink leaves and parents without changing targets',
+      () async {
+        expect(await run(), 0);
+        final changedSource = _source.replaceFirst(
+          '"revision": 1',
+          '"revision": 2',
+        );
+        await input.writeAsString(changedSource);
+        final targetDirectory = await Directory(
+          '${directory.path}/target',
+        ).create();
+        final target = File('${targetDirectory.path}/existing');
+        await target.writeAsString('preserve');
+        final sourceLink = await Link(
+          '${directory.path}/source-link',
+        ).create(input.path);
+        final targetLink = await Link(
+          '${directory.path}/target-link',
+        ).create(target.path);
+        final danglingLink = await Link(
+          '${directory.path}/dangling-link',
+        ).create('${targetDirectory.path}/missing');
+        final parentLink = await Link(
+          '${directory.path}/parent-link',
+        ).create(targetDirectory.path);
+        for (final paths in <List<String>>[
+          _arguments(sourceLink.path, output.path, digest.path),
+          _arguments(input.path, targetLink.path, digest.path),
+          _arguments(input.path, output.path, targetLink.path),
+          _arguments(input.path, output.path, danglingLink.path),
+          _arguments(
+            input.path,
+            output.path,
+            '${parentLink.path}/nested/digest',
+          ),
+          _arguments(
+            input.path,
+            output.path,
+            '${parentLink.path}/./new-digest',
+          ),
+          _arguments(
+            input.path,
+            output.path,
+            '${parentLink.path}/../new-digest',
+          ),
+        ]) {
+          for (final check in <bool>[false, true]) {
+            expect(
+              await generator.runCapabilityGenerator(
+                <String>[...paths, if (check) '--check'],
+                environment: _hosted,
+                diagnostics: diagnostics,
+              ),
+              1,
+            );
+            expect(await output.readAsBytes(), utf8.encode(_canonical));
+            expect(await digest.readAsBytes(), ascii.encode(_digest));
+            expect(await target.readAsString(), 'preserve');
+            expect(await input.readAsString(), changedSource);
+            expect(
+              await File('${targetDirectory.path}/missing').exists(),
+              isFalse,
+            );
+            expect(
+              await Directory('${targetDirectory.path}/nested').exists(),
+              isFalse,
+            );
+            expect(
+              await File('${targetDirectory.path}/new-digest').exists(),
+              isFalse,
+            );
+            expect(
+              await File('${directory.path}/new-digest').exists(),
+              isFalse,
+            );
+          }
         }
-      }
-      expect(diagnostics.toString(), contains('Unsafe capability file path'));
-    });
+        expect(diagnostics.toString(), contains('Unsafe capability file path'));
+      },
+    );
   });
 }
 
@@ -639,5 +693,8 @@ String _atCanonicalLength(int length) {
   );
   final extra = length - utf8.encode(base).length;
   if (extra < 0) throw ArgumentError.value(length, 'length');
-  return base.replaceFirst('"x"', '"${List<String>.filled(extra + 1, 'x').join()}"');
+  return base.replaceFirst(
+    '"x"',
+    '"${List<String>.filled(extra + 1, 'x').join()}"',
+  );
 }

@@ -2843,11 +2843,13 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
         }
         return;
       }
-      if (result is! CodeFormatSuccess || !_canApplyFormatResult(ticket)) return;
+      if (result is! CodeFormatSuccess || !_canApplyFormatResult(ticket))
+        return;
       final storedText = CodeLines.fromText(
         result.text,
       ).asString(ticket.controller.options.lineBreak);
-      if (storedText == ticket.snapshot.text || !_canApplyFormatResult(ticket)) {
+      if (storedText == ticket.snapshot.text ||
+          !_canApplyFormatResult(ticket)) {
         return;
       }
       // Detach before this existing undoable setter; no await after the fence.
@@ -2873,7 +2875,8 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
       identical(_editor.current, ticket.file) &&
       !ticket.file.readOnly &&
       !_isOrphaned(ticket.file) &&
-      p.normalize(p.absolute(ticket.file.projectRootPath)) == ticket.projectPath &&
+      p.normalize(p.absolute(ticket.file.projectRootPath)) ==
+          ticket.projectPath &&
       !ticket.controller.isComposing &&
       ticket.file.revision == ticket.snapshot.revision &&
       ticket.controller.text == ticket.snapshot.text;
@@ -5332,14 +5335,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
   );
 
   Widget _buildWorkbenchMore(BuildContext context, OpenFile? open) {
-    const editing = {
-      'save',
-      'undo',
-      'find',
-      'goto',
-      'format',
-      'cancel_format',
-    };
+    const editing = {'save', 'undo', 'find', 'goto', 'format', 'cancel_format'};
     const workspace = {'git', 'cloud_pull', 'online_terminal'};
     final actions = _workbenchMenuActions(context);
     final host = _agentHost;

@@ -60,7 +60,8 @@ InteropProjectSnapshotInput captureInteropProjectSnapshot({
   for (final buffer in captured.entries) {
     final codec = TextCodec.byName(buffer.value.encoding);
     final bytes = codec.encode(buffer.value.text);
-    if (bytes.length > InteropProjectSnapshotInput.maxProjectBytes - totalBytes) {
+    if (bytes.length >
+        InteropProjectSnapshotInput.maxProjectBytes - totalBytes) {
       throw const FormatException('Snapshot overlays exceed the byte limit');
     }
     totalBytes += bytes.length;
@@ -88,7 +89,9 @@ String _relativeFilePath(
     p.posix.isAbsolute(path) ? path : p.posix.join(root, path),
   );
   if (!p.posix.isWithin(root, absolute)) {
-    throw const FormatException('Snapshot file must be inside its project root');
+    throw const FormatException(
+      'Snapshot file must be inside its project root',
+    );
   }
   return p.posix.relative(absolute, from: root);
 }

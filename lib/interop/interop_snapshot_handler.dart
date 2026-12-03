@@ -22,8 +22,9 @@ export 'interop_run_dialog.dart' show InteropRunOutcome;
 ///
 /// Errors do not fall back to the legacy disk collector. A null outcome means
 /// that no editor outcome is reported; it does not authorize another run.
-typedef InteropSnapshotHandler = Future<InteropRunOutcome?> Function({
-  required BuildContext context,
-  required InteropProjectSnapshotInput snapshot,
-  required String language,
-});
+typedef InteropSnapshotHandler =
+    Future<InteropRunOutcome?> Function({
+      required BuildContext context,
+      required InteropProjectSnapshotInput snapshot,
+      required String language,
+    });

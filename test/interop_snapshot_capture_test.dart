@@ -28,47 +28,50 @@ void main() {
   }
 
   group('captureInteropProjectSnapshot', () {
-    test('captures all live selected-project buffers, including clean tabs', () {
-      final main = file(
-        '/workspace/project/main.dart',
-        text: 'original\r\n',
-        dirty: true,
-      );
-      main.controller.text = 'unsaved entry\r\n';
-      final helper = file(
-        '/workspace/project/lib/helper.dart',
-        text: 'clean helper\r\n',
-      );
-      final foreign = file(
-        '/workspace/other/other.dart',
-        root: '/workspace/other',
-        text: 'foreign',
-      );
-      final nestedOwner = file(
-        '/workspace/project/nested/foreign.dart',
-        root: '/workspace/project/nested',
-        text: 'another owner',
-      );
-      final misleadingOwner = file(
-        '/workspace/project/foreign.dart',
-        root: '/workspace/other',
-        text: 'another owner at selected path',
-      );
+    test(
+      'captures all live selected-project buffers, including clean tabs',
+      () {
+        final main = file(
+          '/workspace/project/main.dart',
+          text: 'original\r\n',
+          dirty: true,
+        );
+        main.controller.text = 'unsaved entry\r\n';
+        final helper = file(
+          '/workspace/project/lib/helper.dart',
+          text: 'clean helper\r\n',
+        );
+        final foreign = file(
+          '/workspace/other/other.dart',
+          root: '/workspace/other',
+          text: 'foreign',
+        );
+        final nestedOwner = file(
+          '/workspace/project/nested/foreign.dart',
+          root: '/workspace/project/nested',
+          text: 'another owner',
+        );
+        final misleadingOwner = file(
+          '/workspace/project/foreign.dart',
+          root: '/workspace/other',
+          text: 'another owner at selected path',
+        );
 
-      final snapshot = captureInteropProjectSnapshot(
-        projectRoot: '/workspace/project',
-        entry: main.path,
-        openFiles: [main, helper, foreign, nestedOwner, misleadingOwner],
-      );
+        final snapshot = captureInteropProjectSnapshot(
+          projectRoot: '/workspace/project',
+          entry: main.path,
+          openFiles: [main, helper, foreign, nestedOwner, misleadingOwner],
+        );
 
-      expect(snapshot.entry, 'main.dart');
-      expect(snapshot.overlays, <String, List<int>>{
-        'main.dart': utf8.encode('unsaved entry\r\n'),
-        'lib/helper.dart': utf8.encode('clean helper\r\n'),
-      });
-      expect(main.dirty, isTrue);
-      expect(helper.dirty, isFalse);
-    });
+        expect(snapshot.entry, 'main.dart');
+        expect(snapshot.overlays, <String, List<int>>{
+          'main.dart': utf8.encode('unsaved entry\r\n'),
+          'lib/helper.dart': utf8.encode('clean helper\r\n'),
+        });
+        expect(main.dirty, isTrue);
+        expect(helper.dirty, isFalse);
+      },
+    );
 
     test('normalizes roots, entries and buffers using POSIX semantics', () {
       final open = file(
@@ -159,18 +162,30 @@ void main() {
         openFiles: [latin1, utf16, gbk],
       );
 
-      expect(
-        snapshot.overlays['latin1.txt'],
-        <int>[0x63, 0x61, 0x66, 0xe9, 0x0d, 0x0a],
-      );
-      expect(
-        snapshot.overlays['utf16.txt'],
-        <int>[0x2d, 0x4e, 0x0d, 0x00, 0x0a, 0x00],
-      );
-      expect(
-        snapshot.overlays['gbk.txt'],
-        <int>[0xd6, 0xd0, 0xce, 0xc4, 0x0d, 0x0a],
-      );
+      expect(snapshot.overlays['latin1.txt'], <int>[
+        0x63,
+        0x61,
+        0x66,
+        0xe9,
+        0x0d,
+        0x0a,
+      ]);
+      expect(snapshot.overlays['utf16.txt'], <int>[
+        0x2d,
+        0x4e,
+        0x0d,
+        0x00,
+        0x0a,
+        0x00,
+      ]);
+      expect(snapshot.overlays['gbk.txt'], <int>[
+        0xd6,
+        0xd0,
+        0xce,
+        0xc4,
+        0x0d,
+        0x0a,
+      ]);
       expect(snapshot.overlayBytes, 18);
     });
 

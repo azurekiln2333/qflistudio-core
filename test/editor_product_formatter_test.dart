@@ -609,7 +609,6 @@ void main() {
     await complete(tester, running);
     expect(tester.takeException(), isNull);
   });
-
 }
 
 class _Formatter implements ProductCodeFormatter {

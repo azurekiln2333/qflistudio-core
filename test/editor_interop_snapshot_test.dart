@@ -110,17 +110,33 @@ void main() {
     expect(capturedLanguage, 'java');
     expect(captured!.projectRoot, p.posix.normalize(fixture.directory.path));
     expect(captured!.entry, 'Main.java');
-    expect(captured!.overlays.keys, unorderedEquals([
-      'Main.java', 'Helper.java', 'Clean.java',
-    ]));
+    expect(
+      captured!.overlays.keys,
+      unorderedEquals(['Main.java', 'Helper.java', 'Clean.java']),
+    );
     expect(captured!.overlays['Main.java'], TextCodec.utf8.encode(unsaved));
-    expect(captured!.overlays['Helper.java'], TextCodec.utf16le.encode(helperText));
-    expect(captured!.overlays['Clean.java'], TextCodec.utf8.encode('class Clean {}\n'));
+    expect(
+      captured!.overlays['Helper.java'],
+      TextCodec.utf16le.encode(helperText),
+    );
+    expect(
+      captured!.overlays['Clean.java'],
+      TextCodec.utf8.encode('class Clean {}\n'),
+    );
     helper.controller.text = 'changed again';
-    expect(captured!.overlays['Helper.java'], TextCodec.utf16le.encode(helperText));
-    expect(() => captured!.overlays['Main.java']![0] = 0, throwsUnsupportedError);
+    expect(
+      captured!.overlays['Helper.java'],
+      TextCodec.utf16le.encode(helperText),
+    );
+    expect(
+      () => captured!.overlays['Main.java']![0] = 0,
+      throwsUnsupportedError,
+    );
     expect(fixture.source('Main.java').readAsStringSync(), 'class Main {}\r\n');
-    expect(fixture.source('Helper.java').readAsStringSync(), 'class Helper {}\r\n');
+    expect(
+      fixture.source('Helper.java').readAsStringSync(),
+      'class Helper {}\r\n',
+    );
 
     // The editor gesture lane is busy until its host-owned UI flow returns.
     await tester.tap(find.byTooltip(_runTooltip));
@@ -133,31 +149,36 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  androidTest('long press forwards the selected entry rather than project entry', (
+  androidTest(
+    'long press forwards the selected entry rather than project entry',
+    (tester) async {
+      final entries = <String>[];
+      await fixture.mount(
+        tester,
+        handler:
+            ({required context, required snapshot, required language}) async {
+              entries.add(snapshot.entry);
+              return null;
+            },
+      );
+      await fixture.open(tester, 'Helper.java');
+      fixture.editor(tester).current!.controller.text =
+          'class Helper { /* dirty */ }';
+      await tester.longPress(find.byTooltip(_runTooltip));
+      await tester.pump();
+      if (fixture.expectNonPosixRefusal(tester, entries.length)) return;
+      expect(entries, ['Helper.java']);
+      await tester.tap(find.byTooltip(_runTooltip));
+      await tester.pump();
+      expect(entries, ['Helper.java', 'Main.java']);
+      expect(fixture.local.calls, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  androidTest('no handler retains the legacy dirty-buffer guard', (
     tester,
   ) async {
-    final entries = <String>[];
-    await fixture.mount(
-      tester,
-      handler: ({required context, required snapshot, required language}) async {
-        entries.add(snapshot.entry);
-        return null;
-      },
-    );
-    await fixture.open(tester, 'Helper.java');
-    fixture.editor(tester).current!.controller.text = 'class Helper { /* dirty */ }';
-    await tester.longPress(find.byTooltip(_runTooltip));
-    await tester.pump();
-    if (fixture.expectNonPosixRefusal(tester, entries.length)) return;
-    expect(entries, ['Helper.java']);
-    await tester.tap(find.byTooltip(_runTooltip));
-    await tester.pump();
-    expect(entries, ['Helper.java', 'Main.java']);
-    expect(fixture.local.calls, 0);
-    expect(tester.takeException(), isNull);
-  });
-
-  androidTest('no handler retains the legacy dirty-buffer guard', (tester) async {
     fixture.installProfile(legacy: true);
     await fixture.mount(tester);
     final controller = fixture.editor(tester).current!.controller;
@@ -179,10 +200,11 @@ void main() {
     var calls = 0;
     await fixture.mount(
       tester,
-      handler: ({required context, required snapshot, required language}) async {
-        calls++;
-        return null;
-      },
+      handler:
+          ({required context, required snapshot, required language}) async {
+            calls++;
+            return null;
+          },
     );
     await tester.tap(find.byTooltip(_runTooltip));
     await tester.pump();
@@ -215,54 +237,63 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a non-Android host ignores the callback and keeps the legacy guard', (
-    tester,
-  ) async {
-    fixture.installProfile(legacy: true);
-    var calls = 0;
-    await fixture.mount(
-      tester,
-      handler: ({required context, required snapshot, required language}) async {
-        calls++;
-        return null;
-      },
-    );
-    fixture.editor(tester).current!.controller.text = 'class Main { /* dirty */ }';
-    await tester.pump();
-    await tester.tap(find.byTooltip(_runTooltip));
-    await tester.pump();
-    expect(calls, 0);
-    expect(find.text('请先保存 1 个未保存的文件'), findsOneWidget);
-    expect(fixture.transport.requests, isEmpty);
-    expect(fixture.local.calls, 0);
-    expect(tester.takeException(), isNull);
-  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+  testWidgets(
+    'a non-Android host ignores the callback and keeps the legacy guard',
+    (tester) async {
+      fixture.installProfile(legacy: true);
+      var calls = 0;
+      await fixture.mount(
+        tester,
+        handler:
+            ({required context, required snapshot, required language}) async {
+              calls++;
+              return null;
+            },
+      );
+      fixture.editor(tester).current!.controller.text =
+          'class Main { /* dirty */ }';
+      await tester.pump();
+      await tester.tap(find.byTooltip(_runTooltip));
+      await tester.pump();
+      expect(calls, 0);
+      expect(find.text('请先保存 1 个未保存的文件'), findsOneWidget);
+      expect(fixture.transport.requests, isEmpty);
+      expect(fixture.local.calls, 0);
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.linux),
+  );
 
-  androidTest('snapshot encoding failure reports error without either fallback', (
-    tester,
-  ) async {
-    fixture.installProfile(legacy: true);
-    var calls = 0;
-    await fixture.mount(
-      tester,
-      handler: ({required context, required snapshot, required language}) async {
-        calls++;
-        return null;
-      },
-    );
-    final open = fixture.editor(tester).current!;
-    open.encoding = 'Latin-1';
-    open.controller.text = 'class Main { /* 中文 */ }\r\n';
-    await tester.pump();
-    await tester.tap(find.byTooltip(_runTooltip));
-    await tester.pump();
-    expect(calls, 0);
-    expect(find.textContaining('跨应用运行失败：'), findsOneWidget);
-    expect(fixture.transport.requests, isEmpty);
-    expect(fixture.local.calls, 0);
-    expect(fixture.source('Main.java').readAsStringSync(), 'class Main {}\r\n');
-    expect(tester.takeException(), isNull);
-  });
+  androidTest(
+    'snapshot encoding failure reports error without either fallback',
+    (tester) async {
+      fixture.installProfile(legacy: true);
+      var calls = 0;
+      await fixture.mount(
+        tester,
+        handler:
+            ({required context, required snapshot, required language}) async {
+              calls++;
+              return null;
+            },
+      );
+      final open = fixture.editor(tester).current!;
+      open.encoding = 'Latin-1';
+      open.controller.text = 'class Main { /* 中文 */ }\r\n';
+      await tester.pump();
+      await tester.tap(find.byTooltip(_runTooltip));
+      await tester.pump();
+      expect(calls, 0);
+      expect(find.textContaining('跨应用运行失败：'), findsOneWidget);
+      expect(fixture.transport.requests, isEmpty);
+      expect(fixture.local.calls, 0);
+      expect(
+        fixture.source('Main.java').readAsStringSync(),
+        'class Main {}\r\n',
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   for (final failure in ['throw', 'appMissing']) {
     androidTest('host $failure never starts a second disk-based run', (
@@ -272,31 +303,38 @@ void main() {
       var calls = 0;
       await fixture.mount(
         tester,
-        handler: ({required context, required snapshot, required language}) async {
-          calls++;
-          if (failure == 'throw') throw StateError('snapshot host failed');
-          return const InteropRunOutcome(
-            exitCode: 127,
-            appMissing: true,
-            diagnostic: 'No installed snapshot toolchain',
-          );
-        },
+        handler:
+            ({required context, required snapshot, required language}) async {
+              calls++;
+              if (failure == 'throw') throw StateError('snapshot host failed');
+              return const InteropRunOutcome(
+                exitCode: 127,
+                appMissing: true,
+                diagnostic: 'No installed snapshot toolchain',
+              );
+            },
       );
-      fixture.editor(tester).current!.controller.text = 'class Main { /* dirty */ }';
+      fixture.editor(tester).current!.controller.text =
+          'class Main { /* dirty */ }';
       await tester.pump();
       await tester.tap(find.byTooltip(_runTooltip));
       await tester.pump();
       if (fixture.expectNonPosixRefusal(tester, calls)) return;
       expect(calls, 1);
       expect(
-        find.textContaining(failure == 'throw'
-            ? 'snapshot host failed'
-            : 'No installed snapshot toolchain'),
+        find.textContaining(
+          failure == 'throw'
+              ? 'snapshot host failed'
+              : 'No installed snapshot toolchain',
+        ),
         findsOneWidget,
       );
       expect(fixture.transport.requests, isEmpty);
       expect(fixture.local.calls, 0);
-      expect(fixture.source('Main.java').readAsStringSync(), 'class Main {}\r\n');
+      expect(
+        fixture.source('Main.java').readAsStringSync(),
+        'class Main {}\r\n',
+      );
       expect(InteropSiblingMemory.instance.isMissing('java'), isFalse);
       expect(tester.takeException(), isNull);
     });
@@ -322,7 +360,10 @@ void main() {
     if (fixture.expectNonPosixRefusal(tester, captured == null ? 0 : 1)) return;
     await tester.pumpWidget(const SizedBox.shrink());
     expect(finished.isCompleted, isFalse);
-    expect(captured!.overlays['Main.java'], TextCodec.utf8.encode('class Main {}\r\n'));
+    expect(
+      captured!.overlays['Main.java'],
+      TextCodec.utf8.encode('class Main {}\r\n'),
+    );
     finished.complete(const InteropRunOutcome(exitCode: 0));
     await tester.pump();
     expect(fixture.local.calls, 0);
@@ -369,24 +410,28 @@ class _Fixture {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
     });
-    await tester.pumpWidget(MaterialApp(
-      home: EditorPage(
-        project: project,
-        auth: auth,
-        store: store,
-        settings: settings,
-        initialOpenPath: source('Main.java').path,
-        androidSnapshotHandler: handler,
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EditorPage(
+          project: project,
+          auth: auth,
+          store: store,
+          settings: settings,
+          initialOpenPath: source('Main.java').path,
+          androidSnapshotHandler: handler,
+        ),
       ),
-    ));
+    );
     await _until(tester, () => find.byType(CodeEditor).evaluate().isNotEmpty);
   }
 
   EditorController editor(WidgetTester tester) => tester
-      .widgetList<ListenableBuilder>(find.descendant(
-        of: find.byType(EditorPage),
-        matching: find.byType(ListenableBuilder),
-      ))
+      .widgetList<ListenableBuilder>(
+        find.descendant(
+          of: find.byType(EditorPage),
+          matching: find.byType(ListenableBuilder),
+        ),
+      )
       .map((builder) => builder.listenable)
       .whereType<EditorController>()
       .first;
@@ -433,9 +478,15 @@ class _LegacyTransport implements InteropTransport {
       const InteropProbe.unknown('Fixture does not probe');
 
   @override
-  Future<InteropLaunch> start(InteropTarget target, InteropRequest request) async {
+  Future<InteropLaunch> start(
+    InteropTarget target,
+    InteropRequest request,
+  ) async {
     requests.add(request);
-    throw const InteropException(InteropErrorCode.badRequest, 'Unexpected legacy launch');
+    throw const InteropException(
+      InteropErrorCode.badRequest,
+      'Unexpected legacy launch',
+    );
   }
 }
 
