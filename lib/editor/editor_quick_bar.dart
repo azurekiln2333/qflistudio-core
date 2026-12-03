@@ -262,6 +262,7 @@ class EditorQuickBarSource {
     this.onFind,
     this.onGoto,
     this.onFormat,
+    this.onCancelFormat,
     this.onContentTool,
     this.onToggleMinimap,
     this.onTerminal,
@@ -314,6 +315,7 @@ class EditorQuickBarSource {
   final VoidCallback? onFind;
   final VoidCallback? onGoto;
   final VoidCallback? onFormat;
+  final VoidCallback? onCancelFormat;
   final VoidCallback? onContentTool;
   final VoidCallback? onToggleMinimap;
   final VoidCallback? onTerminal;
@@ -363,6 +365,13 @@ class EditorQuickBarSource {
         tooltip: '格式化 (Ctrl+I)',
         onPressed: editing && !readOnly ? onFormat : null,
       ),
+      if (onCancelFormat != null)
+        EditorQuickBarAction(
+          id: 'cancel_format',
+          icon: Icons.cancel_outlined,
+          tooltip: '取消格式化',
+          onPressed: onCancelFormat,
+        ),
       if (contentToolAvailable)
         EditorQuickBarAction(
           id: 'content_tool',

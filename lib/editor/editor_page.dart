@@ -361,6 +361,9 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
   bool _runningFileTool = false;
   bool _terminalCreated = false;
   bool _runningProject = false;
+  _FormatTicket? _formatTicket;
+  int _formatGeneration = 0;
+  bool _formatRebuildQueued = false;
 
   /// Preferred expanded height, preserved across collapse and viewport clamps.
   double _terminalHeight = TerminalPanelMetrics.defaultExpandedHeight;
@@ -1132,6 +1135,10 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
         _orphanedPaths.remove(workspacePathKey(file.path));
         continue;
       }
+      final ticket = _formatTicket;
+      if (ticket != null && identical(ticket.file, file)) {
+        _cancelFormatTicket(ticket);
+      }
       if (file.dirty) {
         _orphanedPaths.add(workspacePathKey(file.path));
       } else {
@@ -1190,6 +1197,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
     // TEMP-DIAG (remove after device verification).
     FocusManager.instance.removeListener(_diagFocus);
     _leaving = true;
+    _cancelFormatTicket(_formatTicket, notify: false);
     for (final timer in _activityTimers.values) {
       timer.cancel();
       TaskActivityService.report(widget.auth, 'save_file');
@@ -1340,6 +1348,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
   }
 
   void _onEditorChanged() {
+    _synchronizeFormatTicket();
     final current = _editor.current;
     if (!identical(_inlineActiveDocument, current)) {
       for (final entry in _selectionMenus.entries) {
@@ -2573,12 +2582,343 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
   }
 
   void _formatCurrent() {
+    if (_leaving) return;
     final open = _editor.current;
-    if (open == null) return;
+    if (open == null ||
+        open.readOnly ||
+        _isOrphaned(open) ||
+        open.controller.isComposing) {
+      return;
+    }
+
+    _FormatTicket? ticket;
+    try {
+      final configured = StudioProfile.current?.codeFormatter;
+      if (configured == null) {
+        _formatSynchronously(open);
+        return;
+      }
+      final path = p.normalize(p.absolute(open.path));
+      final provider = _applicableCodeFormatter(configured, path);
+      if (provider == null) {
+        _formatSynchronously(open);
+        return;
+      }
+      if (_formatTicket != null) return;
+
+      final projectPath = p.normalize(p.absolute(open.projectRootPath));
+      final text = open.controller.text;
+      final snapshot = CodeDocumentSnapshot(
+        path: path,
+        text: text,
+        revision: open.revision,
+      );
+      ticket = _FormatTicket(
+        generation: ++_formatGeneration,
+        provider: provider,
+        file: open,
+        controller: open.controller,
+        projectPath: projectPath,
+        snapshot: snapshot,
+      );
+      final admitted = ticket;
+      admitted.listener = () => _onFormatDocumentChanged(admitted);
+      open.controller.addListener(admitted.listener!);
+      admitted.watchdog = Timer(
+        const Duration(seconds: 120),
+        () => _timeoutFormat(admitted),
+      );
+      _formatTicket = admitted;
+      _notifyFormatChanged();
+
+      final operation = provider.start(
+        CodeFormatRequest(
+          projectPath: projectPath,
+          document: snapshot,
+          timeout: const Duration(seconds: 120),
+        ),
+      );
+      admitted.operation = operation;
+      _observeFormatResult(admitted, operation.result);
+      _observeFormatCleanup(admitted, operation.done);
+      if (admitted.cancelRequested) _invokeFormatCancel(admitted);
+    } on Object catch (error) {
+      if (ticket != null && ticket.operation == null) {
+        _retireUnstartedFormat(ticket);
+      } else if (ticket?.operation != null) {
+        final failed = ticket!;
+        _invalidateFormatTicket(failed);
+        _invokeFormatCancel(failed);
+        try {
+          if (!failed.cleanupObserved) {
+            _observeFormatCleanup(failed, failed.operation!.done);
+          }
+        } on Object {
+          // Keep the product lane fenced when the operation cannot confirm cleanup.
+        }
+      }
+      _showFormatError(error);
+    }
+  }
+
+  void _formatSynchronously(OpenFile open) {
     final result = CodeFormatter.format(open.name, open.controller.text);
-    if (result.changed) {
+    if (result.changed &&
+        mounted &&
+        !_leaving &&
+        identical(_editor.current, open) &&
+        _editor.files.contains(open) &&
+        !open.readOnly &&
+        !_isOrphaned(open) &&
+        !open.controller.isComposing) {
       open.controller.text = result.text;
     }
+  }
+
+  ProductCodeFormatter? _applicableCodeFormatter(
+    ProductCodeFormatter? provider,
+    String normalizedPath,
+  ) => provider != null && provider.supportsFile(normalizedPath)
+      ? provider
+      : null;
+
+  bool _formatProviderBusyFor(OpenFile? open) {
+    if (_formatTicket == null ||
+        open == null ||
+        open.readOnly ||
+        _isOrphaned(open) ||
+        open.controller.isComposing) {
+      return false;
+    }
+    try {
+      return _applicableCodeFormatter(
+            StudioProfile.current?.codeFormatter,
+            p.normalize(p.absolute(open.path)),
+          ) !=
+          null;
+    } on Object {
+      // Leave explicit invocation enabled to report provider applicability errors.
+      return false;
+    }
+  }
+
+  void _onFormatDocumentChanged(_FormatTicket ticket) {
+    if (!identical(_formatTicket, ticket) || ticket.invalidated) return;
+    if (ticket.controller.isComposing ||
+        ticket.file.revision != ticket.snapshot.revision ||
+        ticket.controller.text != ticket.snapshot.text) {
+      _cancelFormatTicket(ticket);
+    }
+  }
+
+  void _synchronizeFormatTicket() {
+    final ticket = _formatTicket;
+    if (ticket == null || ticket.invalidated) return;
+    if (!identical(StudioProfile.current?.codeFormatter, ticket.provider) ||
+        !identical(_editor.current, ticket.file) ||
+        !_editor.files.contains(ticket.file) ||
+        _isOrphaned(ticket.file) ||
+        ticket.file.readOnly ||
+        ticket.file.revision != ticket.snapshot.revision ||
+        ticket.controller.text != ticket.snapshot.text ||
+        ticket.controller.isComposing) {
+      _cancelFormatTicket(ticket);
+    }
+  }
+
+  void _timeoutFormat(_FormatTicket ticket) {
+    if (!identical(_formatTicket, ticket) || ticket.invalidated) return;
+    _invalidateFormatTicket(ticket);
+    _invokeFormatCancel(ticket);
+    _notifyFormatChanged();
+    if (mounted && !_leaving) _showSnack('格式化已超时，正在清理');
+  }
+
+  void _cancelCurrentFormat() {
+    final ticket = _formatTicket;
+    if (ticket == null || ticket.invalidated) return;
+    _cancelFormatTicket(ticket);
+    if (mounted && !_leaving) _showSnack('已请求取消格式化');
+  }
+
+  void _cancelFormatTicket(_FormatTicket? ticket, {bool notify = true}) {
+    if (ticket == null || ticket.invalidated) return;
+    _invalidateFormatTicket(ticket);
+    _invokeFormatCancel(ticket);
+    if (notify) _notifyFormatChanged();
+  }
+
+  void _invalidateFormatTicket(_FormatTicket ticket) {
+    if (ticket.invalidated) return;
+    ticket.invalidated = true;
+    _formatGeneration++;
+    ticket.watchdog?.cancel();
+    ticket.watchdog = null;
+    _detachFormatListener(ticket);
+  }
+
+  void _invokeFormatCancel(_FormatTicket ticket) {
+    ticket.cancelRequested = true;
+    final operation = ticket.operation;
+    if (operation == null || ticket.cancelInvoked) return;
+    ticket.cancelInvoked = true;
+    try {
+      unawaited(
+        operation.cancel().then<void>(
+          (_) {},
+          onError: (Object error, StackTrace stack) {},
+        ),
+      );
+    } on Object {
+      // The cancellation handle may report its own failure asynchronously.
+    }
+  }
+
+  void _observeFormatResult(
+    _FormatTicket ticket,
+    Future<CodeFormatResult> result,
+  ) {
+    unawaited(
+      result.then<void>(
+        (result) {
+          ticket.result = result;
+          _finishFormatTicket(ticket);
+        },
+        onError: (Object error, StackTrace stack) {
+          ticket.result = CodeFormatFailure(
+            kind: CodeFormatFailureKind.failed,
+            message: error.toString(),
+          );
+          _finishFormatTicket(ticket);
+        },
+      ),
+    );
+  }
+
+  void _observeFormatCleanup(_FormatTicket ticket, Future<void> done) {
+    ticket.cleanupObserved = true;
+    unawaited(
+      done.then<void>(
+        (_) {
+          ticket.cleanupConfirmed = true;
+          ticket.watchdog?.cancel();
+          ticket.watchdog = null;
+          // Providers must settle result before cleanup, never apply a late result.
+          if (ticket.invalidated || ticket.result == null) {
+            _invalidateFormatTicket(ticket);
+            _releaseFormatTicket(ticket);
+          } else {
+            _finishFormatTicket(ticket);
+          }
+        },
+        onError: (Object error, StackTrace stack) {
+          _cancelFormatTicket(ticket);
+          // A failed cleanup fence never releases the product lane.
+          _showFormatError('格式化清理未完成');
+        },
+      ),
+    );
+  }
+
+  void _finishFormatTicket(_FormatTicket ticket) {
+    if (!ticket.cleanupConfirmed || !identical(_formatTicket, ticket)) return;
+    try {
+      final result = ticket.result;
+      if (ticket.invalidated) return;
+      if (result is CodeFormatFailure) {
+        if (result.kind != CodeFormatFailureKind.cancelled) {
+          _showFormatError(result.message);
+        }
+        return;
+      }
+      if (result is! CodeFormatSuccess || !_canApplyFormatResult(ticket)) return;
+      final storedText = CodeLines.fromText(
+        result.text,
+      ).asString(ticket.controller.options.lineBreak);
+      if (storedText == ticket.snapshot.text || !_canApplyFormatResult(ticket)) {
+        return;
+      }
+      // Detach before this existing undoable setter; no await after the fence.
+      _releaseFormatTicket(ticket);
+      ticket.controller.text = result.text;
+    } on Object catch (error) {
+      _showFormatError(error);
+    } finally {
+      _releaseFormatTicket(ticket);
+    }
+  }
+
+  bool _canApplyFormatResult(_FormatTicket ticket) =>
+      mounted &&
+      !_leaving &&
+      !ticket.invalidated &&
+      identical(_formatTicket, ticket) &&
+      ticket.generation == _formatGeneration &&
+      ticket.cleanupConfirmed &&
+      identical(StudioProfile.current?.codeFormatter, ticket.provider) &&
+      identical(ticket.file.controller, ticket.controller) &&
+      _editor.files.contains(ticket.file) &&
+      identical(_editor.current, ticket.file) &&
+      !ticket.file.readOnly &&
+      !_isOrphaned(ticket.file) &&
+      p.normalize(p.absolute(ticket.file.projectRootPath)) == ticket.projectPath &&
+      !ticket.controller.isComposing &&
+      ticket.file.revision == ticket.snapshot.revision &&
+      ticket.controller.text == ticket.snapshot.text;
+
+  void _releaseFormatTicket(_FormatTicket ticket) {
+    if (!ticket.cleanupConfirmed || !identical(_formatTicket, ticket)) return;
+    ticket.invalidated = true;
+    ticket.watchdog?.cancel();
+    ticket.watchdog = null;
+    _detachFormatListener(ticket);
+    _formatTicket = null;
+    _formatGeneration++;
+    _notifyFormatChanged();
+  }
+
+  void _retireUnstartedFormat(_FormatTicket ticket) {
+    ticket.invalidated = true;
+    ticket.watchdog?.cancel();
+    ticket.watchdog = null;
+    _detachFormatListener(ticket);
+    if (identical(_formatTicket, ticket)) {
+      _formatTicket = null;
+      _formatGeneration++;
+      _notifyFormatChanged();
+    }
+  }
+
+  void _detachFormatListener(_FormatTicket ticket) {
+    final listener = ticket.listener;
+    ticket.listener = null;
+    if (listener == null) return;
+    try {
+      ticket.controller.removeListener(listener);
+    } on Object {
+      // A retired buffer may already have completed deferred disposal.
+    }
+  }
+
+  void _notifyFormatChanged() {
+    if (!mounted || _leaving) return;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      if (_formatRebuildQueued) return;
+      _formatRebuildQueued = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _formatRebuildQueued = false;
+        if (mounted && !_leaving) setState(() {});
+      });
+      return;
+    }
+    setState(() {});
+  }
+
+  void _showFormatError(Object error) {
+    if (!mounted || _leaving) return;
+    final message = String.fromCharCodes(error.toString().runes.take(512));
+    _showSnack('格式化失败：$message');
   }
 
   Future<void> _runEditorTool(String id) async {
@@ -4918,7 +5258,14 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
   );
 
   Widget _buildWorkbenchMore(BuildContext context, OpenFile? open) {
-    const editing = {'save', 'undo', 'find', 'goto', 'format'};
+    const editing = {
+      'save',
+      'undo',
+      'find',
+      'goto',
+      'format',
+      'cancel_format',
+    };
     const workspace = {'git', 'cloud_pull', 'online_terminal'};
     final actions = _workbenchMenuActions(context);
     final host = _agentHost;
@@ -5186,6 +5533,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
       'find',
       'goto',
       'format',
+      'cancel_format',
       'content_tool',
       'minimap',
       'git',
@@ -5325,7 +5673,10 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
       onSave: _saveCurrent,
       onFind: _openFind,
       onGoto: _showGotoLineDialog,
-      onFormat: _formatCurrent,
+      onFormat: _formatProviderBusyFor(open) ? null : _formatCurrent,
+      onCancelFormat: _formatTicket != null && !_formatTicket!.cancelRequested
+          ? _cancelCurrentFormat
+          : null,
       onContentTool: _openContentTool,
       onToggleMinimap: () =>
           widget.settings.setMinimap(!widget.settings.minimap),
@@ -6392,6 +6743,34 @@ class _WorkbenchEditorTabState extends State<_WorkbenchEditorTab> {
       ),
     );
   }
+}
+
+/// One private page lane, retained through cancellation until actual cleanup.
+class _FormatTicket {
+  _FormatTicket({
+    required this.generation,
+    required this.provider,
+    required this.file,
+    required this.controller,
+    required this.projectPath,
+    required this.snapshot,
+  });
+
+  final int generation;
+  final ProductCodeFormatter provider;
+  final OpenFile file;
+  final CodeLineEditingController controller;
+  final String projectPath;
+  final CodeDocumentSnapshot snapshot;
+  CodeFormatOperation? operation;
+  CodeFormatResult? result;
+  Timer? watchdog;
+  VoidCallback? listener;
+  bool invalidated = false;
+  bool cancelRequested = false;
+  bool cancelInvoked = false;
+  bool cleanupObserved = false;
+  bool cleanupConfirmed = false;
 }
 
 /// re_editor's mobile controller force-unwraps renderRect, which is null for
