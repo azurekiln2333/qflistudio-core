@@ -5,8 +5,13 @@
 `lib/services/process_supervisor.dart` owns processes created through
 `ProcessSupervisor.start`. Preserve registration before asynchronous startup,
 idempotent cancellation/shutdown, actual exit status and draining both output
-streams. No command-name matching, global kill commands or negative process-group
-IDs may be used for descendant cleanup.
+streams. The optional `onRegistered` callback runs after registration and before
+the starter, so consumers can subscribe to stdout/stderr before a fast child
+attaches. Callback or starter failure preserves the original error and releases
+the no-child registration without waiting for paused view listeners. Tests cover
+immediate stdout/stderr during attach and both failure paths. No command-name
+matching, global kill commands or negative process-group IDs may be used for
+descendant cleanup.
 
 ## POSIX escalation and completion
 

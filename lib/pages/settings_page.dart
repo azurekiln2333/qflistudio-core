@@ -6,6 +6,10 @@ import 'package:path/path.dart' as p;
 
 import '../config/agreement_config.dart';
 import '../editor/ai_panel.dart';
+import '../harness/cli_tools/cli_tool_controller.dart';
+import '../harness/cli_tools/cli_tool_resolver.dart'
+    show JsonLegacyProviderSource, LocalCliToolResolver;
+import '../harness/cli_tools/cli_tool_store.dart' show JsonCliToolStore;
 import '../i18n/studio_localizations.dart';
 import '../remote_control/remote_computer_page.dart';
 import '../services/account_erasure_service.dart';
@@ -21,6 +25,7 @@ import '../store/settings_store.dart';
 import '../store/project_store.dart';
 import '../widgets/settings_section.dart';
 import 'auth/agreement_page.dart';
+import 'command_line_tools_page.dart';
 import 'devices_remote_page.dart';
 import 'highlight_settings_page.dart';
 import 'editor_font_settings_page.dart';
@@ -35,12 +40,14 @@ class SettingsPage extends StatefulWidget {
     required this.settings,
     this.auth,
     this.store,
+    this.cliTools,
     this.showAi = true,
   });
 
   final SettingsStore settings;
   final AuthStore? auth;
   final ProjectStore? store;
+  final CliToolController? cliTools;
   final bool showAi;
 
   @override
@@ -56,10 +63,22 @@ class _SettingsPageState extends State<SettingsPage> {
 
   /// Set in [dispose]; guards every post-await `setState` / context use.
   bool _disposed = false;
+  CliToolController? _ownedCliTools;
   final _sectionKeys = List<GlobalKey>.generate(7, (_) => GlobalKey());
   int _selectedCategory = 0;
 
   SettingsStore get settings => widget.settings;
+
+  CliToolController get _cliTools {
+    final supplied = widget.cliTools;
+    if (supplied != null) return supplied;
+    return _ownedCliTools ??= CliToolController(
+      resolver: LocalCliToolResolver(
+        legacyProviders: JsonLegacyProviderSource(),
+      ),
+      store: JsonCliToolStore(),
+    );
+  }
 
   AuthStore? get _auth => widget.auth;
 
@@ -262,6 +281,7 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   void dispose() {
     _disposed = true;
+    _ownedCliTools?.dispose();
     super.dispose();
   }
 
@@ -347,6 +367,22 @@ class _SettingsPageState extends State<SettingsPage> {
                                 MaterialPageRoute(
                                   builder: (_) => EditorFontSettingsPage(
                                     settings: settings,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            ListTile(
+                              key: const ValueKey(
+                                'settings-command-line-tools',
+                              ),
+                              leading: const Icon(Icons.terminal),
+                              title: const Text('命令行工具'),
+                              subtitle: const Text('查看路径、版本和检测状态'),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => CommandLineToolsPage(
+                                    controller: _cliTools,
                                   ),
                                 ),
                               ),
