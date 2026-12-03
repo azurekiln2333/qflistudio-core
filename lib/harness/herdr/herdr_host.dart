@@ -14,6 +14,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../i18n/herdr_lookup_localizations.dart';
 import '../harness_host.dart';
 import '../pty/harness_pty.dart';
 import 'herdr_cli.dart';
@@ -244,7 +245,10 @@ class HerdrHost implements HarnessHost, HarnessSessionViewHost {
       agent = _agents[sessionId];
     }
     if (agent == null) {
-      throw const HerdrException(HerdrFailure.notFound, '找不到该 Herdr 面板，可能已关闭。');
+      throw HerdrException(
+        HerdrFailure.notFound,
+        currentHerdrLookupLocalizations.herdrPaneNotFound,
+      );
     }
     if (_disposed) throw StateError('Herdr host disposed');
     final terminal = await _createTerminal(agent);

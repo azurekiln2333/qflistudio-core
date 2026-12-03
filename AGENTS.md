@@ -90,6 +90,7 @@ The Chinese lint command below must also run only in GitHub Actions.
 - 只保留 `main` 一个分支。分支合入 main 后，删除本地分支和远端分支，把对应的 worktree 移到 `E:\MyNewProjects\Temp\ARecyclerBin\`。
 - CI 状态用 gh 读：`gh run list --branch main`。main 最新提交的全部工作流都要是 success。
 - 在 Git Bash 里用 herdr 发 `/new`、`/model`、`/thinking` 这类斜杠命令时，先设 `MSYS_NO_PATHCONV=1`，或改用 PowerShell。否则 Git Bash 会把 `/new` 改写成 `D:/ProgramFiles/Git/new`。
+- README 只写给用户：英文 README.md，简繁中文放 docs/。构建、测试、CI、签名和验收记录写进 docs/development.md。
 
 ## 提交与分支收尾细则
 
@@ -111,5 +112,6 @@ The Chinese lint command below must also run only in GitHub Actions.
 - 用 `herdr pane read` 看页脚确认 Pi 的模型和推理强度。
 - Pi 出现断流、429、断开连接，或会话超过 100 轮：发 `/new` 开新会话，再把任务完整重新派一次。
 - Pi 遇到并发限制，重开会话并重派 3 次仍失败时，切到 `newapi/deepseek-v4.1-flash` 后重派。下一项任务先切回 `newapi/gpt-6.1-sol`。
+- 本机端口耗尽出现 `EADDRINUSE`、`ENOBUFS` 或 `ECONNREFUSED` 时，保留当前模型，等 30 秒再给受影响的 Pi 发 `continue`。
 - 给 Pi 派任务时写清仓库、目标、验收条件和上面这些规则。
 

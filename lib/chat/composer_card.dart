@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
+import '../i18n/agent_ui_localizations.dart';
 import '../services/app_paths.dart';
 import '../vibe_coding/vibe_agent_facade.dart';
 import 'agent_context_indicator.dart';
@@ -28,6 +29,7 @@ class ComposerCard extends StatefulWidget {
     this.enabled = true,
     this.hintText,
     this.modelsLoading = false,
+    this.modelDefaultSource = AgentModelDefaultSource.unknown,
     this.modelsError,
     this.onRetryModels,
     this.desktopKeyboard,
@@ -48,8 +50,11 @@ class ComposerCard extends StatefulWidget {
   final List<AgentSkillRef> skills;
   final AgentContextUsage? contextUsage;
 
-  /// 模型列表还在加载：选择器显示「模型…」和一个小转圈。
+  /// 模型列表仍在加载。保留当前选择，并显示加载指示器。
   final bool modelsLoading;
+
+  /// Source of the model when no explicit model ID is selected.
+  final AgentModelDefaultSource modelDefaultSource;
 
   /// 模型列表取不到的原因；为空表示没有出错。
   final String? modelsError;
@@ -84,7 +89,6 @@ class _ComposerCardState extends State<ComposerCard> {
     super.initState();
     _input.text = _state.text;
     _state.addListener(_onStateChanged);
-    _syncDefaultSelection();
   }
 
   @override
@@ -94,28 +98,7 @@ class _ComposerCardState extends State<ComposerCard> {
       oldWidget.state.removeListener(_onStateChanged);
       widget.state.addListener(_onStateChanged);
       _input.text = widget.state.text;
-      // 换会话后新的状态可能还没轮到模型列表：按当前列表补一次，否则卡片退回
-      //「默认模型」并丢掉推理强度（D1、D2）。
-      _syncDefaultSelection();
     }
-    if (!identical(oldWidget.models, widget.models)) _syncDefaultSelection();
-  }
-
-  /// 模型列表到达或换会话后，保证选中一个具体模型。
-  ///
-  /// 没有选中模型时无从判断它支不支持推理强度，选择器就只能是猜的。因此这里
-  /// 定下第一项（列表由服务端排序），推理强度跟着取该模型的第一档。
-  void _syncDefaultSelection() {
-    if (widget.models.isEmpty) return;
-    final current = _state.modelId;
-    if (current != null && widget.models.any((model) => model.id == current)) {
-      return;
-    }
-    final first = widget.models.first;
-    _state.modelId = first.id;
-    _state.reasoningEffort = first.reasoningEfforts.isEmpty
-        ? null
-        : first.reasoningEfforts.first;
   }
 
   @override
@@ -140,14 +123,19 @@ class _ComposerCardState extends State<ComposerCard> {
     _selection = 0;
   }
 
-  /// 模型支持的推理强度；不支持时返回空，选择器整块隐藏。
+  /// 保留已选推理强度。仅从目录添加其它选项。
   List<String> get _efforts {
     final modelId = _state.modelId;
     if (modelId == null) return const [];
+    final retained = _state.reasoningEffort;
     for (final model in widget.models) {
-      if (model.id == modelId) return model.reasoningEfforts;
+      if (model.id != modelId) continue;
+      if (retained == null || model.reasoningEfforts.contains(retained)) {
+        return model.reasoningEfforts;
+      }
+      return [retained, ...model.reasoningEfforts];
     }
-    return const [];
+    return retained == null ? const [] : [retained];
   }
 
   /// 输入 `/` 开头的片段时，列出匹配的 skill。
@@ -652,24 +640,22 @@ class _ComposerCardState extends State<ComposerCard> {
     );
   }
 
-  /// 模型选择始终显示，并且始终带模型名。
-  ///
-  /// 加载中显示「模型…」；列表为空或失败显示「默认模型」，点开说明原因并提供
-  /// 「重试」。名字过长时省略，但按钮至少留出六个字的宽度。
+  String _defaultModelLabel(BuildContext context) =>
+      switch (widget.modelDefaultSource) {
+        AgentModelDefaultSource.settings =>
+          context.agentUi.agentModelFromSettings,
+        AgentModelDefaultSource.server => context.agentUi.agentModelFromServer,
+        AgentModelDefaultSource.unknown => context.agentUi.agentModelDefault,
+      };
+
+  /// 模型标签只反映当前选择，列表状态在菜单中单独说明。
   Widget _buildModelButton(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final models = widget.models;
+    final scheme = Theme.of(context).colorScheme;
+    final l10n = context.agentUi;
     final selected = _state.modelId;
-    final String label;
-    if (widget.modelsLoading && models.isEmpty) {
-      label = '模型…';
-    } else if (selected == null ||
-        !models.any((model) => model.id == selected)) {
-      label = '默认模型';
-    } else {
-      label = _labelOf(selected);
-    }
+    final label = selected == null
+        ? _defaultModelLabel(context)
+        : _labelOf(selected);
     return PopupMenuButton<Object>(
       key: const ValueKey('composer-model'),
       onSelected: (value) {
@@ -684,11 +670,12 @@ class _ComposerCardState extends State<ComposerCard> {
         context,
         icon: Icons.memory,
         label: label,
-        tooltip: '模型：$label',
+        tooltip: selected == null
+            ? _defaultModelLabel(context)
+            : l10n.agentCurrentModel(selected),
         compact: false,
-        // 六个字左右的宽度：名字再长也先保证看得见开头。
         minWidth: _modelChipMinWidth,
-        trailing: widget.modelsLoading && models.isEmpty
+        trailing: widget.modelsLoading
             ? SizedBox(
                 width: 12,
                 height: 12,
@@ -703,6 +690,7 @@ class _ComposerCardState extends State<ComposerCard> {
   }
 
   void _onModelSelected(String id) {
+    if (_state.modelId == id) return;
     _state.modelId = id;
     final efforts = _efforts;
     _state.reasoningEffort = efforts.isEmpty ? null : efforts.first;
@@ -711,30 +699,38 @@ class _ComposerCardState extends State<ComposerCard> {
 
   List<PopupMenuEntry<Object>> _modelMenuItems(BuildContext context) {
     final models = widget.models;
-    if (models.isEmpty) {
-      final theme = Theme.of(context);
-      final reason = widget.modelsLoading
-          ? '模型列表还在加载，暂时使用默认模型。'
-          : (widget.modelsError?.trim().isNotEmpty == true
-                ? widget.modelsError!.trim()
-                : '没有取到可选的模型列表，暂时使用默认模型。');
-      return [
+    final l10n = context.agentUi;
+    final selected = _state.modelId;
+    final error = widget.modelsError?.trim();
+    final reason = widget.modelsLoading
+        ? l10n.agentModelsLoading
+        : error != null && error.isNotEmpty
+        ? error
+        : models.isEmpty
+        ? l10n.agentModelsEmpty
+        : null;
+    return [
+      if (reason != null ||
+          selected == null ||
+          !models.any((model) => model.id == selected))
         PopupMenuItem<Object>(
           key: const ValueKey('composer-model-empty'),
           enabled: false,
           height: 56,
-          child: _menuLine(context, title: '默认模型', subtitle: reason),
+          child: reason == null
+              ? Text(
+                  selected == null
+                      ? _defaultModelLabel(context)
+                      : l10n.agentCurrentModel(selected),
+                )
+              : _menuLine(
+                  context,
+                  title: selected == null
+                      ? _defaultModelLabel(context)
+                      : l10n.agentCurrentModel(selected),
+                  subtitle: reason,
+                ),
         ),
-        if (widget.onRetryModels != null)
-          PopupMenuItem<Object>(
-            key: const ValueKey('composer-model-retry'),
-            value: const _RetryModels(),
-            height: 44,
-            child: Text('重试', style: theme.textTheme.bodyMedium),
-          ),
-      ];
-    }
-    return [
       for (final model in models)
         PopupMenuItem<Object>(
           value: model.id,
@@ -744,6 +740,13 @@ class _ComposerCardState extends State<ComposerCard> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
+        ),
+      if (reason != null && widget.onRetryModels != null)
+        PopupMenuItem<Object>(
+          key: const ValueKey('composer-model-retry'),
+          value: const _RetryModels(),
+          height: 44,
+          child: Text(l10n.agentRetry),
         ),
     ];
   }

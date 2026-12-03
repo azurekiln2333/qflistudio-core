@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfli_studio_core/chat/chat_transcript.dart';
+import 'package:qfli_studio_core/i18n/studio_localizations.dart';
 import 'package:qfli_studio_core/vibe_coding/vibe_agent_facade.dart';
 
 void main() {
@@ -355,6 +356,35 @@ void main() {
       expect(written.single, contains('\n复制于 '));
       // 复制成功的回执。
       expect(find.text('已复制'), findsOneWidget);
+    });
+
+    testWidgets('renders and copies TCP details in the host locale', (
+      tester,
+    ) async {
+      final written = mockClipboard();
+      const shown =
+          'TCP connection failed. Check the server address, port and network.';
+      final error = AgentErrorInfo(
+        kind: AgentErrorKind.offline,
+        phase: AgentErrorPhase.connect,
+        detail: 'TCP 连接失败',
+        detailFormatter: (locale) =>
+            locale.languageCode == 'en' ? shown : 'TCP 连接失败',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: const [StudioLocalizations.delegate],
+          home: Scaffold(body: transcript(errorInfo: error)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('chat-error-details')));
+      await tester.pumpAndSettle();
+      expect(find.text(shown), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('chat-error-copy')));
+      await tester.pump();
+      expect(written.single, startsWith('$shown\nCopied at '));
     });
 
     testWidgets('TLS 失败有「诊断连接」，HTTP 错误没有', (tester) async {

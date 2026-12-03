@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../github/github_auth_controller.dart';
 import '../../github/github_models.dart';
 import '../../i18n/studio_localizations.dart';
+import 'github_api_error_localizations.dart';
 
 /// Inline repository browser. The host owns authentication, clone/open work,
 /// and progress. This widget never pushes or pops a route or cancels shared I/O.
@@ -100,6 +101,11 @@ class _GitHubRepositoryListState extends State<GitHubRepositoryList> {
     builder: (context, _) {
       final auth = widget.controller;
       final l10n = StudioLocalizations.of(context);
+      final displayedAuthError = localizeGitHubApiError(
+        l10n,
+        auth.errorMessage ?? '',
+        statusCode: auth.errorStatusCode,
+      );
       final signedIn = auth.status == GitHubAuthStatus.authenticated;
       final repositories = signedIn
           ? auth.repositories
@@ -125,7 +131,11 @@ class _GitHubRepositoryListState extends State<GitHubRepositoryList> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     ?widget.progress,
-                    if (_actionError ?? auth.errorMessage case final error?)
+                    if (_actionError ??
+                            (auth.errorMessage == null
+                                ? null
+                                : displayedAuthError)
+                        case final error?)
                       Text(
                         error,
                         key: const ValueKey('github-error'),

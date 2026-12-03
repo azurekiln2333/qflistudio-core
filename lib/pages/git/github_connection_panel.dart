@@ -7,6 +7,7 @@ import '../../github/github_auth_controller.dart';
 import '../../github/github_models.dart';
 import '../../i18n/studio_localizations.dart';
 import '../../services/runner_service.dart';
+import 'github_api_error_localizations.dart';
 
 /// GitHub connection controls for Profile and the standalone picker.
 /// The host restores and disposes [controller]. This panel only cancels a
@@ -175,6 +176,11 @@ class _GitHubConnectionPanelState extends State<GitHubConnectionPanel>
       builder: (context, _) {
         final auth = widget.controller;
         final l10n = StudioLocalizations.of(context);
+        final displayedAuthError = localizeGitHubApiError(
+          l10n,
+          auth.errorMessage ?? '',
+          statusCode: auth.errorStatusCode,
+        );
         final signedIn = auth.status == GitHubAuthStatus.authenticated;
         final device = auth.deviceAuthorization;
         final canChangeMethod =
@@ -185,7 +191,9 @@ class _GitHubConnectionPanelState extends State<GitHubConnectionPanel>
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (_actionError ?? auth.errorMessage case final error?) ...[
+              if (_actionError ??
+                      (auth.errorMessage == null ? null : displayedAuthError)
+                  case final error?) ...[
                 Text(
                   error,
                   key: const ValueKey('github-error'),

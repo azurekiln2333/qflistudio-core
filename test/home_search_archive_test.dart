@@ -272,7 +272,7 @@ void main() {
       return null;
     });
     await _share(tester);
-    await _waitFor(tester, () => find.text('系统暂不支持文件分享').evaluate().isNotEmpty);
+    await _waitFor(tester, () => find.text('系统文件分享不可用').evaluate().isNotEmpty);
     expect(find.textContaining('已交给系统分享'), findsNothing);
     await tester.tap(find.text('保存 ZIP'));
     await _waitFor(tester, () => File(destination).existsSync());
@@ -302,7 +302,7 @@ void main() {
       return null;
     });
     await _share(tester);
-    await _waitFor(tester, () => find.text('系统暂不支持文件分享').evaluate().isNotEmpty);
+    await _waitFor(tester, () => find.text('系统文件分享不可用').evaluate().isNotEmpty);
     await tester.tap(find.text('取消'));
     await _settle(tester);
     expect(saves, 0);

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../i18n/herdr_lookup_localizations.dart';
 import '../models/protocol.dart';
 import '../state/herdr_controller.dart';
 import '../state/remote_controller.dart';
@@ -886,10 +887,8 @@ class _GoneNotice extends StatelessWidget {
           children: <Widget>[
             Icon(Icons.link_off_rounded, size: 44, color: scheme.outline),
             const SizedBox(height: 12),
-            const Text('这个会话已不在电脑上'),
-            const SizedBox(height: 6),
             Text(
-              '可能已被结束，或者 agent 重启过。可以从历史会话里继续。',
+              StudioLocalizations.of(context).remoteSessionNotFound,
               textAlign: TextAlign.center,
               style: TextStyle(color: scheme.onSurfaceVariant),
             ),

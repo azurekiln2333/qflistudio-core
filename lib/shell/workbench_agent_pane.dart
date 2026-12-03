@@ -7,6 +7,7 @@ import '../chat/chat_transcript.dart';
 import '../chat/composer_card.dart';
 import '../chat/composer_draft.dart';
 import '../chat/composer_state.dart';
+import '../i18n/agent_ui_localizations.dart';
 import '../models/project.dart';
 import '../store/auth_store.dart';
 import '../store/settings_store.dart';
@@ -83,7 +84,8 @@ class _WorkbenchAgentPaneState extends State<WorkbenchAgentPane> {
   List<AgentModelOption> _models = const [];
   List<AgentSkillRef> _skills = const [];
   bool _modelsLoading = false;
-  String? _modelsError;
+  AgentModelListStatus _modelsStatus = AgentModelListStatus.ready;
+  int _modelsToken = 0;
 
   /// 会话打不开或这一条没发出去时的提示。与 facade 的失败原因分开。
   String? _openError;
@@ -123,23 +125,16 @@ class _WorkbenchAgentPaneState extends State<WorkbenchAgentPane> {
     return _composers.putIfAbsent(sessionId, _createComposer);
   }
 
-  /// 新建会话的输入卡片。
-  ///
-  /// 模型选择按项目记住（design.md §11.6），所以同一项目里的新会话沿用已打开
-  /// 会话的选择；一个都没打开时用模型列表的第一项。不这两个来源做种子，新会话
-  /// 会回到「默认模型」并丢掉推理强度（D1、D2）。
+  /// 新会话沿用项目内的选择。空选择继续使用设置默认值。
   ComposerState _createComposer() {
     final sibling = _composers.isEmpty ? _newComposer : _composers.values.last;
-    final fallback = _models.isEmpty ? null : _models.first;
-    final efforts = fallback?.reasoningEfforts ?? const <String>[];
     return ComposerState(
       permission: sibling?.permission ?? AgentPermissionMode.askEveryWrite,
       defaults: widget.composerDefaults,
       projectId: widget.project.id,
       projectRoot: widget.project.path,
-      modelId: sibling?.modelId ?? fallback?.id,
-      reasoningEffort:
-          sibling?.reasoningEffort ?? (efforts.isEmpty ? null : efforts.first),
+      modelId: sibling?.modelId,
+      reasoningEffort: sibling?.reasoningEffort,
       contextWindows: sibling?.contextWindows ?? const {},
     );
   }
@@ -204,13 +199,14 @@ class _WorkbenchAgentPaneState extends State<WorkbenchAgentPane> {
   void _onAuthChanged() {
     if (!mounted) return;
     if (!_loggedIn) {
+      _modelsToken++;
       _facade?.removeListener(_onFacadeChanged);
       setState(() {
         _facade = null;
         _models = const [];
         _skills = const [];
         _modelsLoading = false;
-        _modelsError = null;
+        _modelsStatus = AgentModelListStatus.signInRequired;
         _openError = null;
         _echo = null;
         _sending = false;
@@ -239,26 +235,25 @@ class _WorkbenchAgentPaneState extends State<WorkbenchAgentPane> {
   }
 
   Future<void> _loadModels() async {
+    final token = ++_modelsToken;
     if (!_loggedIn) return;
     setState(() {
       _modelsLoading = true;
-      _modelsError = null;
+      _modelsStatus = AgentModelListStatus.ready;
     });
     try {
-      final models = await widget.runtime.models();
-      if (!mounted) return;
+      final result = await widget.runtime.loadModelList();
+      if (!mounted || token != _modelsToken) return;
       setState(() {
-        _models = models;
+        _models = result.models;
         _modelsLoading = false;
-        _modelsError = models.isEmpty ? '没有取到可选的模型，暂时使用默认模型。' : null;
+        _modelsStatus = result.status;
       });
-    } catch (error) {
-      if (!mounted) return;
+    } on Object {
+      if (!mounted || token != _modelsToken) return;
       setState(() {
         _modelsLoading = false;
-        _modelsError = error is AgentLoginRequired
-            ? '登录后才能读取模型列表。'
-            : '模型列表暂时取不到，稍后重试。';
+        _modelsStatus = AgentModelListStatus.failed;
       });
     }
   }
@@ -635,6 +630,7 @@ class _WorkbenchAgentPaneState extends State<WorkbenchAgentPane> {
     if (!_loggedIn) {
       return const Center(child: LoginGuideCard(compact: true));
     }
+    final l10n = context.agentUi;
     final facade = _facade;
     // 这一帧的会话。菜单回调拿着它，换会话后旧菜单就失效。
     final menuSession = _sessionId;
@@ -699,7 +695,14 @@ class _WorkbenchAgentPaneState extends State<WorkbenchAgentPane> {
                 contextUsage:
                     facade?.contextUsage ?? const AgentContextUsage.empty(),
                 modelsLoading: _modelsLoading,
-                modelsError: _modelsError,
+                modelDefaultSource: widget.runtime.modelDefaultSource,
+                modelsError: switch (_modelsStatus) {
+                  AgentModelListStatus.ready => null,
+                  AgentModelListStatus.empty => l10n.agentModelsEmpty,
+                  AgentModelListStatus.failed => l10n.agentModelsLoadFailed,
+                  AgentModelListStatus.signInRequired =>
+                    l10n.agentModelsSignInRequired,
+                },
                 onRetryModels: _loadModels,
                 onPickAttachments: (source) => showAttachmentPicker(
                   context,
