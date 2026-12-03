@@ -48,16 +48,13 @@ Map<String, Object> _artifact({
 ToolchainArtifact _decodeArtifact(String source) =>
     ToolchainArtifact.fromJson(parseStrictJsonBytes(utf8.encode(source)));
 
-List<int> _eventBytes(int seq, String event, Map<String, Object> fields) =>
-    utf8.encode(
-      '${jsonEncode({
-        'protocol': kToolchainProtocol,
-        'sessionId': _session,
-        'seq': seq,
-        'event': event,
-        ...fields,
-      })}\n',
-    );
+List<int> _eventBytes(
+  int seq,
+  String event,
+  Map<String, Object> fields,
+) => utf8.encode(
+  '${jsonEncode({'protocol': kToolchainProtocol, 'sessionId': _session, 'seq': seq, 'event': event, ...fields})}\n',
+);
 
 void main() {
   group('installed lease and Android limits', () {
@@ -212,8 +209,10 @@ void main() {
           r'\u0022': '"',
           r'\u005c': '\\',
         }.entries)
-          '"${List.filled(64, entry.key).join()}"':
-              List.filled(64, entry.value).join(),
+          '"${List.filled(64, entry.key).join()}"': List.filled(
+            64,
+            entry.value,
+          ).join(),
       };
       for (final entry in spellings.entries) {
         final source = jsonEncode(
@@ -223,37 +222,47 @@ void main() {
       }
     });
 
-    test('rejects empty, whitespace, controls, non-ASCII and 65 characters', () {
-      for (final id in [
-        '',
-        ' ',
-        ' id',
-        'id ',
-        'i d',
-        for (var unit = 0; unit <= 0x1f; unit++) ...[
-          String.fromCharCode(unit),
-          'id${String.fromCharCode(unit)}',
-        ],
-        '\u007f',
-        '\u0080',
-        'é',
-        '中',
-        '😀',
-        List.filled(65, '!').join(),
-        List.filled(65, '"').join(),
-        List.filled(65, '\\').join(),
-      ]) {
-        expect(
-          () => _decodeArtifact(jsonEncode(_artifact(id: id))),
-          throwsA(isA<ToolchainProtocolException>()),
-          reason: jsonEncode(id),
-        );
-      }
-    });
+    test(
+      'rejects empty, whitespace, controls, non-ASCII and 65 characters',
+      () {
+        for (final id in [
+          '',
+          ' ',
+          ' id',
+          'id ',
+          'i d',
+          for (var unit = 0; unit <= 0x1f; unit++) ...[
+            String.fromCharCode(unit),
+            'id${String.fromCharCode(unit)}',
+          ],
+          '\u007f',
+          '\u0080',
+          'é',
+          '中',
+          '😀',
+          List.filled(65, '!').join(),
+          List.filled(65, '"').join(),
+          List.filled(65, '\\').join(),
+        ]) {
+          expect(
+            () => _decodeArtifact(jsonEncode(_artifact(id: id))),
+            throwsA(isA<ToolchainProtocolException>()),
+            reason: jsonEncode(id),
+          );
+        }
+      },
+    );
 
     test('rejects non-string IDs and 65 Unicode-escaped characters', () {
       final escapedId = List.filled(65, r'\u0021').join();
-      for (final encodedId in ['"$escapedId"', 'null', '1', 'true', '[]', '{}']) {
+      for (final encodedId in [
+        '"$escapedId"',
+        'null',
+        '1',
+        'true',
+        '[]',
+        '{}',
+      ]) {
         final source = jsonEncode(
           _artifact(),
         ).replaceFirst('"id":"document"', '"id":$encodedId');
@@ -303,11 +312,13 @@ void main() {
         decoder.add(
           _eventBytes(2, 'artifact', {'artifact': _artifact(id: entry.value)}),
         );
-        final duplicate = utf8.decode(
-          _eventBytes(3, 'artifact', {
-            'artifact': _artifact(path: 'out/other.json'),
-          }),
-        ).replaceFirst('"id":"document"', '"id":${entry.key}');
+        final duplicate = utf8
+            .decode(
+              _eventBytes(3, 'artifact', {
+                'artifact': _artifact(path: 'out/other.json'),
+              }),
+            )
+            .replaceFirst('"id":"document"', '"id":${entry.key}');
         expect(
           () => decoder.add(utf8.encode(duplicate)),
           throwsA(isA<ToolchainProtocolException>()),
