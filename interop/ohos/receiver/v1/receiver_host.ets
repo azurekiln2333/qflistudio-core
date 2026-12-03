@@ -242,7 +242,12 @@ class InteropReceiverHostImpl implements InteropReceiverHost {
 
   private stop(session: ReceiverSession, reason: ReceiverStopReason): Promise<void> {
     if (!this.registry.owns(session)) return Promise.resolve();
-    if (session.stopReason === null) session.stopReason = reason === 'completed' && this.now() >= session.deadlineMs ? ReceiverStopReason.timeout : reason;
+    if (session.stopReason === null) {
+      // A delayed watchdog must not turn an overdue preview close into success.
+      // An earlier latched stop reason remains authoritative during cleanup.
+      const completed = reason === ReceiverStopReason.completed || reason === ReceiverStopReason.close;
+      session.stopReason = completed && this.now() >= session.deadlineMs ? ReceiverStopReason.timeout : reason;
+    }
     if (session.cancelTimer !== null) { session.cancelTimer(); session.cancelTimer = null; }
     if (session.cleanup === null) {
       // Defer the body so the cleanup Promise is published before any callback

@@ -352,6 +352,63 @@ test('preview ready/pause analogues are internal; final awaits explicit close an
   assert.equal(result(f).confirmedStop, true);
 });
 
+for (const reason of [ReceiverRuntimeReason.completed, ReceiverRuntimeReason.close]) {
+  for (const elapsed of [999, 1000, 1001]) test(`${reason} at ${elapsed}ms checks the deadline even before the watchdog runs`, async () => {
+    const preview = reason === ReceiverRuntimeReason.close;
+    const f = fixture({ preview }); await negotiate(f); await f.host.onReady();
+    await f.host.onColdStart(want({ preview })); await flush();
+    assert.equal(f.calls.includes('runtime'), true);
+    // Advance monotonic time without delivering the scheduled watchdog callback.
+    f.clock.nowMs = elapsed;
+    f.completion.resolve({ exitCode: 0, reason, text: '', outputTruncated: false }); await flush();
+    const expired = elapsed >= 1000;
+    assert.deepEqual(f.calls.filter(call => call.startsWith('stop:')), [`stop:${expired ? 'timeout' : reason}`]);
+    assert.equal(f.replies.length, 0);
+    assert.equal(f.calls.includes('release'), false);
+    // Crossing the deadline during cleanup must not relabel a prior completion.
+    await f.clock.advance(1001 - elapsed);
+    f.stop.resolve({ runtimeStopped: true, resourcesReleased: true }); await flush();
+    assert.equal(f.calls.includes('release'), true);
+    assert.equal(f.replies.length, 0);
+    f.release.resolve(true); await flush();
+    assert.deepEqual(result(f), {
+      status: expired ? 'timed_out' : 'completed', exitCode: expired ? 124 : 0,
+      confirmedStop: true, reason: expired ? 'timeout' : reason, outputTruncated: false,
+    });
+    assert.equal(f.replies[0].parameters.get('event'), expired ? 'error' : 'done');
+    assert.equal(f.calls.filter(call => call.startsWith('stop:')).length, 1);
+  });
+}
+
+test('cancel latched before the deadline survives a late preview close during cleanup', async () => {
+  const f = fixture({ preview: true }); await negotiate(f); await f.host.onReady();
+  await f.host.onColdStart(want({ preview: true })); await flush();
+  f.clock.nowMs = 999;
+  assert.equal(await f.host.requestCancel(want({ purpose: 'cancel' })), 'cancel_requested'); await flush();
+  assert.deepEqual(f.calls.filter(call => call.startsWith('stop:')), ['stop:cancel']);
+  f.clock.nowMs = 1001;
+  f.completion.resolve({ exitCode: 0, reason: ReceiverRuntimeReason.close, text: '', outputTruncated: false }); await flush();
+  assert.equal(f.replies.length, 0);
+  f.stop.resolve({ runtimeStopped: true, resourcesReleased: true }); await flush();
+  assert.equal(f.replies.length, 0);
+  f.release.resolve(true); await flush();
+  assert.deepEqual(result(f), { status: 'cancelled', exitCode: 130, confirmedStop: true, reason: 'cancelled', outputTruncated: false });
+  assert.equal(f.calls.filter(call => call.startsWith('stop:')).length, 1);
+});
+
+test('overdue preview close still requires confirmed runtime cleanup', async () => {
+  const f = fixture({ preview: true }); await negotiate(f); await f.host.onReady();
+  await f.host.onColdStart(want({ preview: true })); await flush();
+  f.clock.nowMs = 1001;
+  f.completion.resolve({ exitCode: 0, reason: ReceiverRuntimeReason.close, text: '', outputTruncated: false }); await flush();
+  assert.deepEqual(f.calls.filter(call => call.startsWith('stop:')), ['stop:timeout']);
+  assert.equal(f.replies.length, 0);
+  f.stop.resolve({ runtimeStopped: false, resourcesReleased: true }); await flush();
+  assert.equal(f.calls.includes('release'), false);
+  assert.deepEqual(result(f), { status: 'transport_failed', exitCode: 124, confirmedStop: false, reason: 'stop_unconfirmed', outputTruncated: false });
+  assert.equal(await f.host.onWarmWant(want({ generation: 2, preview: true })), 'busy');
+});
+
 test('old completion and cancellation cannot complete a newer generation', async () => {
   const f = fixture(); await negotiate(f); await f.host.onReady();
   await f.host.onColdStart(want()); await flush();
