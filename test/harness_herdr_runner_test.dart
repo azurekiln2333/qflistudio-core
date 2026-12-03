@@ -296,24 +296,31 @@ void main() {
   });
 
   test('reports a start failure and releases the supervisor', () async {
+    final supervisor = ProcessSupervisor(
+      isWindows: false,
+      processStarter:
+          (
+            String executable,
+            List<String> argv, {
+            String? workingDirectory,
+            Map<String, String>? environment,
+            bool includeParentEnvironment = true,
+            bool runInShell = false,
+            ProcessStartMode mode = ProcessStartMode.normal,
+          }) async => throw ProcessException(
+            executable,
+            argv,
+            'No such file or directory',
+            2,
+          ),
+    );
     final runner = HerdrCliRunner(
       resolver: _StubResolver(invocation: _invocation()),
-      supervisor: ProcessSupervisor(
-        isWindows: false,
-        processStarter:
-            (
-              String executable,
-              List<String> argv, {
-              String? workingDirectory,
-              Map<String, String>? environment,
-              bool includeParentEnvironment = true,
-              bool runInShell = false,
-              ProcessStartMode mode = ProcessStartMode.normal,
-            }) async => throw const ProcessException('missing', <String>[]),
-      ),
+      supervisor: supervisor,
       readOverride: () async => null,
       environment: const <String, String>{},
     );
+    addTearDown(runner.dispose);
 
     final result = await runner.call(
       const <String>['herdr', 'agent', 'list'],
@@ -321,7 +328,9 @@ void main() {
     );
 
     expect(result.spawnError, 'ENOENT');
+    expect(result.stderr, 'No such file or directory');
     expect(result.exitCode, -1);
+    expect(supervisor.activeCount, 0);
     await runner.dispose();
   });
 

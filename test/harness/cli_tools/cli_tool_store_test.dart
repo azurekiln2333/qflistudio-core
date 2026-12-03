@@ -1,6 +1,8 @@
 @Timeout(Duration(seconds: 20))
 library;
 
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfli_studio_core/harness/cli_tools/cli_tool_catalog.dart';
 import 'package:qfli_studio_core/harness/cli_tools/cli_tool_result.dart';
@@ -161,6 +163,15 @@ void main() {
       final store = JsonCliToolStore(backend: backend);
       await store.load();
       await store.saveOverride(CliToolId.node, r'C:\Program Files\nodejs\node.exe');
+      await store.saveOverride(CliToolId.git, '/usr/bin/git');
+      await store.saveResult(
+        const CliToolResult(
+          id: CliToolId.node,
+          status: CliDiscoveryStatus.available,
+          resolvedPath: r'C:\Program Files\nodejs\node.exe',
+          version: 'v22.11.0',
+        ),
+      );
       await store.saveResult(
         const CliToolResult(
           id: CliToolId.git,
@@ -177,15 +188,23 @@ void main() {
         payload.indexOf('"overrides"'),
         lessThan(payload.indexOf('"results"')),
       );
-      final resultsAt = payload.indexOf('"results"');
+      final encoded = jsonDecode(payload) as Map<String, Object?>;
       expect(
-        payload.indexOf('"git"', resultsAt),
-        lessThan(payload.indexOf('"node"', resultsAt)),
+        (encoded['overrides'] as Map<String, Object?>).keys,
+        <String>['git', 'node'],
+      );
+      expect(
+        (encoded['results'] as List<Object?>).map(
+          (result) => (result as Map<String, Object?>)['id'],
+        ),
+        <String>['git', 'node'],
       );
       final reloaded = JsonCliToolStore(backend: backend);
       final snapshot = await reloaded.load();
+      expect(snapshot.overrides[CliToolId.git], '/usr/bin/git');
       expect(snapshot.overrides[CliToolId.node], contains('node.exe'));
       expect(snapshot.results[CliToolId.git]!.version, 'git version 2.43.0');
+      expect(snapshot.results[CliToolId.node]!.version, 'v22.11.0');
     });
 
     test('every status and source survives an encode/decode round trip', () async {
