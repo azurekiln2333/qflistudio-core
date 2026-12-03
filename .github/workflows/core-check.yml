@@ -73,6 +73,10 @@ jobs:
           python3 -B tool/interop/generate_catalog.py --check
           python3 -B tool/interop/sync_ohos_receiver.py --sync --consumer-root "$RUNNER_TEMP/core-interop-consumer" --core-ref "$(git rev-parse HEAD)"
           python3 -B tool/interop/sync_ohos_receiver.py --check --consumer-root "$RUNNER_TEMP/core-interop-consumer" --core-ref "$(git rev-parse HEAD)"
+          printf 'Receiver synchronization provenance (Git HEAD %s)\nCORE-SOURCE-MANIFEST.json:\n' "$(git rev-parse HEAD)"
+          cat "$RUNNER_TEMP/core-interop-consumer/interop/shared/core/CORE-SOURCE-MANIFEST.json"
+          printf '\nCORE-SOURCE.sha256 (SHA-256 of exact manifest bytes):\n'
+          cat "$RUNNER_TEMP/core-interop-consumer/interop/shared/core/CORE-SOURCE.sha256"
       - name: Execute production shared receiver behavior tests
         run: |
           set -euo pipefail

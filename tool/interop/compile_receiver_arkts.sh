@@ -251,6 +251,11 @@ for expected in lock["bundledPackages"]:
 write_json(evidence / "bundled-packages.json", {"packages": packages})
 PY
 
+printf 'ArkTS compiler staging manifest (Git HEAD %s; distinct from receiver synchronization provenance):\nreceiver-sources.json:\n' "$source_commit"
+cat "$evidence_dir/receiver-sources.json"
+printf 'SHA-256 of exact compiler staging manifest bytes:\n'
+sha256sum "$evidence_dir/receiver-sources.json"
+
 hvigor_dir="$(jq -er '.packages[] | select(.name == "@ohos/hvigor") | .directory' "$evidence_dir/bundled-packages.json")"
 hvigor_js="$(jq -er '.packages[] | select(.name == "@ohos/hvigor") | .entry' "$evidence_dir/bundled-packages.json")"
 plugin_dir="$(jq -er '.packages[] | select(.name == "@ohos/hvigor-ohos-plugin") | .directory' "$evidence_dir/bundled-packages.json")"
