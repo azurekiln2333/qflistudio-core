@@ -4,7 +4,8 @@ import 'dart:io';
 import 'package:qfli_studio_core/editor/editor_page_diag.dart';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart'
+    show ValueListenable, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:re_editor/re_editor.dart';
@@ -69,6 +70,8 @@ import '../services/picker_service.dart';
 import 'ai_panel.dart';
 import 'open_performance.dart';
 import '../interop/interop_run_dialog.dart';
+import '../interop/interop_snapshot_capture.dart';
+import '../interop/interop_snapshot_handler.dart' show InteropSnapshotHandler;
 import '../interop/interop_sibling_memory.dart';
 import '../interop/interop_targets.dart';
 import '../layout/breakpoints.dart';
@@ -232,12 +235,21 @@ class EditorPage extends StatefulWidget {
     this.ownsHarnessHub = true,
     this.gitBackendFactory,
     this.cloudSyncOpener,
+    this.androidSnapshotHandler,
   });
 
   final Project project;
   final AuthStore auth;
   final ProjectStore store;
   final SettingsStore settings;
+
+  /// Optional Android host flow over synchronously captured editor buffers.
+  ///
+  /// Null preserves the legacy disk-based interop route and its dirty-buffer
+  /// refusal. Other platforms ignore this callback. The host owns native
+  /// lifetime independently of the callback's UI outcome; see
+  /// [InteropSnapshotHandler]. The existing entry-to-target map is unchanged.
+  final InteropSnapshotHandler? androidSnapshotHandler;
 
   /// 进入编辑器后自动打开的文件（新建项目模板的主文件）。
   final String? initialOpenPath;
@@ -3213,7 +3225,11 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
     final projectName = active?.ownerProjectName ?? widget.project.name;
     final sibling = _siblingAppFor(entryOverride ?? _entryFileOf(projectPath));
     if (sibling != null) {
-      final outcome = await _runInSiblingApp();
+      final usesAndroidSnapshot = _androidSnapshotHandler != null;
+      final outcome = await _runInSiblingApp(entryOverride: entryOverride);
+      // The Android host owns this gesture, including its unavailable outcome.
+      // Never rerun a captured-buffer request through the local disk/save path.
+      if (usesAndroidSnapshot) return;
       if (!mounted || outcome == null || !outcome.appMissing) return;
       // The sibling app is not installed. Remember it so later runs and the
       // tooltip take this path at once, then run here instead of nowhere.
@@ -3622,7 +3638,8 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
     );
     final product = target?.productName;
     if (product == null ||
-        InteropSiblingMemory.instance.isMissing(target!.language)) {
+        (_androidSnapshotHandler == null &&
+            InteropSiblingMemory.instance.isMissing(target!.language))) {
       return '运行（长按运行当前文件）';
     }
     return '运行（在 $product 中，长按运行当前文件）';
@@ -3634,7 +3651,9 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
   /// them names a toolchain. An entry that matches no receiver must produce no
   /// menu item, because an action that can only fail is worse than none.
   InteropTarget? _interopTargetFor(String? entryFile) {
-    if (StudioProfile.current?.interopRunner == null || entryFile == null) {
+    if (entryFile == null ||
+        (_androidSnapshotHandler == null &&
+            StudioProfile.current?.interopRunner == null)) {
       return null;
     }
     return InteropTargets.forEntryFile(entryFile);
@@ -3657,22 +3676,35 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
   /// had not exited yet.
   InteropTarget? _siblingAppFor(String? entryFile) {
     final runner = StudioProfile.current?.interopRunner;
-    if (runner == null || !runner.isSupported) return null;
+    if (_androidSnapshotHandler == null &&
+        (runner == null || !runner.isSupported)) {
+      return null;
+    }
     final target = _interopTargetFor(entryFile);
     if (target == null) return null;
-    if (InteropSiblingMemory.instance.isMissing(target.language)) return null;
+    if (_androidSnapshotHandler == null &&
+        InteropSiblingMemory.instance.isMissing(target.language)) {
+      return null;
+    }
     return target;
   }
+
+  InteropSnapshotHandler? get _androidSnapshotHandler =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+      ? widget.androidSnapshotHandler
+      : null;
 
   /// Compiles and runs the open project inside the sibling app that owns the
   /// toolchain, and reports how the dialog ended.
   ///
-  /// A missing app is not a dialog result but a decision for the caller: the
-  /// caller may run the project on its own path instead. The install hint is
-  /// shown here so the user learns why the app it expected did not start.
-  Future<InteropRunOutcome?> _runInSiblingApp() async {
+  /// Legacy missing-app results allow the caller's existing local fallback.
+  /// A configured Android host owns the whole gesture and does not fall back.
+  /// Both routes show the reported install hint when nothing was installed.
+  Future<InteropRunOutcome?> _runInSiblingApp({String? entryOverride}) async {
     final runner = StudioProfile.current?.interopRunner;
-    if (runner == null) return null;
+    final snapshotHandler = _androidSnapshotHandler;
+    if (runner == null && snapshotHandler == null) return null;
+    if (_leaving) return null;
     if (_runningProject ||
         _runningFileTool ||
         _debugger.busy ||
@@ -3690,17 +3722,20 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
       _showSnack('项目文件夹已不可用（$projectPath）');
       return null;
     }
-    // The payload is built from disk, so an unsaved buffer would compile bytes
-    // the user cannot see. Refuse instead of guessing which version to run.
-    final unsaved = _editor.files
-        .where((open) => p.equals(open.projectRootPath, projectPath))
-        .where((open) => open.dirty)
-        .toList();
-    if (unsaved.isNotEmpty) {
-      _showSnack('请先保存 ${unsaved.length} 个未保存的文件');
-      return null;
+    if (snapshotHandler == null) {
+      // The legacy payload is built from disk, so refuse unsaved buffers.
+      final unsaved = _editor.files
+          .where((open) => p.equals(open.projectRootPath, projectPath))
+          .where((open) => open.dirty)
+          .toList();
+      if (unsaved.isNotEmpty) {
+        _showSnack('请先保存 ${unsaved.length} 个未保存的文件');
+        return null;
+      }
     }
-    final entry = _entryFileOf(projectPath);
+    final entry = snapshotHandler != null && entryOverride != null
+        ? entryOverride
+        : _entryFileOf(projectPath);
     final target = _interopTargetFor(entry);
     if (entry == null || target == null) {
       _showSnack('没有支持该项目入口的配套应用');
@@ -3709,13 +3744,39 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
     // An explicit request from the menu runs even without a probe: probing
     // would pull the sibling app to the foreground and get the real start
     // refused with error 201. A missing app is reported by the start itself.
-    final outcome = await showInteropRunDialog(
-      context: context,
-      projectRoot: projectPath,
-      language: target.language,
-      entryFile: entry,
-      runner: runner,
-    );
+    final InteropRunOutcome? outcome;
+    if (snapshotHandler != null) {
+      // Capture every selected-project overlay before the first await. The
+      // immutable bytes stay tied to this gesture when later edits/tabs change.
+      setState(() => _runningProject = true);
+      try {
+        final snapshot = captureInteropProjectSnapshot(
+          projectRoot: projectPath,
+          entry: entry,
+          openFiles: _editor.files,
+        );
+        outcome = await snapshotHandler(
+          context: context,
+          snapshot: snapshot,
+          language: target.language,
+        );
+      } on Object catch (error) {
+        final message = String.fromCharCodes(error.toString().runes.take(512));
+        _showSnack('跨应用运行失败：$message');
+        return null;
+      } finally {
+        // This latch covers the editor gesture, not native lease ownership.
+        if (mounted) setState(() => _runningProject = false);
+      }
+    } else {
+      outcome = await showInteropRunDialog(
+        context: context,
+        projectRoot: projectPath,
+        language: target.language,
+        entryFile: entry,
+        runner: runner,
+      );
+    }
     if (!mounted || outcome == null) return null;
     if (outcome.appMissing) {
       _showSnack(outcome.diagnostic ?? '配套应用未安装，无法在本机编译运行。');
