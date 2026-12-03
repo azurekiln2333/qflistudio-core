@@ -86,3 +86,38 @@ Preserved portable Trellis and inert source history, committed permanent interop
 ### Status
 
 [OK] **Completed**
+
+
+## Session 4: Accept rollout and timeline; start shared toolchain implementation
+<!-- trellis-session: v=2 fp=7c178785c19756d7 -->
+
+**Date**: 2026-12-03
+**Task**: Accept rollout and timeline; start shared toolchain implementation
+**Branch**: `main`
+
+### Summary
+
+Rollout and timeline merged with all nine hosted jobs green on each exact merge. Timeline archived; rollout final repository inventory remains open while CLI and S3 implement independently.
+
+### Main Changes
+
+- Deliver three user READMEs, factual copy and comfortable shared timeline.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `c2c3dd7` | fix(ui): report observed states and preserve model selections |
+| `f1e3b5d` | feat(timeline): show answers and group process details |
+
+### Testing
+
+- [OK] Rollout main: 47020136986 and 47020136800 success; timeline main: 47024815820 and 47024815892 success.
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- Review and validate Core S3 and Next-owned CLI, then retire remaining feature refs and recycle worktrees.
