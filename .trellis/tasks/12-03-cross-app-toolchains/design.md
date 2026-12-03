@@ -16,13 +16,14 @@ Adds no wire value, capability fact or device claim.
 
 | Owner | Responsibility |
 | --- | --- |
-| Core | Capability codec, eleven-product identity catalog, Android JSONL caller, shared OHOS receiver over injected ports, JSON formatter hook and tool slot, sync/provenance, hosted Dart and ArkTS tests. |
-| Next | Discovery, installed snapshot and lease, Android supervision, Want/channel adapter, caller mailbox/deadline. |
+| Core | Capability codec, eleven-product identity catalog, Android JSONL caller, immutable editor-buffer capture/input/callback, shared OHOS receiver over injected ports, JSON formatter hook and tool slot, sync/provenance, hosted Dart and ArkTS tests. |
+| Next | Discovery, installed snapshot and lease, filesystem snapshot materialization/verification/cleanup, Android supervision, Want/channel adapter, caller mailbox/deadline. |
 | Language | Runtime adapter, packaging, capability inputs, real Ability/manifest. |
 | Release | Signing and promotion. |
 
 Untouched: `lib/services/process_supervisor.dart`, `lib/harness/**`, `lib/git/**`,
-`lib/editor/terminal_pane.dart`. No Core project-snapshot owner.
+`lib/editor/terminal_pane.dart`. Core captures encoded editor overlays before any
+asynchronous handoff; Next owns the complete disk snapshot and its cleanup lease.
 
 ## 2. Chunk map
 
