@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 3
-- **Last Active**: 2026-11-27
+- **Total Sessions**: 4
+- **Last Active**: 2026-12-03
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~88 | Active |
+| `journal-1.md` | ~123 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 4 | 2026-12-03 | Accept rollout and timeline; start shared toolchain implementation | `c2c3dd7`, `f1e3b5d` | `main` |
 | 3 | 2026-11-27 | Prepare reviewed core migration candidate under publication hold | `beb333361484486306e48f66336d8d9a88075df6`, `9c70b5067a7347c3d5992686c24e56ef2d007151` | `main` |
 | 2 | 2026-11-27 | Preserve core migration source and portable progress | `476a30acee21dc486ee2849dd8064a7be665e4d5` | `main` |
 | 1 | 2026-10-12 | Terminal soft-keyboard Return and tap fix | `69d3fe1`, `a09c973` | `main` |
