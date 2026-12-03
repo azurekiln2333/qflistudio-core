@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../i18n/agent_ui_localizations.dart';
 import '../../shell/workbench_agent_pane.dart';
 import '../../chat/composer_draft.dart';
 import '../../chat/composer_state.dart';
@@ -303,7 +304,7 @@ class EditorAgentPane extends StatelessWidget {
                 Icon(Icons.error_outline, color: scheme.error),
                 const SizedBox(height: 8),
                 Text(
-                  'Agent 暂时不可用，请检查网络后重试。',
+                  context.agentUi.agentLoadFailed,
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodySmall,
                 ),
@@ -312,7 +313,7 @@ class EditorAgentPane extends StatelessWidget {
                   FilledButton.tonal(
                     key: const ValueKey('editor-agent-retry'),
                     onPressed: onRetry,
-                    child: const Text('重试'),
+                    child: Text(context.agentUi.agentRetry),
                   ),
               ],
             ),

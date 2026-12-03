@@ -10,9 +10,11 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show Locale;
 import 'package:path/path.dart' as p;
 
 import '../agent_ui/models/agent_conversation_event.dart' as conversation;
+import '../i18n/studio_localizations.dart';
 import '../interop/interop_runner.dart';
 import '../services/api_client.dart';
 import '../services/file_backup.dart';
@@ -78,6 +80,25 @@ class AgentModelOption {
   final int? contextWindowTokens;
 
   bool get supportsReasoning => reasoningEfforts.isNotEmpty;
+}
+
+/// Catalog status is independent of usable choices from settings.
+enum AgentModelListStatus { ready, empty, failed, signInRequired }
+
+/// Where a null explicit selection gets its model.
+enum AgentModelDefaultSource { unknown, settings, server }
+
+class AgentModelListResult {
+  const AgentModelListResult({required this.models, required this.status});
+
+  final List<AgentModelOption> models;
+  final AgentModelListStatus status;
+}
+
+/// Optional status-aware API. Existing AgentRuntime implementations stay valid.
+abstract class AgentModelListLoader {
+  AgentModelDefaultSource get modelDefaultSource;
+  Future<AgentModelListResult> loadModelList();
 }
 
 /// 技能索引条目；正文只在模型调用 `use_skill` 时取。
@@ -250,7 +271,14 @@ class AgentErrorInfo {
     this.detail = '',
     this.host = '',
     this.phase = AgentErrorPhase.other,
-  });
+    String Function(Locale locale)? detailFormatter,
+  }) : _detailFormatter = detailFormatter;
+
+  final String Function(Locale locale)? _detailFormatter;
+
+  /// Formats safe structured details at the active host's display boundary.
+  String detailForLocale(Locale locale) =>
+      _detailFormatter?.call(locale) ?? detail;
 
   final AgentErrorKind kind;
 
@@ -388,6 +416,41 @@ abstract class AgentRuntime {
   /// 只连接 API 服务器，不连接任何其他主机。返回多行文本，可直接显示。
   /// 由 pi-B 在第四轮实现；基线是占位，返回空文本。
   Future<String> diagnoseConnection();
+}
+
+/// Loads catalog status without inferring success from fallback choices.
+extension AgentRuntimeModelListing on AgentRuntime {
+  AgentModelDefaultSource get modelDefaultSource {
+    if (this case final AgentModelListLoader loader) {
+      return loader.modelDefaultSource;
+    }
+    return AgentModelDefaultSource.unknown;
+  }
+
+  Future<AgentModelListResult> loadModelList() async {
+    if (this case final AgentModelListLoader loader) {
+      return loader.loadModelList();
+    }
+    try {
+      final options = await models();
+      return AgentModelListResult(
+        models: options,
+        status: options.isEmpty
+            ? AgentModelListStatus.empty
+            : AgentModelListStatus.ready,
+      );
+    } on AgentLoginRequired {
+      return const AgentModelListResult(
+        models: [],
+        status: AgentModelListStatus.signInRequired,
+      );
+    } on Object {
+      return const AgentModelListResult(
+        models: [],
+        status: AgentModelListStatus.failed,
+      );
+    }
+  }
 }
 
 /// 基于 [VibeCodingController] 的会话实现。
@@ -551,6 +614,9 @@ class VibeAgentFacade extends AgentFacade {
   @override
   String? get lastError => _controller.lastError;
 
+  ApiException? _observedApiError;
+  AgentErrorInfo? _observedErrorInfo;
+
   @override
   AgentContextUsage get contextUsage {
     final usage = _controller.contextUsage;
@@ -561,19 +627,27 @@ class VibeAgentFacade extends AgentFacade {
 
   @override
   AgentErrorInfo? get lastErrorInfo {
-    final api = _controller.lastApiError;
+    if (_observedErrorInfo case final info?) return info;
     final message = _controller.lastError;
-    if (api == null) {
-      if (message == null) return null;
-      return AgentErrorInfo(kind: _kindOfMessage(message), detail: message);
-    }
+    if (message == null) return null;
+    return AgentErrorInfo(kind: _kindOfMessage(message), detail: message);
+  }
+
+  static AgentErrorInfo _describeError(ApiException api, DateTime observedAt) {
     final phase = _phaseOf(api.details['phase']);
+    String describe(Locale locale) => _errorDetail(
+      api,
+      phase: phase,
+      observedAt: observedAt,
+      labels: StudioLocalizations(StudioLocalizations.resolveLocale(locale)),
+    );
     return AgentErrorInfo(
       kind: _kindOf(api),
       statusCode: api.statusCode,
       host: _hostOf(api.details),
       phase: phase,
-      detail: _errorDetail(api, phase: phase),
+      detail: describe(const Locale('zh', 'CN')),
+      detailFormatter: phase == AgentErrorPhase.connect ? describe : null,
     );
   }
 
@@ -583,41 +657,72 @@ class VibeAgentFacade extends AgentFacade {
   static String _errorDetail(
     ApiException error, {
     required AgentErrorPhase phase,
+    required StudioLocalizations labels,
+    required DateTime observedAt,
   }) {
     final details = error.details;
     if (details['phase'] is! String) return error.message;
+    final english = labels.isEnglish;
+    final traditional = labels.isTraditionalChinese;
+    String label(String simplified, String taiwan, String en) => english
+        ? en
+        : traditional
+        ? taiwan
+        : simplified;
     final lines = <String>[];
     final method = details['method'];
     final path = details['path'];
     if (method is String && path is String) {
-      lines.add('请求：$method $path');
+      lines.add('${label('请求：', '請求：', 'Request: ')}$method $path');
     }
     final host = _hostOf(details);
-    if (host.isNotEmpty) lines.add('服务器：$host');
-    lines.add('失败步骤：${_phaseLabel(phase)}');
+    if (host.isNotEmpty) {
+      lines.add('${label('服务器：', '伺服器：', 'Server: ')}$host');
+    }
+    final phaseLabel = phase == AgentErrorPhase.connect
+        ? label('TCP 连接', 'TCP 連線', 'TCP connection')
+        : _phaseLabel(phase);
+    lines.add('${label('失败步骤：', '失敗步驟：', 'Failed stage: ')}$phaseLabel');
     final statusCode = details['statusCode'];
-    if (statusCode is int) lines.add('状态码：$statusCode');
+    if (statusCode is int) {
+      lines.add('${label('状态码：', '狀態碼：', 'Status code: ')}$statusCode');
+    }
     final exception = details['exception'];
     if (exception is String && exception.isNotEmpty) {
-      lines.add('异常：$exception');
+      lines.add('${label('异常：', '例外：', 'Exception: ')}$exception');
     }
     final osMessage = details['osMessage'];
     if (osMessage is String && osMessage.isNotEmpty) {
-      lines.add('系统信息：$osMessage');
+      lines.add('${label('系统信息：', '系統資訊：', 'System message: ')}$osMessage');
     }
     final serverError = details['serverError'];
     if (serverError is String && serverError.isNotEmpty) {
-      lines.add('服务端信息：$serverError');
+      lines.add('${label('服务端信息：', '伺服器資訊：', 'Server message: ')}$serverError');
     }
     final elapsed = details['elapsedMs'];
-    if (elapsed is int && elapsed >= 0) lines.add('用时：${_seconds(elapsed)}');
-    lines.add('设备时间：${_deviceTime(DateTime.now())}');
+    if (elapsed is int && elapsed >= 0) {
+      final duration = english
+          ? elapsed < 1000
+                ? '$elapsed ms'
+                : '${(elapsed / 1000).toStringAsFixed(1)} s'
+          : _seconds(elapsed);
+      lines.add('${label('用时：', '耗時：', 'Elapsed: ')}$duration');
+    }
+    lines.add(
+      '${label('设备时间：', '裝置時間：', 'Device time: ')}${_deviceTime(observedAt)}',
+    );
     final requestId = details['requestId'];
     if (requestId is String && requestId.isNotEmpty) {
-      lines.add('请求 ID：$requestId');
+      lines.add('${label('请求 ID：', '請求 ID：', 'Request ID: ')}$requestId');
     }
-    final advice = _advice(phase, osMessage is String ? osMessage : '');
-    if (advice.isNotEmpty) lines.add('建议：$advice');
+    final advice = _advice(
+      phase,
+      osMessage is String ? osMessage : '',
+      labels: labels,
+    );
+    if (advice.isNotEmpty) {
+      lines.add('${label('建议：', '建議：', 'Advice: ')}$advice');
+    }
     return lines.join('\n');
   }
 
@@ -650,13 +755,23 @@ class VibeAgentFacade extends AgentFacade {
   };
 
   /// 下一步该做什么。TLS 失败只在证书过期或尚未生效时提设备时间。
-  static String _advice(AgentErrorPhase phase, String osMessage) {
+  static String _advice(
+    AgentErrorPhase phase,
+    String osMessage, {
+    required StudioLocalizations labels,
+  }) {
     final text = osMessage.toLowerCase();
     switch (phase) {
       case AgentErrorPhase.dns:
         return '域名解析失败，检查网络和 DNS 设置，或换一个网络试试';
       case AgentErrorPhase.connect:
-        return '连不上服务器的端口，可能被网络拦截，换一个网络试试';
+        if (labels.isEnglish) {
+          return 'TCP connection failed. Check the server address, port and network.';
+        }
+        if (labels.isTraditionalChinese) {
+          return 'TCP 連線失敗，請檢查伺服器位址、連接埠和網路';
+        }
+        return 'TCP 连接失败，请检查服务器地址、端口和网络';
       case AgentErrorPhase.tls:
         if (text.contains('expired') || text.contains('not yet valid')) {
           return '服务器证书已过期或尚未生效，检查设备时间';
@@ -1114,6 +1229,13 @@ class VibeAgentFacade extends AgentFacade {
   /// 把控制器状态搬到视图层，并在本轮结束时落盘。
   void _sync() {
     if (_disposed) return;
+    final api = _controller.lastApiError;
+    if (!identical(api, _observedApiError)) {
+      _observedApiError = api;
+      _observedErrorInfo = api == null
+          ? null
+          : _describeError(api, DateTime.now());
+    }
     final source = _controller.messages;
     _projectMessages(source);
     final phase = _controller.phase;
@@ -1290,7 +1412,7 @@ class VibeAgentFacade extends AgentFacade {
 /// 一个会话一个实例，按 `sessionId` 复用。切换会话只是换一个实例显示，
 /// 不会停掉原来那个。空闲且已读的实例超过 [maxIdleFacades] 时销毁最久未用的；
 /// 运行中的永不销毁。
-class VibeAgentRuntime implements AgentRuntime {
+class VibeAgentRuntime implements AgentRuntime, AgentModelListLoader {
   VibeAgentRuntime({
     required ApiClient api,
     required String? Function() tokenProvider,
@@ -1367,6 +1489,13 @@ class VibeAgentRuntime implements AgentRuntime {
 
   List<AgentModelOption>? _memoryModels;
   DateTime? _memoryModelsAt;
+  int _modelListGeneration = 0;
+  int _modelListAccountGeneration = 0;
+
+  // Session identity stays in memory only; it is never serialized in the cache.
+  String? _modelListToken;
+  bool _readDiskModels = true;
+  Future<void> _modelCacheWrites = Future<void>.value();
 
   /// agent 文件变更事件。广播流：没有监听方时也不会卡住。
   final StreamController<AgentFileChange> _fileChanges =
@@ -1449,11 +1578,70 @@ class VibeAgentRuntime implements AgentRuntime {
   }
 
   @override
+  AgentModelDefaultSource get modelDefaultSource =>
+      _endpointProvider?.call().route == AiRoute.direct
+      ? AgentModelDefaultSource.settings
+      : AgentModelDefaultSource.server;
+
+  @override
   Future<List<AgentModelOption>> models() async {
     final token = _tokenProvider();
-    if (token == null || token.isEmpty) throw const AgentLoginRequired();
-    final cached = await _readModelsCache();
-    if (cached != null) return cached;
+    if (token == null || token.isEmpty) {
+      _beginModelList(token);
+      throw const AgentLoginRequired();
+    }
+    return (await _loadModelList(token)).models;
+  }
+
+  @override
+  Future<AgentModelListResult> loadModelList() async {
+    final token = _tokenProvider();
+    if (token == null || token.isEmpty) {
+      _beginModelList(token);
+      return const AgentModelListResult(
+        models: [],
+        status: AgentModelListStatus.signInRequired,
+      );
+    }
+    return _loadModelList(token);
+  }
+
+  int _beginModelList(String? token) {
+    if (_modelListToken != token) {
+      _modelListAccountGeneration++;
+      if (_modelListToken != null) {
+        _memoryModels = null;
+        _memoryModelsAt = null;
+        _readDiskModels = false;
+      }
+      _modelListToken = token;
+    }
+    return ++_modelListGeneration;
+  }
+
+  Future<AgentModelListResult> _loadModelList(String token) async {
+    final generation = _beginModelList(token);
+    final accountGeneration = _modelListAccountGeneration;
+    bool isAccountCurrent() =>
+        accountGeneration == _modelListAccountGeneration &&
+        _modelListToken == token &&
+        _tokenProvider() == token;
+    bool isCurrent() =>
+        generation == _modelListGeneration && isAccountCurrent();
+    final cached = await _readModelsCache(isAccountCurrent);
+    if (cached != null && isAccountCurrent()) {
+      return AgentModelListResult(
+        models: cached,
+        status: AgentModelListStatus.ready,
+      );
+    }
+    if (!isAccountCurrent()) {
+      return const AgentModelListResult(
+        models: [],
+        status: AgentModelListStatus.failed,
+      );
+    }
+    var status = AgentModelListStatus.empty;
     try {
       final list = await _api.aiModels(
         token: token,
@@ -1469,15 +1657,26 @@ class VibeAgentRuntime implements AgentRuntime {
               contextWindowTokens: model.contextWindowTokens,
             ),
         ];
-        await _writeModelsCache(options);
-        return options;
+        await _writeModelsCache(options, isCurrent);
+        return AgentModelListResult(
+          models: options,
+          status: AgentModelListStatus.ready,
+        );
       }
-    } on Object {
-      // 目录接口不可用时退回设置里的单个模型，不让选择器变成硬错误。
+    } on Object catch (error) {
+      status =
+          error is AgentLoginRequired ||
+              (error is ApiException && error.statusCode == 401)
+          ? AgentModelListStatus.signInRequired
+          : AgentModelListStatus.failed;
     }
     final fallback = _configuredModel?.call().trim() ?? '';
-    if (fallback.isEmpty) return const [];
-    return [AgentModelOption(id: fallback, label: fallback)];
+    return AgentModelListResult(
+      models: fallback.isEmpty
+          ? const []
+          : [AgentModelOption(id: fallback, label: fallback)],
+      status: status,
+    );
   }
 
   @override
@@ -1663,18 +1862,28 @@ class VibeAgentRuntime implements AgentRuntime {
   }
 
   /// 缓存顺次：内存，盘，都不新鲜返回 null。
-  Future<List<AgentModelOption>?> _readModelsCache() async {
+  Future<List<AgentModelOption>?> _readModelsCache(
+    bool Function() isCurrent,
+  ) async {
+    if (!isCurrent()) return null;
     final now = DateTime.now();
     final at = _memoryModelsAt;
     final memory = _memoryModels;
+    if (!isCurrent()) return null;
     if (memory != null && at != null && now.difference(at) < _modelsTtl) {
       return memory;
     }
+    if (!isCurrent()) return null;
     final file = _modelsCacheFile;
-    if (file == null) return null;
+    if (file == null || !_readDiskModels) return null;
     try {
+      await _modelCacheWrites;
+      if (!isCurrent() || !_readDiskModels) return null;
       if (!await file.exists()) return null;
-      final decoded = jsonDecode(await file.readAsString());
+      if (!isCurrent() || !_readDiskModels) return null;
+      final contents = await file.readAsString();
+      if (!isCurrent() || !_readDiskModels) return null;
+      final decoded = jsonDecode(contents);
       if (decoded is! Map) return null;
       final fetched = DateTime.tryParse('${decoded['fetchedAt'] ?? ''}');
       if (fetched == null || now.difference(fetched) >= _modelsTtl) return null;
@@ -1703,7 +1912,7 @@ class VibeAgentRuntime implements AgentRuntime {
           ),
         );
       }
-      if (models.isEmpty) return null;
+      if (models.isEmpty || !isCurrent() || !_readDiskModels) return null;
       _memoryModels = models;
       _memoryModelsAt = fetched;
       return models;
@@ -1713,16 +1922,21 @@ class VibeAgentRuntime implements AgentRuntime {
     }
   }
 
-  Future<void> _writeModelsCache(List<AgentModelOption> models) async {
-    final now = DateTime.now();
-    _memoryModels = models;
-    _memoryModelsAt = now;
+  Future<void> _writeModelsCache(
+    List<AgentModelOption> models,
+    bool Function() isCurrent,
+  ) async {
     final file = _modelsCacheFile;
-    if (file == null) return;
-    try {
-      await file.parent.create(recursive: true);
-      await file.writeAsString(
-        jsonEncode({
+    final write = _modelCacheWrites.then<void>((_) async {
+      if (!isCurrent()) return;
+      final now = DateTime.now();
+      _memoryModels = models;
+      _memoryModelsAt = now;
+      if (file == null) return;
+      try {
+        await file.parent.create(recursive: true);
+        if (!isCurrent()) return;
+        final contents = jsonEncode({
           'fetchedAt': now.toIso8601String(),
           'models': [
             for (final model in models)
@@ -1734,11 +1948,16 @@ class VibeAgentRuntime implements AgentRuntime {
                   'contextWindowTokens': model.contextWindowTokens,
               },
           ],
-        }),
-        flush: true,
-      );
-    } on Object {
-      // 写缓存失败不影响本次结果。
-    }
+        });
+        if (!isCurrent()) return;
+        // No await between the final account fence and the asynchronous write.
+        await file.writeAsString(contents, flush: true);
+        if (isCurrent()) _readDiskModels = true;
+      } on Object {
+        // 写缓存失败不影响本次结果。
+      }
+    });
+    _modelCacheWrites = write;
+    await write;
   }
 }

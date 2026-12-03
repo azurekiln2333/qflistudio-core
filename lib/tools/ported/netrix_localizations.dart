@@ -127,6 +127,20 @@ class NetrixLocalizations {
   String category(String key) => _text('category_$key');
   String get genericError => _text('genericError');
 
+  /// Resolves result metadata while retaining the direct caller's fallback.
+  String resultSummary(
+    String key,
+    Map<String, String> arguments, {
+    required String fallback,
+  }) {
+    var text = _text(key);
+    if (text == key) return fallback;
+    for (final entry in arguments.entries) {
+      text = text.replaceAll('{${entry.key}}', entry.value);
+    }
+    return text;
+  }
+
   String errorMessage(Object error) {
     if (error is! ToolException) return genericError;
     final String message = error.message;
@@ -170,6 +184,11 @@ class NetrixLocalizations {
       'category_text': '文本与编码',
       'category_local': '本机网络',
       'genericError': '操作失败，请检查输入后重试。',
+      'jwtDecodedSignatureUnchecked': '已解码 Header 和 Payload。签名未校验。',
+      'jwtNoSignatureSegment': '签名段为空。',
+      'tlsInspectionMode': '证书读取模式：接受校验失败的证书。',
+      'portReferenceMatch': '本地端口表：{port} → {service}',
+      'portReferenceMissing': '本地参考表没有收录此端口',
       'error_ipv4_segments': 'IPv4 地址必须包含四段。',
       'error_ipv4_prefix': 'IPv4 前缀必须是 0-32。',
       'error_cidr_format': 'CIDR 格式应为 192.168.1.0/24。',
@@ -246,7 +265,7 @@ class NetrixLocalizations {
       'localNetworkSubtitle': '按网卡显示当前设备可见的 IP 地址',
       'refreshLocalNetwork': '刷新本机地址',
       'loadingLocalAddress': '正在读取本机地址',
-      'failedLocalAddress': '暂时无法读取本机地址',
+      'failedLocalAddress': '无法读取本机地址',
       'noAvailableAddress': '未发现可用网络地址',
       'noAddress': '未发现',
       'ipv4': 'IPv4',
@@ -270,6 +289,14 @@ class NetrixLocalizations {
       'category_text': 'Text & encoding',
       'category_local': 'Local network',
       'genericError': 'The operation failed. Check the input and try again.',
+      'jwtDecodedSignatureUnchecked':
+          'Header and payload decoded. Signature not verified.',
+      'jwtNoSignatureSegment': 'The signature segment is empty.',
+      'tlsInspectionMode':
+          'Inspection mode accepts certificates that fail validation.',
+      'portReferenceMatch': 'Local port table: {port} → {service}',
+      'portReferenceMissing':
+          'This port is not listed in the local reference table.',
       'error_ipv4_segments': 'An IPv4 address must contain four segments.',
       'error_ipv4_prefix': 'The IPv4 prefix must be between 0 and 32.',
       'error_cidr_format': 'CIDR must look like 192.168.1.0/24.',
@@ -577,6 +604,11 @@ class NetrixLocalizations {
       'category_text': '文字與編碼',
       'category_local': '本機網路',
       'genericError': '操作失敗，請檢查輸入後再試。',
+      'jwtDecodedSignatureUnchecked': '已解碼 Header 和 Payload。簽章未驗證。',
+      'jwtNoSignatureSegment': '簽章區段為空。',
+      'tlsInspectionMode': '憑證讀取模式：接受驗證失敗的憑證。',
+      'portReferenceMatch': '本機連接埠表：{port} → {service}',
+      'portReferenceMissing': '本機參考表未收錄此連接埠',
       'error_ipv4_segments': 'IPv4 位址必須包含四段。',
       'error_ipv4_prefix': 'IPv4 前綴必須介於 0 到 32。',
       'error_cidr_format': 'CIDR 格式應為 192.168.1.0/24。',
@@ -653,7 +685,7 @@ class NetrixLocalizations {
       'localNetworkSubtitle': '按網路介面顯示目前裝置可見的 IP 位址',
       'refreshLocalNetwork': '重新整理本機位址',
       'loadingLocalAddress': '正在讀取本機位址',
-      'failedLocalAddress': '暫時無法讀取本機位址',
+      'failedLocalAddress': '無法讀取本機位址',
       'noAvailableAddress': '找不到可用的網路位址',
       'noAddress': '未找到',
       'ipv4': 'IPv4',

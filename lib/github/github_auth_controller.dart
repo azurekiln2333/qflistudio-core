@@ -50,6 +50,7 @@ class GitHubAuthController extends ChangeNotifier {
   GitHubAccount? _account;
   GitHubDeviceAuthorization? _deviceAuthorization;
   String? _errorMessage;
+  int? _errorStatusCode;
   String? _accessToken;
   String? _credentialUsername;
   bool _isBusy = false;
@@ -74,6 +75,9 @@ class GitHubAuthController extends ChangeNotifier {
   GitHubAccount? get account => _account;
   GitHubDeviceAuthorization? get deviceAuthorization => _deviceAuthorization;
   String? get errorMessage => _errorMessage;
+
+  /// HTTP status for the current typed API error, when one is available.
+  int? get errorStatusCode => _errorStatusCode;
   bool get isBusy => _isBusy;
   bool get isLoadingRepositories => _isLoadingRepositories;
   bool get hasMoreRepositories => _hasMoreRepositories;
@@ -118,7 +122,7 @@ class GitHubAuthController extends ChangeNotifier {
       if (token == null || token.isEmpty) {
         _clearIdentity(keepStatus: true);
         _status = GitHubAuthStatus.signedOut;
-        _errorMessage = null;
+        _clearError();
         _notify();
         return;
       }
@@ -133,7 +137,7 @@ class GitHubAuthController extends ChangeNotifier {
       if (!_isCurrent(generation)) return;
       _clearIdentity(keepStatus: true);
       _status = GitHubAuthStatus.error;
-      _errorMessage = _safeError(error);
+      _recordError(error);
       _notify();
     } finally {
       if (_isCurrent(generation)) _setBusy(false);
@@ -147,12 +151,14 @@ class GitHubAuthController extends ChangeNotifier {
       _status = GitHubAuthStatus.error;
       _errorMessage =
           'GitHub OAuth 尚未配置客户端 ID；请联系发布方配置 QFLI_GITHUB_CLIENT_ID，或使用 PAT。';
+      _errorStatusCode = null;
       _notify();
       return;
     }
     if (!_credentialStore.isAvailable) {
       _status = GitHubAuthStatus.error;
       _errorMessage = '此平台没有可用的 GitHub 安全存储，无法安全登录。';
+      _errorStatusCode = null;
       _notify();
       return;
     }
@@ -169,7 +175,7 @@ class GitHubAuthController extends ChangeNotifier {
         pollingInterval: privateDevice.pollingInterval,
       );
       _status = GitHubAuthStatus.awaitingDeviceAuthorization;
-      _errorMessage = null;
+      _clearError();
       _notify();
 
       // Browser failure does not invalidate the device grant. The picker keeps
@@ -210,13 +216,13 @@ class GitHubAuthController extends ChangeNotifier {
             );
             return;
           case GitHubTokenPollStatus.denied:
-            _setAuthFailure(generation, '用户拒绝了 GitHub OAuth 授权。');
+            _setAuthFailureMessage(generation, '用户拒绝了 GitHub OAuth 授权。');
             return;
           case GitHubTokenPollStatus.expired:
-            _setAuthFailure(generation, 'GitHub OAuth 授权码已过期，请重新开始。');
+            _setAuthFailureMessage(generation, 'GitHub OAuth 授权码已过期，请重新开始。');
             return;
           case GitHubTokenPollStatus.failed:
-            _setAuthFailure(
+            _setAuthFailureMessage(
               generation,
               poll.message ?? 'GitHub OAuth 授权失败，请重试。',
             );
@@ -224,11 +230,11 @@ class GitHubAuthController extends ChangeNotifier {
         }
       }
       if (_isCurrent(generation)) {
-        _setAuthFailure(generation, 'GitHub OAuth 授权超时，请重新开始。');
+        _setAuthFailureMessage(generation, 'GitHub OAuth 授权超时，请重新开始。');
       }
     } on Object catch (error) {
       if (_isCurrent(generation)) {
-        _setAuthFailure(generation, _safeError(error));
+        _setAuthFailure(generation, error);
       }
     } finally {
       if (_isCurrent(generation)) _setBusy(false);
@@ -248,7 +254,7 @@ class GitHubAuthController extends ChangeNotifier {
     _authMethod = null;
     _deviceAuthorization = null;
     _status = GitHubAuthStatus.signedOut;
-    _errorMessage = null;
+    _clearError();
     _isBusy = false;
     _clearRepositories();
     _notify();
@@ -262,12 +268,14 @@ class GitHubAuthController extends ChangeNotifier {
     if (token.isEmpty) {
       _status = GitHubAuthStatus.error;
       _errorMessage = '请输入 GitHub Personal Access Token。';
+      _errorStatusCode = null;
       _notify();
       return;
     }
     if (!_credentialStore.isAvailable) {
       _status = GitHubAuthStatus.error;
       _errorMessage = '此平台没有可用的 GitHub 安全存储，无法安全登录。';
+      _errorStatusCode = null;
       _notify();
       return;
     }
@@ -284,7 +292,7 @@ class GitHubAuthController extends ChangeNotifier {
     } on Object catch (error) {
       if (_isCurrent(generation)) {
         _clearIdentity(keepStatus: true);
-        _setAuthFailure(generation, _safeError(error));
+        _setAuthFailure(generation, error);
       }
     } finally {
       if (_isCurrent(generation)) _setBusy(false);
@@ -329,7 +337,7 @@ class GitHubAuthController extends ChangeNotifier {
     _hasConnection = true;
     _authMethod = method;
     _status = GitHubAuthStatus.authenticated;
-    _errorMessage = null;
+    _clearError();
     _deviceAuthorization = null;
     _clearRepositories();
     _notify();
@@ -349,7 +357,7 @@ class GitHubAuthController extends ChangeNotifier {
     _account = null;
     _authMethod = null;
     _deviceAuthorization = null;
-    _errorMessage = null;
+    _clearError();
     _status = GitHubAuthStatus.signedOut;
     _clearRepositories();
     _notify();
@@ -360,7 +368,7 @@ class GitHubAuthController extends ChangeNotifier {
     } on Object catch (error) {
       if (_disposed || !_isCurrent(generation)) return;
       _status = GitHubAuthStatus.error;
-      _errorMessage = _safeError(error);
+      _recordError(error);
       _notify();
     }
   }
@@ -371,7 +379,7 @@ class GitHubAuthController extends ChangeNotifier {
     final authGeneration = _generation;
     final repoGeneration = ++_repositoryGeneration;
     _isLoadingRepositories = true;
-    _errorMessage = null;
+    _clearError();
     _hasMoreRepositories = false;
     _nextPageUri = null;
     _repositoryPage = 0;
@@ -387,7 +395,7 @@ class GitHubAuthController extends ChangeNotifier {
       _repositoryPage = 1;
     } on Object catch (error) {
       if (!_isRepositoryRequestCurrent(authGeneration, repoGeneration)) return;
-      _errorMessage = _safeError(error);
+      _recordError(error);
     } finally {
       if (_isRepositoryRequestCurrent(authGeneration, repoGeneration)) {
         _isLoadingRepositories = false;
@@ -420,9 +428,10 @@ class GitHubAuthController extends ChangeNotifier {
       _nextPageUri = page.nextPageUri;
       _hasMoreRepositories = _nextPageUri != null;
       _repositoryPage++;
+      _clearError();
     } on Object catch (error) {
       if (!_isRepositoryRequestCurrent(authGeneration, repoGeneration)) return;
-      _errorMessage = _safeError(error);
+      _recordError(error);
     } finally {
       if (_isRepositoryRequestCurrent(authGeneration, repoGeneration)) {
         _isLoadingRepositories = false;
@@ -512,7 +521,7 @@ class GitHubAuthController extends ChangeNotifier {
     _account = null;
     _authMethod = null;
     _deviceAuthorization = null;
-    _errorMessage = null;
+    _clearError();
     if (!keepStatus) _status = GitHubAuthStatus.signedOut;
     _clearRepositories();
   }
@@ -534,13 +543,33 @@ class GitHubAuthController extends ChangeNotifier {
     _notify();
   }
 
-  void _setAuthFailure(int generation, String message) {
+  void _setAuthFailure(int generation, Object error) {
+    if (!_isCurrent(generation)) return;
+    _clearIdentity(keepStatus: true);
+    _isBusy = false;
+    _status = GitHubAuthStatus.error;
+    _recordError(error);
+    _notify();
+  }
+
+  void _setAuthFailureMessage(int generation, String message) {
     if (!_isCurrent(generation)) return;
     _clearIdentity(keepStatus: true);
     _isBusy = false;
     _status = GitHubAuthStatus.error;
     _errorMessage = message;
+    _errorStatusCode = null;
     _notify();
+  }
+
+  void _clearError() {
+    _errorMessage = null;
+    _errorStatusCode = null;
+  }
+
+  void _recordError(Object error) {
+    _errorMessage = _safeError(error);
+    _errorStatusCode = error is GitHubApiException ? error.statusCode : null;
   }
 
   String _safeError(Object error) {

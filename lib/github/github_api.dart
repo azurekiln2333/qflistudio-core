@@ -318,12 +318,15 @@ class GitHubApi {
   }
 
   GitHubApiException _statusException(int status) => switch (status) {
-    401 => const GitHubApiException('GitHub 凭据无效或已撤销，请重新登录。'),
-    403 => const GitHubApiException('GitHub 拒绝了请求；请检查授权范围或稍后重试。'),
-    404 => const GitHubApiException('GitHub API 未找到请求的资源。'),
-    429 => const GitHubApiException('GitHub 请求过于频繁，请稍后重试。'),
-    >= 500 => const GitHubApiException('GitHub 服务暂时不可用，请稍后重试。'),
-    _ => const GitHubApiException('GitHub 请求失败，请稍后重试。'),
+    401 => GitHubApiException('GitHub 凭据无效或已撤销，请重新登录。', statusCode: status),
+    403 => GitHubApiException('GitHub 拒绝了请求；请检查授权范围或稍后重试。', statusCode: status),
+    404 => GitHubApiException('GitHub API 未找到请求的资源。', statusCode: status),
+    429 => GitHubApiException('GitHub 请求过于频繁，请稍后重试。', statusCode: status),
+    >= 500 && <= 599 => GitHubApiException(
+      'GitHub HTTP $status server error. Try again.',
+      statusCode: status,
+    ),
+    _ => GitHubApiException('GitHub 请求失败，请稍后重试。', statusCode: status),
   };
 
   String _safeOAuthError(Object? error) => switch (error) {
@@ -411,9 +414,13 @@ class GitHubRepositoryPage {
 }
 
 class GitHubApiException implements Exception {
-  const GitHubApiException(this.message);
+  const GitHubApiException(this.message, {this.statusCode});
 
   final String message;
+
+  /// HTTP response status when this error came from a non-success response.
+  /// Null for transport, decoding and locally generated errors.
+  final int? statusCode;
 
   @override
   String toString() => message;

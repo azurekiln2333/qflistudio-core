@@ -870,9 +870,15 @@ class _FileExplorerState extends State<FileExplorer> {
     if (_listingFailureShown) return;
     _listingFailureShown = true;
     _listingFailurePath = path;
-    ScaffoldMessenger.maybeOf(
-      context,
-    )?.showSnackBar(SnackBar(content: Text('外部文件夹暂时读不到：${p.basename(path)}')));
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(
+          StudioLocalizations.of(
+            context,
+          ).externalFolderReadFailed(p.basename(path)),
+        ),
+      ),
+    );
   }
 
   /// 报过错的那一层恢复成功后，重新允许下一次提示。

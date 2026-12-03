@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../config/agreement_config.dart';
 import '../../config/ohos_platform.dart';
 import '../../community/models.dart';
+import '../../i18n/studio_localizations.dart';
 import '../../services/api_client.dart';
 import '../../services/ohos_safe_area.dart';
 import '../../store/auth_store.dart';
@@ -278,7 +279,7 @@ class _LoginPageState extends State<LoginPage> {
           ),
           const SizedBox(height: 8),
           Text(
-            '设备展示号码（仅供参考）',
+            StudioLocalizations.of(context).huaweiAccountPhoneLabel,
             style: Theme.of(
               context,
             ).textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),

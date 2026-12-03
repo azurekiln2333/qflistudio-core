@@ -345,9 +345,8 @@ void main() {
     await tester.tap(find.byTooltip('打开 Agent 面板'));
     await pumpFrames(tester);
 
-    InkWell stop() => tester.widget<InkWell>(
-      find.byKey(const ValueKey('quick-agent-stop')),
-    );
+    InkWell stop() =>
+        tester.widget<InkWell>(find.byKey(const ValueKey('quick-agent-stop')));
 
     expect(stop().onTap, isNull, reason: '没有会话在跑时停止不可点');
 
@@ -405,7 +404,11 @@ void main() {
   });
 
   testWidgets('栏高就是旧版的 25 dp：手机与平板都是', (tester) async {
-    expect(EditorQuickBar.height, 25, reason: '旧版 editor_opeartions_bar 就是 25 dp');
+    expect(
+      EditorQuickBar.height,
+      25,
+      reason: '旧版 editor_opeartions_bar 就是 25 dp',
+    );
     for (final size in const [Size(393, 852), Size(1280, 800)]) {
       await mount(
         tester,
@@ -434,8 +437,8 @@ void main() {
     }
   });
 
-  testWidgets('按住动作就在材质层画涟漪：浅色与深色都画', (tester) async {
-    for (final brightness in [Brightness.light, Brightness.dark]) {
+  for (final brightness in [Brightness.light, Brightness.dark]) {
+    testWidgets('按住保存时在材质层画涟漪：${brightness.name}', (tester) async {
       await mount(
         tester,
         size: const Size(393, 852),
@@ -444,11 +447,8 @@ void main() {
       );
       await expectRipple(tester, 'save', visible: true);
       expect(tester.takeException(), isNull);
-
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump();
-    }
-  });
+    });
+  }
 
   testWidgets('禁用的动作按住不画涟漪', (tester) async {
     // 没有打开文件，保存是禁用的。
@@ -492,6 +492,14 @@ Future<void> expectRipple(
   required bool visible,
 }) async {
   final slot = find.byKey(ValueKey('quick-$id'));
+  bool enabled() => tester.widget<InkWell>(slot).onTap != null;
+  // 初始文件在首帧后从磁盘读取。等保存按钮启用，再按下。
+  if (visible) {
+    for (var attempt = 0; !enabled() && attempt < 300; attempt++) {
+      await pumpFrames(tester, 1);
+    }
+  }
+  expect(enabled(), visible, reason: '$id 按下前的启用状态');
   final gesture = await tester.startGesture(tester.getCenter(slot));
   // 按住不放：分帧推进，涟漪真的淡入，而不只是刚建出来。
   for (var i = 0; i < 10; i++) {
@@ -503,7 +511,7 @@ Future<void> expectRipple(
   } else {
     expect(ink, isNot(paints..circle()), reason: '$id 禁用时没有涟漪');
   }
-  await gesture.up();
+  await gesture.cancel();
   await tester.pump();
 }
 

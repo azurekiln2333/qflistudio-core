@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 
 import '../config/agreement_config.dart';
 import '../editor/ai_panel.dart';
+import '../i18n/studio_localizations.dart';
 import '../remote_control/remote_computer_page.dart';
 import '../services/account_erasure_service.dart';
 import '../services/app_backup_service.dart';
@@ -443,8 +444,12 @@ class _SettingsPageState extends State<SettingsPage> {
                                   snapshot.data ??
                                       (snapshot.connectionState ==
                                               ConnectionState.done
-                                          ? '暂时无法读取目录'
-                                          : '正在读取…'),
+                                          ? StudioLocalizations.of(
+                                              context,
+                                            ).backupDirectoryPathUnavailable
+                                          : StudioLocalizations.of(
+                                              context,
+                                            ).backupDirectoryPathLoading),
                                 ),
                               ),
                             ),

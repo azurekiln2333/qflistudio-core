@@ -19,8 +19,9 @@ local wave; remote integration follows its cloud gate. Validation is pending.
   loadEarlier, retry, clear and applyLive(identity, events, generation: token).
 - AgentConversationTimeline(events, sessionKey, hasEarlier, loadingEarlier,
   onLoadEarlier, onOpenFile, liveTextOf, padding, trailingBuilder).
-- AgentConversationEventTile(event, initiallyExpanded, onOpenFile, fileExists,
-  liveText, trailingBuilder): ordinary messages stay visible; detail is lazy.
+- AgentConversationEventTile(event, initiallyExpanded, expanded?,
+  onExpansionChanged?, onOpenFile, fileExists, liveText, trailingBuilder): a
+  nullable controlled expansion follows the default until the user chooses.
 - HarnessSessionViewHost.openView(sessionId) returns one independently owned
   handle; HarnessSessionActivityHandle.setViewActive pauses view work.
 - HarnessPagedTranscriptHandle.readTranscriptPage(limit: 80, beforeCursor:)
@@ -55,6 +56,25 @@ session/event identity even when a lazy row leaves the viewport. Large live
 text updates only its row. Prepending variable-height history preserves the
 reading position; auto-follow applies only while already at the bottom.
 Pending approval/question controls remain available outside collapsed detail.
+
+Center transcript content within 760 logical pixels, with responsive horizontal
+padding, normal body line height and comfortable message/group gaps. Only user
+messages use a light bubble. Process headers use transparent Material without
+cards, fills, shadows, rounded borders or outer frames. The expanded process
+section uses an indented fine left rule.
+
+Keep final answers, errors, approvals/questions and file paths with recorded
+addition/deletion counts directly visible. Fold only process detail. Adjacent
+process events may share a group only when their known turn and parent match;
+top-level events with the same known turn qualify. A tool-call ID alone is not
+group identity. File-bearing events remain independent visible rows. Summaries
+use actual tool names and supplied facts; never add overlapping durations.
+
+The timeline owns explicit event choices and per-member group choices for the
+session. Preserve them across event replacement, regrouping, singleton/group
+transitions, prepends, eviction and lazy disposal. A session change resets them.
+Without a user choice, open the latest running child and close completed detail.
+An actual mounted child anchors reading position inside a tall expanded group.
 
 Keep unchanged message snapshots and projections stable. A status-only notify
 must not rebuild the entire transcript. Use a direct ID lookup for live text.
@@ -115,6 +135,10 @@ All these reader behaviors remain subject to the final hosted integration gate.
 | Pi appends a sibling of the selected leaf | Invalidate old ancestry; reopen. |
 | Partial/oversized JSONL record | Preserve explicit correctness/continuation state. |
 | Collapsed tool has large output | No hidden text/diff layout. |
+| Group completes after manual expansion | Preserve the user choice. |
+| Group completes without a user choice | Close process detail; keep results visible. |
+| History prepends into a group | Keep event-level reading position and choices. |
+| File path appears in a collapsed tool | Open the exact path without opening detail. |
 
 ## 5. Good / Base / Bad Cases
 
@@ -131,6 +155,10 @@ rules, lazy detail construction, expansion persistence, variable-height prepend,
 live bottom following, store reopen IDs, incremental file reads, partial records,
 view leases, exact Herdr identity and suspended terminal replay. Existing
 edit/resend/attachment/approval and phone navigation suites remain required.
+Capture paired baseline/candidate timeline screenshots at 390x844 and 1440x900
+on GitHub. Use identical event fixtures, restore all three timeline/tile/text
+candidate files after baseline capture, and link the hosted four-PNG artifact
+from the PR. Include full viewport, final answer and recorded file counts.
 Record exact App/Core SHAs and run conclusions. Cloud checks do not establish
 physical-device latency or production-signing acceptance.
 
@@ -142,3 +170,7 @@ record and rotation handling.
 
 Wrong: create IDs from visibleMessages.length after opening a tail page.
 Correct: allocate collision-resistant IDs independently of the loaded page.
+
+Wrong: infer a shared process group from a tool-call ID or hide file actions
+inside output detail. Correct: group adjacent same-turn/same-parent process
+events and leave actionable results visible.

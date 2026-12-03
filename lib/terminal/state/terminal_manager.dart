@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show Locale;
 
 import '../models/terminal_session.dart';
 import '../shell/local_shell.dart';
@@ -17,7 +18,11 @@ class TerminalManager extends ChangeNotifier {
   /// Display label of the sandbox backend.
   String shellLabel = 'Sandbox';
 
-  List<TerminalSession> get sessions => List<TerminalSession>.unmodifiable(_sessions);
+  /// Reads the active host locale when a process-start diagnostic is emitted.
+  Locale Function()? localeProvider;
+
+  List<TerminalSession> get sessions =>
+      List<TerminalSession>.unmodifiable(_sessions);
 
   int get sessionCount => _sessions.length;
 
@@ -41,13 +46,17 @@ class TerminalManager extends ChangeNotifier {
   /// [sandboxRoot] is the directory the sandbox is confined to: the current
   /// project when opened from the editor, or the app private data directory
   /// when opened from the app, so every project file is reachable.
-  TerminalSession create({required String sandboxRoot, String? startDirectory}) {
+  TerminalSession create({
+    required String sandboxRoot,
+    String? startDirectory,
+  }) {
     _counter++;
     final backend = createSandboxShell(
       sandboxRoot: sandboxRoot,
       startDirectory: startDirectory,
       label: shellLabel,
       delegate: commandDelegate,
+      localeProvider: localeProvider,
     );
 
     final session = TerminalSession(

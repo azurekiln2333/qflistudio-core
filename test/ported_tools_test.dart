@@ -12,6 +12,8 @@ import 'package:qfli_studio_core/tools/ported/batch2.dart';
 import 'package:qfli_studio_core/tools/ported/batch3.dart';
 import 'package:qfli_studio_core/tools/ported/catalog.dart';
 import 'package:qfli_studio_core/tools/ported/models.dart';
+import 'package:qfli_studio_core/tools/ported/netrix_common.dart';
+import 'package:qfli_studio_core/tools/ported/netrix_localizations.dart';
 import 'package:qfli_studio_core/tools/ported/netrix_tool_page.dart';
 import 'package:qfli_studio_core/tools/ported_tool.dart';
 import 'package:qfli_studio_core/tools/ported_tools.dart';
@@ -71,6 +73,7 @@ Future<void> _runTool(
   WidgetTester tester,
   PortedToolEntry entry, {
   Map<String, String> values = const <String, String>{},
+  Locale locale = const Locale('zh', 'CN'),
   bool run = true,
 }) async {
   tester.view.physicalSize = const Size(1200, 2400);
@@ -82,7 +85,7 @@ Future<void> _runTool(
   final store = _store();
   await tester.pumpWidget(
     MaterialApp(
-      locale: const Locale('zh', 'CN'),
+      locale: locale,
       supportedLocales: StudioLocalizations.supportedLocales,
       localizationsDelegates: const [
         StudioLocalizations.delegate,
@@ -111,7 +114,7 @@ Future<void> _runTool(
     await tester.pump();
   }
   if (!run) return;
-  await tester.tap(find.text('运行工具').last);
+  await tester.tap(find.text(NetrixLocalizations(locale).runTool).last);
   await tester.pumpAndSettle();
 }
 
@@ -180,10 +183,10 @@ void main() {
       expect(claimedNetrixIds, hasLength(47));
       expect(mergedNetrixIds, hasLength(5));
       expect(claimedNetrixIds.length + mergedNetrixIds.length, 52);
-      expect(
-        <String>{...claimedNetrixIds, ...mergedNetrixIds},
-        netrixToolIds.toSet(),
-      );
+      expect(<String>{
+        ...claimedNetrixIds,
+        ...mergedNetrixIds,
+      }, netrixToolIds.toSet());
     });
 
     test('the three batches are disjoint and add up to the registry', () {
@@ -205,58 +208,64 @@ void main() {
     });
 
     test('batch 2 covers the 27 inventoried address and network tools', () {
-      expect(<String>[for (final e in portedBatch2) e.tool.id], <String>[
-        'subnet-calculator',
-        'subnet-splitter',
-        'range-to-cidr',
-        'cidr-aggregate',
-        'ip-converter',
-        'wildcard-mask',
-        'ip-inspector',
-        'ip-membership',
-        'ip-range',
-        'prefix-mask',
-        'mask-prefix',
-        'ipv4-classifier',
-        'ipv4-scope',
-        'reachability',
-        'port-check',
-        'port-scan',
-        'host-scan',
-        'hostname-lookup',
-        'dns-record',
-        'public-ip',
-        'local-interfaces',
-        'http-request',
-        'websocket',
-        'mac-normalizer',
-        'dns-propagation',
-        'rdap',
-        'tls-inspector',
-      ]);
+      expect(
+        <String>[for (final e in portedBatch2) e.tool.id],
+        <String>[
+          'subnet-calculator',
+          'subnet-splitter',
+          'range-to-cidr',
+          'cidr-aggregate',
+          'ip-converter',
+          'wildcard-mask',
+          'ip-inspector',
+          'ip-membership',
+          'ip-range',
+          'prefix-mask',
+          'mask-prefix',
+          'ipv4-classifier',
+          'ipv4-scope',
+          'reachability',
+          'port-check',
+          'port-scan',
+          'host-scan',
+          'hostname-lookup',
+          'dns-record',
+          'public-ip',
+          'local-interfaces',
+          'http-request',
+          'websocket',
+          'mac-normalizer',
+          'dns-propagation',
+          'rdap',
+          'tls-inspector',
+        ],
+      );
     });
 
     test('batch 3 covers the 18 remaining tools', () {
-      expect(<String>[for (final e in portedBatch3) e.tool.id], <String>[
-        'url-parser',
-        'http-status',
-        'port-reference',
-        'headers-parser',
-        'curl-builder',
-        'reverse-dns',
-        'dns-name',
-        'query-parser',
-        'query-builder',
-        'http-content-type',
-        'http-cache-control',
-        'http-date',
-        'basic-auth',
-        'port-range',
-        'cookie-parser',
-        'url-join',
-        'http-method',
-        'dns-label',
-      ]);
+      expect(
+        <String>[for (final e in portedBatch3) e.tool.id],
+        <String>[
+          'url-parser',
+          'http-status',
+          'port-reference',
+          'headers-parser',
+          'curl-builder',
+          'reverse-dns',
+          'dns-name',
+          'query-parser',
+          'query-builder',
+          'http-content-type',
+          'http-cache-control',
+          'http-date',
+          'basic-auth',
+          'port-range',
+          'cookie-parser',
+          'url-join',
+          'http-method',
+          'dns-label',
+        ],
+      );
       expect(portedBatch3Ids, isNot(contains('timestamp-converter')));
     });
 
@@ -355,7 +364,7 @@ void main() {
           case 'jwt':
             expect(find.text('JWT 已解码'), findsOneWidget);
             expect(find.textContaining('"sub": "1234"'), findsWidgets);
-            expect(find.text('仅解码，不代表签名有效。'), findsOneWidget);
+            expect(find.text('已解码 Header 和 Payload。签名未校验。'), findsOneWidget);
           default:
             if (isNetwork) {
               // 网络工具在 widget 测试里不点运行按钮，只确认表单和按钮在。
@@ -367,6 +376,36 @@ void main() {
         }
       });
     }
+
+    testWidgets('port reference renders its local lookup in English', (
+      tester,
+    ) async {
+      final entry = allPortedTools.firstWhere(
+        (e) => e.tool.id == 'port-reference',
+      );
+      await _runTool(
+        tester,
+        entry,
+        locale: const Locale('en'),
+        values: const <String, String>{'port': '443'},
+      );
+
+      final resultView = find.byType(ToolResultView);
+      expect(resultView, findsOneWidget);
+      for (final text in <String>[
+        '443 / HTTPS',
+        '443',
+        'HTTPS',
+        'Local port table: 443 → HTTPS',
+      ]) {
+        expect(
+          find.descendant(of: resultView, matching: find.text(text)),
+          findsOneWidget,
+        );
+      }
+      expect(find.text('本地端口表：443 → HTTPS'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
 
     testWidgets('hex decodes back and reports invalid input', (tester) async {
       final entry = allPortedTools.firstWhere((e) => e.tool.id == 'hex');
