@@ -8,12 +8,14 @@ p6 owns native OS metadata projection; this proposal does not change that work.
 The frozen request cannot carry its full permitted input inline in an OHOS Want.
 The pinned official docs disagree across languages: the English Want reference says 100 KB for both Want (line 20) and WantParams (line 44), while the Chinese Want reference says API version 23+ supports 200 KB and API version 22 and earlier supports 100 KB (lines 22–23); its line 47 says WantParams follows the Want limit. Even using the larger Chinese API 23+ limit, one 262144-byte file needs `4 * ceil(262144 / 3) = 349528` base64 characters/bytes, before paths, JSON, other parameters or IPC overhead. That exceeds both documented maxima. The sources do not define KB as 100000 or 102400 bytes, but the example exceeds either interpretation.
 
-Recommend an explicitly negotiated **OHOS extension revision 2** that places
+Recommend an explicitly negotiated, **request-only OHOS extension revision 2** that places
 large request metadata and content in one read-granted ZIP. Keep the exact
 legacy `files` serialization and its `filesDigest` check inside that ZIP, plus
 independent ZIP inventory/byte checks. Preserve the **256 KiB decoded project /
-64 project-file** allowance and every legacy decoder. Do not send the new shape
-to revision-1 or old Java receivers. Amendment 4 remains the current authority and changes decoded opaque-token rules only; it does not adopt the proposed revision-2 Want transport or change the reviewed amendment-3 request contract cited above. Any transport wire change still needs a separate explicit Next amendment and freeze receipt.
+64 project-file** allowance and every legacy decoder. Send the new execute shape
+only after the explicit opt-in below. Keep the existing reply shape; oversized
+replies produce a bounded error, never successful delivery with missing metadata.
+Amendment 4 remains the current authority and changes decoded opaque-token rules only; it does not adopt the proposed revision-2 Want transport or change the reviewed amendment-3 request contract cited above. Any transport wire change still needs a separate explicit Next amendment and freeze receipt.
 
 ## Source evidence
 
@@ -21,7 +23,7 @@ to revision-1 or old Java receivers. Amendment 4 remains the current authority a
 | --- | --- |
 | Official English docs | `openharmony/docs` commit `f41b9345badd47c7ab0c263344cd7f4b5a549afb`, `en/application-dev/reference/apis-ability-kit/js-apis-app-ability-want.md`, blob `159d6e4eeb4b8b7a6e071ba922a7dea92053a2bf`, 17572 bytes. Line 20: “The maximum data supported in the **Want** field is 100 KB.” Line 44 separately says WantParams supports a maximum of 100 KB and recommends WriteRawDataBuffer or URI mode above that limit. Lines 42–45 define actual `uri`, MIME `type`, parameters and URI read-grant flags. Retrieved through read-only GitHub contents API at the immutable ref and decoded in memory; no source download file. |
 | Official Chinese docs | Same `openharmony/docs` commit, `zh-cn/application-dev/reference/apis-ability-kit/js-apis-app-ability-want.md`, blob `07d87699be3fe11a1ad916dfcbd71f9eb469c339`, 16952 bytes. Lines 22–23: “API version 23开始” supports 200 KB; API version 22 and earlier supports 100 KB. Line 47 says WantParams maximum data follows the Want limit and recommends WriteRawDataBuffer or URI mode above it. Read-only GitHub contents API at the same immutable ref; decoded in memory, no source download file. |
-| Frozen Next design | At `2ceb001003b4185b01544242116bb7fb0d07e1e4`, `.trellis/tasks/12-02-cross-app-toolchains/design.md`, blob `8117175f49c174d190b340e29d4851a4bc8dba34`: lines 1270–1301 require legacy `files`/`filesDigest` in every purpose; 1337–1353 require actual Want URI, the unchanged decoded limits and preservation of serialization checks alongside ZIP inventory. Lines 16–17 require a reviewed amendment/new freeze receipt for any wire change. |
+| Frozen Next design | Amendment-3 base at `2ceb001003b4185b01544242116bb7fb0d07e1e4`, design blob `8117175f49c174d190b340e29d4851a4bc8dba34`, defines the original OHOS revision-1 request/response tables and probe sequence. Current authority is amendment 4, `bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd`, design blob `9ea3fe76c25afe3e007d338c06b15d4dd84892fc`; it leaves fields, schema and protocol intact. Revision 2 therefore needs a new amendment and freeze receipt. The base design's input limits and exact files/digest checks remain unchanged. |
 | Frozen Next implementation plan | Same commit, `.trellis/tasks/12-02-cross-app-toolchains/implement.md`, blob `c5eb251fbd2a0a9fbdd7443fd0b24914a45c1d77`: lines 125–145 fix revision-1 fields/scalars; 197–207 require unchanged 256 KiB/64 and both serialization and ZIP checks. A10/A14/A35 at 541/545/566 preserve grant validation, legacy compatibility and source provenance. Read with `git show`, not the peer's dirty working-tree documents. |
 | Core legacy request | `lib/interop/interop_protocol.dart:68–77` defines 256 KiB, 64 files and 240-character paths. `:115–124` base64-encodes content. `:319–344` serializes `[{path,content}]` to `files` and hashes its exact UTF-8 bytes. `:434–474` validates count, paths, decoded aggregate, entry membership and digest. These are product-input limits, not IPC parcel limits. |
 | Core legacy caller/ZIP | `lib/interop/interop_transport.dart:215–224` validates/creates all inline launch parameters, then adds caller-local `zipPath`. `lib/interop/interop_zip.dart:40–45` builds a ZIP from the same regular-file bytes. The current writer clears the shared output directory at `:29–37`; the new path must use session/generation-owned storage rather than reuse this cleanup policy. |
@@ -42,27 +44,122 @@ not an implementation acceptance receipt or a device result.
 
 ## Proposed revision and negotiation
 
-Keep `protocol="qfli-interop/1"`, the channels, action/purpose vocabularies,
-identity/session grammar and legacy field types. Add OHOS `extensionRevision="2"`
-as a separate, explicitly selected profile; do not redefine revision 1.
+Keep `protocol="qfli-interop/1"`, the existing channels, action/purpose
+vocabularies, identity/session grammar and legacy field types. Add OHOS
+`extensionRevision="2"` as a separate request-only profile; do not redefine
+revision 1.
 
-Proposed bootstrap addition: an authenticated probe/capability response may add
-`supportedExtensionRevisionsJson`, a canonical JSON string containing a unique,
-ascending integer array, initially `[1,2]`. A new caller must bind this to the
-installed receiver identity/version, capability digest and OS caller evidence.
-Absent/invalid advertisement never authorizes revision 2. The ordinary payload-free
-legacy request remains byte-for-byte compatible. An explicit revision-2
-capabilities request then confirms revision 2 before execute/cancel uses it.
-This new advertisement and handshake sequence require Next amendment approval.
+### Explicit opt-in; no probe advertisement
+
+The existing payload-free legacy `action=analyze` probe stays unchanged. Do not
+add `supportedExtensionRevisionsJson` or any revision-2 advertisement field to
+that response or to any revision-1 response. Follow the pinned Next revision-1
+probe/capabilities behavior exactly; do not turn the legacy Java probe into a
+capability result.
+
+A caller may try revision 2 only after it received and validated the existing
+revision-1 `purpose=capabilities` response from the same receiver: canonical
+capabilities JSON and digest, receiver version, bundle, UID and token must be
+bound to that candidate through the existing OS-authentication checks. Capability
+data itself does not authenticate the endpoint or establish revision-2 support.
+
+The sole revision-2 opt-in is this empty capabilities request. Every listed
+application parameter is required; these are existing revision-1 keys, with an
+explicitly different `extensionRevision` value. No new advertisement key is used.
+
+| Request parameter | Exact type and value |
+| --- | --- |
+| `protocol` | String `"qfli-interop/1"` |
+| `purpose`, `extensionRevision`, `action` | Strings `"capabilities"`, `"2"`, `"analyze"` |
+| `sessionId`, `sessionToken` | Fresh strings matching the complete lowercase hex grammars of 32 and 64 characters |
+| `generation` | Native integer in `1..9007199254740991`; registered before launch |
+| `callerBundle` | String `"com.azurekiln.qflistudio"`; never a substitute for OS identity |
+| `expectedReceiverBundle`, `bridgeAction` | Strings equal to the bound receiver and installed adapter's fixed Studio action |
+| `language` | String from the validated revision-1 receiver language list |
+| `timeoutMs` | Canonical decimal string representing `1000..120000`, with no leading zero |
+| `entry`, `stdin`, `files` | Strings `""`, `""`, `"[]"` |
+| `stdinPresent` | Native boolean `false` |
+| `filesDigest` | Lowercase 64-hex SHA-256 of the exact two UTF-8 bytes `[]` |
+
+No URI, MIME type, URI-grant flag, envelope, `argvJson`, `optionsJson` or other
+application parameter is admitted. Actual OS identity/projection stays separate.
+The receiver accepts this request only if it implements the complete revision-2
+request profile and has a successful revision-1 handshake for the same caller,
+receiver identity/version and capability digest. Opt-in does not replace an
+active execution or reset its deadline. The successful reply contains exactly the existing capability
+reply fields: string `protocol`, matching string `sessionId`/`sessionToken`, string
+`seq="1"`, string `event="done"`, string `text=""`, string `exitCode="0"`, string
+`extensionRevision="2"`, matching native integer `generation`, string
+`receiverVersion`/`receiverBundle`, native integer `receiverUid`/`receiverToken`,
+string `capabilitiesJson`/`capabilitiesDigest`, and native string-array `languages`.
+The full canonical capability bytes/digest and receiver identity/version must
+match the validated revision-1 exchange. No `code`, `resultJson`, artifact field
+or advertisement field appears in this successful reply.
+
+Only that valid revision-2 reply permits revision-2 execute or cancel. Cache
+success by the full caller and receiver bundle/UID/token bindings, receiver
+version, capability digest and revision. Invalidate it when any bound value
+changes. The receiver records successful negotiation only after its bounded
+reply is sent within the original deadline; the caller records it only after
+authentication and correlation. A failed or late exchange records no success.
+
+An old Java peer is never sent a revision-2 request: its legacy probe does not
+supply the validated revision-1 capability response required above. A revision-1
+receiver that does not implement revision 2 rejects the explicit request before
+negotiation or session mutation. Its existing decoder maps the unknown revision
+to `bad_request`; the frozen receiver terminal mapping is exactly:
+
+```text
+protocol             string "qfli-interop/1"
+sessionId            exact request string
+sessionToken         exact request string
+seq                  string "1"
+event                string "error"
+text                 string ""
+exitCode             string "1"
+code                 string "bad_request"
+extensionRevision    string "1"
+generation           exact request native safe integer
+receiverVersion      validated canonical decimal string
+receiverBundle       exact authenticated bundle string
+receiverUid          exact authenticated native integer
+receiverToken        exact authenticated native integer
+resultJson           canonical JSON string below
+capabilitiesJson     absent
+capabilitiesDigest   absent
+languages            absent
+artifactGrantJson    absent
+artifactDescriptorsJson absent
+```
+
+```json
+{"confirmedStop":false,"exitCode":1,"outputTruncated":false,"reason":"receiver_error","status":"failed"}
+```
+
+The caller recognizes “revision 2 unavailable” only when this exact error is
+correlated to its explicit revision-2 capabilities request and to the previously
+validated receiver identity/version. It does not retry or downgrade that request.
+A revision-2 receiver maps a malformed but correlated revision-2 request to the
+same fields and result, with `extensionRevision="2"` and `code="bad_request"`;
+it never labels malformed input as unsupported revision. The response is absent
+if trusted caller correlation or OS authentication fails. If no correlated reply
+arrives by the existing deadline, preserve the transport timeout result
+(`transport_failed`, `transport_lost`, `confirmedStop=false`); timeout alone
+proves neither support nor lack of support.
+
 Do not add a key to the closed schema-1 capability document or use its product
-`revision` as an OHOS transport version.
+`revision` as an OHOS transport version. Any adoption still requires a separate
+Next amendment and immutable freeze receipt.
 
-An old Java compatibility execution remains on its separate legacy path.
-A revision-1 peer receives only revision-1 shapes that pass the complete native
-Want budget. An oversized legacy/revision-1 launch fails locally with the existing
-size/transport error; it is never truncated, split into invented requests or
-retried as another action. This IPC feasibility gate does not lower the decoded
-256 KiB/64 collector/decoder limits. Full-budget delivery requires revision 2.
+Except for the explicit empty opt-in sent to an already validated revision-1
+endpoint, an unnegotiated peer receives only its existing revision-1 shapes.
+No new execute key or payload envelope is sent before opt-in succeeds. Every
+launch must pass the complete native Want budget. An oversized legacy/revision-1
+launch fails locally with the
+existing `payload_too_large` refusal; it is never truncated, split into invented
+requests or retried as another action. This IPC feasibility gate does not lower
+the decoded 256 KiB/64 collector/decoder limits. Full-budget input delivery
+requires revision 2.
 
 ### Exact proposed field relocation
 
@@ -74,18 +171,18 @@ retried as another action. This IPC feasibility gate does not lower the decoded
 | `files` | Exact legacy inline string remains required where frozen | **Forbidden in Want**; exact former string bytes reside in ZIP `meta/files.json` |
 | `filesDigest` | SHA-256 of exact UTF-8 `files`, unchanged | Remains a required Want string and appears in bound request metadata; still hashes exact `meta/files.json` bytes, never an inventory, ZIP or canonical reserialization |
 | `argvJson`, `optionsJson` | Canonical JSON strings in revision-1 Want execute | **Forbidden in Want**; required strings in ZIP `meta/request.json`; use the same canonical/action validators after hydration |
-| `payloadEnvelopeJson` (new) | Forbidden | Required canonical JSON string: `{schema:2,kind:"request-zip",size,sha256,filesSize}`. Closed keys; integer byte sizes; lowercase SHA-256 of the entire transferred ZIP; `filesSize` is exact `meta/files.json` byte length |
+| `payloadEnvelopeJson` (new) | Forbidden | Required canonical JSON string with exactly `schema`, `kind`, `size`, `sha256`, `filesSize`: JSON integer `schema=2`, string `kind="request-zip"`, integer `size` in `1..2097152`, integer `filesSize` in `2..524288`, and string `sha256` matching exactly 64 lowercase hex characters. Sizes count bytes; the digest covers the entire transferred ZIP and `filesSize` counts exact `meta/files.json` bytes. No numeric strings, fractions or exponent notation |
 | actual `Want.uri`, `Want.flags`, `Want.type` | Frozen actual URI/read-grant behavior | One actual granted URI for that ZIP, real SDK read flag and `application/zip`. No `payloadUri` parameter alias and no second grant hidden in JSON |
 | caller-local `zipPath` | Internal channel detail | Internal only; never a Want field or receiver filesystem input |
 | OS identity fields | Existing trusted extraction/normalization | Unchanged. Their projection is p6's separately reviewed work, not a transport selector |
 
 For revision-2 `capabilities` and `cancel`, retain the frozen empty controls:
 `entry=""`, `stdin=""`, native `stdinPresent=false`, `files="[]"` with its real
-digest, no URI/envelope/argv/options. Only the selected extension revision and
-negotiation response additions differ. Cancel must target the revision and full
-binding of the active operation; it cannot change deadlines or switch transports.
-A revised event writer echoes the selected negotiated revision rather than
-unconditionally writing `1`.
+digest, no URI/envelope/argv/options. Only the explicitly selected request
+revision differs. The successful revision-2 capabilities reply must echo `2`;
+revision-2 execute/cancel replies echo `2` while preserving the existing
+revision-1 response fields and types. Cancel targets the revision and full binding
+of the active operation; it cannot change deadlines or switch transports.
 
 For the new profile, explicitly freeze Core's existing scalar interpretation:
 `timeoutMs` is a canonical decimal **string**; `generation` is a native safe
@@ -112,7 +209,9 @@ Want, including generation, expected receiver, entry and `stdinPresent`. No
 `files`, envelope descriptor, OS identity fields, absolute workspace path or
 callback destination is accepted there. Its argv/options remain canonical JSON
 **strings**, avoiding a second interpretation or changed query/preview schema.
-The envelope SHA-256 binds this metadata and all member bytes. These are proposed
+Use amendment-3 canonical JSON/UTF-8 for both metadata object and envelope, with
+no BOM or trailing LF. The exact legacy `meta/files.json` bytes are not
+canonicalized again. The envelope SHA-256 binds this metadata and all member bytes. These are proposed
 new closed schemas, not accepted production field names.
 
 Proposed additional transport-only ceilings are: ZIP wire bytes <=2 MiB;
@@ -165,53 +264,109 @@ No requirement that depends on file bytes can be proved before opening the URI.
 Pure envelope rejection still occurs before admission where possible, and the
 runtime remains unreachable until all deferred checks pass.
 
-## Other compound fields and complete Want budget
+## Complete Want budget and bounded response failure
 
-Moving only `files` fixes the demonstrated input contradiction but does not prove
-that every request/response fits. Both endpoints need one complete native Want
-budget, including routing fields, scalar representation, string escaping/storage,
-URI, descriptors and system-added metadata. UTF-8 JSON length and decoded project
-size are not measurements of an OHOS IPC parcel. A receiver-side post-delivery
-check cannot prevent the caller's IPC launch failure.
+The complete native Want and its WantParams must each fit within an **80 KiB
+(81920-byte)** ceiling: **64 KiB (65536-byte) maximum application serialization
+plus a fixed 16 KiB (16384-byte) reserve**
+for OS-added identity, parcel framing and transfer overhead. Count parameter
+names and values, actual URI, MIME type, flags and all scalar encodings using the
+pinned OHOS SDK serialization path. The hosted/device acceptance must prove both
+measured forms fit this ceiling, which is below the documented 100 KB lower limit
+whether KB means 100000 or 102400 bytes. The SDK/route receipt must establish
+that its actual added overhead stays within the reserve; the reserve is not
+evidence of that fact. If that bound or measurement is unavailable, the
+revision-2 transport stays unavailable. UTF-8 JSON length is
+not a substitute. Apply preflight to legacy and revision-1 launches too; refuse
+an over-budget launch with the existing local `payload_too_large` error before
+starting the Ability.
 
-Propose a conservative 64 KiB application-Want preflight ceiling, with a pinned
-SDK serialization calculation/measurement and an explicit allowance for runtime
-metadata; do not claim the official 100 KB is an application-content allowance.
-The selected SDK/runtime must prove the resulting full transferred Want fits the
-documented limit. The preflight formula and allowance remain a Next/platform
-approval item; no guessed bytes-per-character rule is a completed check.
+Revision-2 request bodies use the exact field relocation and ZIP ceilings above.
+Preserve the 256 KiB decoded project, 64-file, 240-character
+path, 4 KiB stdin, 64-argument, 16 KiB aggregate argv and 4096-byte per-argument
+limits. Preserve the existing 100000-byte serialized `argvJson` parser ceiling
+and 16384-byte serialized `optionsJson` ceiling after hydration; neither is a
+native Want budget. Preserve exact serialized `files` bytes and `filesDigest`.
 
-| Field | Proposed handling / decision |
+Revision-1/2 responses keep the frozen extension reply fields and types; this
+proposal adds no response URI profile or response fields. Legacy Java responses
+retain their own existing shape; the tables below do not add extension keys to
+them. Preserve complete capability
+JSON/digest and both frozen artifact descriptor fields. Measure the full native
+Want before sending. Never truncate fields, omit a digest, drop descriptors or
+report success when the reply cannot fit. If a capabilities reply exceeds budget,
+send this compact correlated terminal and do not cache negotiation:
+
+```text
+protocol             string "qfli-interop/1"
+sessionId            exact request string
+sessionToken         exact request string
+seq                  string "1"
+event                string "error"
+text                 string ""
+exitCode             string "1"
+code                 string "payload_too_large"
+extensionRevision    selected request revision string ("1" or "2")
+generation           exact request native safe integer
+receiverVersion      validated canonical decimal string
+receiverBundle       exact authenticated bundle string
+receiverUid          exact authenticated native integer
+receiverToken        exact authenticated native integer
+resultJson           canonical JSON string below
+capabilitiesJson     absent
+capabilitiesDigest   absent
+languages            absent
+artifactGrantJson    absent
+artifactDescriptorsJson absent
+```
+
+```json
+{"confirmedStop":false,"exitCode":1,"outputTruncated":false,"reason":"receiver_error","status":"failed"}
+```
+
+For an oversized execute reply, stop under the existing preparation/runtime
+control and await actual I/O quiescence. Do not race cleanup against a timer or
+delete a stage still used by the runtime. Revoke and delete only newly created,
+undelivered output grants for this operation; previously delivered grants retain
+their frozen expiry/ownership rules. Do not include partial descriptors or claim
+artifact delivery. Apply this exact mapping after cleanup has settled:
+
+| Cleanup outcome | Outer `code` / `exitCode` | Exact `resultJson` values |
+| --- | --- | --- |
+| Runtime, owned input/stage and failed-reply grant cleanup all confirmed | Strings `"payload_too_large"` / `"1"` | `status:"failed"`, `exitCode:1`, `confirmedStop:true`, `reason:"receiver_error"`, `outputTruncated:T` |
+| Any required cleanup returns unconfirmed or throws | Strings `"internal"` / `"1"` | `status:"transport_failed"`, `exitCode:1`, `confirmedStop:false`, `reason:"stop_unconfirmed"`, `outputTruncated:T` |
+
+Here `T` is a native JSON boolean, true exactly when the original terminal
+already reported truncation or its nonempty text is omitted from the compact
+error. Descriptor omission is represented by failure, never by truncation of a
+successful artifact result. All other fields match the bounded terminal table:
+`event="error"`, `seq="1"`, `text=""`, the same identity/correlation/revision,
+and no capabilities, languages or artifact fields. Serialize `resultJson` using
+the same frozen canonical JSON policy. These use existing status/reason enums.
+
+An unsettled preparation, stop, release or grant-cleanup operation emits no
+terminal and keeps its resources and busy slot. An unconfirmed settled result
+may send the bounded `stop_unconfirmed` terminal once, but keeps the session/lane
+and unresolved resources; later cleanup cannot send a second terminal. A
+confirmed cleanup may release the slot even when callback delivery fails, but
+failed delivery never becomes caller success or a retry with dropped metadata.
+The compact error itself must pass the same native budget check. If it cannot
+fit, or sending fails, make no oversized send or second callback: the caller
+retains the existing transport-loss outcome and no delivery receipt. Normal
+terminal replies keep their 4 KiB UTF-8 text bound and truncation indicator.
+
+| Field | Handling under this request-only proposal |
 | --- | --- |
-| `stdin`, native `stdinPresent` | Keep inline and finite: <=4096 UTF-8 bytes, no NUL, empty-present distinct from absent. Preserve real types and include them in the full budget. |
-| `argvJson`, `optionsJson` | Move together to request metadata for revision 2. This avoids legal escaping/SQL parameter overhead accumulating in the Want. Preserve decoded argv 64/16 KiB/4096-per-string and all existing action checks; do not enlarge SQL options by relocation. |
-| `capabilitiesJson`, `capabilitiesDigest`, `languages` | Keep canonical full <=16 KiB capability document inline only with full-envelope preflight. Do not project one platform before digest validation or truncate the document/languages. The new revision advertisement must fit too. If full valid capability delivery cannot fit, a separately specified capability-URI profile is required. |
-| `text`, `resultJson`, legacy `exitCode`, seq/session/receiver fields | Keep existing 4 KiB UTF-8 final text behavior and exact closed result/identity types. These bounds do not authorize large JSON metadata. Existing explicit text truncation status is separate from payload rejection. |
-| `artifactDescriptorsJson`, `artifactGrantJson.files` | They repeat up to 64 descriptors. Do not silently delete either field in revision 1 or assume URI artifact bytes solve metadata size. At minimum preflight the complete terminal; an oversized reply must produce an explicit bounded delivery-unavailable result using an approved existing error mapping, never success or lost descriptor fields. Supporting the full output allowance without this extra failure needs the explicit URI-backed reply profile below. |
+| `stdin`, native `stdinPresent` | Keep inline; <=4096 UTF-8 bytes, no NUL, and preserve empty-present versus absent. Count in the complete Want budget. |
+| `argvJson`, `optionsJson` | Keep together in revision-1 Want; move both to revision-2 `meta/request.json`. Preserve decoded argv limits and all action schemas. |
+| `capabilitiesJson`, `capabilitiesDigest`, `languages` | Keep the complete canonical capability document (<=16 KiB), digest and existing language array inline. On total-envelope overflow, send only the bounded terminal above and do not cache negotiation. |
+| `text`, `resultJson`, legacy `exitCode`, identity and correlation fields | Retain the frozen fields and types. Apply the total-envelope check after the existing text bound. |
+| `artifactDescriptorsJson`, `artifactGrantJson.files` | Keep both complete frozen descriptor documents. On total-envelope overflow, revoke/delete any newly created grant and send the bounded terminal above; never report successful artifact delivery. |
 
-For complete revision-2 output support, recommend a separate, explicitly
-approved reply profile. Replace the two inline descriptor documents **only in
-that profile** with a new `artifactEnvelopeJson` string, closed as
-`{schema:2,kind:"artifact-zip",size,sha256,metadataSize}`, and the **actual callback
-Want URI/read flag/type**. The one ZIP holds `meta/artifacts.json` and
-`artifacts/<path>`. The metadata is a new closed schema-2 record containing the
-full authenticated request/receiver binding and one authoritative `files` array
-of unchanged typed descriptors. Reuse all existing descriptor, output/action and
-per-file byte/hash checks. Do not reuse schema-1 `artifactGrantJson` with altered
-digest semantics and do not place the containing archive's digest inside itself:
-the envelope alone hashes/sizes the complete ZIP. Its actual granted URI is the
-only data authorization, never a metadata path.
-
-Preserve 32 MiB decoded output/64 regular artifact files, the original 900000 ms
-grant TTL and import-before-expiry. Proposed separate ceilings are 256 KiB
-metadata and 34 MiB ZIP wire bytes; demonstrate full admitted output coverage
-before freezing them. Core `ReceiverReply` currently has no URI/flags/type, and
-`payload_grants.ets` currently checks `created.size` against the 32 MiB ceiling;
-the new profile must distinguish wire bytes from decoded output rather than
-raise that output limit accidentally. This needs additive adapter/types changes,
-a complete import/grant schema and a Next field-table amendment. Until approved,
-this is a proposed output extension, not permission to omit frozen response
-fields. An input-only amendment must state that output coverage remains separate.
+There is no revision-2 output ZIP/envelope in this proposal. Full output byte and
+descriptor semantics remain those frozen in sections 7, 11.3 and 12. This
+proposal defines the bounded failure mapping when the complete existing reply exceeds the
+fixed envelope ceiling.
 
 ## Exact implementation surface after a freeze
 
@@ -220,14 +375,15 @@ fields. An input-only amendment must state that output coverage remains separate
 | Core `request_codec.ets`, `types.ets` | Add separate versioned envelope/pending decode and URI hydration contracts. Keep legacy/revision-1 `decodeFiles` and purpose behavior, then reuse the same validation on hydrated exact bytes. Preserve closed unknown-key behavior and p6's projection boundary. |
 | Core `receiver_host.ets`, `session_registry.ets` | Admit pending envelopes using existing original deadline/control; hydrate and verify before materialization/runtime. Match negotiated revision in the session key and cancel/reply paths. Preserve one busy slot and quiescent cleanup. |
 | Core Dart caller/ZIP addition | Add a dedicated revision-2 encoder/writer; do not mutate legacy `InteropRequest.toLaunchParameters`, collector limits or legacy ZIP behavior as a side effect. Capture one immutable file set; derive legacy serialized bytes, digests and ZIP from it, never reread edited source. Own paths by session/generation and clean only that operation. |
-| Core `event_writer.ets`, negotiation state | Version advertisement/echo and complete-envelope checks. Optional URI-backed output requires the separate reply changes above, plus `payload_grants.ets` wire-vs-decoded size accounting. |
+| Core `event_writer.ets`, negotiation state | Echo the recognized request revision in its correlated replies; record revision-2 negotiation only after successful opt-in. Keep legacy/revision-1 responses free of revision-2 advertisement fields. Enforce the fixed full-Want budget and exact bounded overflow/cleanup failure mapping; keep the existing response schema otherwise unchanged. |
 | Next `StudioInterop.ets` / Want-channel adapter | Add negotiated revision-2 mapping, actual URI/grants and native scalar preservation; do not use the legacy string-only map for booleans/generation. Retain caller-local paths only in the channel; validate before launch and preserve callback mailbox/deadline. Existing omission of files is not a revision-1 compliant shortcut. |
 | Language adapters / sync | Sync exact accepted Core bytes; implement bounded metadata reads and grant ownership under the new ports. Legacy Java decoder/executor and its experimental background transport remain separate. No consumer receives a guessed wire format. |
 
 ## Decisions requiring Next amendment
 
-- Adopt OHOS revision 2 and the exact authenticated revision-advertisement and
-  confirmation sequence; keep schema-1 capabilities and Android contracts intact.
+- Adopt the request-only OHOS revision 2 and its explicit empty capabilities
+  opt-in/confirmation sequence. Keep legacy probe and revision-1 response keys,
+  schema-1 capabilities and Android contracts intact; add no advertisement.
 - Approve the per-purpose field table: execute removes inline `files`, argv and
   options only under the new revision, retains the original `filesDigest`, adds
   the envelope descriptor, and keeps empty probe/cancel serialization unchanged.
@@ -238,9 +394,10 @@ fields. An input-only amendment must state that output coverage remains separate
 - Freeze caller-side native Want budget accounting against the selected SDK,
   including system metadata overhead. Coordinate this with p6 without changing
   its authentication/projection rules or treating projection as IPC repair.
-- State whether this amendment covers only request transport. Full output support
-  needs a separately complete reply/grant metadata profile; neither duplicated
-  descriptor fields nor full capabilities may be silently omitted to fit.
+- Approve the chosen request-only scope, unchanged successful reply shape and
+  exact oversized-reply/cleanup failure mappings above. A URI output profile is
+  outside this proposal and requires a separate amendment; neither duplicated
+  descriptor fields nor full capabilities may be omitted from a success reply.
 - Update frozen design §§11/11.3/12, implementation S3 wire/transport + S4 OHOS
   routing, and A10/A14/A31/A35 with new hosted vectors. Issue an immutable freeze
   receipt to Core, Next and all language owners before implementation or pins.
@@ -248,14 +405,22 @@ fields. An input-only amendment must state that output coverage remains separate
 ## Proposed hosted acceptance and handoff
 
 Execute production codecs/host and both real bridge mappings on GitHub-hosted
-runners: legacy/probe bytes unchanged; v1 never receives v2 keys; v2 cannot run
-without negotiation; a full 262144-byte binary file and 64-file boundary transfer
+runners: legacy/probe bytes and existing response keys unchanged; old Java gets
+no opt-in; a validated revision-1 peer gets only the explicit empty opt-in using
+existing keys before support is known. Check its exact correlated `bad_request`,
+valid revision-2 confirmation, malformed opt-in, identity/digest change and late
+reply; none can manufacture negotiated support. Revision-2 execute cannot run
+without negotiation. A full 262144-byte binary file and 64-file boundary transfer
 without putting base64 in Want; +1 byte/+1 file fail; altered files serialization,
 digest, ZIP bytes, metadata binding, member count/path/kind, entry or argv/options
 all fail before runtime. Check original deadlines, cancel during copy/parse,
 busy-no-read, stale generation, partial-stage cleanup and exactly-once honest
 terminal. Include native booleans/numbers, worst-case escaped metadata and
 complete-envelope boundaries, source synchronization and consumer pin receipts.
+Exercise oversized capabilities and both complete artifact metadata fields;
+assert the exact bounded errors, discarded text's truncation flag, failed-grant
+cleanup, pending/failed stop retaining the lane, and at most one terminal attempt.
+An over-budget compact error or failed callback proves no successful delivery.
 Actual OS delivery, grant visibility/revocation and system metadata overhead need
 the pinned runtime/SDK evidence; a host fake cannot establish those properties.
 
