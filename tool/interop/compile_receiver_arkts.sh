@@ -108,12 +108,21 @@ sdk_home="$tools_root/sdk"
 sdk_metadata="$sdk_home/default/sdk-pkg.json"
 node="$tools_root/tool/node/bin/node"
 [[ -f "$sdk_metadata" ]] || fail "expected SDK metadata at $sdk_metadata; inspect sdk-archive-layout.txt"
+# Next 2ceb001 setup.sh:75-76 reads these embedded SDK fields. Its release-tag
+# input is the CLI tools version, not proof that data.version has the same value.
+# Preserve and print the exact metadata before the strict check can terminate.
+cp "$sdk_metadata" "$evidence_dir/sdk-pkg.json"
+printf 'Embedded SDK metadata before validation (CLI tools release is a separate version):\n'
+jq --arg tools "$tools_version" --arg api "$api_version" '
+  {toolsReleaseVersion: $tools, requiredApiVersion: $api,
+   embeddedSdk: {version: .data.version, apiVersion: .data.apiVersion},
+   embeddedTypes: {version: (.data.version | type), apiVersion: (.data.apiVersion | type)}}
+' "$sdk_metadata" | tee "$evidence_dir/sdk-version-check.json"
 [[ -x "$node" ]] || fail "expected bundled Node at $node; inspect sdk-archive-layout.txt"
 jq -e --arg version "$tools_version" --arg api "$api_version" \
   '.data.version == $version and (.data.apiVersion | tostring) == $api' \
-  "$sdk_metadata" >/dev/null || fail 'extracted SDK version/API differs from sdk-lock.json'
+  "$sdk_metadata" >/dev/null || fail 'extracted SDK version/API differs from sdk-lock.json; see sdk-version-check.json'
 [[ "$("$node" --version)" == "$node_version" ]] || fail 'bundled Node version differs from sdk-lock.json'
-cp "$sdk_metadata" "$evidence_dir/sdk-pkg.json"
 cp -R "$fixture" "$project_dir"
 
 # This stages production ArkTS unchanged and roots EVERY module in the real
