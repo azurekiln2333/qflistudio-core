@@ -60,11 +60,12 @@ void main() {
           })
         >(),
       );
-      final InteropProjectSnapshotInput snapshot = captureInteropProjectSnapshot(
-        projectRoot: '/workspace/project',
-        entry: 'main.dart',
-        openFiles: const <OpenFile>[],
-      );
+      final InteropProjectSnapshotInput snapshot =
+          captureInteropProjectSnapshot(
+            projectRoot: '/workspace/project',
+            entry: 'main.dart',
+            openFiles: const <OpenFile>[],
+          );
       expect(snapshot.projectRoot, '/workspace/project');
       expect(snapshot.entry, 'main.dart');
       expect(snapshot.overlays, isEmpty);
