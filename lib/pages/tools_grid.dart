@@ -16,6 +16,7 @@ class ToolDefinition {
     required this.description,
     this.builder,
     this.onTap,
+    this.id,
   }) : assert((builder == null) != (onTap == null));
 
   final IconData icon;
@@ -23,6 +24,9 @@ class ToolDefinition {
   final String description;
   final WidgetBuilder? builder;
   final VoidCallback? onTap;
+
+  /// Stable common-tool identity. Null preserves the existing title-derived ID.
+  final String? id;
 }
 
 /// A product-owned group of cards, followed by the shared offline group.
@@ -36,6 +40,11 @@ class ToolSection {
   final String title;
   final IconData icon;
   final List<ToolDefinition> tools;
+}
+
+abstract final class CommonToolIds {
+  /// Persisted identity of the common JSON card. Keep its legacy spelling.
+  static const json = 'builtin:JSON 格式化';
 }
 
 /// Tools available offline to every product, in their display order.
@@ -68,6 +77,7 @@ final List<ToolDefinition> commonTools = List.unmodifiable([
     icon: Icons.data_object,
     title: 'JSON 格式化',
     description: '格式化、校验与查看 JSON 结构',
+    id: CommonToolIds.json,
     builder: (_) => const JsonToolPage(),
   ),
   ToolDefinition(
@@ -108,6 +118,7 @@ class ToolsGrid extends StatefulWidget {
     this.sections = const [],
     this.onOpenTerminal,
     this.state,
+    this.commonToolOverrides = const <String, ToolDefinition>{},
   });
 
   final List<ToolSection> sections;
@@ -115,6 +126,10 @@ class ToolsGrid extends StatefulWidget {
 
   /// 显示密度、收藏和使用记录。null 时用 [ToolStateStore.instance]。
   final ToolStateStore? state;
+
+  /// Replaces known common-tool slots without changing their persisted IDs or
+  /// order. Unknown keys and contradictory replacement IDs fail at build time.
+  final Map<String, ToolDefinition> commonToolOverrides;
 
   @override
   State<ToolsGrid> createState() => _ToolsGridState();
@@ -133,6 +148,36 @@ class _ToolsGridState extends State<ToolsGrid> {
 
   @override
   Widget build(BuildContext context) {
+    final commonById = <String, ToolDefinition>{
+      for (final tool in commonTools)
+        (tool.id ?? 'builtin:${tool.title}'): tool,
+    };
+    final unknown = widget.commonToolOverrides.keys
+        .where((id) => !commonById.containsKey(id))
+        .toList();
+    if (unknown.isNotEmpty) {
+      throw ArgumentError.value(
+        unknown,
+        'commonToolOverrides',
+        'Unknown common tool slot',
+      );
+    }
+    for (final section in widget.sections) {
+      for (final tool in section.tools) {
+        final id = tool.id ?? 'builtin:${tool.title}';
+        if (widget.commonToolOverrides.containsKey(id)) {
+          throw ArgumentError.value(
+            id,
+            'sections',
+            'A common tool override cannot be duplicated in product sections',
+          );
+        }
+      }
+    }
+    final resolvedCommonTools = <ToolDefinition>[
+      for (final entry in commonById.entries)
+        _resolveCommonTool(entry.key, entry.value),
+    ];
     return ToolsBrowser(
       state: _state,
       sections: <ToolsBrowserSection>[
@@ -154,7 +199,7 @@ class _ToolsGridState extends State<ToolsGrid> {
           ToolSection(
             title: '通用',
             icon: Icons.build_outlined,
-            tools: commonTools,
+            tools: resolvedCommonTools,
           ),
         ])
           if (section.tools.isNotEmpty)
@@ -164,7 +209,7 @@ class _ToolsGridState extends State<ToolsGrid> {
               entries: [
                 for (final tool in section.tools)
                   ToolsBrowserEntry(
-                    id: 'builtin:${tool.title}',
+                    id: tool.id ?? 'builtin:${tool.title}',
                     icon: tool.icon,
                     title: tool.title,
                     subtitle: tool.description,
@@ -175,6 +220,26 @@ class _ToolsGridState extends State<ToolsGrid> {
               ],
             ),
       ],
+    );
+  }
+
+  ToolDefinition _resolveCommonTool(String id, ToolDefinition original) {
+    final replacement = widget.commonToolOverrides[id];
+    if (replacement == null) return original;
+    if (replacement.id != null && replacement.id != id) {
+      throw ArgumentError.value(
+        replacement.id,
+        'commonToolOverrides[$id].id',
+        'Replacement must preserve the common tool slot identity',
+      );
+    }
+    return ToolDefinition(
+      icon: replacement.icon,
+      title: replacement.title,
+      description: replacement.description,
+      builder: replacement.builder,
+      onTap: replacement.onTap,
+      id: id,
     );
   }
 }
