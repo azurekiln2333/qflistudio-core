@@ -2,7 +2,7 @@
   "id": "cross-app-toolchains",
   "name": "cross-app-toolchains",
   "title": "Implement shared cross-app toolchain contracts",
-  "description": "Deliver frozen amendment4 Core capability codec, catalog, JSONL caller, shared OHOS receiver and product integration hooks through hosted PR gates.",
+  "description": "Deliver frozen amendment5 Core capability codec, catalog, JSONL caller, shared OHOS receiver and product integration hooks through hosted PR gates.",
   "status": "in_progress",
   "dev_type": null,
   "scope": null,

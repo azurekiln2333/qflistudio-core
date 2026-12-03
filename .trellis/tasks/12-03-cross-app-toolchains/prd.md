@@ -6,10 +6,11 @@ Give QFLI applications one strict platform-specific toolchain contract and one s
 
 ## Approved contract and ownership
 
-Current authority: Next revision 1 amendment 4,
-`bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd`, design blob
-`9ea3fe76c25afe3e007d338c06b15d4dd84892fc`. It clarifies decoded visible-ASCII
-opaque IDs and adds A45 hosted vectors; fields, schema and protocol stay intact.
+Current authority: Next revision 1 amendment 5,
+`67b384e0be946af43796852ceb920f15ee0b5c42`, design blob
+`40c81bc0e2da3c9339ecaab8c0069627d92c637a`. It fixes the decoded Android
+lease package grammar and 3..223-byte limit with A46 hosted vectors. Amendment 4
+opaque IDs and A45 remain in force; fields, schema and protocol stay intact.
 The predecessor implementation authorization and canonical vectors below remain
 applicable. HTTP and OHOS transport proposals remain unadopted.
 

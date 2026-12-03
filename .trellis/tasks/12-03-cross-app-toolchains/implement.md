@@ -1,6 +1,14 @@
 # Implement: shared cross-app toolchain contracts
 
-Current authority: Next amendment 4 `bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd`.
+Current authority: Next amendment 5 `67b384e0be946af43796852ceb920f15ee0b5c42`.
+Exact design/implement/review blobs: `40c81bc0e2da3c9339ecaab8c0069627d92c637a`,
+`cc147c9026accc8ce5632305d81b9c73c28178cc`,
+`2a0be7a9317f6caf8ad8f40047a21e12ffec86a0`. Add the 223-byte decoded ceiling
+to the existing Android lease grammar and A46 tests in the focused protocol suite.
+Keep lexical rejection, Next identity checks and accepted-event correlation
+separate. No OHOS grammar, catalog membership or wire change is authorized.
+
+Amendment 4 `bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd` remains in force.
 Root read its exact design/implement/review receipt. Align only the two narrower
 artifact-ID validators and run A45 decoded token vectors in Dart and production
 receiver tests. The existing non-multiline OHOS engine expression already matches

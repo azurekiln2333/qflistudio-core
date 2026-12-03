@@ -4,7 +4,7 @@
 
 Apply when editing `lib/interop/` toolchain APIs, the shared receiver under
 `interop/ohos/receiver/v1/`, or their hosted generators and adapters. Frozen
-Next contract `bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd` (amendment 4)
+Next contract `67b384e0be946af43796852ceb920f15ee0b5c42` (amendment 5)
 governs wire values; amendment 3 canonical byte vectors remain unchanged.
 Source/API review and hosted checks do not establish device or release acceptance.
 
@@ -37,6 +37,12 @@ opaque ID characters, never path, URI or shell input. Preserve exact identity,
 duplicate rejection and advertised SQL engine membership. Validate separate
 path/type/command fields with their existing grammars. Next owns Archive.id;
 Core supplies no installed-archive parser.
+
+Android lease package names fullmatch
+`[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+` after JSON decoding,
+with 3..223 ASCII bytes. Match and count decoded values, preserving exact case.
+Keep grammar, Next catalog/installed identity and first-event correlation as
+separate stages. OHOS bundles and release test-record limits are independent.
 
 Request syntax retains numeric lexemes and escaped NUL until trusted correlation
 and semantic validation. Do not reuse capability rejection as the request parser.
@@ -75,6 +81,8 @@ ambiguous external names. Core does not verify installed packages or launch alia
 | Unknown capability field or invalid queryModes | Reject whole document |
 | Valid opaque ID with independently invalid artifact path | Reject the path |
 | Trailing LF, space, DEL, non-ASCII or 65-character ID | Reject the whole ID |
+| Valid-shaped 224-byte lease package, including escaped spelling | Reject lease syntax before acceptance |
+| Valid different package in first accepted event | Correlation failure; never retarget |
 | Prior generation callback | Ignore; do not mutate current session |
 | Cancel result without cleanup | Retain cleanup fence and lane |
 | Cancel or timeout during preparation | Notify control; await I/O quiescence and stage release |
@@ -93,7 +101,9 @@ ambiguous external names. Core does not verify installed packages or launch alia
 
 ## Required tests
 
-Cover exact canonical bytes/digests, nested duplicates, lexical number and NUL
+Cover A46 package 3/222/223/224/256-byte edges, decoded escape equivalence,
+case distinction, malformed values and first-event lease mismatch. Cover exact
+canonical bytes/digests, nested duplicates, lexical number and NUL
 boundaries, startup output before launcher return, cancel/deadline/late-launch
 races, provisional terminal events, preview binding failures,
 preparation cancellation at every port, listener reentry/throw/unsubscribe,

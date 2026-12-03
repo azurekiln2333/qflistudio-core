@@ -6,15 +6,15 @@ This guide describes Core source interfaces, not an accepted dependency pin, dev
 
 ## Contract authority and source receipts
 
-The current authority is Next revision 1, **amendment 4**, commit `bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd`. The exact contract objects under `.trellis/tasks/12-02-cross-app-toolchains/` are:
+The current authority is Next revision 1, **amendment 5**, commit `67b384e0be946af43796852ceb920f15ee0b5c42`. The exact contract objects under `.trellis/tasks/12-02-cross-app-toolchains/` are:
 
 | Contract object | Git blob at the frozen Next commit |
 | --- | --- |
-| `design.md`, sections 3, 4.1 and 7 | `9ea3fe76c25afe3e007d338c06b15d4dd84892fc` |
-| `implement.md`, A45 and section 9 | `5c3356c780153bfdceb9601bffd610b63ce3fe75` |
-| `research/amendment4-review-receipt.md` | `27c4f89bedd1c6d46b339a46710f60f7a3716728` |
+| `design.md`, including section 6.3 | `40c81bc0e2da3c9339ecaab8c0069627d92c637a` |
+| `implement.md`, A45/A46 and sections 9/10 | `cc147c9026accc8ce5632305d81b9c73c28178cc` |
+| `research/amendment5-review-receipt.md` | `2a0be7a9317f6caf8ad8f40047a21e12ffec86a0` |
 
-Amendments 1–3 remain in force, including the amendment-3 canonical bytes and vectors. Amendment 4 clarifies decoded opaque identifiers; it changes no fields, object shapes, schema numbers, protocol versions or enum values. Contract adoption is not implementation acceptance.
+Amendments 1–4 remain in force, including the amendment-3 canonical vectors and amendment-4 opaque identifiers. Amendment 5 fixes the decoded Android lease package grammar and 3..223-byte limit; it changes no fields, object shapes, schema numbers, protocol versions or enum values. Contract adoption is not implementation acceptance.
 
 ### Reviewed receiver source
 
@@ -83,7 +83,7 @@ Android and OHOS profiles remain isolated. A declared action does not prove inst
 
 Slash, backslash, colon and quote are valid opaque identifier characters, not path, URI or shell syntax. Exact identity lookup and archive references are allowed. JSON `"/"`, `"\/"` and `"\u002f"` denote the same identity; `A` and `a`, or `/` and `%2F`, remain distinct. Preserve required uniqueness and SQL's currently advertised-engine membership checks. A lexically valid token does not authorize an engine. Use separately validated `path`, `assetPath` and `entry` values for filesystem work. All other named grammars, closed schemas and canonical escaping stay unchanged.
 
-Core applies this rule at the Dart and OHOS engine validators, the Dart artifact decoder and the OHOS artifact-grant validator. Whole-value validation must reject a trailing line feed even when a regular-expression end anchor would match before it. Core has **no installed asset `Archive.id` parser**; Next owns that manifest/reference boundary. The receiver's injected `readArchive` inventory port is not such a parser.
+Core applies this rule at the Dart and OHOS engine validators, the Dart artifact decoder and the OHOS artifact-grant validator. Whole-value validation rejects a trailing line feed; the existing non-multiline ECMAScript engine matcher already enforces this. Core has **no installed asset `Archive.id` parser**; Next owns that manifest/reference boundary. The receiver's injected `readArchive` inventory port is not such a parser.
 
 A45 requires decoded punctuation/escape equivalence, 64/65-character edges, whole-token control rejection, exact identity and unchanged path/schema/SQL membership checks in GitHub-hosted tests for each implemented boundary. Acceptance requires the immutable implementation revision and its passing hosted receipt. HTTP preview proof, preserved-binary acquisition and canonical ZIP/payload inventory proposals remain unadopted.
 
@@ -116,6 +116,8 @@ Before any output is created or rewritten, the CLI preflights every input/output
 ## Lease and request boundary
 
 `ToolchainLease` is an immutable value whose factory takes named arguments, with value equality, `hashCode`, and `toJson()`. Its fields are `packageName`, `longVersionCode`, `abi`, and `manifestSha256`. The version is a canonical positive decimal **string**, bounded to signed int64. ABI is `arm64-v8a` or `x86_64`; the digest is lowercase SHA-256.
+
+Amendment 5 requires `packageName` to fullmatch `[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+` after JSON decoding, at 3..223 ASCII bytes. Escape spelling does not count toward the limit. Preserve case and decoded identity; no trimming, normalization, keyword restriction or per-segment limit. Malformed request leases fail structural validation before acceptance. A lexically valid name does not establish catalog membership or installed identity; Next checks those before launch. A different echoed first lease remains a Core correlation failure. OHOS bundles and the release record's separate 200-character limit are unchanged. A46 hosted acceptance remains pending until recorded for the implementation revision.
 
 The lease describes installed-package identity. It does not authenticate the package, verify files, or grant access to a project snapshot. Next owns installed-state rechecks, executable paths, preparation, and lease cleanup.
 

@@ -1,9 +1,10 @@
 # Design: shared cross-app toolchain contracts
 
-Current authority: Next amendment 4 `bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd`,
-design blob `9ea3fe76c25afe3e007d338c06b15d4dd84892fc`. Artifact IDs join the
-existing engine full decoded visible-ASCII rule; no schema or protocol changes.
-The amendment-3 foundation and canonical vectors below remain in force.
+Current authority: Next amendment 5 `67b384e0be946af43796852ceb920f15ee0b5c42`,
+design blob `40c81bc0e2da3c9339ecaab8c0069627d92c637a`. Android lease package
+names require the complete decoded ASCII dotted segment grammar and 3..223 bytes.
+Amendment-4 opaque IDs, the amendment-3 foundation and canonical vectors below
+remain in force; no schema or protocol changes.
 
 Status: reviewed implementation design. Frozen Next contract:
 `2ceb001003b4185b01544242116bb7fb0d07e1e4`, design blob
@@ -72,6 +73,14 @@ keeps three entries, its constructor, `forLanguage`, `forEntryFile` (including
 `InteropTargets.all` or `InteropRunner.supports`.
 
 ## 5. Android JSONL (p5)
+
+`ToolchainLease.packageName` fullmatches
+`[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+` after JSON decoding,
+with 3..223 ASCII bytes. Preserve exact case and decoded identity; do not trim,
+normalize or infer catalog membership. Request syntax validation precedes
+acceptance; a different first accepted lease remains a correlation failure.
+Next owns allowlist and installed-package identity checks. This grammar does
+not alter OHOS bundle fields or the release record's separate 200-character limit.
 
 `ToolchainJsonlDecoder(sessionId, lease, limits)` takes byte chunks and returns
 typed events: bounded framing before allocation, strict UTF-8 with multibyte
