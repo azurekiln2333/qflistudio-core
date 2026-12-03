@@ -13,6 +13,8 @@ Future<String?> locateHerdrExecutable({
   HerdrDirectoryLister? listDirectory,
   bool? isWindows,
   bool? isMacOS,
+  Future<Map<String, String>> Function()? readEnvironment,
+  Future<String?> Function()? readOverride,
 }) async => null;
 
 /// No PATH to inspect.
@@ -27,7 +29,7 @@ bool executableOnPath(
 
 /// A runner that reports the platform limitation on every call.
 class HerdrCliRunner {
-  HerdrCliRunner();
+  HerdrCliRunner({String? explicitPath, Map<String, String>? environment});
 
   Future<HerdrProcessResult> call(
     List<String> argv, {

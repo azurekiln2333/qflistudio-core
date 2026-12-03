@@ -1,0 +1,7 @@
+{"file":".trellis/tasks/12-02-agent-cli-adapters/prd.md","reason":"Check scope and acceptance against the user-authorized outcomes"}
+{"file":".trellis/tasks/12-02-agent-cli-adapters/design.md","reason":"Check typed contracts, identity preservation and failure behavior"}
+{"file":".trellis/tasks/12-02-agent-cli-adapters/implement.md","reason":"Check ownership, sequencing and hosted regression coverage"}
+{"file":".trellis/spec/backend/process-supervision.md","reason":"Check owned-process cleanup, output drainage and daemon boundaries"}
+{"file":".trellis/spec/frontend/agent-conversation-ui.md","reason":"Check history ordering, page bounds, exact identity and lease isolation"}
+{"file":".trellis/spec/guides/cloud-only-verification.md","reason":"Check that all validation stays on GitHub-hosted runners"}
+{"file":".trellis/spec/guides/cross-layer-thinking-guide.md","reason":"Check cross-layer data flow and consistency"}

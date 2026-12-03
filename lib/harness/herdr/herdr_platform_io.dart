@@ -19,6 +19,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import '../../services/process_supervisor.dart';
+import '../cli_tools/cli_tools.dart';
 import 'herdr_cli.dart';
 
 /// Refuse to hold more than this per stream; a runaway command must not
@@ -40,14 +41,22 @@ Future<String?> locateHerdrExecutable({
   HerdrDirectoryLister? listDirectory,
   bool? isWindows,
   bool? isMacOS,
+  Future<Map<String, String>> Function()? readEnvironment,
+  Future<String?> Function()? readOverride,
 }) async {
-  final env = environment ?? Platform.environment;
+  final env =
+      environment ?? await (readEnvironment ?? _readCurrentEnvironment)();
   final windows = isWindows ?? Platform.isWindows;
   final macos = isMacOS ?? Platform.isMacOS;
   final probe = isExecutable ?? _defaultIsExecutable;
-  final binary = windows ? 'herdr.exe' : 'herdr';
+  const binary = 'herdr';
 
-  final explicit = explicitPath?.trim() ?? '';
+  final saved = readOverride != null
+      ? await readOverride()
+      : environment == null
+      ? await _readHerdrOverride()
+      : null;
+  final explicit = (saved ?? explicitPath)?.trim() ?? '';
   if (explicit.isNotEmpty) {
     return probe(explicit) ? explicit : null;
   }
@@ -103,7 +112,7 @@ bool executableOnPath(
     macos: macos,
     listDirectory: lister,
   )) {
-    for (final candidate in _executableNames(name, windows)) {
+    for (final candidate in _executableNames(name, windows, env)) {
       if (probe(_join(directory, candidate, windows))) return true;
     }
   }
@@ -199,7 +208,7 @@ String? _findOnPath(
         directory.endsWith('"')) {
       directory = directory.substring(1, directory.length - 1);
     }
-    for (final candidate in _executableNames(name, windows)) {
+    for (final candidate in _executableNames(name, windows, env)) {
       final full = _join(directory, candidate, windows);
       if (probe(full)) return full;
     }
@@ -207,12 +216,31 @@ String? _findOnPath(
   return null;
 }
 
-List<String> _executableNames(String name, bool windows) {
+List<String> _executableNames(
+  String name,
+  bool windows,
+  Map<String, String> environment,
+) {
   if (!windows) return <String>[name];
   if (name.contains('.')) return <String>[name];
-  // npm/pip shims are `.cmd`, standalone installers `.exe`.
-  return <String>['$name.exe', '$name.cmd', '$name.bat', '$name.com'];
+  final extensions = environment.entries
+      .where((entry) => entry.key.toUpperCase() == 'PATHEXT')
+      .map((entry) => entry.value)
+      .firstOrNull;
+  return <String>[
+    for (final extension in (extensions ?? '.COM;.EXE;.BAT;.CMD').split(';'))
+      if (LocalCliToolResolver.runnableWindowsExtensions.contains(
+        extension.trim().toLowerCase(),
+      ))
+        '$name${extension.trim().toLowerCase()}',
+  ];
 }
+
+Future<Map<String, String>> _readCurrentEnvironment() async =>
+    (await ProcessCliEnvironmentSource().read()).toProcessEnvironment();
+
+Future<String?> _readHerdrOverride() async =>
+    (await JsonCliToolStore().load()).overrides[CliToolId.herdr];
 
 String? _home(Map<String, String> env, bool windows) {
   final value = windows
@@ -263,10 +291,29 @@ List<String> _defaultListDirectory(String path) {
 /// One instance per host, so a host disposal cannot disturb another host's
 /// child processes.
 class HerdrCliRunner {
-  HerdrCliRunner({ProcessSupervisor? supervisor})
-    : _supervisor = supervisor ?? ProcessSupervisor();
+  HerdrCliRunner({
+    ProcessSupervisor? supervisor,
+    CliToolResolver? resolver,
+    Future<String?> Function()? readOverride,
+    Map<String, String>? environment,
+    this.explicitPath,
+  }) : _supervisor = supervisor ?? ProcessSupervisor(),
+       _resolver =
+           resolver ??
+           LocalCliToolResolver(legacyProviders: JsonLegacyProviderSource()),
+       _readOverride = readOverride ?? _readHerdrOverride,
+       _environment = environment;
 
   final ProcessSupervisor _supervisor;
+  final CliToolResolver _resolver;
+  final Future<String?> Function() _readOverride;
+
+  /// 显式环境快照；null 表示每次启动重新读注册表。
+  ///
+  /// `QFLI_HERDR_PATH` 必须从同一份新鲜环境里读：从继承的
+  /// `Platform.environment` 读，会让刚写入的注册表值被旧值盖掉。
+  final Map<String, String>? _environment;
+  final String? explicitPath;
   bool _disposed = false;
 
   Future<HerdrProcessResult> call(
@@ -282,15 +329,63 @@ class HerdrCliRunner {
     }
     final stdout = _BoundedBytes(_maxCapturedBytes);
     final stderr = _BoundedBytes(_maxCapturedBytes);
+    StreamSubscription<List<int>>? stdoutSubscription;
+    StreamSubscription<List<int>>? stderrSubscription;
+    final stdoutDone = Completer<void>();
+    final stderrDone = Completer<void>();
     try {
-      final process = await _supervisor.start(
-        argv.first,
-        argv.sublist(1),
-        workingDirectory: workingDirectory,
-        runInShell: false,
+      final override = await _readOverride();
+      final environment = _environment ?? await _readCurrentEnvironment();
+      final invocation = await _resolver.resolveInvocation(
+        cliToolSpecFor(CliToolId.herdr)!,
+        arguments: argv.sublist(1),
+        workingDirectory: workingDirectory ?? Directory.current.path,
+        overridePath: _launchPath(
+          savedOverride: override,
+          environment: environment,
+          discovered: argv.first,
+        ),
       );
-      final stdoutDone = process.stdout.listen(stdout.add).asFuture<void>();
-      final stderrDone = process.stderr.listen(stderr.add).asFuture<void>();
+      // Herdr arguments may contain arbitrary user text. Only direct binaries
+      // can preserve those argv elements without passing them through a shell.
+      if (invocation.support != CliInvocationSupport.supported ||
+          invocation.runInShell ||
+          invocation.executable.toLowerCase().endsWith('cmd.exe')) {
+        return const HerdrProcessResult(
+          exitCode: -1,
+          spawnError: 'unsupported_shell_shim',
+        );
+      }
+      // 在注册后、子进程启动前订阅：`herdr` 可能极快写完全部输出并退出，
+      // start() 返回后再订阅会丢掉它。
+      final process = await _supervisor.start(
+        invocation.executable,
+        invocation.arguments,
+        workingDirectory: invocation.workingDirectory,
+        environment: invocation.environment,
+        includeParentEnvironment: false,
+        runInShell: invocation.runInShell,
+        onRegistered: (ManagedProcess managed) {
+          stdoutSubscription = managed.stdout.listen(
+            stdout.add,
+            onDone: () {
+              _completeQuietly(stdoutDone);
+            },
+            onError: (Object _) {
+              _completeQuietly(stdoutDone);
+            },
+          );
+          stderrSubscription = managed.stderr.listen(
+            stderr.add,
+            onDone: () {
+              _completeQuietly(stderrDone);
+            },
+            onError: (Object _) {
+              _completeQuietly(stderrDone);
+            },
+          );
+        },
+      );
       var timedOut = false;
       int code;
       try {
@@ -300,14 +395,35 @@ class HerdrCliRunner {
         await process.cancel();
         code = await process.exitCode;
       }
-      await Future.wait<void>(<Future<void>>[stdoutDone, stderrDone]);
+      // 两个管道都要读完：退出后字节可能还没交完。
+      try {
+        await Future.wait<void>(<Future<void>>[
+          stdoutDone.future,
+          stderrDone.future,
+        ]).timeout(const Duration(seconds: 2));
+      } on Object {
+        // 保留已收到的部分输出。
+      }
+      await stdoutSubscription?.cancel();
+      await stderrSubscription?.cancel();
       return HerdrProcessResult(
         exitCode: code,
         stdout: stdout.decode(),
         stderr: stderr.decode(),
         timedOut: timedOut,
       );
+    } on CliToolResolutionException catch (error) {
+      await stdoutSubscription?.cancel();
+      await stderrSubscription?.cancel();
+      return HerdrProcessResult(
+        exitCode: -1,
+        spawnError: error.status == CliDiscoveryStatus.notFound
+            ? 'ENOENT'
+            : error.status.name,
+      );
     } on ProcessException catch (error) {
+      await stdoutSubscription?.cancel();
+      await stderrSubscription?.cancel();
       return HerdrProcessResult(
         exitCode: -1,
         stderr: error.message,
@@ -315,8 +431,70 @@ class HerdrCliRunner {
       );
     } on StateError {
       // Supervisor disposed while the call was in flight.
+      await stdoutSubscription?.cancel();
+      await stderrSubscription?.cancel();
       return const HerdrProcessResult(exitCode: -1, spawnError: 'disposed');
+    } on Object catch (error) {
+      // 启动失败（回调或 starter）也要释放订阅，并报告真实原因。
+      await stdoutSubscription?.cancel();
+      await stderrSubscription?.cancel();
+      return HerdrProcessResult(
+        exitCode: -1,
+        stderr: error.toString(),
+        spawnError: 'spawn_failed',
+      );
     }
+  }
+
+  static void _completeQuietly(Completer<void> completer) {
+    if (!completer.isCompleted) completer.complete();
+  }
+
+  /// 选定一次启动要用的路径，与发现顺序保持一致。
+  ///
+  /// 优先顺序：保存的覆盖路径 → 主机指定的路径 → `QFLI_HERDR_PATH` →
+  /// 发现阶段实际找到的路径。最后一项是必需的：`locateHerdrExecutable`
+  /// 会搜索 `%ProgramFiles%\herdr-*`、scoop、`~/.cargo/bin` 等常见安装位置，
+  /// 而解析器的 PATH 搜索不会。不从发现结果回落，就会出现“发现成功、
+  /// 启动 ENOENT”。
+  String? _launchPath({
+    required String? savedOverride,
+    required Map<String, String> environment,
+    required String discovered,
+  }) {
+    final saved = _trimmed(savedOverride);
+    if (saved != null) return saved;
+    final explicit = _trimmed(explicitPath);
+    if (explicit != null) return explicit;
+    final fromEnv = _trimmed(
+      _fromEnvironmentVariable(environment, herdrPathEnvironmentVariable),
+    );
+    if (fromEnv != null) return fromEnv;
+    // 只在发现结果确实是路径时使用：解析器把覆盖路径严格当路径解释，
+    // 给一个裸名字会得到 invalidOverride，而那里应该走 PATH 搜索。
+    return _looksLikePath(discovered) ? discovered.trim() : null;
+  }
+
+  static String? _trimmed(String? value) {
+    if (value == null) return null;
+    final trimmed = value.trim();
+    return trimmed.isEmpty ? null : trimmed;
+  }
+
+  static bool _looksLikePath(String value) {
+    if (value.isEmpty) return false;
+    if (value.contains('/') || value.contains(r'\')) return true;
+    return RegExp(r'^[a-zA-Z]:').hasMatch(value);
+  }
+
+  static String? _fromEnvironmentVariable(
+    Map<String, String> environment,
+    String name,
+  ) {
+    for (final entry in environment.entries) {
+      if (entry.key.toUpperCase() == name.toUpperCase()) return entry.value;
+    }
+    return null;
   }
 
   /// Releases children still running. Idempotent.

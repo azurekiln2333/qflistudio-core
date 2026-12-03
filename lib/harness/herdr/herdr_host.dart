@@ -64,7 +64,9 @@ class HerdrHost implements HarnessHost, HarnessSessionViewHost {
     this.transcriptOpener,
   }) : _executablePath = executablePath,
        _cli = cli,
-       _runner = cli == null ? (runner ?? HerdrCliRunner()) : null,
+       _runner = cli == null
+           ? (runner ?? HerdrCliRunner(explicitPath: executablePath))
+           : null,
        _ownsRunner = cli == null && runner == null,
        _ptyFactory = ptyFactory,
        _locator = locator ?? locateHerdrExecutable;
