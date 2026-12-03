@@ -4,7 +4,7 @@ export {
   ReceiverClock, ReceiverCorrelation, ReceiverDecision, ReceiverExecutionContext,
   ReceiverFile, ReceiverFiniteInput, ReceiverInputFallback, ReceiverInputOverlay, ReceiverGrantCreated, ReceiverGrantPorts,
   ReceiverGrantRecord, ReceiverIdentity, ReceiverOptions, ReceiverParameters,
-  ReceiverParameterScalar, ReceiverParameterValue, ReceiverPorts, ReceiverProjectStage,
+  ReceiverParameterScalar, ReceiverParameterValue, ReceiverPorts, ReceiverPreparationControl, ReceiverProjectStage,
   ReceiverPurpose, ReceiverReason, ReceiverReply, ReceiverRequest, ReceiverResult, ReceiverRuntimeBinding, ReceiverRuntimeHandle,
   ReceiverRuntimeOutcome, ReceiverRuntimeReason, ReceiverStatus, ReceiverStopOutcome, ReceiverStopReason,
   ReceiverTerminal, ReceiverWantEnvelope, StdinPolicy, SystemCaller,

@@ -4,8 +4,8 @@ import { createHash } from 'node:crypto';
 import {
   createInteropReceiverHost, CALLER_BUNDLE_KEY, CALLER_TOKEN_KEY, CALLER_UID_KEY, STUDIO_BUNDLE,
   ReceiverArchiveEntry, ReceiverBinding, ReceiverExecutionContext, ReceiverFiniteInput, ReceiverGrantRecord,
-  ReceiverParameterValue, ReceiverPorts, ReceiverProjectStage, ReceiverReply, ReceiverRuntimeOutcome,
-  ReceiverStopOutcome, ReceiverWantEnvelope,
+  ReceiverParameterValue, ReceiverPorts, ReceiverPreparationControl, ReceiverProjectStage, ReceiverReply, ReceiverRuntimeOutcome,
+  ReceiverStopOutcome, ReceiverStopReason, ReceiverWantEnvelope,
   ReceiverAction, ReceiverArchiveKind, ReceiverArtifact, ReceiverArtifactAbi, ReceiverArtifactRunMode, ReceiverRuntimeReason,
 } from '../../../../interop/ohos/receiver/v1/index';
 
@@ -80,7 +80,11 @@ interface Fixture {
   readonly changeCapabilities: (value: string) => void;
 }
 
-function fixture(options: { blockStage?: boolean; blockArchive?: boolean; blockIdentity?: boolean; invalidStage?: boolean; preview?: boolean } = {}): Fixture {
+function fixture(options: {
+  blockStage?: boolean; blockArchive?: boolean; blockIdentity?: boolean; invalidStage?: boolean; preview?: boolean;
+  preparation?: (step: string, control: ReceiverPreparationControl) => Promise<void>;
+  runtimeStart?: (context: ReceiverExecutionContext) => void;
+} = {}): Fixture {
   const calls: string[] = [];
   const replies: ReceiverReply[] = [];
   const clock = new FakeClock();
@@ -105,15 +109,28 @@ function fixture(options: { blockStage?: boolean; blockArchive?: boolean; blockI
     sha256: bytes => { calls.push('hash'); return sha256(bytes); },
     readCapabilities: () => { calls.push('capabilities'); return rawCapabilities; },
     hasInputReadGrant: flags => { calls.push('readGrant'); return (flags & 1) === 1; },
-    readOwnIdentity: async () => { calls.push('identity'); await identityGate.promise; return { bundle: BUNDLE, uid: 2, token: 3, version: '42' }; },
-    createStage: async binding => {
+    readOwnIdentity: async control => {
+      calls.push('identity');
+      if (control !== undefined) await options.preparation?.('identity', control);
+      await identityGate.promise;
+      return { bundle: BUNDLE, uid: 2, token: 3, version: '42' };
+    },
+    createStage: async (binding, control) => {
       calls.push('createStage'); active = binding;
+      await options.preparation?.('createStage', control);
       await stageGate.promise;
       const stage: ReceiverProjectStage = {
         binding, projectRoot: options.invalidStage ? '/cache/../foreign' : `/cache/receiver/${binding.sessionId}/${binding.generation}`, fresh: true,
-        readArchive: async (uri, flags) => { calls.push(`readArchive:${uri}:${flags}`); await archiveGate.promise; return archive; },
-        materialize: async files => { calls.push('materialize'); assert.equal(files.length, 1); },
-        prepareInput: async value => { calls.push('prepareInput'); input = value; },
+        readArchive: async (uri, flags, currentControl) => {
+          calls.push(`readArchive:${uri}:${flags}`);
+          await options.preparation?.('readArchive', currentControl); await archiveGate.promise; return archive;
+        },
+        materialize: async (files, currentControl) => {
+          calls.push('materialize'); await options.preparation?.('materialize', currentControl); assert.equal(files.length, 1);
+        },
+        prepareInput: async (value, currentControl) => {
+          calls.push('prepareInput'); await options.preparation?.('prepareInput', currentControl); input = value;
+        },
         release: async () => { calls.push('release'); return release.promise; },
       };
       return stage;
@@ -121,6 +138,7 @@ function fixture(options: { blockStage?: boolean; blockArchive?: boolean; blockI
     startRuntime: (request, context) => {
       calls.push('runtime'); execution = context;
       assert.equal(request.sessionId, context.binding.sessionId);
+      options.runtimeStart?.(context);
       return { completion: completion.promise, stopAndRelease: async reason => { calls.push(`stop:${reason}`); return stop.promise; } };
     },
     replyToStudio: async reply => { calls.push(`reply:${String(reply.parameters.get('event'))}`); replies.push(reply); },
@@ -279,6 +297,211 @@ test('copy deadline is rechecked after await before materialization or runtime s
   assert.equal(f.calls.includes('runtime'), false);
   f.release.resolve(true); await flush();
   assert.equal(result(f).status, 'timed_out');
+});
+
+const preparationSteps = ['identity', 'createStage', 'readArchive', 'materialize', 'prepareInput'];
+
+for (const step of preparationSteps) {
+  for (const reason of [ReceiverStopReason.cancel, ReceiverStopReason.timeout]) {
+    test(`${reason} reaches blocked ${step} before waiting for its real I/O to quiesce`, async () => {
+      const quiesced = new Deferred<void>();
+      const controls: ReceiverPreparationControl[] = [];
+      const visited: string[] = [];
+      const stopped: ReceiverStopReason[] = [];
+      const f = fixture({ preparation: async (current, control) => {
+        controls.push(control); visited.push(current);
+        assert.equal(control.stopReason(), null);
+        if (current !== step) return;
+        const unsubscribe = control.onStop(value => { stopped.push(value); });
+        try { await quiesced.promise; } finally { unsubscribe(); }
+      } });
+      await negotiate(f); await f.host.onReady();
+      await f.host.onColdStart(want()); await flush();
+      assert.equal(visited[visited.length - 1], step);
+      assert.ok(controls.every(control => control === controls[0]));
+      assert.equal(controls[0].deadlineMs, 1000);
+      if (reason === ReceiverStopReason.cancel) {
+        const cancellation = f.host.requestCancel(want({ purpose: 'cancel' }));
+        assert.deepEqual(stopped, [reason]);
+        assert.equal(await cancellation, 'cancel_requested');
+      } else {
+        const expiration = f.clock.advance(1000);
+        assert.deepEqual(stopped, [reason]);
+        await expiration;
+      }
+      await flush();
+      assert.equal(controls[0].stopReason(), reason);
+      assert.equal(f.calls.includes('runtime'), false);
+      assert.equal(f.calls.includes('release'), false);
+      assert.equal(f.replies.length, 0);
+      assert.equal(await f.host.onWarmWant(want({ generation: 2 })), 'busy');
+      f.replies.length = 0;
+      // The port has stopped touching its files; only now may cleanup proceed.
+      quiesced.resolve(); await flush();
+      assert.equal(f.calls.includes('runtime'), false);
+      assert.equal(visited[visited.length - 1], step);
+      if (step !== 'identity') {
+        assert.equal(f.calls.includes('release'), true);
+        assert.equal(f.replies.length, 0);
+        f.release.resolve(true); await flush();
+      }
+      assert.deepEqual(result(f), {
+        status: reason === ReceiverStopReason.cancel ? 'cancelled' : 'timed_out',
+        exitCode: reason === ReceiverStopReason.cancel ? 130 : 124,
+        confirmedStop: true, reason: reason === ReceiverStopReason.cancel ? 'cancelled' : 'timeout', outputTruncated: false,
+      });
+      assert.deepEqual(stopped, [reason]);
+    });
+  }
+}
+
+test('all preparation ports receive the same admission control and original deadline', async () => {
+  const controls: ReceiverPreparationControl[] = [];
+  const visited: string[] = [];
+  const f = fixture({ preparation: async (step, control) => { visited.push(step); controls.push(control); } });
+  await negotiate(f);
+  await f.host.onColdStart(want());
+  await f.clock.advance(300);
+  await f.host.onReady(); await flush();
+  assert.deepEqual(visited, preparationSteps);
+  assert.equal(controls[0].deadlineMs, 1000);
+  assert.ok(controls.every(control => control === controls[0]));
+  assert.equal(controls[0].stopReason(), null);
+  f.completion.resolve({ exitCode: 0, reason: ReceiverRuntimeReason.completed, text: '', outputTruncated: false });
+  f.stop.resolve({ runtimeStopped: true, resourcesReleased: true }); f.release.resolve(true); await flush();
+  assert.equal(result(f).status, 'completed');
+});
+
+test('identity reentry into onReady preserves one preparation, runtime and cleanup', async () => {
+  const visited: string[] = [];
+  let reentered = false;
+  const f = fixture({ preparation: async (step: string): Promise<void> => {
+    visited.push(step);
+    if (step === 'identity' && !reentered) {
+      reentered = true;
+      await f.host.onReady();
+    }
+  } });
+  await negotiate(f); await f.host.onReady();
+  await f.host.onColdStart(want()); await flush();
+  assert.equal(reentered, true);
+  assert.deepEqual(visited, preparationSteps);
+  assert.equal(f.calls.filter(call => call === 'identity').length, 1);
+  assert.equal(f.calls.filter(call => call === 'createStage').length, 1);
+  assert.equal(f.calls.filter(call => call === 'runtime').length, 1);
+  f.completion.resolve({ exitCode: 0, reason: ReceiverRuntimeReason.completed, text: '', outputTruncated: false }); await flush();
+  assert.equal(f.calls.filter(call => call === 'stop:completed').length, 1);
+  assert.equal(f.replies.length, 0);
+  f.stop.resolve({ runtimeStopped: true, resourcesReleased: true }); await flush();
+  assert.equal(f.calls.filter(call => call === 'release').length, 1);
+  assert.equal(f.replies.length, 0);
+  f.release.resolve(true); await flush();
+  assert.equal(result(f).status, 'completed');
+  assert.equal(result(f).confirmedStop, true);
+});
+
+for (const observe of ['stopReason', 'onStop']) test(`${observe} notices an expired deadline before a delayed watchdog`, async () => {
+  const quiesced = new Deferred<void>();
+  const controls: ReceiverPreparationControl[] = [];
+  const f = fixture({ preparation: async (step, control) => {
+    if (step === 'readArchive') { controls.push(control); await quiesced.promise; }
+  } });
+  await negotiate(f); await f.host.onReady(); await f.host.onColdStart(want()); await flush();
+  const control = controls[0]; assert.ok(control);
+  const stopped: ReceiverStopReason[] = [];
+  control.onStop(reason => { stopped.push(reason); });
+  f.clock.nowMs = 1000;
+  if (observe === 'stopReason') assert.equal(control.stopReason(), ReceiverStopReason.timeout);
+  else {
+    const late: ReceiverStopReason[] = [];
+    const unsubscribe = control.onStop(reason => { late.push(reason); });
+    assert.deepEqual(late, [ReceiverStopReason.timeout]); unsubscribe(); unsubscribe();
+  }
+  assert.deepEqual(stopped, [ReceiverStopReason.timeout]);
+  assert.equal(f.replies.length, 0);
+  assert.equal(f.calls.includes('release'), false);
+  quiesced.resolve(); await flush(); f.release.resolve(true); await flush();
+  assert.equal(result(f).status, 'timed_out');
+});
+
+test('stop listeners isolate failures, unsubscribe idempotently and notify late registrations once', async () => {
+  const quiesced = new Deferred<void>();
+  const controls: ReceiverPreparationControl[] = [];
+  const f = fixture({ preparation: async (step, control) => {
+    if (step === 'prepareInput') { controls.push(control); await quiesced.promise; }
+  } });
+  await negotiate(f); await f.host.onReady(); await f.host.onColdStart(want()); await flush();
+  const control = controls[0]; assert.ok(control);
+  const notices: string[] = [];
+  control.onStop(() => { notices.push('throw'); throw new Error('adapter listener failed'); });
+  control.onStop(reason => {
+    notices.push(reason);
+    control.onStop(late => { notices.push(`reentrant:${late}`); });
+  });
+  const unsubscribe = control.onStop(() => { notices.push('removed'); });
+  unsubscribe(); unsubscribe();
+  assert.equal(await f.host.requestCancel(want({ purpose: 'cancel' })), 'cancel_requested');
+  assert.deepEqual(notices, ['throw', 'cancel', 'reentrant:cancel']);
+  const lateUnsubscribe = control.onStop(reason => { notices.push(`late:${reason}`); });
+  lateUnsubscribe(); lateUnsubscribe();
+  assert.doesNotThrow(() => control.onStop(() => { throw new Error('late listener failed'); }));
+  await f.clock.advance(1001);
+  assert.equal(control.stopReason(), ReceiverStopReason.cancel);
+  assert.equal(await f.host.requestCancel(want({ purpose: 'cancel' })), 'cancel_requested');
+  assert.deepEqual(notices, ['throw', 'cancel', 'reentrant:cancel', 'late:cancel']);
+  assert.equal(f.replies.length, 0);
+  quiesced.resolve(); await flush(); f.release.resolve(true); await flush();
+  assert.equal(result(f).status, 'cancelled');
+});
+
+test('uncooperative preparation retains the slot and disposal waits for actual completion', async () => {
+  const quiesced = new Deferred<void>();
+  const f = fixture({ preparation: async step => { if (step === 'materialize') await quiesced.promise; } });
+  await negotiate(f); await f.host.onReady(); await f.host.onColdStart(want()); await flush();
+  assert.equal(f.calls.includes('materialize'), true);
+  await f.clock.advance(1000);
+  assert.equal(await f.host.onWarmWant(want({ generation: 2 })), 'busy');
+  f.replies.length = 0;
+  let disposed = false;
+  const disposal = f.host.dispose().then(() => { disposed = true; });
+  await flush();
+  assert.equal(disposed, false);
+  assert.equal(f.calls.includes('release'), false);
+  assert.equal(f.calls.includes('runtime'), false);
+  assert.equal(f.replies.length, 0);
+  quiesced.resolve(); await flush();
+  assert.equal(f.calls.includes('release'), true);
+  assert.equal(disposed, false);
+  f.release.resolve(true); await disposal;
+  assert.equal(result(f).status, 'timed_out');
+  assert.equal(result(f).confirmedStop, true);
+});
+
+test('cancelled stage creation rejects only after partial allocation cleanup', async () => {
+  const quiesced = new Deferred<void>();
+  let partialOwned = false;
+  let stopObserved = false;
+  const f = fixture({ preparation: async (step, control) => {
+    if (step !== 'createStage') return;
+    partialOwned = true;
+    const unsubscribe = control.onStop(() => { stopObserved = true; });
+    try {
+      await quiesced.promise;
+      partialOwned = false;
+      throw new Error('cancelled stage allocation');
+    } finally { unsubscribe(); }
+  } });
+  await negotiate(f); await f.host.onReady(); await f.host.onColdStart(want()); await flush();
+  await f.host.requestCancel(want({ purpose: 'cancel' })); await flush();
+  assert.equal(stopObserved, true);
+  assert.equal(partialOwned, true);
+  assert.equal(f.replies.length, 0);
+  quiesced.resolve(); await flush();
+  assert.equal(partialOwned, false);
+  assert.equal(f.calls.includes('release'), false);
+  assert.equal(f.calls.includes('runtime'), false);
+  assert.equal(result(f).status, 'cancelled');
+  assert.equal(result(f).confirmedStop, true);
 });
 
 test('bad session root and archive links fail closed before any materialization', async () => {
@@ -451,6 +674,28 @@ function outputArtifact(type: string): ReceiverArtifact {
     abi: ReceiverArtifactAbi.none, runMode: ReceiverArtifactRunMode.none,
   } };
 }
+
+test('artifact publication inside startRuntime rejects and a later continuation succeeds', async () => {
+  const publications: Promise<void>[] = [];
+  const timing: string[] = [];
+  const f = fixture({ runtimeStart: context => {
+    publications.push(assert.rejects(context.publishArtifacts([outputArtifact('diagnostics')]), /stale_session/));
+    timing.push('handle returning');
+    publications.push(Promise.resolve().then(async () => {
+      await context.publishArtifacts([outputArtifact('diagnostics')]);
+      timing.push('published after return');
+    }));
+  } });
+  f.changeCapabilities(capabilities('run', 'none', ['diagnostics']));
+  await negotiate(f); await f.host.onReady(); await f.host.onColdStart(want()); await flush();
+  assert.equal(publications.length, 2);
+  await Promise.all(publications);
+  assert.deepEqual(timing, ['handle returning', 'published after return']);
+  assert.equal(f.calls.filter(call => call === 'grant.create').length, 1);
+  f.completion.resolve({ exitCode: 0, reason: ReceiverRuntimeReason.completed, text: '', outputTruncated: false });
+  f.stop.resolve({ runtimeStopped: true, resourcesReleased: true }); f.release.resolve(true); await flush();
+  assert.equal(result(f).status, 'completed');
+});
 
 test('concurrent artifact publication reserves the one-grant slot before await', async () => {
   const f = fixture();

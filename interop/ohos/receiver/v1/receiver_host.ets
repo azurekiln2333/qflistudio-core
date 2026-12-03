@@ -2,7 +2,7 @@ import {
   InteropReceiverHost, ReceiverArtifact, ReceiverCapabilities, ReceiverCorrelation,
   ReceiverDecision, ReceiverFiniteInput, ReceiverGrantRecord, ReceiverIdentity, ReceiverPorts,
   ReceiverRequest, ReceiverRuntimeBinding, ReceiverRuntimeOutcome, ReceiverStatus, ReceiverReason, ReceiverStopReason, ReceiverTerminal, ReceiverWantEnvelope,
-  ReceiverInputFallback, ReceiverInputOverlay,
+  ReceiverInputFallback, ReceiverInputOverlay, ReceiverPreparationControl,
 } from './types';
 import { normalizeSystemCaller, sameBinding, STUDIO_BUNDLE, validateOwnIdentity } from './identity';
 import { capabilityAction, decodeReceiverCapabilities } from './capability_codec';
@@ -37,7 +37,7 @@ class InteropReceiverHostImpl implements InteropReceiverHost {
     if (this.disposed) return;
     this.ready = true;
     const session = this.registry.session;
-    if (session !== null && !session.dispatched && session.preparation === null && session.stopReason === null) this.begin(session);
+    if (session !== null && !session.preparing && !session.dispatched && session.preparation === null && session.stopReason === null) this.begin(session);
   }
 
   async dispose(): Promise<void> {
@@ -128,7 +128,8 @@ class InteropReceiverHostImpl implements InteropReceiverHost {
       await this.reject(correlation, 'toolchain_unavailable', ReceiverReason.busy);
       return ReceiverDecision.busy;
     }
-    const session = this.registry.admit(request, receivedAt);
+    const session = this.registry.admit(request, receivedAt,
+      (current: ReceiverSession): ReceiverStopReason | null => this.preparationStopReason(current));
     if (session === null) {
       await this.reject(correlation, 'bad_request', ReceiverReason.receiverError);
       return ReceiverDecision.badRequest;
@@ -147,7 +148,9 @@ class InteropReceiverHostImpl implements InteropReceiverHost {
   }
 
   private begin(session: ReceiverSession): void {
-    if (!this.live(session) || session.preparation !== null || session.dispatched) return;
+    if (session.preparing || session.preparation !== null || session.dispatched || !this.live(session)) return;
+    // Identity ports can synchronously re-enter onReady before prepare returns
+    // its Promise. Reserve preparation before invoking any adapter callback.
     session.preparing = true;
     session.preparation = this.prepare(session);
     session.preparation.then(() => {
@@ -161,7 +164,7 @@ class InteropReceiverHostImpl implements InteropReceiverHost {
   }
 
   private async prepare(session: ReceiverSession): Promise<void> {
-    session.identity = await this.identity();
+    session.identity = await this.identity(session.preparationControl);
     if (!this.live(session)) return;
     const capabilities = this.capabilities();
     if (session.capabilities === null || session.capabilities.digest !== capabilities.digest ||
@@ -172,7 +175,7 @@ class InteropReceiverHostImpl implements InteropReceiverHost {
       expectedReceiverBundle: session.request.expectedReceiverBundle, sessionId: session.request.sessionId,
       sessionToken: session.request.sessionToken, generation: session.request.generation, receiver: session.identity };
     session.binding = binding;
-    const stage = await this.ports.createStage(binding);
+    const stage = await this.ports.createStage(binding, session.preparationControl);
     session.stage = stage;
     if (!this.live(session)) return;
     if (!stage.fresh || !sameBinding(stage.binding, binding) ||
@@ -180,7 +183,7 @@ class InteropReceiverHostImpl implements InteropReceiverHost {
         stage.binding.receiver.token !== binding.receiver.token || stage.binding.receiver.version !== binding.receiver.version ||
         !validateProjectRoot(stage.projectRoot)) throw new Error('invalid_project_stage');
     if (session.request.payloadUri === undefined) throw new Error('missing_payload');
-    const archive = await stage.readArchive(session.request.payloadUri, session.request.flags);
+    const archive = await stage.readArchive(session.request.payloadUri, session.request.flags, session.preparationControl);
     if (!this.live(session)) return;
     if (archive.length > MAX_INPUT_FILES) throw new Error('payload_too_large');
     const seen = new Set<string>();
@@ -195,7 +198,7 @@ class InteropReceiverHostImpl implements InteropReceiverHost {
       }
     }
     if (seen.size !== session.request.files.length) throw new Error('payload_integrity');
-    await stage.materialize(session.request.files);
+    await stage.materialize(session.request.files, session.preparationControl);
     if (!this.live(session)) return;
     const descriptor = capabilityAction(capabilities, session.request.action, session.request.language);
     if (descriptor === null) throw new Error('unsupported_action');
@@ -211,7 +214,7 @@ class InteropReceiverHostImpl implements InteropReceiverHost {
       overlay: explicit && (policy === 'request-preferred-project-input-file-fallback' || policy === 'project-input-file') ? ReceiverInputOverlay.explicitStdin : ReceiverInputOverlay.none,
       eof: true,
     };
-    await stage.prepareInput(input);
+    await stage.prepareInput(input, session.preparationControl);
     if (!this.live(session)) return;
     // The synchronous handle must fence any later native launch, including a
     // cancellation arriving while the adapter is still preparing its runtime.
@@ -240,9 +243,17 @@ class InteropReceiverHostImpl implements InteropReceiverHost {
     return true;
   }
 
+  private preparationStopReason(session: ReceiverSession): ReceiverStopReason | null {
+    if (session.stopReason === null && this.registry.owns(session) && this.now() >= session.deadlineMs) {
+      this.stop(session, ReceiverStopReason.timeout).catch(() => {});
+    }
+    return session.stopReason;
+  }
+
   private stop(session: ReceiverSession, reason: ReceiverStopReason): Promise<void> {
     if (!this.registry.owns(session)) return Promise.resolve();
-    if (session.stopReason === null) {
+    const firstStop = session.stopReason === null;
+    if (firstStop) {
       // A delayed watchdog must not turn an overdue preview close into success.
       // An earlier latched stop reason remains authoritative during cleanup.
       const completed = reason === ReceiverStopReason.completed || reason === ReceiverStopReason.close;
@@ -254,6 +265,9 @@ class InteropReceiverHostImpl implements InteropReceiverHost {
       // or runtime completion can re-enter this method.
       session.cleanup = Promise.resolve().then(() => this.finish(session));
     }
+    // Notify before finish awaits preparation. Publish cleanup first so listener
+    // re-entry cannot create a second cleanup operation or terminal attempt.
+    if (firstStop && session.stopReason !== null) session.notifyStop(session.stopReason);
     return session.cleanup;
   }
 
@@ -338,8 +352,8 @@ class InteropReceiverHostImpl implements InteropReceiverHost {
     await this.ports.replyToStudio(terminalReply(correlation, identity, terminal));
   }
 
-  private async identity(): Promise<ReceiverIdentity> {
-    return validateOwnIdentity(await this.ports.readOwnIdentity(), this.ports.receiverBundle);
+  private async identity(control?: ReceiverPreparationControl): Promise<ReceiverIdentity> {
+    return validateOwnIdentity(await this.ports.readOwnIdentity(control), this.ports.receiverBundle);
   }
 
   private now(): number {

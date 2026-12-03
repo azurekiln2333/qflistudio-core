@@ -103,6 +103,15 @@ export interface ReceiverReply {
 export enum ReceiverStopReason {
   completed = 'completed', cancel = 'cancel', timeout = 'timeout', dispose = 'dispose', receiverError = 'receiver_error', close = 'close',
 }
+// One host-owned control is shared by every operation preparing an admitted session.
+// stopReason also checks the monotonic deadline when a timer callback is delayed.
+// onStop delivers the first latched reason once, immediately for late subscribers.
+// Listener exceptions are isolated; the returned unsubscribe is idempotent.
+export interface ReceiverPreparationControl {
+  readonly deadlineMs: number;
+  readonly stopReason: () => ReceiverStopReason | null;
+  readonly onStop: (listener: (reason: ReceiverStopReason) => void) => () => void;
+}
 export enum ReceiverRuntimeReason {
   completed = 'completed', programExit = 'program_exit', close = 'close', receiverError = 'receiver_error',
 }
@@ -142,11 +151,14 @@ export interface ReceiverProjectStage {
   readonly fresh: boolean;
   // Copy the read-granted URI into this owned stage, then return bounded
   // inventory/bytes without extraction; never follow archive links.
-  readonly readArchive: (uri: string, flags: number) => Promise<readonly ReceiverArchiveEntry[]>;
-  readonly materialize: (files: readonly ReceiverFile[]) => Promise<void>;
+  // Each preparation Promise settles only after its actual I/O has quiesced,
+  // including on cancellation. Do not race a stop signal against active I/O.
+  readonly readArchive: (uri: string, flags: number, control: ReceiverPreparationControl) => Promise<readonly ReceiverArchiveEntry[]>;
+  readonly materialize: (files: readonly ReceiverFile[], control: ReceiverPreparationControl) => Promise<void>;
   // Never use inherited/global stdin. Overlay, if requested, stays in projectRoot.
-  readonly prepareInput: (input: ReceiverFiniteInput) => Promise<void>;
-  // Release the input grant, finite input and the complete owned stage; idempotent.
+  readonly prepareInput: (input: ReceiverFiniteInput, control: ReceiverPreparationControl) => Promise<void>;
+  // Uncancelled cleanup: release the input grant, finite input and complete owned
+  // stage. Idempotent; settle only after actual cleanup has completed.
   readonly release: () => Promise<boolean>;
 }
 export interface ReceiverExecutionContext {
@@ -155,6 +167,8 @@ export interface ReceiverExecutionContext {
   readonly input: ReceiverFiniteInput;
   readonly deadlineMs: number;
   readonly previewReady: () => void;
+  // Valid only after startRuntime returns its synchronous handle. Calls made
+  // inside startRuntime reject; publish from a later continuation instead.
   readonly publishArtifacts: (files: readonly ReceiverArtifact[]) => Promise<ReceiverGrantRecord>;
 }
 export interface ReceiverClock {
@@ -211,12 +225,17 @@ export interface ReceiverPorts {
   readonly studioBridgeAction: string;
   readonly clock: ReceiverClock;
   readonly sha256: (bytes: Uint8Array) => string;
-  readonly readOwnIdentity: () => Promise<ReceiverIdentity>;
+  // Bounded platform metadata lookup, including handshake/rejection/final reads
+  // without a control. With a control, honor stop and settle after I/O quiesces.
+  readonly readOwnIdentity: (control?: ReceiverPreparationControl) => Promise<ReceiverIdentity>;
   readonly readCapabilities: () => string;
   // Adapter applies its pinned SDK's real read-grant bit, never a guessed flag.
   readonly hasInputReadGrant: (flags: number) => boolean;
-  readonly createStage: (binding: ReceiverRuntimeBinding) => Promise<ReceiverProjectStage>;
+  // Cancellation must quiesce I/O and clean partial allocations before rejection,
+  // or return the owned stage so the host can release it. Never abandon a stage.
+  readonly createStage: (binding: ReceiverRuntimeBinding, control: ReceiverPreparationControl) => Promise<ReceiverProjectStage>;
   // Must return the stop handle synchronously, before any native asynchronous start.
+  // Artifact publication is accepted only after this call returns the handle.
   readonly startRuntime: (request: ReceiverRequest, context: ReceiverExecutionContext) => ReceiverRuntimeHandle;
   // Adapter uses a fixed Studio destination/action. No caller-selected destination argument.
   readonly replyToStudio: (reply: ReceiverReply) => Promise<void>;

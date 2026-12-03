@@ -18,6 +18,10 @@ Source/API review and hosted checks do not establish device or release acceptanc
 - `ProductCodeFormatter.start(CodeFormatRequest)` returns an immediate operation
   over a captured `CodeDocumentSnapshot`; only successful `done` proves cleanup.
 - `sync_ohos_receiver.py --sync|--check --core-ref <full-SHA>` reads exact Git blobs.
+- `ReceiverPreparationControl` exposes the original `deadlineMs`,
+  `stopReason()` and `onStop(listener) -> unsubscribe`. The same admission-owned
+  control accompanies identity, stage creation, archive copy, materialization
+  and finite-input preparation.
 
 ## Contracts
 
@@ -34,6 +38,17 @@ never expose an unbounded or lossy broadcast startup stream. A terminal event
 callback is provisional until actual process exit and stream/resource cleanup.
 Cancellation latches intent; it cannot invent confirmed termination. Preserve the
 lane and owned resources when cleanup is unconfirmed.
+
+Notify preparation stop listeners synchronously after latching the reason and
+publishing the cleanup promise. Polling the control rechecks the original
+monotonic deadline. A preparation promise settles only after its actual I/O
+quiesces; racing a stop notification against live I/O is not cleanup. A failed
+stage creator cleans partial allocations before rejecting, or returns an owned
+stage for the host to release. Stage release itself is uncancelled. Uncooperative
+preparation retains the busy slot and cannot produce confirmed stop.
+
+`startRuntime` returns its stop handle synchronously. Artifact publication is
+accepted only after that return; synchronous publication inside the call rejects.
 
 Preview descriptors are untrusted metadata. A caller-supplied binding validator
 must authorize readiness. Missing validation cannot produce a usable preview.
@@ -52,6 +67,9 @@ ambiguous external names. Core does not verify installed packages or launch alia
 | Unknown capability field or invalid queryModes | Reject whole document |
 | Prior generation callback | Ignore; do not mutate current session |
 | Cancel result without cleanup | Retain cleanup fence and lane |
+| Cancel or timeout during preparation | Notify control; await I/O quiescence and stage release |
+| Late stop listener or delayed watchdog | Deliver the latched reason once; retain original deadline |
+| Artifact publication before runtime handle return | Reject publication |
 | Preview without binding validator | Unavailable readiness |
 | Unexpected synchronized receiver file | Refuse sync; never delete it |
 
@@ -67,7 +85,9 @@ ambiguous external names. Core does not verify installed packages or launch alia
 
 Cover exact canonical bytes/digests, nested duplicates, lexical number and NUL
 boundaries, startup output before launcher return, cancel/deadline/late-launch
-races, provisional terminal events, and preview binding failures. Preserve legacy
+races, provisional terminal events, preview binding failures,
+preparation cancellation at every port, listener reentry/throw/unsubscribe,
+uncooperative I/O, partial-stage cleanup and runtime publication timing. Preserve legacy
 interop tests. Generation must be deterministic and `--check` must not repair.
 Run all validation on GitHub-hosted runners. Node behavior tests over staged
 production source are distinct from genuine SDK ArkTS compilation and device tests.
