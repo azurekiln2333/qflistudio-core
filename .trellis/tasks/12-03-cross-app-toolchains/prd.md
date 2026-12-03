@@ -6,7 +6,7 @@ Give QFLI applications one strict platform-specific toolchain contract and one s
 
 ## Approved contract and ownership
 
-The user approved Core cross-app work after product rollout and authorized implementation after the Next contract freeze. The source is Next commit `a22773e89f6a04bfcb3006342c10da84fd1217cb`, revision 1 amendment 1. Its design blob is `777e94c40eb613f293701019f4b1f3fee5012310`; its implementation-plan blob is `c19c6c191fbd4f0d30aa9beae1061631dd57080d`.
+The user approved Core cross-app work after product rollout and authorized implementation after the Next contract freeze. The source is Next commit `2ceb001003b4185b01544242116bb7fb0d07e1e4`, revision 1 amendment 3. Its design blob is `8117175f49c174d190b340e29d4851a4bc8dba34`; its implementation-plan blob is `c5eb251fbd2a0a9fbdd7443fd0b24914a45c1d77`.
 
 Core owns codec/catalog/caller code, shared OHOS receiver source, synchronization/provenance and tests. Next owns discovery, installed snapshot validation, Android supervision and application integration. Language owners own runtime adapters, packaging and capability inputs. Release owns signing and promotion. Report schema conflicts to Next before changing the frozen contract.
 

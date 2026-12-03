@@ -1,0 +1,156 @@
+# Implement: shared cross-app toolchain contracts
+
+Status: reviewed plan under existing user implementation authorization. Frozen
+contract `2ceb001003b4185b01544242116bb7fb0d07e1e4`. Root owns Git, PRs,
+workflow edits and merge order. Product validation runs only on GitHub-hosted
+runners. Local source editing, Git, metadata and text/hash inspection are allowed.
+
+## 0. Preconditions
+
+- Rollout `c2c3dd7` merged, nine jobs green (root-reported).
+- Exact amendment-3 design/plan/receipt/vectors read; prior questions 1-2 resolved.
+- Branch `feat/cross-app-toolchains` from accepted `main`; one commit per step.
+- Reconcile accepted rollout/timeline main `f1e3b5d` before source implementation.
+
+## 1. p2 — capability codec and catalog
+
+1. `lib/interop/interop_capabilities.dart`: strict UTF-8, duplicate-key-
+   preserving parse, closed-schema and cross-field validation, immutable models,
+   `profile(platform)` projection, one internal escape policy, 16 KiB check.
+2. `interop/catalog/toolchain-products.json`: eleven identity records only;
+   ability names and suffixes stay empty until an owner source revision exists.
+3. p2 owns the Dart identity facade/data; p8 owns catalog generator/checker and
+   consumer exports. Agree output paths before either edits generated data.
+4. `lib/interop/toolchain_catalog.dart` facade and additive barrel
+   `lib/interop/interop_toolchain.dart`.
+5. Leave `InteropTargets`, `InteropStudio`, `InteropRunner.supports` untouched.
+
+Tests: `interop_capabilities_test.dart`, `toolchain_catalog_test.dart`,
+`interop_legacy_compat_test.dart`. Cover duplicates at every level, float and
+exponent integers, NUL, unpaired surrogates, unknown enums, list uniqueness,
+16 KiB and +1, projection isolation, eleven exact extension/bundle IDs,
+deterministic regeneration, ambiguous aliases, and unchanged legacy routing
+including `main.go` returning null.
+
+Gate: `core-check` and consumer jobs green. Execute all normative amendment-3 vectors.
+
+## 2. p5 — JSONL framing, correlation, dispatch
+
+1. `lib/interop/toolchain_protocol.dart` (closed event, lease, limits, error
+   codes) and `lib/interop/interop_jsonl.dart`.
+2. Incremental bounded framing with multibyte carry, then the state machine:
+   first `accepted`, `seq` from 1, closed payloads, one terminal, `finish()`
+   consistent with process exit and confirmed stop.
+3. `ToolchainDispatcher`: register session/generation/deadline before launch,
+   cancellable result, distinct `cancelled`/`timedOut`/`protocolFailed`, no
+   fabricated stop.
+4. Add nothing to `InteropEventKind`; keep OHOS parsing separate.
+
+Tests: `interop_jsonl_test.dart`, `toolchain_dispatch_test.dart`. Frames at
+max-1/max/max+1 including LF, split multibyte rune, 4096-byte chunk edge, 1 MiB
+and 8192-event edges, seq gap/reorder/session mismatch, duplicate and
+post-terminal frames, EOF without terminal, exit mismatch, lease mismatch,
+truncation with continued drain, cancel during start, deadline before first
+frame, late frames after cancel.
+
+Gate: `core-check` `check` job green.
+
+## 3. p3 — OHOS receiver over injected ports
+
+1. `interop/ohos/receiver/v1/{types,identity,request_codec,session_registry,
+   payload_grants,event_writer,receiver_host,index}.ets`, no OHOS SDK import.
+2. `identity.ets`: pure normalization of bundle/UID/token, number and strict
+   decimal-string forms, reject negative, empty, malformed, overflow.
+3. `receiver_host.ets`: authenticate before mutation, one pending item, busy,
+   recheck deadline and generation after each await, one terminal,
+   cleanup-fenced `confirmedStop`, fixed reply target.
+4. `payload_grants.ets`: 900000 ms on injected monotonic time, no renewal,
+   fail-closed restart, owned-data-only idempotent cleanup.
+5. `event_writer.ets`: 4 KiB UTF-8 Unicode-safe bound, strict `resultJson`
+   `{status,exitCode,confirmedStop,reason,outputTruncated}`.
+6. Ports stay narrow: clock, input copy, grant create/revoke, runtime stop,
+   reply, payload validation.
+
+Tests in `tool/interop/tests/` against production modules with fake ports:
+cold and warm unauthenticated Want mutates nothing; spoofed `callerBundle`
+ignored; first request fills the slot; second gets `busy`; readiness wait
+consumes the deadline; cancel before dispatch never runs; cancel after dispatch
+needs the exact binding; stale generation cannot complete; one terminal only
+after stop plus cleanup; unconfirmed stop reports `stop_unconfirmed`; grant
+expiry just-before/at/after, no renewal, lost epoch expires, repeat cleanup is
+idempotent.
+
+Gate: hosted ArkTS harness job wired by root; job green. No device claim.
+
+## 4. p4 — JSON formatter hook and tool slot
+
+1. `lib/services/code_formatting.dart`: `ProductCodeFormatter`,
+   `CodeFormatRequest`, `CodeFormatOperation`, `CodeFormatResult`,
+   `CodeFormatStop`, reusing `CodeDocumentSnapshot`.
+2. Nullable `StudioProfile.codeFormatter` plus re-export; keep every existing
+   constructor default.
+3. `editor_page.dart`: `_formatTicket`/`_formatGeneration`, guards →
+   applicability → synchronous fallback → lane admission, one `try`/`catch`,
+   120 s watchdog, cancel on tab/owner/revision/text/composition/dispose, apply
+   fence with no await before the setter, apply only after `done`.
+4. `EditorQuickBarSource`: optional `onCancelFormat`, `cancel_format` in the
+   workbench menu, quick bar and short-height fallback; enable only for an
+   applicable busy provider.
+5. `tools_grid.dart`: `ToolDefinition.id`, `ToolsGrid.commonToolOverrides`,
+   `CommonToolIds.json`, pre-render replacement, `ArgumentError` on unknown key
+   or contradictory ID.
+
+Tests: `editor_product_formatter_test.dart`, `editor_quick_bar_test.dart`,
+`tools_grid_test.dart`, `studio_profile_test.dart`. Cover null and unhandled
+fallback while a cancelled JSON `done` is unsettled; captured unsaved text over
+stale disk; path normalization; throws from `supportsFile` and `start`; edit,
+edit-then-undo, tab switch, close/reopen, owner remove/re-add, composition,
+dispose; cancel races and unconfirmed stop; timeout; every entry point
+(`Ctrl/Meta+I`, phone card, fallback, menu); one JSON slot with preserved ID
+after reload; other eight cards unchanged. Gate: `core-check` `check` green,
+including the complete existing suite.
+
+## 5. p8 — sync, generators, harness wiring
+
+1. `tool/interop/generate_catalog.py --check` and
+   `tool/interop/sync_ohos_receiver.py --sync|--check`, writing
+   `CORE-SOURCE-MANIFEST.json` and `CORE-SOURCE.sha256`.
+2. Emit the ArkTS/query consumer export from the same canonical input and report
+   the required job definition to root, who edits
+   `.github/workflows/core-check.yml`. No workflow edit here.
+3. Tests in `tool/interop/tests/`: double generation is byte-identical,
+   modified/missing/unexpected file fails `--check`, manifest digest recomputes,
+   no timestamps, no self-inclusion.
+
+Gate: generator/sync suite and ArkTS harness green at one head.
+
+## 6. Review and handoff
+
+- Required: every core-check and core-consumer-check job, plus ArkTS harness
+  and generator/sync. Record run ID, attempt, head SHA, job conclusions.
+- Handoff lists separately: codec/catalog/caller/receiver/sync exports, reviewed
+  source SHA, accepted merge SHA, run IDs, open receipts, and unproven gates
+  (identity injection, self-version, grants, runtime stop, preview, signing).
+- No consumer pin change, language packaging or release eligibility claim.
+- After accepted merge, detach and move the worktree with `git worktree move`
+  into `E:\MyNewProjects\Temp\ARecyclerBin\`, then retire its branch references.
+
+## 7. Rejection and rollback
+
+Stop and report when a frozen enum or escape rule is needed by a shipping
+vector; a change alters a legacy wire value; a fix touches CLI/host ownership or
+a peer's uncommitted files; or a test passes only by truncating input, faking a
+stop or treating identity as support. Roll back per chunk: revert that commit,
+keep the barrel out of consumer imports, restore the catalog pair together.
+
+## 8. Evidence table
+
+| Field | Value |
+| --- | --- |
+| Contract commit / design blob | `2ceb001003b4185b01544242116bb7fb0d07e1e4` / `8117175f49c174d190b340e29d4851a4bc8dba34` |
+| Core research commit | `dd5b62c` |
+| p2 / p5 head and run | |
+| p3 / p4 head and run | |
+| p8 head and run | |
+| Accepted merge SHA | |
+| Receipts | amendment 3 resolves escaping and queryModes; HTTP draft remains unfrozen |
