@@ -2,10 +2,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfli_studio_core/github/github_auth_controller.dart';
 import 'package:qfli_studio_core/github/github_models.dart';
 import 'package:qfli_studio_core/github/github_scope.dart';
+import 'package:qfli_studio_core/i18n/studio_localizations.dart';
 import 'package:qfli_studio_core/pages/git/github_connection_panel.dart';
 import 'package:qfli_studio_core/pages/git/github_repository_list.dart';
 import 'package:qfli_studio_core/pages/git/github_repository_picker.dart';
@@ -367,6 +369,62 @@ void main() {
     expect(find.text('two/repo'), findsOneWidget);
   });
 
+  testWidgets('shows sanitized GitHub 503 status in all Studio locales', (
+    tester,
+  ) async {
+    const cases = <(Locale, String)>[
+      (Locale('zh', 'CN'), 'GitHub 返回服务器错误（HTTP 503），请重试'),
+      (Locale('zh', 'TW'), 'GitHub 回傳伺服器錯誤（HTTP 503），請重試'),
+      (Locale('en'), 'GitHub returned HTTP 503. Try again.'),
+    ];
+    for (final (locale, expected) in cases) {
+      final auth = _WidgetAuth(signedIn: true)
+        ..apiErrorMessage = 'private response body must stay hidden'
+        ..apiErrorStatusCode = 503;
+      addTearDown(auth.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: locale,
+          supportedLocales: StudioLocalizations.supportedLocales,
+          localizationsDelegates: const [
+            StudioLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: Scaffold(body: GitHubConnectionPanel(controller: auth)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(expected), findsOneWidget);
+      expect(find.textContaining('private response body'), findsNothing);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: locale,
+          supportedLocales: StudioLocalizations.supportedLocales,
+          localizationsDelegates: const [
+            StudioLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: Scaffold(
+            body: GitHubRepositoryList(
+              controller: auth,
+              onOpenRepository: (_) async {},
+              onConnect: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(expected), findsOneWidget);
+      expect(_key('github-error'), findsOneWidget);
+      expect(find.textContaining('private response body'), findsNothing);
+    }
+  });
+
   testWidgets(
     'clone failure retries inline and a mapped repository opens locally',
     (tester) async {
@@ -549,6 +607,8 @@ class _WidgetAuth extends GitHubAuthController {
   bool _hasConnection;
   Completer<void>? _deviceFlow;
   GitHubDeviceAuthorization? _device;
+  String? apiErrorMessage;
+  int? apiErrorStatusCode;
   String? patReceived;
   int starts = 0;
   int cancels = 0;
@@ -578,7 +638,10 @@ class _WidgetAuth extends GitHubAuthController {
   GitHubDeviceAuthorization? get deviceAuthorization => _device;
   @override
   String? get errorMessage =>
-      _status == GitHubAuthStatus.error ? 'Connection expired' : null;
+      apiErrorMessage ??
+      (_status == GitHubAuthStatus.error ? 'Connection expired' : null);
+  @override
+  int? get errorStatusCode => apiErrorStatusCode;
   @override
   List<GitHubRepository> get repositories => List.unmodifiable(_rows);
   @override

@@ -15,6 +15,7 @@ class EditorAnalysisController extends ChangeNotifier {
   EditorAnalysisController({
     required this.editor,
     required this.analyzer,
+    this.formatFailure,
     this.debounce = const Duration(milliseconds: 300),
     this.timeout = const Duration(seconds: 12),
   }) {
@@ -27,6 +28,7 @@ class EditorAnalysisController extends ChangeNotifier {
   static const maxDiagnostics = 1000;
   final EditorController editor;
   final CodeAnalyzer? analyzer;
+  final String Function(Object error)? formatFailure;
   final Duration debounce;
   final Duration timeout;
   final _observed = <OpenFile, ({CodeLines lines, String text})>{};
@@ -236,7 +238,7 @@ class EditorAnalysisController extends ChangeNotifier {
     } on Object catch (error) {
       if (!_current(request, generation)) return;
       pending = false;
-      unavailableReason = '本地检查暂时不可用：$error';
+      unavailableReason = formatFailure?.call(error) ?? '本地检查失败：$error';
       _watchdog?.cancel();
       notifyListeners();
     } finally {

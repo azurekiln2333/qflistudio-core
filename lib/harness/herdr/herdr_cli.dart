@@ -12,6 +12,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import '../../i18n/herdr_lookup_localizations.dart';
 import '../harness_host.dart' show HarnessCapability;
 import 'herdr_models.dart';
 import 'herdr_workspace_models.dart';
@@ -265,8 +266,12 @@ class HerdrCli {
   Future<HerdrAgentInfo> pane(String paneId) async {
     final result = await _json(['pane', 'get', _requirePaneId(paneId)]);
     final raw = result['pane'];
-    if (raw is! Json)
-      throw const HerdrException(HerdrFailure.notFound, '找不到 Herdr 面板');
+    if (raw is! Json) {
+      throw HerdrException(
+        HerdrFailure.notFound,
+        currentHerdrLookupLocalizations.herdrPaneNotFound,
+      );
+    }
     return HerdrAgentInfo.fromJson(raw);
   }
 
@@ -635,13 +640,13 @@ class HerdrCli {
       case 'pane_not_found':
         return HerdrException(
           HerdrFailure.notFound,
-          '面板不存在或已关闭（${error.message}）',
+          '${currentHerdrLookupLocalizations.herdrPaneNotFound}（${error.message}）',
           herdrCode: code,
         );
       case 'agent_not_found':
         return HerdrException(
           HerdrFailure.notFound,
-          '找不到该 agent，可能已退出或改名（${error.message}）',
+          '${currentHerdrLookupLocalizations.herdrAgentNotFound}（${error.message}）',
           herdrCode: code,
         );
       case 'agent_blocked':

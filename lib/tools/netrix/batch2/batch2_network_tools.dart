@@ -204,7 +204,11 @@ final List<NetrixToolDefinition> batch2NetworkTools = <NetrixToolDefinition>[
     category: NetrixToolCategory.local,
     icon: Icons.devices_other_outlined,
     fields: <NetrixToolField>[
-      NetrixToolField(id: 'mac', label: 'MAC 地址', initialValue: '00-11-22-33-44-55'),
+      NetrixToolField(
+        id: 'mac',
+        label: 'MAC 地址',
+        initialValue: '00-11-22-33-44-55',
+      ),
     ],
     run: _runMacNormalizer,
   ),
@@ -247,7 +251,11 @@ final List<NetrixToolDefinition> batch2NetworkTools = <NetrixToolDefinition>[
     category: NetrixToolCategory.web,
     icon: Icons.verified_user_outlined,
     fields: <NetrixToolField>[
-      NetrixToolField(id: 'host', label: '主机或 URL', initialValue: 'example.com'),
+      NetrixToolField(
+        id: 'host',
+        label: '主机或 URL',
+        initialValue: 'example.com',
+      ),
       NetrixToolField(
         id: 'port',
         label: '端口',
@@ -298,8 +306,9 @@ Future<NetrixToolResult> _runPortScan(Map<String, String> values) async {
     rawHost: values['host'] ?? '',
     ports: parsePortList(values['ports'] ?? ''),
   );
-  final List<PortProbe> open =
-      probes.where((PortProbe probe) => probe.open).toList();
+  final List<PortProbe> open = probes
+      .where((PortProbe probe) => probe.open)
+      .toList();
   return NetrixToolResult(
     title: '端口探测完成',
     summary: '开放或接受连接的端口：${open.length}/${probes.length}',
@@ -308,11 +317,13 @@ Future<NetrixToolResult> _runPortScan(Map<String, String> values) async {
             const NetrixResultRow('结果', '没有发现可连接端口', mono: false),
           ]
         : open
-            .map(
-              (PortProbe probe) =>
-                  NetrixResultRow('${probe.port}', formatDuration(probe.elapsed)),
-            )
-            .toList(),
+              .map(
+                (PortProbe probe) => NetrixResultRow(
+                  '${probe.port}',
+                  formatDuration(probe.elapsed),
+                ),
+              )
+              .toList(),
     panels: <NetrixToolPanel>[
       NetrixToolPanel(
         title: '全部结果',
@@ -332,8 +343,9 @@ Future<NetrixToolResult> _runHostScan(Map<String, String> values) async {
     rawCidr: values['cidr'] ?? '',
     ports: parsePortList(values['ports'] ?? ''),
   );
-  final List<HostProbe> open =
-      probes.where((HostProbe probe) => probe.open).toList();
+  final List<HostProbe> open = probes
+      .where((HostProbe probe) => probe.open)
+      .toList();
   return NetrixToolResult(
     title: '主机扫描完成',
     summary: 'TCP 探测发现 ${open.length} 个可连接的主机端口',
@@ -342,13 +354,13 @@ Future<NetrixToolResult> _runHostScan(Map<String, String> values) async {
             const NetrixResultRow('结果', '没有发现可连接主机端口', mono: false),
           ]
         : open
-            .map(
-              (HostProbe probe) => NetrixResultRow(
-                '${probe.host}:${probe.port}',
-                formatDuration(probe.elapsed),
-              ),
-            )
-            .toList(),
+              .map(
+                (HostProbe probe) => NetrixResultRow(
+                  '${probe.host}:${probe.port}',
+                  formatDuration(probe.elapsed),
+                ),
+              )
+              .toList(),
     panels: <NetrixToolPanel>[
       NetrixToolPanel(
         title: '全部 TCP 结果',
@@ -364,8 +376,9 @@ Future<NetrixToolResult> _runHostScan(Map<String, String> values) async {
 }
 
 Future<NetrixToolResult> _runHostnameLookup(Map<String, String> values) async {
-  final List<dynamic> addresses =
-      await _network.resolveHost(values['host'] ?? '');
+  final List<dynamic> addresses = await _network.resolveHost(
+    values['host'] ?? '',
+  );
   return NetrixToolResult(
     title: '解析完成',
     summary: '共找到 ${addresses.length} 个地址',
@@ -382,7 +395,9 @@ Future<NetrixToolResult> _runDnsRecord(Map<String, String> values) async {
   );
   return NetrixToolResult(
     title: '${result.type} 记录',
-    summary: result.records.isEmpty ? '没有返回记录' : '返回 ${result.records.length} 条记录',
+    summary: result.records.isEmpty
+        ? '没有返回记录'
+        : '返回 ${result.records.length} 条记录',
     rows: result.records
         .map((String value) => NetrixResultRow('记录', value, mono: false))
         .toList(),
@@ -453,9 +468,7 @@ Future<NetrixToolResult> _runWebSocket(Map<String, String> values) async {
   );
   return NetrixToolResult(
     title: 'WebSocket 收到响应',
-    panels: <NetrixToolPanel>[
-      NetrixToolPanel(title: '消息', text: response),
-    ],
+    panels: <NetrixToolPanel>[NetrixToolPanel(title: '消息', text: response)],
   );
 }
 
@@ -480,8 +493,9 @@ Future<NetrixToolResult> _runDnsPropagation(Map<String, String> values) async {
     rawName: values['name'] ?? '',
     type: values['type'] ?? 'A',
   );
-  final int successCount =
-      results.where((DnsResolverResult item) => item.error == null).length;
+  final int successCount = results
+      .where((DnsResolverResult item) => item.error == null)
+      .length;
   return NetrixToolResult(
     title: 'DNS 解析器对比',
     summary: '$successCount/${results.length} 个解析器返回结果',
@@ -489,7 +503,8 @@ Future<NetrixToolResult> _runDnsPropagation(Map<String, String> values) async {
         .map(
           (DnsResolverResult item) => NetrixResultRow(
             item.resolver,
-            item.error ?? (item.records.isEmpty ? '(无记录)' : item.records.join(', ')),
+            item.error ??
+                (item.records.isEmpty ? '(无记录)' : item.records.join(', ')),
             mono: false,
           ),
         )
@@ -530,7 +545,7 @@ Future<NetrixToolResult> _runTlsInspector(Map<String, String> values) async {
   );
   return NetrixToolResult(
     title: 'TLS 证书已读取',
-    summary: '此工具为读取证书而接受无效证书，不代表证书可信。',
+    summary: '证书读取模式：接受校验失败的证书。',
     rows: <NetrixResultRow>[
       NetrixResultRow('主机', '${info.host}:${info.port}'),
       NetrixResultRow('Subject', info.subject, mono: false),

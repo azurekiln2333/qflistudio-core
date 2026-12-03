@@ -520,7 +520,7 @@ class _CloudCacheSummary extends StatelessWidget {
       message: [
         label,
         details,
-        l10n.cacheSnapshotHint,
+        if (status.cachedAt != null) l10n.cacheSnapshotHint,
         if (status.error != null) status.error!,
       ].join('\n'),
       child: Column(
