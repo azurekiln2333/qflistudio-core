@@ -420,7 +420,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           path: qfli_studio_core
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -462,6 +462,67 @@ jobs:
         env:
           TEST_LOG: ${{ runner.temp }}/workbench-screenshots.json
         run: *report-failed-tests
+      - name: Capture conversation timeline before and after screenshots
+        id: timeline
+        working-directory: qfli_studio_core
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+          CANDIDATE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          files=(lib/agent_ui/widgets/agent_conversation_timeline.dart lib/agent_ui/widgets/agent_conversation_event_tile.dart lib/agent_ui/widgets/agent_conversation_text.dart)
+          zero_sha=0000000000000000000000000000000000000000
+          case "$EVENT_NAME" in
+            pull_request) base_sha="$PR_BASE_SHA" ;;
+            push)
+              if [[ -n "$PUSH_BEFORE_SHA" && "$PUSH_BEFORE_SHA" != "$zero_sha" ]]; then
+                base_sha="$PUSH_BEFORE_SHA"
+              else
+                base_sha="$(git rev-parse "$CANDIDATE_SHA^")"
+              fi
+              ;;
+            *) base_sha="$(git rev-parse "$CANDIDATE_SHA^")" ;;
+          esac
+          for file in "${files[@]}"; do
+            git cat-file -e "$base_sha:$file"
+          done
+          echo "baseline_sha=$base_sha" >> "$GITHUB_OUTPUT"
+          echo "candidate_sha=$CANDIDATE_SHA" >> "$GITHUB_OUTPUT"
+          restore_candidate() { git checkout "$CANDIDATE_SHA" -- "${files[@]}"; }
+          trap restore_candidate EXIT
+
+          git checkout "$base_sha" -- "${files[@]}"
+          before_log="$RUNNER_TEMP/conversation-timeline-before.json"
+          echo "failure_log=$before_log" >> "$GITHUB_OUTPUT"
+          if QFLI_CONVERSATION_SCREENSHOT_PHASE=before flutter test --no-pub test/screenshots/conversation_timeline_screenshots_test.dart --reporter json 2>&1 | tee "$before_log"; then
+            :
+          else
+            echo "failure_log=$before_log" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+          restore_candidate
+          trap - EXIT
+
+          after_log="$RUNNER_TEMP/conversation-timeline-after.json"
+          echo "failure_log=$after_log" >> "$GITHUB_OUTPUT"
+          if QFLI_CONVERSATION_SCREENSHOT_PHASE=after flutter test --no-pub test/screenshots/conversation_timeline_screenshots_test.dart --reporter json 2>&1 | tee "$after_log"; then
+            :
+          else
+            echo "failure_log=$after_log" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+          for phase in before after; do
+            for viewport in mobile-390x844 desktop-1440x900; do
+              test -s "build/screenshots/conversation-timeline-$phase-$viewport.png"
+            done
+          done
+      - name: Report failed conversation screenshot tests
+        if: ${{ !cancelled() && steps.timeline.outcome == 'failure' }}
+        env:
+          TEST_LOG: ${{ steps.timeline.outputs.failure_log }}
+        run: *report-failed-tests
       - name: Upload workbench screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -471,3 +532,31 @@ jobs:
             qfli_studio_core/build/screenshots/*.png
             ${{ runner.temp }}/workbench-screenshots.json
           if-no-files-found: warn
+      - name: Upload paired conversation timeline screenshots
+        id: timeline-artifact
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: conversation-timeline-${{ github.sha }}-${{ github.run_attempt }}
+          path: qfli_studio_core/build/screenshots/conversation-timeline-*.png
+          if-no-files-found: error
+          retention-days: 14
+      - name: Link paired conversation timeline screenshots
+        if: ${{ always() && steps.timeline.outcome != 'skipped' }}
+        env:
+          ARTIFACT_URL: ${{ steps.timeline-artifact.outputs.artifact-url }}
+          BASELINE_SHA: ${{ steps.timeline.outputs.baseline_sha }}
+          CANDIDATE_SHA: ${{ steps.timeline.outputs.candidate_sha }}
+        run: |
+          {
+            echo '## Conversation timeline screenshots'
+            echo "- Baseline source: $BASELINE_SHA."
+            echo "- Candidate source: $CANDIDATE_SHA."
+            echo "- Artifact: conversation-timeline-${GITHUB_SHA}-${GITHUB_RUN_ATTEMPT}."
+            echo '- Files: before/after captures at mobile-390x844 and desktop-1440x900.'
+            if [[ -n "$ARTIFACT_URL" ]]; then
+              echo "- [Download the paired PNG artifact]($ARTIFACT_URL)"
+            else
+              echo "- [Open run artifacts](https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts)"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

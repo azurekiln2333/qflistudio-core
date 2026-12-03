@@ -72,11 +72,16 @@ void main() {
     expect(find.text('把输出改成大写'), findsOneWidget);
     expect(find.text('先读一下文件。'), findsOneWidget);
     expect(find.text('读取文件'), findsOneWidget);
-    expect(find.text('已完成'), findsOneWidget);
+    final toolHeader = find.byKey(const ValueKey('agent-event-toggle-m2'));
+    expect(
+      find.descendant(of: toolHeader, matching: find.text('已完成 · 1 个文件')),
+      findsOneWidget,
+    );
     expect(find.text('12 行'), findsNothing);
-    expect(find.text('src/Main.java'), findsNothing);
+    expect(find.text('src/Main.java'), findsOneWidget);
+    expect(find.byKey(const ValueKey('agent-event-details-m2')), findsNothing);
 
-    await tester.tap(find.byKey(const ValueKey('agent-event-toggle-m2')));
+    await tester.tap(toolHeader);
     await tester.pump();
     expect(find.text('12 行'), findsOneWidget);
     expect(find.text('src/Main.java'), findsOneWidget);
@@ -225,15 +230,28 @@ void main() {
       ),
     );
 
-    expect(find.text('写入文件'), findsOneWidget);
+    final toolHeader = find.byKey(const ValueKey('agent-event-toggle-m0'));
+    expect(
+      find.descendant(of: toolHeader, matching: find.text('write_file 结果')),
+      findsOneWidget,
+    );
     expect(find.text('失败'), findsOneWidget);
-    expect(find.text('路径超出项目目录'), findsNothing);
+    expect(find.text('路径超出项目目录'), findsOneWidget);
     expect(find.byKey(const ValueKey('agent-event-details-m0')), findsNothing);
+    final failed = tester.widget<Icon>(
+      find.byKey(const ValueKey('tool-done-m0')),
+    );
+    expect(failed.icon, Icons.cancel_outlined);
+    expect(failed.semanticLabel, '失败');
 
-    await tester.tap(find.byKey(const ValueKey('agent-event-toggle-m0')));
+    await tester.tap(toolHeader);
     await tester.pump();
     expect(find.text('失败'), findsOneWidget);
     expect(find.text('路径超出项目目录'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('agent-event-details-m0')),
+      findsOneWidget,
+    );
   });
 
   group('错误详情要说清哪里坏了', () {

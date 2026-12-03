@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import '../models/agent_conversation_event.dart';
 import 'agent_conversation_text.dart';
 
-/// A provider-neutral event with detail that is built only while expanded.
+/// A provider-neutral event tile that keeps process detail lazy.
 ///
 /// Use a key containing both session and event identity when embedding this
 /// directly in another transcript. PageStorage retains a user's expansion
@@ -14,6 +14,8 @@ class AgentConversationEventTile extends StatefulWidget {
     super.key,
     required this.event,
     this.initiallyExpanded = false,
+    this.expanded,
+    this.onExpansionChanged,
     this.onOpenFile,
     this.fileExists,
     this.liveText,
@@ -22,6 +24,12 @@ class AgentConversationEventTile extends StatefulWidget {
 
   final AgentConversationEvent event;
   final bool initiallyExpanded;
+
+  /// Explicit state owned by the timeline. Null follows [initiallyExpanded].
+  /// When [onExpansionChanged] is set, the caller persists each choice by
+  /// session and event identity and supplies it here on subsequent builds.
+  final bool? expanded;
+  final ValueChanged<bool>? onExpansionChanged;
   final ValueChanged<String>? onOpenFile;
 
   /// An adapter may disable deleted paths without doing filesystem work here.
@@ -41,8 +49,13 @@ class AgentConversationEventTile extends StatefulWidget {
 
 class _AgentConversationEventTileState
     extends State<AgentConversationEventTile> {
-  late bool _expanded = widget.initiallyExpanded;
+  bool? _localExpansion;
   bool _restored = false;
+
+  bool get _expanded =>
+      widget.expanded ??
+      (widget.onExpansionChanged == null ? _localExpansion : null) ??
+      widget.initiallyExpanded;
 
   Object get _storageId => (widget.key, widget.event.id);
 
@@ -56,7 +69,14 @@ class _AgentConversationEventTileState
   void didUpdateWidget(covariant AgentConversationEventTile oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.event.id != widget.event.id) {
-      _expanded = widget.initiallyExpanded;
+      _localExpansion = null;
+      _restored = false;
+      _restoreExpansion();
+    } else if ((oldWidget.expanded != null ||
+            oldWidget.onExpansionChanged != null) &&
+        widget.expanded == null &&
+        widget.onExpansionChanged == null) {
+      _localExpansion = null;
       _restored = false;
       _restoreExpansion();
     }
@@ -65,17 +85,21 @@ class _AgentConversationEventTileState
   void _restoreExpansion() {
     if (_restored) return;
     _restored = true;
+    if (widget.expanded != null || widget.onExpansionChanged != null) return;
     final stored = PageStorage.maybeOf(
       context,
     )?.readState(context, identifier: _storageId);
-    if (stored is bool) _expanded = stored;
+    if (stored is bool) _localExpansion = stored;
   }
 
   void _toggle() {
-    setState(() => _expanded = !_expanded);
+    final next = !_expanded;
+    widget.onExpansionChanged?.call(next);
+    if (widget.expanded != null || widget.onExpansionChanged != null) return;
+    setState(() => _localExpansion = next);
     PageStorage.maybeOf(
       context,
-    )?.writeState(context, _expanded, identifier: _storageId);
+    )?.writeState(context, next, identifier: _storageId);
   }
 
   bool get _ordinary => switch (widget.event.kind) {
@@ -83,50 +107,102 @@ class _AgentConversationEventTileState
     _ => false,
   };
 
+  bool get _isProcessEvent => switch (widget.event.kind) {
+    AgentEventKind.reasoning ||
+    AgentEventKind.plan ||
+    AgentEventKind.toolCall ||
+    AgentEventKind.toolResult ||
+    AgentEventKind.fileChange => true,
+    _ => false,
+  };
+
+  bool get _hasExpandableDetails {
+    final event = widget.event;
+    if (!_isProcessEvent) return false;
+    return event.detailsAvailable ||
+        (!_textIsAlwaysVisible && event.text.isNotEmpty) ||
+        (!_textIsAlwaysVisible && widget.liveText != null) ||
+        event.plan.isNotEmpty ||
+        event.files.any((file) => file.diff?.isNotEmpty ?? false);
+  }
+
+  bool get _textIsAlwaysVisible =>
+      !_isProcessEvent ||
+      widget.event.status == AgentEventStatus.error ||
+      widget.event.kind == AgentEventKind.approval;
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final event = widget.event;
+    final userMessage = event.kind == AgentEventKind.user;
     final trailing = widget.trailingBuilder?.call(context, event);
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (_ordinary) _buildMessage(context) else _buildHeader(context),
+        if (!_ordinary || event.files.isNotEmpty) _buildVisibleContent(context),
+        if (_hasExpandableDetails && _expanded) _buildDetails(context),
+        // Pending decisions are not hidden with historical process details.
+        if (trailing != null)
+          Padding(
+            padding: EdgeInsets.fromLTRB(userMessage ? 0 : 8, 0, 8, 8),
+            child: trailing,
+          ),
+      ],
+    );
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Material(
-        color: event.kind == AgentEventKind.user
-            ? scheme.primaryContainer
-            : scheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(12),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (_ordinary)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-                child: Text(
-                  _title(event),
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: event.kind == AgentEventKind.user
-                        ? scheme.onPrimaryContainer
-                        : scheme.onSurfaceVariant,
+      padding: const EdgeInsets.only(bottom: 12),
+      child: userMessage
+          ? Material(
+              color: Theme.of(context).colorScheme.primaryContainer,
+              borderRadius: BorderRadius.circular(16),
+              clipBehavior: Clip.antiAlias,
+              child: Padding(padding: const EdgeInsets.all(12), child: content),
+            )
+          : content,
+    );
+  }
+
+  Widget _buildMessage(BuildContext context) {
+    final event = widget.event;
+    final text = widget.liveText;
+    if (text != null) {
+      return ValueListenableBuilder<String>(
+        valueListenable: text,
+        builder: (context, value, _) =>
+            _buildText(context, value.isEmpty ? event.text : value),
+      );
+    }
+    if (event.text.isNotEmpty) return _buildText(context, event.text);
+    if (event.summary case final summary? when summary.isNotEmpty) {
+      return _buildText(context, summary);
+    }
+    return const SizedBox.shrink();
+  }
+
+  Widget _buildVisibleContent(BuildContext context) {
+    final event = widget.event;
+    final liveText = widget.liveText;
+    final fallbackText = event.text;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if ((_textIsAlwaysVisible && !_ordinary && fallbackText.isNotEmpty) ||
+            (_textIsAlwaysVisible && !_ordinary && liveText != null))
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
+            child: liveText == null
+                ? _buildText(context, fallbackText)
+                : ValueListenableBuilder<String>(
+                    valueListenable: liveText,
+                    builder: (context, text, _) =>
+                        _buildText(context, text.isEmpty ? fallbackText : text),
                   ),
-                ),
-              )
-            else
-              _buildHeader(context),
-            // No Offstage, maintainState, cross-fade or eager detail subtree.
-            // In particular, collapsed live reasoning has no text listener.
-            if (_ordinary || _expanded) _buildDetails(context),
-            // Pending decisions are not hidden with historical tool details.
-            if (trailing != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                child: trailing,
-              ),
-          ],
-        ),
-      ),
+          ),
+        for (final file in event.files) _buildFile(context, file),
+      ],
     );
   }
 
@@ -134,24 +210,26 @@ class _AgentConversationEventTileState
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final event = widget.event;
-    final summary = event.summary;
+    final expandable = _hasExpandableDetails;
+    final summary = _textIsAlwaysVisible && event.text.isNotEmpty
+        ? null
+        : event.summary;
     final metadata = <String>[
       if (event.status != AgentEventStatus.unknown) _status(event.status),
       if (event.durationMs case final duration? when duration >= 0)
         _duration(duration),
-      if (event.kind == AgentEventKind.fileChange && event.files.isNotEmpty)
-        _fileSummary(event.files),
+      if (event.files.isNotEmpty) _fileSummary(event.files),
     ];
     return Semantics(
-      button: true,
-      value: _expanded ? '已展开' : '已收起',
+      button: expandable,
+      value: expandable ? (_expanded ? '已展开' : '已收起') : null,
       child: InkWell(
         key: ValueKey('agent-event-toggle-${event.id}'),
-        onTap: _toggle,
+        onTap: expandable ? _toggle : null,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 44),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             child: Row(
               children: [
                 _buildLeading(context),
@@ -179,12 +257,14 @@ class _AgentConversationEventTileState
                     ],
                   ),
                 ),
-                const SizedBox(width: 8),
-                Icon(
-                  _expanded ? Icons.expand_less : Icons.expand_more,
-                  size: 20,
-                  color: scheme.onSurfaceVariant,
-                ),
+                if (expandable) ...[
+                  const SizedBox(width: 8),
+                  Icon(
+                    _expanded ? Icons.expand_less : Icons.expand_more,
+                    size: 20,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ],
               ],
             ),
           ),
@@ -231,21 +311,19 @@ class _AgentConversationEventTileState
     final event = widget.event;
     return Padding(
       key: ValueKey('agent-event-details-${event.id}'),
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+      padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (widget.liveText case final liveText?)
+          if (widget.liveText case final liveText? when !_textIsAlwaysVisible)
             ValueListenableBuilder<String>(
               valueListenable: liveText,
               builder: (context, text, _) =>
                   _buildText(context, text.isEmpty ? event.text : text),
             )
-          else if (event.text.isNotEmpty)
-            _buildText(context, event.text)
-          else if (_ordinary && event.summary != null)
-            _buildText(context, event.summary!),
+          else if (!_textIsAlwaysVisible && event.text.isNotEmpty)
+            _buildText(context, event.text),
           for (final step in event.plan)
             Padding(
               padding: const EdgeInsets.only(top: 8),
@@ -265,12 +343,10 @@ class _AgentConversationEventTileState
                 ],
               ),
             ),
-          for (final file in event.files) _buildFile(context, file),
-          if (!_ordinary &&
-              event.text.isEmpty &&
-              widget.liveText == null &&
-              event.plan.isEmpty &&
-              event.files.isEmpty)
+          for (final file in event.files)
+            if (file.diff case final diff? when diff.isNotEmpty)
+              _buildFileDiff(context, file, diff),
+          if (!_hasDetailContent)
             Text(
               event.detailsAvailable ? '详情尚未载入' : '没有已记录的详情',
               style: Theme.of(context).textTheme.bodySmall,
@@ -278,6 +354,14 @@ class _AgentConversationEventTileState
         ],
       ),
     );
+  }
+
+  bool get _hasDetailContent {
+    final event = widget.event;
+    return (!_textIsAlwaysVisible &&
+            (event.text.isNotEmpty || widget.liveText != null)) ||
+        event.plan.isNotEmpty ||
+        event.files.any((file) => file.diff?.isNotEmpty ?? false);
   }
 
   Widget _buildText(BuildContext context, String text) {
@@ -288,7 +372,6 @@ class _AgentConversationEventTileState
       keyPrefix: 'agent-event-${widget.event.id}',
       selectable: widget.liveText == null,
       style: theme.textTheme.bodyMedium?.copyWith(
-        height: 1.5,
         color: widget.event.status == AgentEventStatus.error
             ? theme.colorScheme.error
             : widget.event.kind == AgentEventKind.user
@@ -301,7 +384,7 @@ class _AgentConversationEventTileState
   Widget _buildFile(BuildContext context, AgentFileChange file) {
     final counts = <String>[
       if (file.additions case final count?) '+$count',
-      if (file.deletions case final count?) '−$count',
+      if (file.deletions case final count?) '-$count',
     ];
     final label = Row(
       children: [
@@ -324,7 +407,7 @@ class _AgentConversationEventTileState
         children: [
           if (openFile == null)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
               child: label,
             )
           else
@@ -337,22 +420,25 @@ class _AgentConversationEventTileState
               onPressed: exists ? () => openFile(file.path) : null,
               child: label,
             ),
-          if (file.diff case final diff? when diff.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: AgentConversationText(
-                text: diff,
-                keyPrefix: 'agent-event-${widget.event.id}-diff-${file.path}',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  fontFamily: 'RobotoMono',
-                  height: 1.5,
-                ),
-              ),
-            ),
         ],
       ),
     );
   }
+
+  Widget _buildFileDiff(
+    BuildContext context,
+    AgentFileChange file,
+    String diff,
+  ) => Padding(
+    padding: const EdgeInsets.only(top: 4),
+    child: AgentConversationText(
+      text: diff,
+      keyPrefix: 'agent-event-${widget.event.id}-diff-${file.path}',
+      style: Theme.of(
+        context,
+      ).textTheme.bodySmall?.copyWith(fontFamily: 'RobotoMono'),
+    ),
+  );
 
   static String _title(AgentConversationEvent event) => switch (event.kind) {
     AgentEventKind.user => '你',
@@ -401,7 +487,7 @@ class _AgentConversationEventTileState
     return <String>[
       '${files.length} 个文件',
       if (hasAllAdditions) '+$additions',
-      if (hasAllDeletions) '−$deletions',
+      if (hasAllDeletions) '-$deletions',
     ].join(' ');
   }
 

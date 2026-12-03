@@ -373,13 +373,19 @@ void main() {
       expect(failed.icon, Icons.cancel_outlined);
       expect(failed.semanticLabel, '失败');
       expect(find.text('读取文件'), findsNWidgets(2));
-      expect(find.text('写入文件'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('agent-event-toggle-t3')),
+          matching: find.text('write_file 结果'),
+        ),
+        findsOneWidget,
+      );
       for (final id in ['t1', 't2', 't3']) {
         expect(find.byKey(ValueKey('agent-event-toggle-$id')), findsOneWidget);
         expect(find.byKey(ValueKey('agent-event-details-$id')), findsNothing);
       }
       expect(find.text('12 行'), findsNothing);
-      expect(find.text('路径超出项目目录'), findsNothing);
+      expect(find.text('路径超出项目目录'), findsOneWidget);
 
       await unmount(tester);
     });
