@@ -105,7 +105,8 @@ export class ReceiverPayloadGrants {
       const descriptor = file.descriptor;
       total += file.bytes.length;
       if (total > MAX_OUTPUT_BYTES || file.path !== descriptor.path || !validateRelativePath(file.path) ||
-          !/^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/.test(descriptor.id) || ids.has(descriptor.id) || paths.has(file.path) ||
+          descriptor.id.length < 1 || descriptor.id.length > 64 || /[^\x21-\x7e]/.test(descriptor.id) ||
+          ids.has(descriptor.id) || paths.has(file.path) ||
           !/^[a-z][a-z0-9-]{0,47}$/.test(descriptor.type) || descriptor.size !== file.bytes.length ||
           !/^[0-9a-f]{64}$/.test(descriptor.sha256) || this.sha256(file.bytes) !== descriptor.sha256 ||
           !['arm64-v8a', 'x86_64', 'none'].includes(descriptor.abi) ||

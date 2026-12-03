@@ -12,7 +12,6 @@ final _digestPattern = RegExp(r'^[0-9a-f]{64}$');
 final _packagePattern = RegExp(
   r'^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$',
 );
-final _tokenPattern = RegExp(r'^[A-Za-z0-9_+.-]{1,64}$');
 final _typePattern = RegExp(r'^[a-z][a-z0-9-]{0,47}$');
 
 bool isToolchainSessionId(String value) => _sessionPattern.hasMatch(value);
@@ -249,7 +248,9 @@ class ToolchainArtifact {
     final digest = toolchainJsonString(object['sha256']);
     final abi = toolchainJsonString(object['abi']);
     final mode = toolchainJsonString(object['runMode']);
-    if (!_tokenPattern.hasMatch(id) ||
+    if (id.isEmpty ||
+        id.length > 64 ||
+        id.codeUnits.any((unit) => unit < 0x21 || unit > 0x7e) ||
         !isToolchainRelativePath(path) ||
         !_typePattern.hasMatch(type) ||
         !_digestPattern.hasMatch(digest) ||

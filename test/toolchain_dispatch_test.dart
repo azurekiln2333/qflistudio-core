@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qfli_studio_core/interop/interop_jsonl.dart';
 import 'package:qfli_studio_core/interop/src/strict_json.dart';
 import 'package:qfli_studio_core/interop/toolchain_protocol.dart';
 
@@ -30,6 +31,33 @@ Map<String, Object> _request() => {
   'argv': <String>[],
   'lease': _lease().toJson(),
 };
+
+Map<String, Object> _artifact({
+  String id = 'document',
+  String path = 'out/document.json',
+}) => {
+  'id': id,
+  'path': path,
+  'type': 'formatted-document',
+  'size': 8,
+  'sha256': _digest,
+  'abi': 'none',
+  'runMode': 'none',
+};
+
+ToolchainArtifact _decodeArtifact(String source) =>
+    ToolchainArtifact.fromJson(parseStrictJsonBytes(utf8.encode(source)));
+
+List<int> _eventBytes(int seq, String event, Map<String, Object> fields) =>
+    utf8.encode(
+      '${jsonEncode({
+        'protocol': kToolchainProtocol,
+        'sessionId': _session,
+        'seq': seq,
+        'event': event,
+        ...fields,
+      })}\n',
+    );
 
 void main() {
   group('installed lease and Android limits', () {
@@ -149,6 +177,165 @@ void main() {
         );
         expect(artifact.isProgram, type == 'lua-bytecode', reason: type);
       }
+    });
+  });
+
+  group('A45 artifact IDs are decoded opaque visible ASCII', () {
+    test('accepts every visible character and preserves exact ID values', () {
+      for (var unit = 0x21; unit <= 0x7e; unit++) {
+        final id = String.fromCharCode(unit);
+        expect(_decodeArtifact(jsonEncode(_artifact(id: id))).id, id);
+      }
+      for (final id in [
+        '../x',
+        r'$(command);|&<>*?[]{}',
+        '%2f',
+        'MiXeD',
+        for (final character in ['!', '~', '"', '\\'])
+          List.filled(64, character).join(),
+      ]) {
+        final artifact = _decodeArtifact(jsonEncode(_artifact(id: id)));
+        expect(artifact.id, id);
+        expect(artifact.path, 'out/document.json');
+      }
+    });
+
+    test('JSON escape spelling does not change identity or decoded length', () {
+      final spellings = <String, String>{
+        r'"!"': '!',
+        r'"\u0021"': '!',
+        r'"/"': '/',
+        r'"\/"': '/',
+        r'"\u002f"': '/',
+        for (final entry in {
+          r'\u0021': '!',
+          r'\u0022': '"',
+          r'\u005c': '\\',
+        }.entries)
+          '"${List.filled(64, entry.key).join()}"':
+              List.filled(64, entry.value).join(),
+      };
+      for (final entry in spellings.entries) {
+        final source = jsonEncode(
+          _artifact(),
+        ).replaceFirst('"id":"document"', '"id":${entry.key}');
+        expect(_decodeArtifact(source).id, entry.value);
+      }
+    });
+
+    test('rejects empty, whitespace, controls, non-ASCII and 65 characters', () {
+      for (final id in [
+        '',
+        ' ',
+        ' id',
+        'id ',
+        'i d',
+        for (var unit = 0; unit <= 0x1f; unit++) ...[
+          String.fromCharCode(unit),
+          'id${String.fromCharCode(unit)}',
+        ],
+        '\u007f',
+        '\u0080',
+        'é',
+        '中',
+        '😀',
+        List.filled(65, '!').join(),
+        List.filled(65, '"').join(),
+        List.filled(65, '\\').join(),
+      ]) {
+        expect(
+          () => _decodeArtifact(jsonEncode(_artifact(id: id))),
+          throwsA(isA<ToolchainProtocolException>()),
+          reason: jsonEncode(id),
+        );
+      }
+    });
+
+    test('rejects non-string IDs and 65 Unicode-escaped characters', () {
+      final escapedId = List.filled(65, r'\u0021').join();
+      for (final encodedId in ['"$escapedId"', 'null', '1', 'true', '[]', '{}']) {
+        final source = jsonEncode(
+          _artifact(),
+        ).replaceFirst('"id":"document"', '"id":$encodedId');
+        expect(
+          () => _decodeArtifact(source),
+          throwsA(isA<ToolchainProtocolException>()),
+          reason: encodedId,
+        );
+      }
+    });
+
+    test('opaque IDs do not relax independent path or descriptor rules', () {
+      for (final id in ['../x', '/', '\\', ':', r'a\b', 'a:b']) {
+        expect(_decodeArtifact(jsonEncode(_artifact(id: id))).id, id);
+        expect(
+          () => _decodeArtifact(jsonEncode(_artifact(id: id, path: id))),
+          throwsA(isA<ToolchainProtocolException>()),
+        );
+      }
+      for (final descriptor in [
+        {..._artifact(id: '/'), 'extra': 1},
+        {..._artifact(id: '/'), 'type': 'Formatted-Document'},
+        {..._artifact(id: '/'), 'type': '../document'},
+      ]) {
+        expect(
+          () => _decodeArtifact(jsonEncode(descriptor)),
+          throwsA(isA<ToolchainProtocolException>()),
+        );
+      }
+    });
+
+    test('duplicate IDs reject after decoding alternate escape spellings', () {
+      final spellings = {
+        r'"\u0021"': '!',
+        r'"\/"': '/',
+        r'"\u002f"': '/',
+        r'"\u0022"': '"',
+        r'"\u005c"': '\\',
+      };
+      for (final entry in spellings.entries) {
+        final decoder = ToolchainJsonlDecoder(
+          sessionId: _session,
+          lease: _lease(),
+          limits: ToolchainProtocolLimits(),
+        );
+        decoder.add(_eventBytes(1, 'accepted', {'lease': _lease().toJson()}));
+        decoder.add(
+          _eventBytes(2, 'artifact', {'artifact': _artifact(id: entry.value)}),
+        );
+        final duplicate = utf8.decode(
+          _eventBytes(3, 'artifact', {
+            'artifact': _artifact(path: 'out/other.json'),
+          }),
+        ).replaceFirst('"id":"document"', '"id":${entry.key}');
+        expect(
+          () => decoder.add(utf8.encode(duplicate)),
+          throwsA(isA<ToolchainProtocolException>()),
+        );
+        expect(decoder.artifacts.single.id, entry.value);
+      }
+    });
+
+    test('case and percent spelling remain distinct exact identities', () {
+      final decoder = ToolchainJsonlDecoder(
+        sessionId: _session,
+        lease: _lease(),
+        limits: ToolchainProtocolLimits(),
+      );
+      decoder.add(_eventBytes(1, 'accepted', {'lease': _lease().toJson()}));
+      final ids = ['A', 'a', '/', '%2f'];
+      for (var index = 0; index < ids.length; index++) {
+        decoder.add(
+          _eventBytes(index + 2, 'artifact', {
+            'artifact': _artifact(id: ids[index], path: 'out/$index.json'),
+          }),
+        );
+      }
+      expect(decoder.artifacts.map((artifact) => artifact.id), ids);
+      decoder.add(
+        _eventBytes(6, 'done', {'exitCode': 0, 'outputTruncated': false}),
+      );
+      decoder.finish(processExitCode: 0, supervisorConfirmedStop: true);
     });
   });
 

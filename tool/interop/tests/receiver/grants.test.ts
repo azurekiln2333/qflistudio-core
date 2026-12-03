@@ -6,6 +6,7 @@ import {
   ReceiverGrantPorts, ReceiverGrantRecord, ReceiverPayloadGrants,
   ReceiverArtifactAbi, ReceiverArtifactRunMode,
 } from '../../../../interop/ohos/receiver/v1/index';
+import { parseStrictJson } from '../../../../interop/ohos/receiver/v1/strict_json';
 
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 const binding: ReceiverRuntimeBinding = {
@@ -20,6 +21,16 @@ const artifact: ReceiverArtifact = {
   descriptor: { id: 'document', path: 'out/document.json', type: 'formatted-document',
     size: bytes.length, sha256: sha256(bytes), abi: ReceiverArtifactAbi.none, runMode: ReceiverArtifactRunMode.none },
 };
+
+function artifactWithId(id: string, path = artifact.path): ReceiverArtifact {
+  return { ...artifact, path, descriptor: { ...artifact.descriptor, id, path } };
+}
+
+function decodedId(source: string): string {
+  const value = parseStrictJson(source);
+  assert.equal(typeof value, 'string');
+  return value as string;
+}
 
 class Clock {
   nowMs = 10;
@@ -126,6 +137,89 @@ test('digest/size/path/count violations fail before creating or persisting a URI
     assert.equal(f.calls.some(call => call.startsWith('create:')), false);
     assert.equal(f.persisted.length, 0);
   }
+});
+
+test('A45 accepts all visible ASCII ID characters and exact 64-character boundaries', async () => {
+  const ids = [
+    ...Array.from({ length: 94 }, (_, index) => String.fromCharCode(0x21 + index)),
+    '../x', '$(command);|&<>*?[]{}', '%2f', 'MiXeD',
+    '!'.repeat(64), '~'.repeat(64), '"'.repeat(64), '\\'.repeat(64),
+  ];
+  for (const id of ids) {
+    const f = grantFixture();
+    const record = await f.grants.publish(binding, [artifactWithId(id)]);
+    assert.equal(record.files[0].id, id);
+    assert.equal(record.files[0].path, artifact.path);
+    assert.equal(f.persisted[0].files[0].id, id);
+  }
+});
+
+test('A45 checks decoded identity and length rather than JSON escape spelling', async () => {
+  const spellings = new Map<string, string>([
+    ['"!"', '!'], ['"\\u0021"', '!'],
+    ['"/"', '/'], ['"\\/"', '/'], ['"\\u002f"', '/'],
+    ['"' + '\\u0021'.repeat(64) + '"', '!'.repeat(64)],
+    ['"' + '\\u0022'.repeat(64) + '"', '"'.repeat(64)],
+    ['"' + '\\u005c'.repeat(64) + '"', '\\'.repeat(64)],
+  ]);
+  for (const [source, expected] of spellings) {
+    const f = grantFixture();
+    const record = await f.grants.publish(binding, [artifactWithId(decodedId(source))]);
+    assert.equal(record.files[0].id, expected);
+  }
+});
+
+test('A45 rejects empty, whitespace, controls, non-ASCII and 65-character IDs before grant creation', async () => {
+  const ids = [
+    '', ' ', ' id', 'id ', 'i d',
+    ...Array.from({ length: 32 }, (_, index) => String.fromCharCode(index)),
+    ...Array.from({ length: 32 }, (_, index) => 'id' + String.fromCharCode(index)),
+    '\x7f', '\x80', 'é', '中', '😀',
+    '!'.repeat(65), '"'.repeat(65), '\\'.repeat(65),
+    decodedId('"' + '\\u0021'.repeat(65) + '"'),
+  ];
+  for (const id of ids) {
+    const f = grantFixture();
+    await assert.rejects(f.grants.publish(binding, [artifactWithId(id)]), /payload_integrity/);
+    assert.equal(f.calls.some(call => call.startsWith('create:')), false, JSON.stringify(id));
+    assert.equal(f.persisted.length, 0, JSON.stringify(id));
+  }
+});
+
+test('A45 opaque IDs do not relax independent artifact paths or type grammar', async () => {
+  for (const id of ['../x', '/', '\\', ':', 'a\\b', 'a:b']) {
+    const accepted = grantFixture();
+    assert.equal((await accepted.grants.publish(binding, [artifactWithId(id)])).files[0].id, id);
+    const rejected = grantFixture();
+    await assert.rejects(rejected.grants.publish(binding, [artifactWithId(id, id)]), /payload_integrity/);
+    assert.equal(rejected.calls.some(call => call.startsWith('create:')), false);
+  }
+  for (const type of ['Formatted-Document', '../document']) {
+    const f = grantFixture();
+    await assert.rejects(f.grants.publish(binding, [
+      { ...artifact, descriptor: { ...artifact.descriptor, id: '/', type } },
+    ]), /payload_integrity/);
+    assert.equal(f.persisted.length, 0);
+  }
+});
+
+test('A45 duplicate decoded IDs reject despite distinct paths and escape spelling', async () => {
+  for (const [first, second] of [
+    ['"!"', '"\\u0021"'], ['"/"', '"\\/"'], ['"/"', '"\\u002f"'],
+    ['"\\""', '"\\u0022"'], ['"\\\\"', '"\\u005c"'],
+  ]) {
+    const f = grantFixture();
+    await assert.rejects(f.grants.publish(binding, [
+      artifactWithId(decodedId(first)),
+      artifactWithId(decodedId(second), 'out/other.json'),
+    ]), /payload_integrity/);
+    assert.equal(f.calls.some(call => call.startsWith('create:')), false);
+    assert.equal(f.persisted.length, 0);
+  }
+  const f = grantFixture();
+  const ids = ['A', 'a', '/', '%2f'];
+  const record = await f.grants.publish(binding, ids.map((id, index) => artifactWithId(id, 'out/' + index + '.json')));
+  assert.deepEqual(record.files.map(file => file.id), ids);
 });
 
 test('revocation failure never deletes first; repeat sweep retries owned cleanup idempotently', async () => {
