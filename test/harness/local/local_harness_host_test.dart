@@ -18,7 +18,6 @@ import 'package:qfli_studio_core/harness/local/provider_registry.dart';
 import 'package:qfli_studio_core/harness/local/pty_process.dart';
 import 'package:qfli_studio_core/harness/local/studio_mux.dart';
 import 'package:qfli_studio_core/harness/protocol/adapter_registry.dart';
-import 'package:qfli_studio_core/harness/protocol/protocol_types.dart';
 
 import 'support/fake_pty.dart';
 
@@ -64,11 +63,14 @@ LocalHarnessHost legacyHost({
 
 class _NoProtocolResolver implements CliToolResolver {
   @override
-  Future<CliToolResult> resolve(CliToolSpec tool, {String? overridePath}) async =>
-      CliToolResult(id: tool.id, status: CliDiscoveryStatus.notFound);
+  Future<CliToolResult> resolve(
+    CliToolSpec tool, {
+    String? overridePath,
+  }) async => CliToolResult(id: tool.id, status: CliDiscoveryStatus.notFound);
 
   @override
-  Future<CliToolInvocation> resolveInvocation(CliToolSpec tool, {
+  Future<CliToolInvocation> resolveInvocation(
+    CliToolSpec tool, {
     required List<String> arguments,
     required String workingDirectory,
     String? overridePath,
@@ -350,31 +352,47 @@ void main() {
       );
     });
 
-    test('default protocol registry never downgrades a missing built-in CLI to file or PTY', () async {
-      final launcher = FakePtyLauncher();
-      final host = LocalHarnessHost(
-        registry: registryFor(),
-        launcher: launcher,
-        supported: true,
-        protocolResolver: _NoProtocolResolver(),
-      );
-      addTearDown(host.dispose);
+    test(
+      'default protocol registry never downgrades a missing built-in CLI to file or PTY',
+      () async {
+        final launcher = FakePtyLauncher();
+        final host = LocalHarnessHost(
+          registry: registryFor(),
+          launcher: launcher,
+          supported: true,
+          protocolResolver: _NoProtocolResolver(),
+        );
+        addTearDown(host.dispose);
 
-      final providers = await host.providers();
-      expect(providers.firstWhere((provider) => provider.id == 'codex').available, isFalse);
-      await host.refreshLogSessions();
-      final sessions = await host.watchSessions().first;
-      expect(sessions.where((session) => session.providerId == 'codex'), isEmpty);
-      await expectLater(
-        host.launch(HarnessLaunchRequest(
-          providerId: 'codex', cwd: Directory.current.path,
-        )),
-        throwsA(isA<CliToolResolutionException>().having(
-          (error) => error.status, 'status', CliDiscoveryStatus.notFound,
-        )),
-      );
-      expect(launcher.launches, isEmpty);
-    });
+        final providers = await host.providers();
+        expect(
+          providers.firstWhere((provider) => provider.id == 'codex').available,
+          isFalse,
+        );
+        await host.refreshLogSessions();
+        final sessions = await host.watchSessions().first;
+        expect(
+          sessions.where((session) => session.providerId == 'codex'),
+          isEmpty,
+        );
+        await expectLater(
+          host.launch(
+            HarnessLaunchRequest(
+              providerId: 'codex',
+              cwd: Directory.current.path,
+            ),
+          ),
+          throwsA(
+            isA<CliToolResolutionException>().having(
+              (error) => error.status,
+              'status',
+              CliDiscoveryStatus.notFound,
+            ),
+          ),
+        );
+        expect(launcher.launches, isEmpty);
+      },
+    );
 
     test('未知会话 id 抛 StateError', () async {
       final launcher = FakePtyLauncher();
