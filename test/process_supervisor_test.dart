@@ -5,6 +5,191 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qfli_studio_core/services/process_supervisor.dart';
 
 void main() {
+  test('onRegistered observes immediate stdout and stderr before start completes', () async {
+    final process = _FakeProcess(
+      pid: 61,
+      stdoutBytes: <int>[65, 66],
+      stderrBytes: <int>[67, 68],
+      synchronousInitialOutput: true,
+      exitCode: 0,
+    );
+    late ProcessSupervisor supervisor;
+    var registered = false;
+    var stdoutBeforeStart = false;
+    var stderrBeforeStart = false;
+    var startCompleted = false;
+    final stdout = <int>[];
+    final stderr = <int>[];
+    supervisor = ProcessSupervisor(
+      processStarter: (
+        String executable,
+        List<String> arguments, {
+        String? workingDirectory,
+        Map<String, String>? environment,
+        bool includeParentEnvironment = true,
+        bool runInShell = false,
+        ProcessStartMode mode = ProcessStartMode.normal,
+      }) async {
+        expect(registered, isTrue);
+        expect(supervisor.activeCount, 1);
+        return process;
+      },
+    );
+    final managed = await supervisor.start(
+      'fixture',
+      const <String>[],
+      onRegistered: (registeredProcess) {
+        registered = true;
+        expect(supervisor.activeProcesses.single, same(registeredProcess));
+        registeredProcess.stdout.listen((bytes) {
+          stdout.addAll(bytes);
+          stdoutBeforeStart = !startCompleted;
+        });
+        registeredProcess.stderr.listen((bytes) {
+          stderr.addAll(bytes);
+          stderrBeforeStart = !startCompleted;
+        });
+      },
+    ).then((managed) {
+      startCompleted = true;
+      return managed;
+    });
+    process.complete();
+    await managed.exitCode;
+    expect(stdout, <int>[65, 66]);
+    expect(stderr, <int>[67, 68]);
+    expect(stdoutBeforeStart, isTrue);
+    expect(stderrBeforeStart, isTrue);
+    expect(supervisor.activeCount, 0);
+  });
+
+  test('onRegistered failure skips starter and closes registered streams', () async {
+    final failure = StateError('registration callback failed');
+    var starts = 0;
+    late ManagedProcess registered;
+    late Future<void> stdoutDone;
+    late Future<void> stderrDone;
+    late Future<void> exitAssertion;
+    final supervisor = ProcessSupervisor(
+      processStarter: (
+        String executable,
+        List<String> arguments, {
+        String? workingDirectory,
+        Map<String, String>? environment,
+        bool includeParentEnvironment = true,
+        bool runInShell = false,
+        ProcessStartMode mode = ProcessStartMode.normal,
+      }) async {
+        starts++;
+        return _FakeProcess(pid: 62, exitCode: 0);
+      },
+    );
+    final starting = supervisor.start(
+      'fixture',
+      const <String>[],
+      onRegistered: (process) {
+        registered = process;
+        stdoutDone = process.stdout.drain<void>();
+        stderrDone = process.stderr.drain<void>();
+        exitAssertion = expectLater(process.exitCode, throwsA(same(failure)));
+        throw failure;
+      },
+    );
+    await expectLater(starting, throwsA(same(failure)));
+    expect(supervisor.activeCount, 0);
+    expect(registered.isDone, isTrue);
+    await exitAssertion;
+    await Future.wait<void>(<Future<void>>[stdoutDone, stderrDone]);
+    await registered.cancel();
+    expect(starts, 0);
+    expect(registered.isDone, isTrue);
+    expect(supervisor.activeCount, 0);
+    await supervisor.dispose();
+  });
+
+  test('onRegistered failure releases ownership with paused output listeners', () async {
+    final failure = StateError('registration callback failed');
+    late ManagedProcess registered;
+    StreamSubscription<List<int>>? stdout;
+    StreamSubscription<List<int>>? stderr;
+    final supervisor = ProcessSupervisor(
+      processStarter: (
+        String executable,
+        List<String> arguments, {
+        String? workingDirectory,
+        Map<String, String>? environment,
+        bool includeParentEnvironment = true,
+        bool runInShell = false,
+        ProcessStartMode mode = ProcessStartMode.normal,
+      }) async => _FakeProcess(pid: 63, exitCode: 0),
+    );
+    final starting = supervisor.start(
+      'fixture',
+      const <String>[],
+      onRegistered: (process) {
+        registered = process;
+        stdout = process.stdout.listen((_) {});
+        stderr = process.stderr.listen((_) {});
+        stdout!.pause();
+        stderr!.pause();
+        throw failure;
+      },
+    );
+
+    await expectLater(starting, throwsA(same(failure)));
+    expect(registered.isDone, isTrue);
+    expect(supervisor.activeCount, 0);
+    await stdout!.cancel();
+    await stderr!.cancel();
+    await supervisor.dispose();
+  });
+
+  test('starter failure after registration retains the original failure', () async {
+    final failure = ProcessException('fixture', const <String>[], 'start failed');
+    late ManagedProcess registered;
+    late Future<void> stdoutDone;
+    late Future<void> stderrDone;
+    late Future<void> exitAssertion;
+    var callbacks = 0;
+    var starts = 0;
+    final supervisor = ProcessSupervisor(
+      processStarter: (
+        String executable,
+        List<String> arguments, {
+        String? workingDirectory,
+        Map<String, String>? environment,
+        bool includeParentEnvironment = true,
+        bool runInShell = false,
+        ProcessStartMode mode = ProcessStartMode.normal,
+      }) async {
+        starts++;
+        expect(callbacks, 1);
+        throw failure;
+      },
+    );
+    final starting = supervisor.start(
+      'fixture',
+      const <String>[],
+      onRegistered: (process) {
+        callbacks++;
+        registered = process;
+        stdoutDone = process.stdout.drain<void>();
+        stderrDone = process.stderr.drain<void>();
+        exitAssertion = expectLater(process.exitCode, throwsA(same(failure)));
+      },
+    );
+    await expectLater(starting, throwsA(same(failure)));
+    expect(supervisor.activeCount, 0);
+    expect(registered.isDone, isTrue);
+    await exitAssertion;
+    await Future.wait<void>(<Future<void>>[stdoutDone, stderrDone]);
+    await registered.cancel();
+    expect(callbacks, 1);
+    expect(starts, 1);
+    expect(supervisor.activeCount, 0);
+    expect(registered.isDone, isTrue);
+  });
+
   test('forwards output and removes a naturally completed process', () async {
     final process = _FakeProcess(
       pid: 41,
@@ -355,23 +540,54 @@ void main() {
   );
 }
 
+class _ImmediateOutputStream extends Stream<List<int>> {
+  _ImmediateOutputStream(this.initial, this.remaining);
+
+  final List<int> initial;
+  final Stream<List<int>> remaining;
+
+  @override
+  StreamSubscription<List<int>> listen(
+    void Function(List<int>)? onData, {
+    Function? onError,
+    void Function()? onDone,
+    bool? cancelOnError,
+  }) {
+    final subscription = remaining.listen(
+      onData,
+      onError: onError,
+      onDone: onDone,
+      cancelOnError: cancelOnError,
+    );
+    if (initial.isNotEmpty) onData?.call(List<int>.of(initial));
+    return subscription;
+  }
+}
+
 class _FakeProcess implements Process {
   _FakeProcess({
     required this.pid,
     required int exitCode,
     List<int> stdoutBytes = const <int>[],
     List<int> stderrBytes = const <int>[],
+    bool synchronousInitialOutput = false,
   }) : _exitCode = Completer<int>(),
        _stdoutController = StreamController<List<int>>(),
        _stderrController = StreamController<List<int>>(),
        stdinController = StreamController<List<int>>() {
     _stdinSubscription = stdinController.stream.listen((_) {});
     _plannedExitCode = exitCode;
-    stdout = _stdoutController.stream;
-    stderr = _stderrController.stream;
+    stdout = synchronousInitialOutput
+        ? _ImmediateOutputStream(stdoutBytes, _stdoutController.stream)
+        : _stdoutController.stream;
+    stderr = synchronousInitialOutput
+        ? _ImmediateOutputStream(stderrBytes, _stderrController.stream)
+        : _stderrController.stream;
     stdin = IOSink(stdinController.sink);
-    if (stdoutBytes.isNotEmpty) _stdoutController.add(stdoutBytes);
-    if (stderrBytes.isNotEmpty) _stderrController.add(stderrBytes);
+    if (!synchronousInitialOutput) {
+      if (stdoutBytes.isNotEmpty) _stdoutController.add(stdoutBytes);
+      if (stderrBytes.isNotEmpty) _stderrController.add(stderrBytes);
+    }
   }
 
   final Completer<int> _exitCode;

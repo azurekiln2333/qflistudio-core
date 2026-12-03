@@ -55,6 +55,12 @@ class ProcessSupervisor {
 
   /// Starts and registers a process before waiting for [Process.start] to
   /// complete. The returned object is the only process handle callers need.
+  ///
+  /// [onRegistered] runs after ownership registration, before the process
+  /// starter. Subscribe to [ManagedProcess.stdout]/stderr there to receive
+  /// even immediate child output. The process has not attached yet, so stdin
+  /// and pid are unavailable. A callback failure prevents process startup and
+  /// follows the same cleanup/error path as a starter failure.
   Future<ManagedProcess> start(
     String executable,
     List<String> arguments, {
@@ -63,6 +69,7 @@ class ProcessSupervisor {
     bool includeParentEnvironment = true,
     bool runInShell = false,
     ProcessStartMode mode = ProcessStartMode.normal,
+    void Function(ManagedProcess process)? onRegistered,
   }) {
     if (_disposed) {
       throw StateError('ProcessSupervisor has been disposed');
@@ -86,6 +93,7 @@ class ProcessSupervisor {
       includeParentEnvironment: includeParentEnvironment,
       runInShell: runInShell,
       mode: mode,
+      onRegistered: onRegistered,
     );
   }
 
@@ -98,8 +106,10 @@ class ProcessSupervisor {
     required bool includeParentEnvironment,
     required bool runInShell,
     required ProcessStartMode mode,
+    required void Function(ManagedProcess process)? onRegistered,
   }) async {
     try {
+      onRegistered?.call(managedProcess);
       final process = await _processStarter(
         executable,
         arguments,
@@ -113,7 +123,13 @@ class ProcessSupervisor {
       return managedProcess;
     } catch (error, stackTrace) {
       managedProcess.failToStart(error, stackTrace);
-      rethrow;
+      try {
+        await managedProcess._cleanup();
+      } catch (_) {
+        // Cleanup must not replace the callback/starter failure. No child was
+        // attached, and the owned observer remains responsible for any cleanup.
+      }
+      Error.throwWithStackTrace(error, stackTrace);
     }
   }
 
@@ -431,10 +447,19 @@ class ManagedProcess {
     ]);
     _complete(_stdoutDone);
     _complete(_stderrDone);
-    await Future.wait(<Future<void>>[
+    final outputClosed = <Future<void>>[
       _closeController(_stdoutController),
       _closeController(_stderrController),
-    ]);
+    ];
+    if (_process == null) {
+      // A failed callback/starter has no child or pipes left to drain. A paused
+      // subscriber may delay stream done, but must not retain process ownership.
+      for (final closed in outputClosed) {
+        unawaited(closed);
+      }
+    } else {
+      await Future.wait<void>(outputClosed);
+    }
     _linuxTree?.close();
     _onCleanup();
   }
