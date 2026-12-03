@@ -28,10 +28,14 @@ class VerifiedAgentProtocolRegistry implements AgentProtocolRegistry {
     for (final definition in definitions) {
       if (!definition.verified) continue;
       if (definition.providerId.isEmpty || definition.executable.isEmpty) {
-        throw ArgumentError('Protocol bindings require exact provider IDs and paths.');
+        throw ArgumentError(
+          'Protocol bindings require exact provider IDs and paths.',
+        );
       }
       if (definition.adapter.providerId != definition.providerId) {
-        throw ArgumentError('Adapter provider does not match its launch binding.');
+        throw ArgumentError(
+          'Adapter provider does not match its launch binding.',
+        );
       }
       final key = _key(definition.providerId, definition.executable);
       if (_definitions.containsKey(key)) {

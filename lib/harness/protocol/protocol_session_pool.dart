@@ -24,8 +24,10 @@ class SharedProtocolSessionPool implements ProtocolSessionPool {
   Future<void>? _disposeFuture;
 
   int get runtimeCount => _entries.length;
-  int get activeLeaseCount =>
-      _entries.values.fold<int>(0, (count, entry) => count + entry.leases.length);
+  int get activeLeaseCount => _entries.values.fold<int>(
+    0,
+    (count, entry) => count + entry.leases.length,
+  );
 
   @override
   Future<ProtocolSession> acquire({
@@ -41,7 +43,9 @@ class SharedProtocolSessionPool implements ProtocolSessionPool {
         key.cwd != session.cwd ||
         session.identity.providerId != key.providerId ||
         session.identity.sessionId != key.sessionId) {
-      throw ArgumentError('Runtime key, adapter, and session must match exactly.');
+      throw ArgumentError(
+        'Runtime key, adapter, and session must match exactly.',
+      );
     }
     final valueKey = key.valueKey;
     var entry = _entries[valueKey];
@@ -57,7 +61,9 @@ class SharedProtocolSessionPool implements ProtocolSessionPool {
       _entries[valueKey] = entry;
     } else if (entry.identity != session.identity ||
         !identical(entry.adapter, adapter)) {
-      throw StateError('An exact runtime key was rebound to another identity or adapter.');
+      throw StateError(
+        'An exact runtime key was rebound to another identity or adapter.',
+      );
     }
     final acquiredEntry = entry;
     ProtocolSession runtime;
@@ -70,7 +76,9 @@ class SharedProtocolSessionPool implements ProtocolSessionPool {
       rethrow;
     }
     if (_disposed || acquiredEntry.closing) {
-      throw StateError('Protocol session pool closed before the view was ready.');
+      throw StateError(
+        'Protocol session pool closed before the view was ready.',
+      );
     }
     acquiredEntry.startRelay(runtime);
     final lease = _ProtocolSessionLease(acquiredEntry, runtime);
@@ -89,7 +97,9 @@ class SharedProtocolSessionPool implements ProtocolSessionPool {
     };
     try {
       if (runtime.identity != session.identity) {
-        throw StateError('Provider returned a different protocol session identity.');
+        throw StateError(
+          'Provider returned a different protocol session identity.',
+        );
       }
       if (runtime case final ProtocolSessionReadiness readiness) {
         await readiness.ready;
@@ -327,15 +337,25 @@ class ProtocolHistoryReplay {
     );
     try {
       final history = Future<ProtocolHistoryPage>.sync(
-        () => _session.readRecentHistory(limit: limit, beforeCursor: beforeCursor),
+        () => _session.readRecentHistory(
+          limit: limit,
+          beforeCursor: beforeCursor,
+        ),
       );
-      final page = await Future.any<ProtocolHistoryPage>(<Future<ProtocolHistoryPage>>[
-        history,
-        _failed.future.then<ProtocolHistoryPage>((_) => _throwFailure()),
-      ]);
+      final page = await Future.any<ProtocolHistoryPage>(
+        <Future<ProtocolHistoryPage>>[
+          history,
+          _failed.future.then<ProtocolHistoryPage>((_) => _throwFailure()),
+        ],
+      );
       _ensureUsable();
-      if (generation != _generation) throw StateError('Protocol replay is stale.');
-      validateProtocolHistoryPage(page, limit: limit, beforeCursor: beforeCursor);
+      if (generation != _generation)
+        throw StateError('Protocol replay is stale.');
+      validateProtocolHistoryPage(
+        page,
+        limit: limit,
+        beforeCursor: beforeCursor,
+      );
       final merged = _mergeReplay(page.events, _buffer, limit);
       _historyReady = true;
       return ProtocolHistoryPage(
@@ -343,10 +363,11 @@ class ProtocolHistoryReplay {
         beforeCursor: page.beforeCursor,
         hasEarlier: page.hasEarlier,
       );
-    } catch (error, stack) {
+    } catch (error) {
       if (allowHistoryUnavailable && error is UnsupportedError) {
         _ensureUsable();
-        if (generation != _generation) throw StateError('Protocol replay is stale.');
+        if (generation != _generation)
+          throw StateError('Protocol replay is stale.');
         // Some documented providers can resume and stream new events without
         // exposing a recent-history page. Keep the live subscription active;
         // never substitute a file transcript for this missing capability.
@@ -475,7 +496,9 @@ void validateProtocolHistoryPage(
   final ids = <String>{};
   for (final event in page.events) {
     if (!ids.add(event.conversationEvent.id)) {
-      throw const FormatException('Protocol history contains duplicate event IDs.');
+      throw const FormatException(
+        'Protocol history contains duplicate event IDs.',
+      );
     }
   }
   if (page.hasEarlier &&
@@ -491,7 +514,8 @@ class ProtocolHistoryLimitException implements Exception {
   final int actual;
 
   @override
-  String toString() => 'Protocol returned $actual events for a $limit-event page.';
+  String toString() =>
+      'Protocol returned $actual events for a $limit-event page.';
 }
 
 /// Retained compatibility helper. Provider cursors remain provider-owned and
@@ -526,6 +550,8 @@ void validateProtocolSessionIdentity({
   required ProtocolSession session,
 }) {
   if (session.identity != expected) {
-    throw StateError('Provider returned a different protocol session identity.');
+    throw StateError(
+      'Provider returned a different protocol session identity.',
+    );
   }
 }

@@ -29,7 +29,8 @@ class SupervisedProtocolTransportFactory implements ProtocolTransportFactory {
   SupervisedProtocolTransportFactory({
     required ProcessSupervisor supervisor,
     this.maxFrameBytes = ProtocolJsonLineTransport.defaultMaxFrameBytes,
-    this.maxStderrLineBytes = ProtocolJsonLineTransport.defaultMaxStderrLineBytes,
+    this.maxStderrLineBytes =
+        ProtocolJsonLineTransport.defaultMaxStderrLineBytes,
     this.maxBufferedMessages = 256,
     this.maxBufferedBytes = 2 * 1024 * 1024,
     this.maxPendingRequests = 256,
@@ -51,7 +52,8 @@ class SupervisedProtocolTransportFactory implements ProtocolTransportFactory {
       requestTimeout,
       writeTimeout,
     ]) {
-      if (value <= Duration.zero) throw ArgumentError('Timeout must be positive.');
+      if (value <= Duration.zero)
+        throw ArgumentError('Timeout must be positive.');
     }
   }
 
@@ -66,9 +68,13 @@ class SupervisedProtocolTransportFactory implements ProtocolTransportFactory {
   final Duration writeTimeout;
 
   @override
-  Future<ProtocolTransport> start({required CliToolInvocation invocation}) async {
+  Future<ProtocolTransport> start({
+    required CliToolInvocation invocation,
+  }) async {
     if (invocation.support != CliInvocationSupport.supported) {
-      throw StateError('The command shim is not safe for this protocol invocation.');
+      throw StateError(
+        'The command shim is not safe for this protocol invocation.',
+      );
     }
     ProtocolJsonLineTransport? transport;
     final starting = _supervisor.start(
@@ -98,7 +104,10 @@ class SupervisedProtocolTransportFactory implements ProtocolTransportFactory {
       return transport!;
     } on TimeoutException {
       transport?._abandonStartup();
-      throw TimeoutException('Protocol process startup timed out.', startupTimeout);
+      throw TimeoutException(
+        'Protocol process startup timed out.',
+        startupTimeout,
+      );
     } catch (_) {
       // failToStart closes both registered streams and completes exitCode with
       // the same error. No transport is returned and the exact owned handle
@@ -134,10 +143,8 @@ class ProtocolJsonLineTransport
     );
     _stdoutSubscription = _process.stdout.listen(
       _onStdout,
-      onError: (Object error, StackTrace stack) => _fail(
-        StateError('Protocol stdout stream failed.'),
-        stack,
-      ),
+      onError: (Object error, StackTrace stack) =>
+          _fail(StateError('Protocol stdout stream failed.'), stack),
       onDone: _stdoutDone,
     );
     _stderrSubscription = _process.stderr.listen(
@@ -214,7 +221,10 @@ class ProtocolJsonLineTransport
     });
     // Each caller observes its own error; the serialization lane remains usable
     // long enough to reject following writes without an unhandled Future error.
-    _writeTail = writing.then<void>((_) {}, onError: (Object error, StackTrace stack) {});
+    _writeTail = writing.then<void>(
+      (_) {},
+      onError: (Object error, StackTrace stack) {},
+    );
     try {
       await writing;
     } catch (error, stack) {
@@ -227,7 +237,9 @@ class ProtocolJsonLineTransport
   Future<Object?> request(String method, {Object? params}) {
     _ensureOpen();
     if (_pending.length >= maxPendingRequests) {
-      return Future<Object?>.error(StateError('Too many outstanding protocol requests.'));
+      return Future<Object?>.error(
+        StateError('Too many outstanding protocol requests.'),
+      );
     }
     final wireId = RpcRequestId.number(++_nextRequest);
     final key = wireId.correlationKey;
@@ -236,20 +248,30 @@ class ProtocolJsonLineTransport
     pending.timer = Timer(requestTimeout, () {
       if (identical(_pending[key], pending)) {
         _pending.remove(key);
-        pending.completeError(TimeoutException('Protocol request timed out.', requestTimeout));
+        pending.completeError(
+          TimeoutException('Protocol request timed out.', requestTimeout),
+        );
       }
     });
-    unawaited(send(<String, Object?>{
-      'jsonrpc': '2.0',
-      'id': wireId.toJsonValue(),
-      'method': method,
-      if (params != null) 'params': params,
-    }).then<void>((_) {}, onError: (Object error, StackTrace stack) {
-      if (identical(_pending[key], pending)) {
-        _pending.remove(key);
-        pending.completeError(StateError('Protocol request write failed.'), stack);
-      }
-    }));
+    unawaited(
+      send(<String, Object?>{
+        'jsonrpc': '2.0',
+        'id': wireId.toJsonValue(),
+        'method': method,
+        if (params != null) 'params': params,
+      }).then<void>(
+        (_) {},
+        onError: (Object error, StackTrace stack) {
+          if (identical(_pending[key], pending)) {
+            _pending.remove(key);
+            pending.completeError(
+              StateError('Protocol request write failed.'),
+              stack,
+            );
+          }
+        },
+      ),
+    );
     return pending.completer.future;
   }
 
@@ -261,7 +283,10 @@ class ProtocolJsonLineTransport
         if (_failure != null) return;
       } else if (_stdoutLength >= maxFrameBytes) {
         _stdoutLength = 0;
-        _fail(ProtocolFrameTooLargeException(maxFrameBytes), StackTrace.current);
+        _fail(
+          ProtocolFrameTooLargeException(maxFrameBytes),
+          StackTrace.current,
+        );
         return;
       } else {
         _stdoutBuffer[_stdoutLength++] = byte;
@@ -276,11 +301,16 @@ class ProtocolJsonLineTransport
     if (length == 0) return;
     Object? decoded;
     try {
-      decoded = jsonDecode(utf8.decode(Uint8List.sublistView(_stdoutBuffer, 0, length)));
+      decoded = jsonDecode(
+        utf8.decode(Uint8List.sublistView(_stdoutBuffer, 0, length)),
+      );
     } on FormatException {
       // Decoder FormatException.source can contain encrypted/private fields.
       // Never forward that exception or its raw payload to a log/UI boundary.
-      _fail(const FormatException('Malformed protocol JSON line.'), StackTrace.current);
+      _fail(
+        const FormatException('Malformed protocol JSON line.'),
+        StackTrace.current,
+      );
       return;
     }
     _correlate(decoded);
@@ -302,10 +332,12 @@ class ProtocolJsonLineTransport
       final code = rawError is Map<String, Object?> ? rawError['code'] : null;
       // Provider error.data/message can contain private payload. Keep only the
       // bounded numeric code and a stable diagnostic at the common boundary.
-      pending.completeError(ProtocolRpcException(
-        code: code is num && code.isFinite ? code : null,
-        message: 'Provider rejected the protocol request.',
-      ));
+      pending.completeError(
+        ProtocolRpcException(
+          code: code is num && code.isFinite ? code : null,
+          message: 'Provider rejected the protocol request.',
+        ),
+      );
     } else {
       pending.complete(decoded['result']);
     }
@@ -321,7 +353,10 @@ class ProtocolJsonLineTransport
         _startupBytes + notice.byteCount > maxBufferedBytes) {
       _startupMessages.clear();
       _startupBytes = 0;
-      final error = ProtocolTransportBufferOverflowException(maxBufferedMessages, maxBufferedBytes);
+      final error = ProtocolTransportBufferOverflowException(
+        maxBufferedMessages,
+        maxBufferedBytes,
+      );
       _failure = error;
       _startupMessages.add(_TransportNotice.error(error, StackTrace.current));
       _failPending(error);
@@ -383,10 +418,12 @@ class ProtocolJsonLineTransport
     _stderrLength = 0;
     if (length > 0 && _stderrBuffer[length - 1] == 0x0d) --length;
     if (length > 0 && !_stderr.isClosed) {
-      _publishStderr(utf8.decode(
-        Uint8List.sublistView(_stderrBuffer, 0, length),
-        allowMalformed: true,
-      ));
+      _publishStderr(
+        utf8.decode(
+          Uint8List.sublistView(_stderrBuffer, 0, length),
+          allowMalformed: true,
+        ),
+      );
     }
   }
 
@@ -411,7 +448,8 @@ class ProtocolJsonLineTransport
   }
 
   void _drainStartupStderr() {
-    if (_startupStderrDrained || !_stderr.hasListener || _stderr.isClosed) return;
+    if (_startupStderrDrained || !_stderr.hasListener || _stderr.isClosed)
+      return;
     while (_startupStderr.isNotEmpty && _stderr.hasListener) {
       _stderr.add(_startupStderr.removeFirst());
     }
@@ -438,27 +476,35 @@ class ProtocolJsonLineTransport
   }
 
   void _cancelAfterFailure() {
-    unawaited(close().catchError((Object error, StackTrace stack) {
-      // Failed cancellation is not successful cleanup. The supervisor retains
-      // this exact process and its background observer continues draining it.
-      if (!_messages.isClosed) {
-        _publish(_TransportNotice.error(
-          StateError('Owned protocol process cleanup did not complete.'),
-          stack,
-        ));
-      }
-    }));
+    unawaited(
+      close().catchError((Object error, StackTrace stack) {
+        // Failed cancellation is not successful cleanup. The supervisor retains
+        // this exact process and its background observer continues draining it.
+        if (!_messages.isClosed) {
+          _publish(
+            _TransportNotice.error(
+              StateError('Owned protocol process cleanup did not complete.'),
+              stack,
+            ),
+          );
+        }
+      }),
+    );
   }
 
   Future<void> _watchExit() async {
     try {
-      final code = await _process.exitCode; // Supervisor also drains both pipes.
+      final code =
+          await _process.exitCode; // Supervisor also drains both pipes.
       final unexpected = !_closing && (code != 0 || _pending.isNotEmpty);
       final error = ProtocolProcessExitException(code);
       _failPending(error);
-      if (unexpected) _publish(_TransportNotice.error(error, StackTrace.current));
+      if (unexpected)
+        _publish(_TransportNotice.error(error, StackTrace.current));
     } catch (error, stack) {
-      final failure = StateError('Owned protocol process exit could not be observed.');
+      final failure = StateError(
+        'Owned protocol process exit could not be observed.',
+      );
       _failPending(failure, stack);
       _publish(_TransportNotice.error(failure, stack));
     } finally {
@@ -533,7 +579,8 @@ class _PendingRpc {
 
   void completeError(Object error, [StackTrace? stack]) {
     timer?.cancel();
-    if (!completer.isCompleted) completer.completeError(error, stack ?? StackTrace.current);
+    if (!completer.isCompleted)
+      completer.completeError(error, stack ?? StackTrace.current);
   }
 }
 
@@ -552,11 +599,15 @@ class _TransportNotice {
 }
 
 class ProtocolTransportBufferOverflowException implements Exception {
-  const ProtocolTransportBufferOverflowException(this.maxMessages, this.maxBytes);
+  const ProtocolTransportBufferOverflowException(
+    this.maxMessages,
+    this.maxBytes,
+  );
 
   final int maxMessages;
   final int maxBytes;
 
   @override
-  String toString() => 'Protocol startup buffer exceeded $maxMessages records or $maxBytes bytes.';
+  String toString() =>
+      'Protocol startup buffer exceeded $maxMessages records or $maxBytes bytes.';
 }

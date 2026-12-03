@@ -175,7 +175,9 @@ class ProtocolEvent {
     if (conversationEvent.extra.isNotEmpty ||
         conversationEvent.plan.any((step) => step.extra.isNotEmpty) ||
         conversationEvent.files.any((file) => file.extra.isNotEmpty)) {
-      throw ArgumentError('Protocol projections cannot retain provider extension maps.');
+      throw ArgumentError(
+        'Protocol projections cannot retain provider extension maps.',
+      );
     }
     if (transcriptEvent != null &&
         (transcriptEvent.id != conversationEvent.id ||
@@ -204,7 +206,9 @@ class ProtocolEvent {
       );
     }
     if (permissionRequest != null && questionRequest != null) {
-      throw ArgumentError('An event cannot contain an approval and question request together.');
+      throw ArgumentError(
+        'An event cannot contain an approval and question request together.',
+      );
     }
   }
 
@@ -459,13 +463,8 @@ class ProtocolSessionKey {
   final String sessionId;
 
   /// Snapshot suitable for a map key even if the caller later mutates [arguments].
-  String get valueKey => jsonEncode(<Object?>[
-    providerId,
-    executable,
-    arguments,
-    cwd,
-    sessionId,
-  ]);
+  String get valueKey =>
+      jsonEncode(<Object?>[providerId, executable, arguments, cwd, sessionId]);
 }
 
 abstract interface class ProtocolSessionPool {
@@ -485,7 +484,8 @@ class ProtocolCapabilityException implements Exception {
   final String? message;
 
   @override
-  String toString() => message ?? 'Protocol capability ${capability.name} is unavailable.';
+  String toString() =>
+      message ?? 'Protocol capability ${capability.name} is unavailable.';
 }
 
 class ProtocolFrameTooLargeException implements Exception {
@@ -514,7 +514,8 @@ class ProtocolRpcException implements Exception {
   final String message;
 
   @override
-  String toString() => 'Protocol RPC error${code == null ? '' : ' $code'}: $message';
+  String toString() =>
+      'Protocol RPC error${code == null ? '' : ' $code'}: $message';
 }
 
 class ProtocolProcessExitException implements Exception {
