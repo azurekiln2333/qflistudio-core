@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import {
   boundReceiverText, canonicalizeCapabilityInput, decodeReceiverCapabilities, normalizeSystemCaller,
   CALLER_BUNDLE_KEY, CALLER_TOKEN_KEY, CALLER_UID_KEY, STUDIO_BUNDLE, ReceiverParameterValue,
+  decodeAuthenticatedRequest,
 } from '../../../../interop/ohos/receiver/v1/index';
 import { canonicalJson, parseStrictJson, StrictJsonNumber, StrictJsonObject, StrictJsonValue, strictUtf8 } from '../../../../interop/ohos/receiver/v1/strict_json';
 
@@ -112,8 +113,104 @@ test('foreground text is bounded at a Unicode scalar boundary without trimming n
   assert.deepEqual(boundReceiverText('x\r\n'), { text: 'x\r\n', truncated: false });
 });
 
-function capabilityDocument(): Record<string, any> {
-  const action = { action: 'query', languages: ['sql'], engine: 'sqlite', mode: 'project-engine',
+test('amendment-4 engine tokens accept every visible ASCII scalar after JSON decoding', () => {
+  for (let code = 0x21; code <= 0x7e; code++) {
+    const engine = String.fromCharCode(code);
+    const decoded = decodeReceiverCapabilities(JSON.stringify(capabilityDocument(engine)), sha256);
+    assert.equal(decoded.actions[0].engine, engine, `U+${code.toString(16).padStart(4, '0')}`);
+  }
+});
+
+test('amendment-4 engine tokens count decoded characters and preserve canonical escaping', () => {
+  const quote = '"'.repeat(64);
+  const backslash = '\\'.repeat(64);
+  for (const engine of [quote, backslash]) {
+    const decoded = decodeReceiverCapabilities(JSON.stringify(capabilityDocument(engine)), sha256);
+    assert.equal(decoded.actions[0].engine, engine);
+    assert.equal(decoded.actions[0].engine.length, 64);
+  }
+
+  const escapedBang = '\\u0021'.repeat(64);
+  const escaped = decodeReceiverCapabilities(
+    engineDocumentFromEncodedToken(`"${escapedBang}"`), sha256,
+  );
+  const literal = decodeReceiverCapabilities(JSON.stringify(capabilityDocument('!'.repeat(64))), sha256);
+  assert.equal(escaped.actions[0].engine, '!'.repeat(64));
+  assert.equal(escaped.canonicalJson, literal.canonicalJson);
+
+  const equivalentSpellings = ['"!"', '"\\u0021"'];
+  const canonicalBang = decodeReceiverCapabilities(engineDocumentFromEncodedToken(equivalentSpellings[0]), sha256);
+  for (const spelling of equivalentSpellings.slice(1)) {
+    assert.equal(
+      decodeReceiverCapabilities(engineDocumentFromEncodedToken(spelling), sha256).canonicalJson,
+      canonicalBang.canonicalJson,
+    );
+  }
+  const slashSpellings = ['"/"', '"\\/"', '"\\u002f"'];
+  const canonicalSlash = decodeReceiverCapabilities(engineDocumentFromEncodedToken(slashSpellings[0]), sha256);
+  for (const spelling of slashSpellings.slice(1)) {
+    const decoded = decodeReceiverCapabilities(engineDocumentFromEncodedToken(spelling), sha256);
+    assert.equal(decoded.actions[0].engine, '/');
+    assert.equal(decoded.canonicalJson, canonicalSlash.canonicalJson);
+  }
+});
+
+for (const engine of [
+  '', ' ', 'sqlite ', ' sqlite', 'sqlite\n', 'sqlite\r', '\u007f', 'é', '中', '!'.repeat(65),
+  ...Array.from({ length: 0x20 }, (_, code) => `x${String.fromCharCode(code)}`),
+]) test(`amendment-4 rejects the complete engine token ${JSON.stringify(engine)}`, () => {
+  assert.throws(() => decodeReceiverCapabilities(JSON.stringify(capabilityDocument(engine)), sha256));
+});
+
+for (const token of ['null', '1', 'true', '[]', '{}']) {
+  test(`amendment-4 rejects non-string engine ${token}`, () => {
+    assert.throws(() => decodeReceiverCapabilities(engineDocumentFromEncodedToken(token), sha256));
+  });
+}
+
+test('SQL query engine selection remains exact to the advertised engine', () => {
+  const advertised = decodeReceiverCapabilities(JSON.stringify(capabilityDocument('mysql')), sha256);
+  const accepted = sqlQueryRequest(advertised, 'mysql');
+  assert.equal(accepted.options.get('engine'), 'mysql');
+  assert.throws(
+    () => sqlQueryRequest(advertised, 'sqlite'),
+    error => error instanceof Error && error.message === 'bad_request',
+  );
+});
+
+function engineDocumentFromEncodedToken(token: string): string {
+  const document = JSON.stringify(capabilityDocument());
+  const encodedDefault = '"sqlite"';
+  assert.ok(document.includes(encodedDefault));
+  return document.replace(encodedDefault, token);
+}
+
+function sqlQueryRequest(capabilities: ReturnType<typeof decodeReceiverCapabilities>, engine: string) {
+  const files = '[{"content":"c2VsZWN0IDE=","path":"main.sql"}]';
+  const parameters = new Map<string, ReceiverParameterValue>([
+    [CALLER_BUNDLE_KEY, STUDIO_BUNDLE], [CALLER_UID_KEY, 10], [CALLER_TOKEN_KEY, 11],
+    ['protocol', 'qfli-interop/1'], ['sessionId', 'a'.repeat(32)], ['sessionToken', 'b'.repeat(64)],
+    ['language', 'sql'], ['entry', 'main.sql'], ['action', 'query'], ['stdin', ''], ['timeoutMs', '1000'],
+    ['callerBundle', STUDIO_BUNDLE], ['bridgeAction', 'fixture.callback'], ['files', files],
+    ['filesDigest', sha256(strictUtf8(files))], ['purpose', 'execute'], ['extensionRevision', '1'],
+    ['generation', 1], ['expectedReceiverBundle', 'com.azurekiln.qfli.sql'], ['stdinPresent', false],
+    ['argvJson', '[]'], ['optionsJson', JSON.stringify({ engine, mode: 'statement' })],
+  ]);
+  const correlation = {
+    caller: { bundle: STUDIO_BUNDLE, uid: 10, token: 11 },
+    expectedReceiverBundle: 'com.azurekiln.qfli.sql',
+    sessionId: 'a'.repeat(32), sessionToken: 'b'.repeat(64), generation: 1, legacy: false,
+  };
+  return decodeAuthenticatedRequest(
+    { parameters, uri: 'content://studio/session.zip', flags: 1 },
+    correlation,
+    capabilities,
+    sha256,
+  );
+}
+
+function capabilityDocument(engine = 'sqlite'): Record<string, any> {
+  const action = { action: 'query', languages: ['sql'], engine, mode: 'project-engine',
     inputs: ['source'], outputs: ['query-result'], queryModes: ['statement', 'script'], stdinPolicy: 'none' };
   return { schema: 1, protocol: 'qfli-toolchain/1', revision: 1, language: 'sql', languages: ['sql'], platforms: {
     android: { actions: [], commands: {}, delivery: 'none', presentation: 'caller', nestedPath: false },

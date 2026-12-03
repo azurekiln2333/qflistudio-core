@@ -65,7 +65,12 @@ function descriptor(value: StrictJsonValue, languages: readonly string[]): Recei
   const action = enumText(required(item, 'action'), ACTIONS) as ReceiverAction;
   const actionLanguages = stringList(required(item, 'languages'), 1, 16, /^[\s\S]*$/, true);
   for (const language of actionLanguages) if (!languages.includes(language)) return invalid();
-  const engine = text(required(item, 'engine'), /^[\x21-\x7e]{1,64}$/);
+  const engine = text(required(item, 'engine'));
+  if (engine.length < 1 || engine.length > 64) return invalid();
+  for (let index = 0; index < engine.length; index++) {
+    const code = engine.charCodeAt(index);
+    if (code < 0x21 || code > 0x7e) return invalid();
+  }
   const mode = enumText(required(item, 'mode'), MODES);
   if ((action === 'compile' && mode !== 'artifact') ||
       (action === 'run' && mode !== 'source-interpreter' && mode !== 'vm' && mode !== 'native-shared-object') ||

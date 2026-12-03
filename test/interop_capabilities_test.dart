@@ -223,6 +223,126 @@ void main() {
       expect(caps.canonicalUtf8.first, 0x7b);
     });
 
+    test('accepts every visible ASCII engine scalar', () {
+      for (var scalar = 0x21; scalar <= 0x7e; scalar++) {
+        final engine = String.fromCharCode(scalar);
+        final decoded = ToolchainCapabilities.decode(
+          utf8.encode(_documentWithEncodedEngine(jsonEncode(engine))),
+        );
+        expect(
+          decoded.profile('android').actions.single.engine,
+          engine,
+          reason: 'U+${scalar.toRadixString(16).padLeft(4, '0')}',
+        );
+      }
+    });
+
+    test('counts decoded engine characters, not JSON escape spelling', () {
+      final slash = String.fromCharCode(0x5c);
+      for (final engine in <String>[
+        List<String>.filled(64, '"').join(),
+        List<String>.filled(64, slash).join(),
+      ]) {
+        final decoded = ToolchainCapabilities.decode(
+          utf8.encode(_documentWithEncodedEngine(jsonEncode(engine))),
+        );
+        expect(decoded.profile('android').actions.single.engine, engine);
+        expect(decoded.profile('android').actions.single.engine, hasLength(64));
+      }
+
+      final escapedBang = List<String>.filled(64, r'\u0021').join();
+      final decoded = ToolchainCapabilities.decode(
+        utf8.encode(_documentWithEncodedEngine('"$escapedBang"')),
+      );
+      expect(decoded.profile('android').actions.single.engine, '!' * 64);
+      final literal = ToolchainCapabilities.decode(
+        utf8.encode(_documentWithEngine('!' * 64)),
+      );
+      expect(decoded.canonicalUtf8, literal.canonicalUtf8);
+    });
+
+    test('compares decoded engine identities and preserves canonical escaping', () {
+      final escapedBang = ToolchainCapabilities.decode(
+        utf8.encode(_documentWithEncodedEngine(r'"\u0021"')),
+      );
+      final literalBang = ToolchainCapabilities.decode(
+        utf8.encode(_documentWithEngine('!')),
+      );
+      expect(escapedBang.profile('android').actions.single.engine, '!');
+      expect(escapedBang.canonicalUtf8, literalBang.canonicalUtf8);
+
+      final slashForms = <String>[
+        _documentWithEncodedEngine('"/"'),
+        _documentWithEncodedEngine(r'"\/"'),
+        _documentWithEncodedEngine(r'"\u002f"'),
+      ];
+      final canonicalSlash = ToolchainCapabilities.decode(
+        utf8.encode(slashForms.first),
+      ).canonicalUtf8;
+      for (final source in slashForms.skip(1)) {
+        final decoded = ToolchainCapabilities.decode(utf8.encode(source));
+        expect(decoded.profile('android').actions.single.engine, '/');
+        expect(decoded.canonicalUtf8, canonicalSlash);
+      }
+
+      final punctuation = String.fromCharCodes(<int>[0x2f, 0x22, 0x5c]);
+      final canonical = utf8.decode(
+        ToolchainCapabilities.decode(
+          utf8.encode(_documentWithEngine(punctuation)),
+        ).canonicalUtf8,
+      );
+      expect(canonical, contains(r'"engine":"/\"\\",'));
+    });
+
+    test('rejects the whole engine token for controls, newline, non-ASCII and wrong types', () {
+      final invalidTokens = <String>[
+        '',
+        ' ',
+        ' sqlite',
+        'sqlite ',
+        'sqlite\n',
+        'sqlite\r',
+        'sqlite\u007f',
+        'é',
+        '中',
+        '!' * 65,
+        for (var control = 0; control <= 0x1f; control++)
+          'ok${String.fromCharCode(control)}',
+      ];
+      for (final engine in invalidTokens) {
+        expect(
+          () => ToolchainCapabilities.decode(
+            utf8.encode(_documentWithEngine(engine)),
+          ),
+          throwsFormatException,
+          reason: 'engine code units ${engine.codeUnits}',
+        );
+      }
+      for (final invalidEncodedEngine in <String>[
+        r'"sqlite\n"',
+        r'"sqlite\r"',
+        r'"sqlite\t"',
+        r'"sqlite\u007f"',
+      ]) {
+        expect(
+          () => ToolchainCapabilities.decode(
+            utf8.encode(_documentWithEncodedEngine(invalidEncodedEngine)),
+          ),
+          throwsFormatException,
+          reason: invalidEncodedEngine,
+        );
+      }
+      for (final nonString in <String>['null', '1', 'true', '[]', '{}']) {
+        expect(
+          () => ToolchainCapabilities.decode(
+            utf8.encode(_documentWithEncodedEngine(nonString)),
+          ),
+          throwsFormatException,
+          reason: nonString,
+        );
+      }
+    });
+
     test('rejects duplicate nested keys and unknown fields wholesale', () {
       final duplicate = _validDocument().replaceFirst(
         '"nestedPath":false',
@@ -394,6 +514,14 @@ String _documentWithAndroidActions(
     '''
 {"schema":1,"protocol":"qfli-toolchain/1","revision":1,"language":"cpp","languages":["cpp"],"platforms":{"android":{"actions":[$actions],"commands":{$androidCommands},"delivery":"$androidDelivery","presentation":"caller","nestedPath":false},"ohos":{"actions":[],"commands":{},"delivery":"none","presentation":"receiver","nestedPath":false}}}
 ''';
+
+String _documentWithEncodedEngine(String encodedEngine) =>
+    '''
+{"schema":1,"protocol":"qfli-toolchain/1","revision":1,"language":"cpp","languages":["cpp"],"platforms":{"android":{"actions":[{"action":"run","languages":["cpp"],"engine":$encodedEngine,"mode":"vm","inputs":["source"],"outputs":[]}],"commands":{},"delivery":"jsonl","presentation":"caller","nestedPath":false},"ohos":{"actions":[],"commands":{},"delivery":"none","presentation":"receiver","nestedPath":false}}}
+''';
+
+String _documentWithEngine(String engine) =>
+    _documentWithEncodedEngine(jsonEncode(engine));
 
 String _documentAtCanonicalLength(int targetLength) {
   final root = <String, Object?>{
