@@ -3,8 +3,8 @@
 Current authority: Next amendment 4 `bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd`.
 Root read its exact design/implement/review receipt. Align only the two narrower
 artifact-ID validators and run A45 decoded token vectors in Dart and production
-receiver tests. Also enforce the OHOS engine rule over the entire decoded value:
-the old regular-expression end anchor accepted a trailing LF. Installed Archive.id
+receiver tests. The existing non-multiline OHOS engine expression already matches
+the entire decoded value; retain it and add regression vectors. Installed Archive.id
 is Next's boundary. Preserve closed schemas, independent paths and SQL membership.
 The amendment-3 work below remains the implementation foundation.
 
