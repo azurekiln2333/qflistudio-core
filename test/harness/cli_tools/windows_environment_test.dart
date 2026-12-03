@@ -29,7 +29,10 @@ void main() {
 
     test('resolves nested definitions within the pass limit', () {
       expect(
-        expandWindowsVariables(r'%A%', <String, String>{'A': r'%B%\x', 'B': 'y'}),
+        expandWindowsVariables(r'%A%', <String, String>{
+          'A': r'%B%\x',
+          'B': 'y',
+        }),
         r'y\x',
       );
     });
@@ -78,17 +81,19 @@ void main() {
         r'C:\Users\dev\AppData\Roaming\npm',
         r'C:\Program Files\Java\jdk-21\bin',
       ]);
-      expect(environment.pathExtensions, <String>['.COM', '.EXE', '.BAT', '.CMD']);
+      expect(environment.pathExtensions, <String>[
+        '.COM',
+        '.EXE',
+        '.BAT',
+        '.CMD',
+      ]);
       expect(environment.variable('PathExt'), '.COM;.EXE;.BAT;.CMD');
       expect(environment.environment['PATH'], isNot(contains('C:\\stale')));
     });
 
     test('falls back to inherited PATH when both scopes are unreadable', () {
       final environment = CliRuntimeEnvironment.fromWindowsRegistry(
-        inherited: <String, String>{
-          'PATH': r'C:\fallback',
-          'PATHEXT': '.EXE',
-        },
+        inherited: <String, String>{'PATH': r'C:\fallback', 'PATHEXT': '.EXE'},
         machineValues: null,
         userValues: null,
         volatileValues: null,
@@ -115,38 +120,41 @@ void main() {
       expect(environment.pathExtensions, <String>['.COM', '.EXE']);
     });
 
-    test('hands the child one PATH and one PATHEXT in any inherited casing', () {
-      final environment = CliRuntimeEnvironment.fromWindowsRegistry(
-        inherited: <String, String>{
-          'Path': r'C:\stale',
-          'PATH': r'C:\staler',
-          'PathExt': '.OLD',
-          'PATHEXT': '.OLDER',
-          'HOME': '/home/dev',
-        },
-        machineValues: <String, String>{
-          'Path': r'C:\merged',
-          'PATHEXT': '.EXE',
-        },
-        userValues: <String, String>{},
-        volatileValues: null,
-      );
+    test(
+      'hands the child one PATH and one PATHEXT in any inherited casing',
+      () {
+        final environment = CliRuntimeEnvironment.fromWindowsRegistry(
+          inherited: <String, String>{
+            'Path': r'C:\stale',
+            'PATH': r'C:\staler',
+            'PathExt': '.OLD',
+            'PATHEXT': '.OLDER',
+            'HOME': '/home/dev',
+          },
+          machineValues: <String, String>{
+            'Path': r'C:\merged',
+            'PATHEXT': '.EXE',
+          },
+          userValues: <String, String>{},
+          volatileValues: null,
+        );
 
-      final pathKeys = <String>[
-        for (final key in environment.environment.keys)
-          if (key.toUpperCase() == 'PATH') key,
-      ];
-      final pathExtKeys = <String>[
-        for (final key in environment.environment.keys)
-          if (key.toUpperCase() == 'PATHEXT') key,
-      ];
-      expect(pathKeys, <String>['PATH']);
-      expect(pathExtKeys, <String>['PATHEXT']);
-      expect(environment.environment['PATH'], r'C:\merged');
-      expect(environment.environment['PATHEXT'], '.EXE');
-      // 其余继承变量原样保留。
-      expect(environment.environment['HOME'], '/home/dev');
-    });
+        final pathKeys = <String>[
+          for (final key in environment.environment.keys)
+            if (key.toUpperCase() == 'PATH') key,
+        ];
+        final pathExtKeys = <String>[
+          for (final key in environment.environment.keys)
+            if (key.toUpperCase() == 'PATHEXT') key,
+        ];
+        expect(pathKeys, <String>['PATH']);
+        expect(pathExtKeys, <String>['PATHEXT']);
+        expect(environment.environment['PATH'], r'C:\merged');
+        expect(environment.environment['PATHEXT'], '.EXE');
+        // 其余继承变量原样保留。
+        expect(environment.environment['HOME'], '/home/dev');
+      },
+    );
 
     test('deduplicates PATH entries case-insensitively and strips quotes', () {
       final environment = CliRuntimeEnvironment.fromWindowsRegistry(
@@ -172,28 +180,37 @@ void main() {
         volatileValues: null,
       );
 
-      expect(environment.pathExtensions, <String>['.CMD', '.EXE', '.BAT', '.PS1']);
+      expect(environment.pathExtensions, <String>[
+        '.CMD',
+        '.EXE',
+        '.BAT',
+        '.PS1',
+      ]);
     });
   });
 
   group('CliRuntimeEnvironment.inherited', () {
     test('POSIX split uses colon', () {
-      final environment = CliRuntimeEnvironment.inherited(
-        <String, String>{'PATH': '/usr/bin:/opt/bin:/usr/bin', 'HOME': '/home/dev'},
-        isWindows: false,
-      );
+      final environment = CliRuntimeEnvironment.inherited(<String, String>{
+        'PATH': '/usr/bin:/opt/bin:/usr/bin',
+        'HOME': '/home/dev',
+      }, isWindows: false);
 
       expect(environment.pathDirectories, <String>['/usr/bin', '/opt/bin']);
       expect(environment.pathExtensions, isEmpty);
     });
 
     test('Windows default PATHEXT applies when unset', () {
-      final environment = CliRuntimeEnvironment.inherited(
-        <String, String>{'PATH': r'C:\bin'},
-        isWindows: true,
-      );
+      final environment = CliRuntimeEnvironment.inherited(<String, String>{
+        'PATH': r'C:\bin',
+      }, isWindows: true);
 
-      expect(environment.pathExtensions, <String>['.COM', '.EXE', '.BAT', '.CMD']);
+      expect(environment.pathExtensions, <String>[
+        '.COM',
+        '.EXE',
+        '.BAT',
+        '.CMD',
+      ]);
     });
   });
 
@@ -226,10 +243,7 @@ HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environ
   group('ProcessCliEnvironmentSource', () {
     test('falls back to inherited values when registry read throws', () async {
       final source = ProcessCliEnvironmentSource(
-        inherited: <String, String>{
-          'PATH': r'C:\inherited',
-          'PATHEXT': '.EXE',
-        },
+        inherited: <String, String>{'PATH': r'C:\inherited', 'PATHEXT': '.EXE'},
         isWindows: true,
         registry: _ThrowingRegistry(),
       );
@@ -237,7 +251,10 @@ HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environ
       final environment = await source.read();
       expect(environment.pathDirectories, <String>[r'C:\inherited']);
       expect(environment.pathExtensions, <String>['.EXE']);
-      expect(environment.diagnostics, contains('machine_environment_unreadable'));
+      expect(
+        environment.diagnostics,
+        contains('machine_environment_unreadable'),
+      );
       expect(environment.diagnostics, contains('user_environment_unreadable'));
     });
 

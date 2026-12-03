@@ -19,7 +19,11 @@ const String _acpProtocolSource = 'acp-v1';
 
 /// Only identity/ownership metadata; never credentials or executable auth data.
 class AcpAuthMethodInfo {
-  const AcpAuthMethodInfo({required this.id, required this.name, this.type = 'agent'});
+  const AcpAuthMethodInfo({
+    required this.id,
+    required this.name,
+    this.type = 'agent',
+  });
   final String id;
   final String name;
   final String type;
@@ -46,7 +50,8 @@ class AcpProtocolAdapter implements AgentProtocolAdapter {
     if (launchArguments.isEmpty || launchArguments.any((arg) => arg.isEmpty)) {
       throw ArgumentError.value(launchArguments, 'launchArguments');
     }
-    if (maxHistoryEvents < 1) throw RangeError.value(maxHistoryEvents, 'maxHistoryEvents');
+    if (maxHistoryEvents < 1)
+      throw RangeError.value(maxHistoryEvents, 'maxHistoryEvents');
   }
 
   final CliToolResolver _resolver;
@@ -61,7 +66,9 @@ class AcpProtocolAdapter implements AgentProtocolAdapter {
   @override
   final String providerId;
   final Set<_AcpProtocolSession> _sessions = <_AcpProtocolSession>{};
-  ProtocolCapabilities _capabilities = const ProtocolCapabilities(values: <ProtocolCapability>{});
+  ProtocolCapabilities _capabilities = const ProtocolCapabilities(
+    values: <ProtocolCapability>{},
+  );
   List<AcpAuthMethodInfo> _authMethods = const <AcpAuthMethodInfo>[];
   bool _initialized = false;
   bool _disposed = false;
@@ -98,7 +105,8 @@ class AcpProtocolAdapter implements AgentProtocolAdapter {
       overridePath: _overridePath?.call(),
     );
     _ensureUsable();
-    if (!invocation.canLaunch) throw StateError('ACP protocol launch is unsupported.');
+    if (!invocation.canLaunch)
+      throw StateError('ACP protocol launch is unsupported.');
     final transport = await _transportFactory.start(invocation: invocation);
     if (_disposed) {
       await transport.close();
@@ -141,17 +149,23 @@ class AcpProtocolAdapter implements AgentProtocolAdapter {
     try {
       // A new child may advertise fewer methods than the bootstrap child.
       if (!peer.capabilities.supports(ProtocolCapability.listSessions)) {
-        throw const ProtocolCapabilityException(ProtocolCapability.listSessions);
+        throw const ProtocolCapabilityException(
+          ProtocolCapability.listSessions,
+        );
       }
-      final response = _asMap(await peer.request('session/list', <String, Object?>{
-        'cwd': cwd,
-        if (cursor != null) 'cursor': cursor,
-      }));
+      final response = _asMap(
+        await peer.request('session/list', <String, Object?>{
+          'cwd': cwd,
+          if (cursor != null) 'cursor': cursor,
+        }),
+      );
       final raw = response?['sessions'];
-      if (raw is! List) throw const FormatException('ACP list has no sessions array.');
+      if (raw is! List)
+        throw const FormatException('ACP list has no sessions array.');
       // ACP v1 has no page-size request parameter. Never invent one or silently
       // discard a server page. Caller can retry with a larger bounded limit.
-      if (raw.length > limit) throw AcpSessionPageLimitException(limit, raw.length);
+      if (raw.length > limit)
+        throw AcpSessionPageLimitException(limit, raw.length);
       final sessions = <ProtocolSessionRef>[];
       for (final value in raw) {
         final item = _asMap(value);
@@ -160,14 +174,16 @@ class AcpProtocolAdapter implements AgentProtocolAdapter {
         if (id == null || sessionCwd == null) {
           throw const FormatException('ACP list contains an invalid session.');
         }
-        sessions.add(ProtocolSessionRef(
-          providerId: providerId,
-          sessionId: id,
-          cwd: sessionCwd,
-          title: _string(item?['title']) ?? id,
-          identity: _identity(id),
-          updatedAt: _timestamp(item?['updatedAt']),
-        ));
+        sessions.add(
+          ProtocolSessionRef(
+            providerId: providerId,
+            sessionId: id,
+            cwd: sessionCwd,
+            title: _string(item?['title']) ?? id,
+            identity: _identity(id),
+            updatedAt: _timestamp(item?['updatedAt']),
+          ),
+        );
       }
       final next = _string(response?['nextCursor']);
       return ProtocolSessionPage(
@@ -187,14 +203,23 @@ class AcpProtocolAdapter implements AgentProtocolAdapter {
   Future<ProtocolSession> resumeSession(ProtocolSessionRef session) =>
       _openSession(session, preferLoad: false);
 
-  Future<ProtocolSession> _openSession(ProtocolSessionRef session, {required bool preferLoad}) async {
+  Future<ProtocolSession> _openSession(
+    ProtocolSessionRef session, {
+    required bool preferLoad,
+  }) async {
     _ensureInitialized();
-    if (session.providerId != providerId || session.identity.providerId != providerId ||
-        session.identity.hostId != hostId || session.identity.sessionId != session.sessionId ||
+    if (session.providerId != providerId ||
+        session.identity.providerId != providerId ||
+        session.identity.hostId != hostId ||
+        session.identity.sessionId != session.sessionId ||
         session.identity.sourceKind != _acpProtocolSource ||
-        session.identity.sourceRef != null || session.sourceRef != null ||
-        session.sessionId.isEmpty || session.cwd.trim().isEmpty) {
-      throw ArgumentError('ACP session reference does not match this provider.');
+        session.identity.sourceRef != null ||
+        session.sourceRef != null ||
+        session.sessionId.isEmpty ||
+        session.cwd.trim().isEmpty) {
+      throw ArgumentError(
+        'ACP session reference does not match this provider.',
+      );
     }
     if (!_capabilities.supports(ProtocolCapability.resumeSession)) {
       throw const ProtocolCapabilityException(ProtocolCapability.resumeSession);
@@ -206,7 +231,9 @@ class AcpProtocolAdapter implements AgentProtocolAdapter {
       } else if (peer.canResume) {
         await peer.resumeSession();
       } else {
-        throw const ProtocolCapabilityException(ProtocolCapability.resumeSession);
+        throw const ProtocolCapabilityException(
+          ProtocolCapability.resumeSession,
+        );
       }
       return peer;
     } catch (_) {
@@ -222,7 +249,8 @@ class AcpProtocolAdapter implements AgentProtocolAdapter {
     List<String> arguments = const <String>[],
   }) async {
     _ensureInitialized();
-    if (arguments.isNotEmpty) throw ArgumentError('ACP launch arguments are adapter-owned.');
+    if (arguments.isNotEmpty)
+      throw ArgumentError('ACP launch arguments are adapter-owned.');
     if (cwd.trim().isEmpty) throw ArgumentError.value(cwd, 'cwd');
     final peer = await _startPeer(cwd: cwd);
     try {
@@ -235,15 +263,20 @@ class AcpProtocolAdapter implements AgentProtocolAdapter {
   }
 
   AgentSessionIdentity _identity(String id) => AgentSessionIdentity(
-    hostId: hostId, providerId: providerId, sessionId: id, sourceKind: _acpProtocolSource,
+    hostId: hostId,
+    providerId: providerId,
+    sessionId: id,
+    sourceKind: _acpProtocolSource,
   );
   void _ensureUsable() {
     if (_disposed) throw StateError('ACP adapter is disposed.');
   }
+
   void _ensureInitialized() {
     _ensureUsable();
     if (!_initialized) throw StateError('ACP initialize must complete first.');
   }
+
   @override
   Future<void> dispose() async {
     if (_disposed) return;
@@ -266,9 +299,15 @@ class _AcpProtocolSession implements ProtocolSession {
     required this.onRelease,
   }) : _transport = transport,
        _identity = identity,
-       _gate = ProtocolRequestDecisionGate(requestIds: transport is ProtocolTransportRequestIds ? transport.requestIds : null) {
-    _subscription = transport.messages.listen(_onMessage,
-      onError: _onError, onDone: _onDone, cancelOnError: false);
+       _gate = ProtocolRequestDecisionGate(
+         requestIds: _requestIdsFor(transport),
+       ) {
+    _subscription = transport.messages.listen(
+      _onMessage,
+      onError: _onError,
+      onDone: _onDone,
+      cancelOnError: false,
+    );
   }
 
   final ProtocolTransport _transport;
@@ -280,10 +319,12 @@ class _AcpProtocolSession implements ProtocolSession {
   final int maxHistoryEvents;
   final void Function(_AcpProtocolSession) onRelease;
   final ProtocolRequestDecisionGate _gate;
-  final StreamController<ProtocolEvent> _events = StreamController<ProtocolEvent>.broadcast(sync: true);
+  final StreamController<ProtocolEvent> _events =
+      StreamController<ProtocolEvent>.broadcast(sync: true);
   final List<ProtocolEvent> _history = <ProtocolEvent>[];
   final Map<String, int> _eventIndices = <String, int>{};
-  final Map<String, AgentConversationEvent> _tools = <String, AgentConversationEvent>{};
+  final Map<String, AgentConversationEvent> _tools =
+      <String, AgentConversationEvent>{};
   final Map<String, String> _commands = <String, String>{};
   final Map<String, StringBuffer> _texts = <String, StringBuffer>{};
   List<AcpAuthMethodInfo> authMethods = const <AcpAuthMethodInfo>[];
@@ -304,6 +345,11 @@ class _AcpProtocolSession implements ProtocolSession {
   Future<void>? _releaseFuture;
 
   bool get _active => !_released && !_ended;
+
+  static RpcRequestIdMap? _requestIdsFor(ProtocolTransport transport) =>
+      transport is ProtocolTransportRequestIds
+          ? (transport as ProtocolTransportRequestIds).requestIds
+          : null;
 
   @override
   ProtocolCapabilities get capabilities => ProtocolCapabilities(
@@ -340,19 +386,27 @@ class _AcpProtocolSession implements ProtocolSession {
       throw StateError('ACP session is no longer active.');
     });
     final operation = Future<T>.sync(start);
-    return Future.any<T>(<Future<T>>[operation, sessionEnd]).whenComplete(
-      () => _pendingOperations.remove(terminated),
-    );
+    return Future.any<T>(<Future<T>>[
+      operation,
+      sessionEnd,
+    ]).whenComplete(() => _pendingOperations.remove(terminated));
   }
 
   Future<void> initializeAgent() async {
-    final result = _asMap(await request('initialize', <String, Object?>{
-      'protocolVersion': 1,
-      'clientCapabilities': const <String, Object?>{},
-      'clientInfo': const <String, Object?>{'name': 'qfli-studio-core', 'version': '1.0.0'},
-    }));
+    final result = _asMap(
+      await request('initialize', <String, Object?>{
+        'protocolVersion': 1,
+        'clientCapabilities': const <String, Object?>{},
+        'clientInfo': const <String, Object?>{
+          'name': 'qfli-studio-core',
+          'version': '1.0.0',
+        },
+      }),
+    );
     if (result == null || result['protocolVersion'] != 1) {
-      throw const FormatException('ACP peer did not negotiate protocol version 1.');
+      throw const FormatException(
+        'ACP peer did not negotiate protocol version 1.',
+      );
     }
     final agent = _asMap(result['agentCapabilities']);
     final sessions = _asMap(agent?['sessionCapabilities']);
@@ -364,15 +418,21 @@ class _AcpProtocolSession implements ProtocolSession {
       if (rawAuth is List)
         for (final item in rawAuth)
           if (_asMap(item) case final Map<String, Object?> method)
-            if (_string(method['id']) != null && _string(method['name']) != null)
-              AcpAuthMethodInfo(id: method['id']! as String,
-                name: method['name']! as String, type: _string(method['type']) ?? 'agent'),
+            if (_string(method['id']) != null &&
+                _string(method['name']) != null)
+              AcpAuthMethodInfo(
+                id: method['id']! as String,
+                name: method['name']! as String,
+                type: _string(method['type']) ?? 'agent',
+              ),
     ]);
     _initialized = true;
   }
 
   Future<void> authenticate(String methodId) async {
-    final matches = authMethods.where((method) => method.id == methodId).toList();
+    final matches = authMethods
+        .where((method) => method.id == methodId)
+        .toList();
     if (matches.length != 1 || matches.single.type != 'agent') {
       throw UnsupportedError('ACP authentication method is not agent-owned.');
     }
@@ -380,54 +440,82 @@ class _AcpProtocolSession implements ProtocolSession {
   }
 
   Future<void> createSession() async {
-    final result = _asMap(await request('session/new', <String, Object?>{
-      'cwd': cwd, 'mcpServers': const <Object?>[],
-    }));
+    final result = _asMap(
+      await request('session/new', <String, Object?>{
+        'cwd': cwd,
+        'mcpServers': const <Object?>[],
+      }),
+    );
     final id = _string(result?['sessionId']);
-    if (id == null) throw const FormatException('ACP new session has no session ID.');
-    _identity = AgentSessionIdentity(hostId: identity.hostId,
-      providerId: identity.providerId, sessionId: id, sourceKind: _acpProtocolSource);
+    if (id == null)
+      throw const FormatException('ACP new session has no session ID.');
+    _identity = AgentSessionIdentity(
+      hostId: identity.hostId,
+      providerId: identity.providerId,
+      sessionId: id,
+      sourceKind: _acpProtocolSource,
+    );
     _bound = true;
     _historyAvailable = true; // A newly created session starts empty.
   }
 
   Future<void> loadSession() async {
-    if (!canLoad) throw const ProtocolCapabilityException(ProtocolCapability.resumeSession);
+    if (!canLoad)
+      throw const ProtocolCapabilityException(ProtocolCapability.resumeSession);
     _bound = true;
     await request('session/load', <String, Object?>{
-      'sessionId': identity.sessionId, 'cwd': cwd, 'mcpServers': const <Object?>[],
+      'sessionId': identity.sessionId,
+      'cwd': cwd,
+      'mcpServers': const <Object?>[],
     });
     _historyAvailable = true;
   }
 
   Future<void> resumeSession() async {
-    if (!canResume) throw const ProtocolCapabilityException(ProtocolCapability.resumeSession);
+    if (!canResume)
+      throw const ProtocolCapabilityException(ProtocolCapability.resumeSession);
     _bound = true;
     await request('session/resume', <String, Object?>{
-      'sessionId': identity.sessionId, 'cwd': cwd, 'mcpServers': const <Object?>[],
+      'sessionId': identity.sessionId,
+      'cwd': cwd,
+      'mcpServers': const <Object?>[],
     });
     // ACP resume deliberately does not replay previous messages.
   }
 
   @override
-  Future<ProtocolHistoryPage> readRecentHistory({int limit = 80, String? beforeCursor}) async {
+  Future<ProtocolHistoryPage> readRecentHistory({
+    int limit = 80,
+    String? beforeCursor,
+  }) async {
     _ensureActive();
     ProtocolHistoryPage.validateLimit(limit);
-    if (!_historyAvailable) throw UnsupportedError('ACP history requires session/load replay.');
+    if (!_historyAvailable)
+      throw UnsupportedError('ACP history requires session/load replay.');
     if (_overflowed) throw ProtocolReplayOverflowException(maxHistoryEvents);
     var end = _history.length;
     if (beforeCursor != null) {
       final cursor = jsonDecode(beforeCursor);
-      if (cursor is! Map || cursor['identity'] != identity.key || cursor['offset'] is! int ||
-          (cursor['offset'] as int) < 0 || (cursor['offset'] as int) > end) {
-        throw const FormatException('ACP history cursor does not match this session.');
+      if (cursor is! Map ||
+          cursor['identity'] != identity.key ||
+          cursor['offset'] is! int ||
+          (cursor['offset'] as int) < 0 ||
+          (cursor['offset'] as int) > end) {
+        throw const FormatException(
+          'ACP history cursor does not match this session.',
+        );
       }
       end = cursor['offset'] as int;
     }
     final start = (end - limit).clamp(0, end).toInt();
     return ProtocolHistoryPage(
       events: List<ProtocolEvent>.unmodifiable(_history.sublist(start, end)),
-      beforeCursor: start == 0 ? null : jsonEncode(<String, Object?>{'identity': identity.key, 'offset': start}),
+      beforeCursor: start == 0
+          ? null
+          : jsonEncode(<String, Object?>{
+              'identity': identity.key,
+              'offset': start,
+            }),
       hasEarlier: start > 0,
     );
   }
@@ -439,32 +527,52 @@ class _AcpProtocolSession implements ProtocolSession {
     _anonymousMessage = null;
     await request('session/prompt', <String, Object?>{
       'sessionId': identity.sessionId,
-      'prompt': <Object?>[<String, Object?>{'type': 'text', 'text': text}],
+      'prompt': <Object?>[
+        <String, Object?>{'type': 'text', 'text': text},
+      ],
     });
   }
+
   @override
   Future<void> interrupt() async {
     _ensureBound();
-    await _send(<String, Object?>{'jsonrpc': '2.0', 'method': 'session/cancel',
-      'params': <String, Object?>{'sessionId': identity.sessionId}});
+    await _send(<String, Object?>{
+      'jsonrpc': '2.0',
+      'method': 'session/cancel',
+      'params': <String, Object?>{'sessionId': identity.sessionId},
+    });
   }
+
   @override
   Future<void> respond(ProtocolPermissionDecision decision) async {
     _ensureBound();
-    final wireId = _gate.consume(uiRequestId: decision.requestId,
-      activeSession: identity, decision: decision.decision);
+    final wireId = _gate.consume(
+      uiRequestId: decision.requestId,
+      activeSession: identity,
+      decision: decision.decision,
+    );
     if (wireId == null) return;
-    await _send(<String, Object?>{'jsonrpc': '2.0', 'id': wireId.toJsonValue(),
-      'result': <String, Object?>{'outcome': <String, Object?>{
-        'outcome': 'selected', 'optionId': decision.decision}}});
+    await _send(<String, Object?>{
+      'jsonrpc': '2.0',
+      'id': wireId.toJsonValue(),
+      'result': <String, Object?>{
+        'outcome': <String, Object?>{
+          'outcome': 'selected',
+          'optionId': decision.decision,
+        },
+      },
+    });
   }
 
   void _onMessage(Object? value) {
     if (!_active || !_bound) return;
     final frame = _asMap(value);
     final params = _asMap(frame?['params']);
-    if (frame == null || params == null || frame['jsonrpc'] != '2.0' ||
-        params['sessionId'] != identity.sessionId) return;
+    if (frame == null ||
+        params == null ||
+        frame['jsonrpc'] != '2.0' ||
+        params['sessionId'] != identity.sessionId)
+      return;
     try {
       if (frame['method'] == 'session/request_permission') {
         _permission(frame, params);
@@ -490,21 +598,50 @@ class _AcpProtocolSession implements ProtocolSession {
     for (final value in raw) {
       final option = _asMap(value);
       final optionId = _string(option?['optionId']);
-      if (optionId != null && option?['name'] is String &&
-          const <String>{'allow_once', 'allow_always', 'reject_once', 'reject_always'}.contains(option?['kind'])) {
+      if (optionId != null &&
+          option?['name'] is String &&
+          const <String>{
+            'allow_once',
+            'allow_always',
+            'reject_once',
+            'reject_always',
+          }.contains(option?['kind'])) {
         options.add(optionId);
       }
     }
     if (options.isEmpty) return;
-    final uiId = _gate.register(wireId: id, session: identity, advertisedDecisions: options);
-    final event = AgentConversationEvent(id: 'acp-${identity.sessionId}-permission-$uiId',
-      kind: AgentEventKind.approval, text: _string(tool?['title']) ?? callId,
-      toolCallId: callId, toolName: _string(tool?['name']), detailsAvailable: true);
-    _publish(ProtocolEvent(conversationEvent: event,
-      transcriptEvent: TranscriptEvent(id: event.id, role: TranscriptRole.system,
-        text: event.text, requestId: uiId, options: options, conversationEvent: event),
-      permissionRequest: ProtocolPermissionRequest(requestId: uiId,
-        kind: 'session/request_permission', displaySummary: event.text, decisions: options)));
+    final uiId = _gate.register(
+      wireId: id,
+      session: identity,
+      advertisedDecisions: options,
+    );
+    final event = AgentConversationEvent(
+      id: 'acp-${identity.sessionId}-permission-$uiId',
+      kind: AgentEventKind.approval,
+      text: _string(tool?['title']) ?? callId,
+      toolCallId: callId,
+      toolName: _string(tool?['name']),
+      detailsAvailable: true,
+    );
+    _publish(
+      ProtocolEvent(
+        conversationEvent: event,
+        transcriptEvent: TranscriptEvent(
+          id: event.id,
+          role: TranscriptRole.system,
+          text: event.text,
+          requestId: uiId,
+          options: options,
+          conversationEvent: event,
+        ),
+        permissionRequest: ProtocolPermissionRequest(
+          requestId: uiId,
+          kind: 'session/request_permission',
+          displaySummary: event.text,
+          decisions: options,
+        ),
+      ),
+    );
   }
 
   ProtocolEvent? _decodeUpdate(Map<String, Object?> update) {
@@ -524,10 +661,19 @@ class _AcpProtocolSession implements ProtocolSession {
       }
       final key = '$type:$messageId';
       final buffer = _texts.putIfAbsent(key, StringBuffer.new)..write(text);
-      if (buffer.length > 1024 * 1024) throw const ProtocolFrameTooLargeException(1024 * 1024);
-      return _project(AgentConversationEvent(id: 'acp-${identity.sessionId}-$key',
-        kind: type == 'user_message_chunk' ? AgentEventKind.user : AgentEventKind.assistant,
-        text: buffer.toString(), at: at, status: AgentEventStatus.running));
+      if (buffer.length > 1024 * 1024)
+        throw const ProtocolFrameTooLargeException(1024 * 1024);
+      return _project(
+        AgentConversationEvent(
+          id: 'acp-${identity.sessionId}-$key',
+          kind: type == 'user_message_chunk'
+              ? AgentEventKind.user
+              : AgentEventKind.assistant,
+          text: buffer.toString(),
+          at: at,
+          status: AgentEventStatus.running,
+        ),
+      );
     }
     if (type == 'tool_call' || type == 'tool_call_update') {
       _anonymousMessage = null;
@@ -549,12 +695,15 @@ class _AcpProtocolSession implements ProtocolSession {
           final block = _asMap(value);
           if (block?['type'] == 'content') {
             final inner = _asMap(block?['content']);
-            if (inner?['type'] == 'text' && inner?['text'] is String) text.add(inner!['text']! as String);
+            if (inner?['type'] == 'text' && inner?['text'] is String)
+              text.add(inner!['text']! as String);
           } else if (block?['type'] == 'diff') {
             final path = _string(block?['path']);
             final newText = block?['newText'];
             final oldText = block?['oldText'];
-            if (path != null && newText is String && (oldText == null || oldText is String)) {
+            if (path != null &&
+                newText is String &&
+                (oldText == null || oldText is String)) {
               final diff = '--- $path\n${oldText ?? ''}\n+++ $path\n$newText';
               files.removeWhere((file) => file.path == path);
               files.add(AgentFileChange(path: path, diff: diff));
@@ -563,17 +712,35 @@ class _AcpProtocolSession implements ProtocolSession {
           }
         }
       }
-      final command = _string(_asMap(update['rawInput'])?['command']) ?? _commands[callId];
+      final command =
+          _string(_asMap(update['rawInput'])?['command']) ?? _commands[callId];
       if (command != null) _commands[callId] = command;
-      final status = update['status'] == null ? prior?.status ?? AgentEventStatus.unknown : _status(update['status']);
-      final summary = _string(update['title']) ?? prior?.summary ?? _string(update['name']) ?? 'Tool call';
-      final event = AgentConversationEvent(id: 'acp-${identity.sessionId}-tool-$callId',
-        kind: text.isNotEmpty ? AgentEventKind.toolResult : prior?.kind ?? AgentEventKind.toolCall,
-        text: text.isNotEmpty ? text.join('\n') : prior?.text ?? command ?? summary,
-        summary: summary, at: at ?? prior?.at, status: status,
-        toolCallId: callId, toolName: _string(update['name']) ?? prior?.toolName,
-        files: files.isNotEmpty ? List<AgentFileChange>.unmodifiable(files) : prior?.files ?? const <AgentFileChange>[],
-        detailsAvailable: true);
+      final status = update['status'] == null
+          ? prior?.status ?? AgentEventStatus.unknown
+          : _status(update['status']);
+      final summary =
+          _string(update['title']) ??
+          prior?.summary ??
+          _string(update['name']) ??
+          'Tool call';
+      final event = AgentConversationEvent(
+        id: 'acp-${identity.sessionId}-tool-$callId',
+        kind: text.isNotEmpty
+            ? AgentEventKind.toolResult
+            : prior?.kind ?? AgentEventKind.toolCall,
+        text: text.isNotEmpty
+            ? text.join('\n')
+            : prior?.text ?? command ?? summary,
+        summary: summary,
+        at: at ?? prior?.at,
+        status: status,
+        toolCallId: callId,
+        toolName: _string(update['name']) ?? prior?.toolName,
+        files: files.isNotEmpty
+            ? List<AgentFileChange>.unmodifiable(files)
+            : prior?.files ?? const <AgentFileChange>[],
+        detailsAvailable: true,
+      );
       _tools[callId] = event;
       return _project(event, command: command);
     }
@@ -584,24 +751,45 @@ class _AcpProtocolSession implements ProtocolSession {
       for (final value in raw) {
         final entry = _asMap(value);
         final text = _string(entry?['content']);
-        if (text != null) steps.add(AgentPlanStep(text: text,
-          status: _status(entry?['status']), rawStatus: _string(entry?['status'])));
+        if (text != null)
+          steps.add(
+            AgentPlanStep(
+              text: text,
+              status: _status(entry?['status']),
+              rawStatus: _string(entry?['status']),
+            ),
+          );
       }
-      return _project(AgentConversationEvent(id: 'acp-${identity.sessionId}-plan',
-        kind: AgentEventKind.plan, plan: List<AgentPlanStep>.unmodifiable(steps), at: at, detailsAvailable: true));
+      return _project(
+        AgentConversationEvent(
+          id: 'acp-${identity.sessionId}-plan',
+          kind: AgentEventKind.plan,
+          plan: List<AgentPlanStep>.unmodifiable(steps),
+          at: at,
+          detailsAvailable: true,
+        ),
+      );
     }
     // Raw thought chunks/signatures and unknown private content are not summaries.
     return null;
   }
 
-  ProtocolEvent _project(AgentConversationEvent event, {String? command}) => ProtocolEvent(
-    conversationEvent: event, command: command,
-    transcriptEvent: TranscriptEvent(id: event.id, role: switch (event.kind) {
-      AgentEventKind.user => TranscriptRole.user,
-      AgentEventKind.assistant => TranscriptRole.assistant,
-      _ => TranscriptRole.tool,
-    }, text: event.text, at: event.at, conversationEvent: event),
-  );
+  ProtocolEvent _project(AgentConversationEvent event, {String? command}) =>
+      ProtocolEvent(
+        conversationEvent: event,
+        command: command,
+        transcriptEvent: TranscriptEvent(
+          id: event.id,
+          role: switch (event.kind) {
+            AgentEventKind.user => TranscriptRole.user,
+            AgentEventKind.assistant => TranscriptRole.assistant,
+            _ => TranscriptRole.tool,
+          },
+          text: event.text,
+          at: event.at,
+          conversationEvent: event,
+        ),
+      );
 
   void _publish(ProtocolEvent event) {
     final index = _eventIndices[event.conversationEvent.id];
@@ -615,6 +803,7 @@ class _AcpProtocolSession implements ProtocolSession {
     }
     if (!_events.isClosed) _events.add(event);
   }
+
   void _onError(Object error, StackTrace stack) {
     if (!_active) return;
     _terminate();
@@ -622,6 +811,7 @@ class _AcpProtocolSession implements ProtocolSession {
       _events.addError(StateError('ACP JSON-RPC transport failed.'), stack);
     }
   }
+
   void _onDone() => _terminate();
 
   void _terminate() {
@@ -633,13 +823,17 @@ class _AcpProtocolSession implements ProtocolSession {
     }
     _pendingOperations.clear();
   }
+
   void _ensureActive() {
-    if (_released || _ended) throw StateError('ACP session is no longer active.');
+    if (_released || _ended)
+      throw StateError('ACP session is no longer active.');
   }
+
   void _ensureBound() {
     _ensureActive();
     if (!_bound) throw StateError('ACP session has no provider binding.');
   }
+
   @override
   Future<void> release() {
     if (_releaseFuture != null) return _releaseFuture!;
@@ -647,6 +841,7 @@ class _AcpProtocolSession implements ProtocolSession {
     _terminate();
     return _releaseFuture = _release();
   }
+
   Future<void> _release() async {
     _gate.clear();
     await _subscription?.cancel();
@@ -654,7 +849,11 @@ class _AcpProtocolSession implements ProtocolSession {
       await _transport.close();
     } finally {
       if (!_events.isClosed) await _events.close();
-      _history.clear(); _eventIndices.clear(); _texts.clear(); _tools.clear(); _commands.clear();
+      _history.clear();
+      _eventIndices.clear();
+      _texts.clear();
+      _tools.clear();
+      _commands.clear();
       onRelease(this);
     }
   }
@@ -665,7 +864,8 @@ class AcpSessionPageLimitException implements Exception {
   final int limit;
   final int received;
   @override
-  String toString() => 'ACP session page contains $received records; requested bound is $limit.';
+  String toString() =>
+      'ACP session page contains $received records; requested bound is $limit.';
 }
 
 CliToolId _cliIdForProvider(String providerId) {
@@ -673,12 +873,19 @@ CliToolId _cliIdForProvider(String providerId) {
   if (id == null) throw ArgumentError.value(providerId, 'providerId');
   return id;
 }
+
 Map<String, Object?>? _asMap(Object? value) {
   if (value is! Map) return null;
-  return <String, Object?>{for (final entry in value.entries) if (entry.key is String) entry.key as String: entry.value};
+  return <String, Object?>{
+    for (final entry in value.entries)
+      if (entry.key is String) entry.key as String: entry.value,
+  };
 }
-String? _string(Object? value) => value is String && value.isNotEmpty ? value : null;
-DateTime? _timestamp(Object? value) => value is String ? DateTime.tryParse(value) : null;
+
+String? _string(Object? value) =>
+    value is String && value.isNotEmpty ? value : null;
+DateTime? _timestamp(Object? value) =>
+    value is String ? DateTime.tryParse(value) : null;
 AgentEventStatus _status(Object? value) => switch (value) {
   'pending' => AgentEventStatus.queued,
   'in_progress' => AgentEventStatus.running,

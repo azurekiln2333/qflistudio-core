@@ -49,42 +49,45 @@ void main() {
     expect(output.output, contains(' - b'));
   });
 
-  test('caps output and reports the overflow instead of truncating silently', () async {
-    final process = _FakeProcess(
-      stdoutBytes: List<int>.filled(4096, 0x78),
-      exitCode: 0,
-    );
-    final probe = SupervisedCliVersionProbe(
-      supervisor: ProcessSupervisor(
-        processStarter:
-            (
-              String executable,
-              List<String> arguments, {
-              String? workingDirectory,
-              Map<String, String>? environment,
-              bool includeParentEnvironment = true,
-              bool runInShell = false,
-              ProcessStartMode mode = ProcessStartMode.normal,
-            }) async => process as Process,
-      ),
-      maxOutputBytes: 64,
-    );
+  test(
+    'caps output and reports the overflow instead of truncating silently',
+    () async {
+      final process = _FakeProcess(
+        stdoutBytes: List<int>.filled(4096, 0x78),
+        exitCode: 0,
+      );
+      final probe = SupervisedCliVersionProbe(
+        supervisor: ProcessSupervisor(
+          processStarter:
+              (
+                String executable,
+                List<String> arguments, {
+                String? workingDirectory,
+                Map<String, String>? environment,
+                bool includeParentEnvironment = true,
+                bool runInShell = false,
+                ProcessStartMode mode = ProcessStartMode.normal,
+              }) async => process as Process,
+        ),
+        maxOutputBytes: 64,
+      );
 
-    final future = probe.run(
-      executable: '/usr/bin/node',
-      arguments: const <String>['--version'],
-      workingDirectory: '/work',
-      environment: const <String, String>{},
-      runInShell: false,
-    );
-    await Future<void>.delayed(Duration.zero);
-    process.complete();
+      final future = probe.run(
+        executable: '/usr/bin/node',
+        arguments: const <String>['--version'],
+        workingDirectory: '/work',
+        environment: const <String, String>{},
+        runInShell: false,
+      );
+      await Future<void>.delayed(Duration.zero);
+      process.complete();
 
-    final output = await future;
-    expect(output.outputLimitExceeded, isTrue);
-    expect(output.exitCode, -1);
-    expect(output.output.length, 64);
-  });
+      final output = await future;
+      expect(output.outputLimitExceeded, isTrue);
+      expect(output.exitCode, -1);
+      expect(output.output.length, 64);
+    },
+  );
 
   test('cancels a hung probe and reports a timeout', () async {
     final process = _FakeProcess();

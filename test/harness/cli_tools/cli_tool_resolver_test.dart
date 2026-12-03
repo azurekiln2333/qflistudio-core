@@ -9,27 +9,32 @@ import 'package:qfli_studio_core/harness/cli_tools/windows_environment.dart';
 
 void main() {
   group('POSIX resolution', () {
-    test('resolves the first PATH hit and probes fixed version arguments', () async {
-      final probe = _RecordingProbe(output: 'claude 2.0.1\n');
-      final resolver = _posixResolver(
-        probe: probe,
-        environment: <String, String>{
-          'PATH': '/opt/bin:/usr/bin',
-          'HOME': '/home/dev',
-        },
-        files: <String>{'/opt/bin/claude', '/usr/bin/claude'},
-      );
+    test(
+      'resolves the first PATH hit and probes fixed version arguments',
+      () async {
+        final probe = _RecordingProbe(output: 'claude 2.0.1\n');
+        final resolver = _posixResolver(
+          probe: probe,
+          environment: <String, String>{
+            'PATH': '/opt/bin:/usr/bin',
+            'HOME': '/home/dev',
+          },
+          files: <String>{'/opt/bin/claude', '/usr/bin/claude'},
+        );
 
-      final result = await resolver.resolve(cliToolSpecFor(CliToolId.claude)!);
+        final result = await resolver.resolve(
+          cliToolSpecFor(CliToolId.claude)!,
+        );
 
-      expect(result.status, CliDiscoveryStatus.available);
-      expect(result.resolvedPath, '/opt/bin/claude');
-      expect(result.version, 'claude 2.0.1');
-      expect(result.pathSource, CliPathSource.system);
-      expect(probe.executables, <String>['/opt/bin/claude']);
-      expect(probe.arguments.single, <String>['--version']);
-      expect(probe.runInShell.single, isFalse);
-    });
+        expect(result.status, CliDiscoveryStatus.available);
+        expect(result.resolvedPath, '/opt/bin/claude');
+        expect(result.version, 'claude 2.0.1');
+        expect(result.pathSource, CliPathSource.system);
+        expect(probe.executables, <String>['/opt/bin/claude']);
+        expect(probe.arguments.single, <String>['--version']);
+        expect(probe.runInShell.single, isFalse);
+      },
+    );
 
     test('reports notFound without probing when PATH has no match', () async {
       final probe = _RecordingProbe();
@@ -97,54 +102,60 @@ void main() {
       expect(probe.executables.single, '/opt/custom/codex');
     });
 
-    test('invalid override keeps the entered text and does not fall back', () async {
-      final probe = _RecordingProbe();
-      final resolver = _posixResolver(
-        probe: probe,
-        environment: <String, String>{'PATH': '/usr/bin'},
-        files: <String>{'/usr/bin/codex'},
-      );
+    test(
+      'invalid override keeps the entered text and does not fall back',
+      () async {
+        final probe = _RecordingProbe();
+        final resolver = _posixResolver(
+          probe: probe,
+          environment: <String, String>{'PATH': '/usr/bin'},
+          files: <String>{'/usr/bin/codex'},
+        );
 
-      final result = await resolver.resolve(
-        cliToolSpecFor(CliToolId.codex)!,
-        overridePath: '/missing/codex',
-      );
+        final result = await resolver.resolve(
+          cliToolSpecFor(CliToolId.codex)!,
+          overridePath: '/missing/codex',
+        );
 
-      expect(result.status, CliDiscoveryStatus.invalidOverride);
-      expect(result.resolvedPath, '/missing/codex');
-      expect(result.pathSource, CliPathSource.manualOverride);
-      expect(probe.executables, isEmpty);
-    });
+        expect(result.status, CliDiscoveryStatus.invalidOverride);
+        expect(result.resolvedPath, '/missing/codex');
+        expect(result.pathSource, CliPathSource.manualOverride);
+        expect(probe.executables, isEmpty);
+      },
+    );
 
-    test('override given as a bare name is treated as a path, not PATH lookup', () async {
-      final resolver = _posixResolver(
-        environment: <String, String>{'PATH': '/usr/bin'},
-        files: <String>{'/usr/bin/codex'},
-      );
+    test(
+      'override given as a bare name is treated as a path, not PATH lookup',
+      () async {
+        final resolver = _posixResolver(
+          environment: <String, String>{'PATH': '/usr/bin'},
+          files: <String>{'/usr/bin/codex'},
+        );
 
-      final result = await resolver.resolve(
-        cliToolSpecFor(CliToolId.codex)!,
-        overridePath: 'codex',
-      );
+        final result = await resolver.resolve(
+          cliToolSpecFor(CliToolId.codex)!,
+          overridePath: 'codex',
+        );
 
-      expect(result.status, CliDiscoveryStatus.invalidOverride);
-    });
+        expect(result.status, CliDiscoveryStatus.invalidOverride);
+      },
+    );
 
     test('legacy provider executable is used before PATH', () async {
       final probe = _RecordingProbe(output: '1.0.0');
       final resolver = LocalCliToolResolver(
         environmentSource: _StaticEnvironment(
-          CliRuntimeEnvironment.inherited(
-            <String, String>{'PATH': '/usr/local/bin', 'HOME': '/home/dev'},
-            isWindows: false,
-          ),
+          CliRuntimeEnvironment.inherited(<String, String>{
+            'PATH': '/usr/local/bin',
+            'HOME': '/home/dev',
+          }, isWindows: false),
         ),
         versionProbe: probe,
-        legacyProviders: _FakeLegacy(
-          <CliToolId, CliLegacyLaunch>{
-            CliToolId.claude: const CliLegacyLaunch(executable: '~/.claude/local/claude'),
-          },
-        ),
+        legacyProviders: _FakeLegacy(<CliToolId, CliLegacyLaunch>{
+          CliToolId.claude: const CliLegacyLaunch(
+            executable: '~/.claude/local/claude',
+          ),
+        }),
         fileSystem: _files(<String>{
           '/home/dev/.claude/local/claude',
           '/usr/local/bin/claude',
@@ -162,10 +173,9 @@ void main() {
     test('legacy detectPaths are tried before its executable', () async {
       final resolver = LocalCliToolResolver(
         environmentSource: _StaticEnvironment(
-          CliRuntimeEnvironment.inherited(
-            <String, String>{'PATH': '/usr/local/bin'},
-            isWindows: false,
-          ),
+          CliRuntimeEnvironment.inherited(<String, String>{
+            'PATH': '/usr/local/bin',
+          }, isWindows: false),
         ),
         versionProbe: _RecordingProbe(output: '1.0.0'),
         legacyProviders: _FakeLegacy(<CliToolId, CliLegacyLaunch>{
@@ -206,7 +216,9 @@ void main() {
         files: <String>{r'C:\tools\cursor-agent.cmd'},
       );
 
-      final result = await resolver.resolve(cliToolSpecFor(CliToolId.cursorAgent)!);
+      final result = await resolver.resolve(
+        cliToolSpecFor(CliToolId.cursorAgent)!,
+      );
       expect(result.resolvedPath, r'C:\tools\cursor-agent.cmd');
     });
 
@@ -228,27 +240,35 @@ void main() {
       expect(result.resolvedPath, r'C:\tools\cursor-agent.cmd');
     });
 
-    test('matches an existing file case-insensitively without losing real casing', () async {
-      final resolver = _windowsResolver(
-        pathExt: '.EXE',
-        path: r'C:\Program Files\nodejs',
-        files: <String>{r'C:\Program Files\nodejs\NODE.EXE'},
-      );
+    test(
+      'matches an existing file case-insensitively without losing real casing',
+      () async {
+        final resolver = _windowsResolver(
+          pathExt: '.EXE',
+          path: r'C:\Program Files\nodejs',
+          files: <String>{r'C:\Program Files\nodejs\NODE.EXE'},
+        );
 
-      final result = await resolver.resolve(cliToolSpecFor(CliToolId.node)!);
-      expect(result.resolvedPath, r'C:\Program Files\nodejs\NODE.EXE');
-    });
+        final result = await resolver.resolve(cliToolSpecFor(CliToolId.node)!);
+        expect(result.resolvedPath, r'C:\Program Files\nodejs\NODE.EXE');
+      },
+    );
 
     test('expands percent variables in PATH entries before probing', () async {
       final resolver = _windowsResolver(
         pathExt: '.EXE',
         path: r'%LOCALAPPDATA%\Programs\gh',
-        variables: <String, String>{'LOCALAPPDATA': r'C:\Users\dev\AppData\Local'},
+        variables: <String, String>{
+          'LOCALAPPDATA': r'C:\Users\dev\AppData\Local',
+        },
         files: <String>{r'C:\Users\dev\AppData\Local\Programs\gh\gh.exe'},
       );
 
       final result = await resolver.resolve(cliToolSpecFor(CliToolId.gh)!);
-      expect(result.resolvedPath, r'C:\Users\dev\AppData\Local\Programs\gh\gh.exe');
+      expect(
+        result.resolvedPath,
+        r'C:\Users\dev\AppData\Local\Programs\gh\gh.exe',
+      );
     });
 
     test('quoted PATH entries are usable', () async {
@@ -262,52 +282,61 @@ void main() {
       expect(result.resolvedPath, r'C:\Program Files\Git\cmd\git.exe');
     });
 
-    test('a PATHEXT without runnable types falls back to the Windows defaults', () async {
-      // PATHEXT 只含 `.PS1` 时仍要找到已安装的 .exe：否则整台机器会把所有
-      // 工具报成 notFound，界面无法区分“没装”与“PATHEXT 坏了”。
-      final probe = _RecordingProbe(output: '1.0.0');
-      final resolver = _windowsResolver(
-        probe: probe,
-        pathExt: '.PS1;.PY',
-        path: r'C:\tools',
-        files: <String>{r'C:\tools\git.exe'},
-      );
+    test(
+      'a PATHEXT without runnable types falls back to the Windows defaults',
+      () async {
+        // PATHEXT 只含 `.PS1` 时仍要找到已安装的 .exe：否则整台机器会把所有
+        // 工具报成 notFound，界面无法区分“没装”与“PATHEXT 坏了”。
+        final probe = _RecordingProbe(output: '1.0.0');
+        final resolver = _windowsResolver(
+          probe: probe,
+          pathExt: '.PS1;.PY',
+          path: r'C:\tools',
+          files: <String>{r'C:\tools\git.exe'},
+        );
 
-      final result = await resolver.resolve(cliToolSpecFor(CliToolId.git)!);
+        final result = await resolver.resolve(cliToolSpecFor(CliToolId.git)!);
 
-      expect(result.status, CliDiscoveryStatus.available);
-      expect(result.resolvedPath, r'C:\tools\git.exe');
-      expect(probe.executables, <String>[r'C:\tools\git.exe']);
-    });
+        expect(result.status, CliDiscoveryStatus.available);
+        expect(result.resolvedPath, r'C:\tools\git.exe');
+        expect(probe.executables, <String>[r'C:\tools\git.exe']);
+      },
+    );
   });
 
   group('probe outcomes', () {
-    test('non-zero exit keeps the path and reports versionUnavailable', () async {
-      final resolver = _posixResolver(
-        probe: _RecordingProbe(exitCode: 3, output: 'some version 1.2.3'),
-        environment: <String, String>{'PATH': '/usr/bin'},
-        files: <String>{'/usr/bin/git'},
-      );
+    test(
+      'non-zero exit keeps the path and reports versionUnavailable',
+      () async {
+        final resolver = _posixResolver(
+          probe: _RecordingProbe(exitCode: 3, output: 'some version 1.2.3'),
+          environment: <String, String>{'PATH': '/usr/bin'},
+          files: <String>{'/usr/bin/git'},
+        );
 
-      final result = await resolver.resolve(cliToolSpecFor(CliToolId.git)!);
-      expect(result.resolvedPath, '/usr/bin/git');
-      expect(result.status, CliDiscoveryStatus.versionUnavailable);
-      expect(result.version, 'some version 1.2.3');
-      expect(result.diagnosticCode, 'version_command_failed');
-    });
+        final result = await resolver.resolve(cliToolSpecFor(CliToolId.git)!);
+        expect(result.resolvedPath, '/usr/bin/git');
+        expect(result.status, CliDiscoveryStatus.versionUnavailable);
+        expect(result.version, 'some version 1.2.3');
+        expect(result.diagnosticCode, 'version_command_failed');
+      },
+    );
 
-    test('empty output reports versionUnavailable with the path retained', () async {
-      final resolver = _posixResolver(
-        probe: _RecordingProbe(output: '   \n\n'),
-        environment: <String, String>{'PATH': '/usr/bin'},
-        files: <String>{'/usr/bin/gh'},
-      );
+    test(
+      'empty output reports versionUnavailable with the path retained',
+      () async {
+        final resolver = _posixResolver(
+          probe: _RecordingProbe(output: '   \n\n'),
+          environment: <String, String>{'PATH': '/usr/bin'},
+          files: <String>{'/usr/bin/gh'},
+        );
 
-      final result = await resolver.resolve(cliToolSpecFor(CliToolId.gh)!);
-      expect(result.status, CliDiscoveryStatus.versionUnavailable);
-      expect(result.version, isNull);
-      expect(result.resolvedPath, '/usr/bin/gh');
-    });
+        final result = await resolver.resolve(cliToolSpecFor(CliToolId.gh)!);
+        expect(result.status, CliDiscoveryStatus.versionUnavailable);
+        expect(result.version, isNull);
+        expect(result.resolvedPath, '/usr/bin/gh');
+      },
+    );
 
     test('timeout reports probeFailed and keeps the resolved path', () async {
       final resolver = _posixResolver(
@@ -348,37 +377,41 @@ void main() {
   });
 
   group('resolveInvocation', () {
-    test('passes fixed arguments, current environment and runInShell false', () async {
-      final resolver = _posixResolver(
-        environment: <String, String>{'PATH': '/usr/bin', 'HOME': '/home/dev'},
-        files: <String>{'/usr/bin/codex'},
-      );
+    test(
+      'passes fixed arguments, current environment and runInShell false',
+      () async {
+        final resolver = _posixResolver(
+          environment: <String, String>{
+            'PATH': '/usr/bin',
+            'HOME': '/home/dev',
+          },
+          files: <String>{'/usr/bin/codex'},
+        );
 
-      final invocation = await resolver.resolveInvocation(
-        cliToolSpecFor(CliToolId.codex)!,
-        arguments: const <String>['app-server', '--json'],
-        workingDirectory: '/work',
-      );
+        final invocation = await resolver.resolveInvocation(
+          cliToolSpecFor(CliToolId.codex)!,
+          arguments: const <String>['app-server', '--json'],
+          workingDirectory: '/work',
+        );
 
-      expect(invocation.executable, '/usr/bin/codex');
-      expect(invocation.arguments, <String>['app-server', '--json']);
-      expect(invocation.workingDirectory, '/work');
-      expect(invocation.environment['PATH'], '/usr/bin');
-      expect(invocation.runInShell, isFalse);
-      expect(invocation.support, CliInvocationSupport.supported);
-      expect(invocation.canLaunch, isTrue);
-    });
+        expect(invocation.executable, '/usr/bin/codex');
+        expect(invocation.arguments, <String>['app-server', '--json']);
+        expect(invocation.workingDirectory, '/work');
+        expect(invocation.environment['PATH'], '/usr/bin');
+        expect(invocation.runInShell, isFalse);
+        expect(invocation.support, CliInvocationSupport.supported);
+        expect(invocation.canLaunch, isTrue);
+      },
+    );
 
     test('re-reads the runtime environment on every invocation', () async {
       final source = _SequencedEnvironment(<CliRuntimeEnvironment>[
-        CliRuntimeEnvironment.inherited(
-          <String, String>{'PATH': '/opt/one'},
-          isWindows: false,
-        ),
-        CliRuntimeEnvironment.inherited(
-          <String, String>{'PATH': '/opt/two'},
-          isWindows: false,
-        ),
+        CliRuntimeEnvironment.inherited(<String, String>{
+          'PATH': '/opt/one',
+        }, isWindows: false),
+        CliRuntimeEnvironment.inherited(<String, String>{
+          'PATH': '/opt/two',
+        }, isWindows: false),
       ]);
       final resolver = LocalCliToolResolver(
         environmentSource: source,
@@ -404,25 +437,28 @@ void main() {
       expect(second.environment['PATH'], '/opt/two');
     });
 
-    test('throwing resolver reports a retryable status without a replacement', () async {
-      final resolver = _posixResolver(
-        environment: <String, String>{'PATH': '/usr/bin'},
-        files: <String>{},
-      );
+    test(
+      'throwing resolver reports a retryable status without a replacement',
+      () async {
+        final resolver = _posixResolver(
+          environment: <String, String>{'PATH': '/usr/bin'},
+          files: <String>{},
+        );
 
-      await expectLater(
-        resolver.resolveInvocation(
-          cliToolSpecFor(CliToolId.claude)!,
-          arguments: const <String>['--version'],
-          workingDirectory: '/work',
-        ),
-        throwsA(
-          isA<CliToolResolutionException>()
-              .having((e) => e.status, 'status', CliDiscoveryStatus.notFound)
-              .having((e) => e.id, 'id', CliToolId.claude),
-        ),
-      );
-    });
+        await expectLater(
+          resolver.resolveInvocation(
+            cliToolSpecFor(CliToolId.claude)!,
+            arguments: const <String>['--version'],
+            workingDirectory: '/work',
+          ),
+          throwsA(
+            isA<CliToolResolutionException>()
+                .having((e) => e.status, 'status', CliDiscoveryStatus.notFound)
+                .having((e) => e.id, 'id', CliToolId.claude),
+          ),
+        );
+      },
+    );
 
     test('invalid override refuses to launch a different binary', () async {
       final resolver = _posixResolver(
@@ -438,109 +474,123 @@ void main() {
           overridePath: '/missing/codex',
         ),
         throwsA(
-          isA<CliToolResolutionException>()
-              .having((e) => e.status, 'status', CliDiscoveryStatus.invalidOverride),
+          isA<CliToolResolutionException>().having(
+            (e) => e.status,
+            'status',
+            CliDiscoveryStatus.invalidOverride,
+          ),
         ),
       );
     });
 
-    test('probes a batch shim through cmd.exe instead of the script itself', () async {
-      final probe = _RecordingProbe(output: '2.0.1 (Claude Code)');
-      final resolver = _windowsResolver(
-        probe: probe,
-        pathExt: '.CMD',
-        path: r'C:\npm',
-        files: <String>{r'C:\npm\claude.cmd', r'C:\Windows\System32\cmd.exe'},
-        variables: <String, String>{
-          'ComSpec': r'C:\Windows\System32\cmd.exe',
-          'SystemRoot': r'C:\Windows',
-        },
-      );
+    test(
+      'probes a batch shim through cmd.exe instead of the script itself',
+      () async {
+        final probe = _RecordingProbe(output: '2.0.1 (Claude Code)');
+        final resolver = _windowsResolver(
+          probe: probe,
+          pathExt: '.CMD',
+          path: r'C:\npm',
+          files: <String>{r'C:\npm\claude.cmd', r'C:\Windows\System32\cmd.exe'},
+          variables: <String, String>{
+            'ComSpec': r'C:\Windows\System32\cmd.exe',
+            'SystemRoot': r'C:\Windows',
+          },
+        );
 
-      final result = await resolver.resolve(cliToolSpecFor(CliToolId.claude)!);
+        final result = await resolver.resolve(
+          cliToolSpecFor(CliToolId.claude)!,
+        );
 
-      expect(result.status, CliDiscoveryStatus.available);
-      expect(result.version, '2.0.1 (Claude Code)');
-      expect(result.diagnosticCode, 'shell_shim');
-      // 关键断言：探测目标是 cmd.exe，参数是 /s /c "<script>" --version。
-      expect(probe.executables, <String>[r'C:\Windows\System32\cmd.exe']);
-      expect(probe.arguments.single.take(2).toList(), <String>['/s', '/c']);
-      expect(
-        probe.arguments.single.last,
-        startsWith(r'"C:\npm\claude.cmd" --version'),
-      );
-      expect(probe.runInShell.single, isFalse);
-    });
+        expect(result.status, CliDiscoveryStatus.available);
+        expect(result.version, '2.0.1 (Claude Code)');
+        expect(result.diagnosticCode, 'shell_shim');
+        // 关键断言：探测目标是 cmd.exe，参数是 /s /c "<script>" --version。
+        expect(probe.executables, <String>[r'C:\Windows\System32\cmd.exe']);
+        expect(probe.arguments.single.take(2).toList(), <String>['/s', '/c']);
+        expect(
+          probe.arguments.single.last,
+          startsWith(r'"C:\npm\claude.cmd" --version'),
+        );
+        expect(probe.runInShell.single, isFalse);
+      },
+    );
 
-    test('an unquotable batch shim is reported without starting anything', () async {
-      final probe = _RecordingProbe(output: '1.0.0');
-      final resolver = _windowsResolver(
-        probe: probe,
-        pathExt: '.CMD',
-        path: r'C:\npm',
-        files: <String>{r'C:\npm\a%FOO%.cmd'},
-      );
+    test(
+      'an unquotable batch shim is reported without starting anything',
+      () async {
+        final probe = _RecordingProbe(output: '1.0.0');
+        final resolver = _windowsResolver(
+          probe: probe,
+          pathExt: '.CMD',
+          path: r'C:\npm',
+          files: <String>{r'C:\npm\a%FOO%.cmd'},
+        );
 
-      const spec = CliToolSpec(
-        id: CliToolId.claude,
-        label: 'Claude Code',
-        executableNames: <String>['a%FOO%.cmd'],
-        versionArguments: <String>['--version'],
-      );
-      final result = await resolver.resolve(spec);
+        const spec = CliToolSpec(
+          id: CliToolId.claude,
+          label: 'Claude Code',
+          executableNames: <String>['a%FOO%.cmd'],
+          versionArguments: <String>['--version'],
+        );
+        final result = await resolver.resolve(spec);
 
-      expect(result.status, CliDiscoveryStatus.probeFailed);
-      expect(result.diagnosticCode, 'shell_shim_unsupported');
-      expect(result.resolvedPath, r'C:\npm\a%FOO%.cmd');
-      expect(probe.executables, isEmpty);
-    });
+        expect(result.status, CliDiscoveryStatus.probeFailed);
+        expect(result.diagnosticCode, 'shell_shim_unsupported');
+        expect(result.resolvedPath, r'C:\npm\a%FOO%.cmd');
+        expect(probe.executables, isEmpty);
+      },
+    );
 
-    test('Windows batch shim runs through cmd.exe with a safe vector', () async {
-      final resolver = _windowsResolver(
-        pathExt: '.CMD',
-        path: r'C:\npm',
-        files: <String>{r'C:\npm\claude.cmd', r'C:\Windows\System32\cmd.exe'},
-        variables: <String, String>{
-          'ComSpec': r'C:\Windows\System32\cmd.exe',
-          'SystemRoot': r'C:\Windows',
-        },
-      );
+    test(
+      'Windows batch shim runs through cmd.exe with a safe vector',
+      () async {
+        final resolver = _windowsResolver(
+          pathExt: '.CMD',
+          path: r'C:\npm',
+          files: <String>{r'C:\npm\claude.cmd', r'C:\Windows\System32\cmd.exe'},
+          variables: <String, String>{
+            'ComSpec': r'C:\Windows\System32\cmd.exe',
+            'SystemRoot': r'C:\Windows',
+          },
+        );
 
-      final invocation = await resolver.resolveInvocation(
-        cliToolSpecFor(CliToolId.claude)!,
-        arguments: const <String>['--resume', 'session-id'],
-        workingDirectory: r'C:\work',
-      );
+        final invocation = await resolver.resolveInvocation(
+          cliToolSpecFor(CliToolId.claude)!,
+          arguments: const <String>['--resume', 'session-id'],
+          workingDirectory: r'C:\work',
+        );
 
-      expect(invocation.executable, r'C:\Windows\System32\cmd.exe');
-      expect(invocation.support, CliInvocationSupport.supported);
-      expect(invocation.runInShell, isFalse);
-      expect(invocation.arguments.first, '/s');
-      expect(invocation.arguments[1], '/c');
-      expect(
-        invocation.arguments.last,
-        contains(r'"C:\npm\claude.cmd"'),
-      );
-      expect(invocation.arguments.last, contains('--resume session-id'));
-    });
+        expect(invocation.executable, r'C:\Windows\System32\cmd.exe');
+        expect(invocation.support, CliInvocationSupport.supported);
+        expect(invocation.runInShell, isFalse);
+        expect(invocation.arguments.first, '/s');
+        expect(invocation.arguments[1], '/c');
+        expect(invocation.arguments.last, contains(r'"C:\npm\claude.cmd"'));
+        expect(invocation.arguments.last, contains('--resume session-id'));
+      },
+    );
 
-    test('unsafe shim argument yield unsupportedShellShim and no launch', () async {
-      final resolver = _windowsResolver(
-        pathExt: '.CMD',
-        path: r'C:\npm',
-        files: <String>{r'C:\npm\claude.cmd'},
-      );
+    test(
+      'unsafe shim argument yield unsupportedShellShim and no launch',
+      () async {
+        final resolver = _windowsResolver(
+          pathExt: '.CMD',
+          path: r'C:\npm',
+          files: <String>{r'C:\npm\claude.cmd'},
+        );
 
-      final invocation = await resolver.resolveInvocation(
-        cliToolSpecFor(CliToolId.claude)!,
-        arguments: const <String>['--prompt', 'hello & whoami'],
-        workingDirectory: r'C:\work',
-      );
+        final invocation = await resolver.resolveInvocation(
+          cliToolSpecFor(CliToolId.claude)!,
+          arguments: const <String>['--prompt', 'hello & whoami'],
+          workingDirectory: r'C:\work',
+        );
 
-      expect(invocation.support, CliInvocationSupport.unsupportedShellShim);
-      expect(invocation.canLaunch, isFalse);
-      expect(invocation.arguments, <String>['--prompt', 'hello & whoami']);
-    });
+        expect(invocation.support, CliInvocationSupport.unsupportedShellShim);
+        expect(invocation.canLaunch, isFalse);
+        expect(invocation.arguments, <String>['--prompt', 'hello & whoami']);
+      },
+    );
 
     test('unsupported platform cannot resolve an invocation', () async {
       final resolver = LocalCliToolResolver(
@@ -560,8 +610,11 @@ void main() {
           workingDirectory: '/work',
         ),
         throwsA(
-          isA<CliToolResolutionException>()
-              .having((e) => e.status, 'status', CliDiscoveryStatus.unsupportedPlatform),
+          isA<CliToolResolutionException>().having(
+            (e) => e.status,
+            'status',
+            CliDiscoveryStatus.unsupportedPlatform,
+          ),
         ),
       );
     });
@@ -583,10 +636,11 @@ void main() {
         scriptPath: script,
         arguments: const <String>['--cwd', r'C:\My Projects\a'],
       );
-      expect(
-        vector,
-        <String>['/s', '/c', '"$script" --cwd "C:\\My Projects\\a"'],
-      );
+      expect(vector, <String>[
+        '/s',
+        '/c',
+        '"$script" --cwd "C:\\My Projects\\a"',
+      ]);
     });
 
     test('rejects command metacharacters and percent expansion', () {
@@ -616,12 +670,18 @@ void main() {
     test('rejects an unsafe script path', () {
       for (final path in <String>[r'C:\a"b.cmd', r'C:\a%b.cmd', 'a\nb.cmd']) {
         expect(
-          windowsShellShimInvocation(scriptPath: path, arguments: const <String>[]),
+          windowsShellShimInvocation(
+            scriptPath: path,
+            arguments: const <String>[],
+          ),
           isNull,
           reason: path,
         );
       }
-      expect(windowsShellShimInvocation(scriptPath: '', arguments: const <String>[]), isNull);
+      expect(
+        windowsShellShimInvocation(scriptPath: '', arguments: const <String>[]),
+        isNull,
+      );
     });
 
     test('rejects a command longer than the bound', () {
@@ -656,15 +716,24 @@ void main() {
 
     test('accepts a bare array and ignores unknown ids', () {
       const raw = '[{"id":"pi","executable":"/opt/pi"}]';
-      expect(JsonLegacyProviderSource.parse(raw, CliToolId.pi)!.executable, '/opt/pi');
+      expect(
+        JsonLegacyProviderSource.parse(raw, CliToolId.pi)!.executable,
+        '/opt/pi',
+      );
       expect(JsonLegacyProviderSource.parse(raw, CliToolId.git), isNull);
     });
 
     test('returns null for malformed content', () {
       expect(JsonLegacyProviderSource.parse('{', CliToolId.git), isNull);
-      expect(JsonLegacyProviderSource.parse('{"providers":"x"}', CliToolId.git), isNull);
       expect(
-        JsonLegacyProviderSource.parse('[{"id":"git","executable":"  "}]', CliToolId.git),
+        JsonLegacyProviderSource.parse('{"providers":"x"}', CliToolId.git),
+        isNull,
+      );
+      expect(
+        JsonLegacyProviderSource.parse(
+          '[{"id":"git","executable":"  "}]',
+          CliToolId.git,
+        ),
         isNull,
       );
     });
@@ -732,7 +801,8 @@ LocalCliToolResolver _windowsResolver({
   );
 }
 
-CliFileSystem _files(Set<String> files) => CliFileSystem(fileExists: files.contains);
+CliFileSystem _files(Set<String> files) =>
+    CliFileSystem(fileExists: files.contains);
 
 class _StaticEnvironment implements CliEnvironmentSource {
   _StaticEnvironment(this.value);

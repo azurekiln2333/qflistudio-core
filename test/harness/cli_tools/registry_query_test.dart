@@ -38,7 +38,10 @@ void main() {
         ),
       );
 
-      expect(await reader.readValue(keyPath: 'HKLM\\E', valueName: 'Path'), r'C:\bin');
+      expect(
+        await reader.readValue(keyPath: 'HKLM\\E', valueName: 'Path'),
+        r'C:\bin',
+      );
       expect(
         await reader.readValue(keyPath: 'HKLM\\E', valueName: 'PATH'),
         r'C:\bin',
@@ -58,7 +61,9 @@ void main() {
           outputLimitExceeded: true,
         ),
       ]) {
-        final reader = RegQueryWindowsRegistryReader(runner: _FixedRunner(output));
+        final reader = RegQueryWindowsRegistryReader(
+          runner: _FixedRunner(output),
+        );
         expect(
           await reader.readValues(keyPath: kMachineEnvironmentKey),
           isEmpty,
@@ -71,7 +76,10 @@ void main() {
       final reader = RegQueryWindowsRegistryReader(runner: _ThrowingRunner());
       expect(await reader.readValues(keyPath: kMachineEnvironmentKey), isEmpty);
       expect(
-        await reader.readValue(keyPath: kMachineEnvironmentKey, valueName: 'Path'),
+        await reader.readValue(
+          keyPath: kMachineEnvironmentKey,
+          valueName: 'Path',
+        ),
         isNull,
       );
     });
@@ -141,45 +149,44 @@ void main() {
     });
 
     test('keeps stdout that the child writes before start() returns', () async {
-    final process = _FakeProcess(
-      stdoutBytes:
-          'HKEY_LOCAL_MACHINE\\E\n    Path    REG_SZ    C:\\bin\n'
-              .codeUnits,
-    );
-    final runner = SupervisedRegistryQueryRunner(
-      supervisor: ProcessSupervisor(
-        isWindows: false,
-        processStarter:
-            (
-              String executable,
-              List<String> arguments, {
-              String? workingDirectory,
-              Map<String, String>? environment,
-              bool includeParentEnvironment = true,
-              bool runInShell = false,
-              ProcessStartMode mode = ProcessStartMode.normal,
-            }) async {
-              process.complete();
-              return process as Process;
-            },
-      ),
-    );
+      final process = _FakeProcess(
+        stdoutBytes:
+            'HKEY_LOCAL_MACHINE\\E\n    Path    REG_SZ    C:\\bin\n'.codeUnits,
+      );
+      final runner = SupervisedRegistryQueryRunner(
+        supervisor: ProcessSupervisor(
+          isWindows: false,
+          processStarter:
+              (
+                String executable,
+                List<String> arguments, {
+                String? workingDirectory,
+                Map<String, String>? environment,
+                bool includeParentEnvironment = true,
+                bool runInShell = false,
+                ProcessStartMode mode = ProcessStartMode.normal,
+              }) async {
+                process.complete();
+                return process as Process;
+              },
+        ),
+      );
 
-    final result = await runner.run(
-      const <String>['query', kMachineEnvironmentKey],
-      timeout: const Duration(seconds: 2),
-      maxOutputBytes: 1024,
-    );
+      final result = await runner.run(
+        const <String>['query', kMachineEnvironmentKey],
+        timeout: const Duration(seconds: 2),
+        maxOutputBytes: 1024,
+      );
 
-    expect(result.succeeded, isTrue);
-    expect(result.stdout, contains(r'C:\bin'));
-    expect(
-      RegQueryWindowsRegistryReader.parseQueryOutput(result.stdout)['Path'],
-      r'C:\bin',
-    );
-  });
+      expect(result.succeeded, isTrue);
+      expect(result.stdout, contains(r'C:\bin'));
+      expect(
+        RegQueryWindowsRegistryReader.parseQueryOutput(result.stdout)['Path'],
+        r'C:\bin',
+      );
+    });
 
-  test('returns a start failure without throwing', () async {
+    test('returns a start failure without throwing', () async {
       final supervisor = ProcessSupervisor(
         isWindows: false,
         processStarter:
@@ -230,12 +237,10 @@ class _ThrowingRunner implements RegistryQueryRunner {
 }
 
 class _FakeProcess implements Process {
-  _FakeProcess({
-    List<int> stdoutBytes = const <int>[],
-    int exitCode = 0,
-  }) : _exitCode = Completer<int>(),
-       _stdoutController = StreamController<List<int>>(),
-       _stderrController = StreamController<List<int>>() {
+  _FakeProcess({List<int> stdoutBytes = const <int>[], int exitCode = 0})
+    : _exitCode = Completer<int>(),
+      _stdoutController = StreamController<List<int>>(),
+      _stderrController = StreamController<List<int>>() {
     _stdinController.stream.listen((_) {});
     stdout = _stdoutController.stream;
     stderr = _stderrController.stream;

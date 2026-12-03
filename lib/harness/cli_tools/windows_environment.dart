@@ -18,7 +18,10 @@ import '../../services/process_supervisor.dart';
 /// 负责，读取器只需按给定名字返回。
 abstract interface class WindowsRegistryReader {
   /// 读取一个可展开字符串值；不存在或读取失败返回 null。
-  Future<String?> readValue({required String keyPath, required String valueName});
+  Future<String?> readValue({
+    required String keyPath,
+    required String valueName,
+  });
 
   /// 读取整个键下的字符串值；读取失败返回空表。
   Future<Map<String, String>> readValues({required String keyPath});
@@ -209,7 +212,8 @@ class RegQueryWindowsRegistryReader implements WindowsRegistryReader {
     final values = await _query(<String>['query', keyPath, '/v', valueName]);
     if (values == null) return null;
     for (final entry in values.entries) {
-      if (entry.key.toLowerCase() == valueName.toLowerCase()) return entry.value;
+      if (entry.key.toLowerCase() == valueName.toLowerCase())
+        return entry.value;
     }
     return null;
   }
@@ -258,9 +262,7 @@ class RegQueryWindowsRegistryReader implements WindowsRegistryReader {
     return values;
   }
 
-  static final RegExp _valueLine = RegExp(
-    r'^(.+?)\s+(REG_[A-Z_]+)\s*(.*)$',
-  );
+  static final RegExp _valueLine = RegExp(r'^(.+?)\s+(REG_[A-Z_]+)\s*(.*)$');
 }
 
 /// 提供一次运行时视图的来源。默认实现读取当前平台。
@@ -315,7 +317,8 @@ class CliRuntimeEnvironment {
   }) {
     final diagnosticsOut = <String>[...diagnostics];
     final variables = <String, String>{
-      for (final entry in inherited.entries) entry.key.toUpperCase(): entry.value,
+      for (final entry in inherited.entries)
+        entry.key.toUpperCase(): entry.value,
     };
     // 注册表里的其他变量也参与展开：Machine 定义 SystemRoot，User 定义
     // 自己的工具目录。优先级 inherited < Machine < User < volatile。

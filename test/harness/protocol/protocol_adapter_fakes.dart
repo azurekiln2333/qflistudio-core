@@ -13,22 +13,34 @@ class AdapterFakeResolver implements CliToolResolver {
   final List<CliToolInvocation> invocations = <CliToolInvocation>[];
 
   @override
-  Future<CliToolResult> resolve(CliToolSpec tool, {String? overridePath}) async =>
-      CliToolResult(id: tool.id, status: CliDiscoveryStatus.available,
-        resolvedPath: '/fresh/${tool.id.id}', version: version);
+  Future<CliToolResult> resolve(
+    CliToolSpec tool, {
+    String? overridePath,
+  }) async => CliToolResult(
+    id: tool.id,
+    status: CliDiscoveryStatus.available,
+    resolvedPath: '/fresh/${tool.id.id}',
+    version: version,
+  );
 
   @override
-  Future<CliToolInvocation> resolveInvocation(CliToolSpec tool, {
+  Future<CliToolInvocation> resolveInvocation(
+    CliToolSpec tool, {
     required List<String> arguments,
     required String workingDirectory,
     String? overridePath,
   }) async {
-    final invocation = CliToolInvocation(id: tool.id,
+    final invocation = CliToolInvocation(
+      id: tool.id,
       executable: '/fresh/${++resolutions}/${tool.id.id}',
-      arguments: List<String>.of(arguments), workingDirectory: workingDirectory,
+      arguments: List<String>.of(arguments),
+      workingDirectory: workingDirectory,
       environment: <String, String>{'PATH': '/runtime/$resolutions'},
       runInShell: false,
-      support: launchSupported ? CliInvocationSupport.supported : CliInvocationSupport.unsupportedShellShim);
+      support: launchSupported
+          ? CliInvocationSupport.supported
+          : CliInvocationSupport.unsupportedShellShim,
+    );
     invocations.add(invocation);
     return invocation;
   }
@@ -39,7 +51,9 @@ class AdapterFakeFactory implements ProtocolTransportFactory {
   final AdapterFakeTransport Function(int index) create;
   final List<AdapterFakeTransport> transports = <AdapterFakeTransport>[];
   @override
-  Future<ProtocolTransport> start({required CliToolInvocation invocation}) async {
+  Future<ProtocolTransport> start({
+    required CliToolInvocation invocation,
+  }) async {
     final transport = create(transports.length);
     transports.add(transport);
     return transport;
@@ -52,8 +66,10 @@ class AdapterFakeCall {
   final Object? params;
 }
 
-class AdapterFakeTransport implements ProtocolTransport, ProtocolTransportRequestIds {
-  final StreamController<Object?> _messages = StreamController<Object?>.broadcast(sync: true);
+class AdapterFakeTransport
+    implements ProtocolTransport, ProtocolTransportRequestIds {
+  final StreamController<Object?> _messages =
+      StreamController<Object?>.broadcast(sync: true);
   final Completer<int> _exit = Completer<int>();
   final List<Object> sent = <Object>[];
   final List<AdapterFakeCall> calls = <AdapterFakeCall>[];
@@ -77,18 +93,22 @@ class AdapterFakeTransport implements ProtocolTransport, ProtocolTransportReques
     if (!_exit.isCompleted) _exit.complete(0);
     await _messages.close();
   }
+
   @override
   Future<void> send(Object jsonValue) async {
     sent.add(jsonValue);
     await onSend?.call(jsonValue);
   }
+
   @override
   Future<Object?> request(String method, {Object? params}) async {
     calls.add(AdapterFakeCall(method, params));
     final handler = onRequest;
-    if (handler == null) throw StateError('Unexpected protocol request $method');
+    if (handler == null)
+      throw StateError('Unexpected protocol request $method');
     return handler(method, params);
   }
+
   @override
   Future<void> close() async {
     closeCount++;

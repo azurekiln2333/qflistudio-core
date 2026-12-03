@@ -97,5 +97,6 @@ CliToolSpec? cliToolSpecFor(CliToolId id) {
 }
 
 /// 目录里全部工具 id，顺序与目录一致。
-List<CliToolId> get kCliToolOrder =>
-    <CliToolId>[for (final spec in kCliToolCatalog) spec.id];
+List<CliToolId> get kCliToolOrder => <CliToolId>[
+  for (final spec in kCliToolCatalog) spec.id,
+];

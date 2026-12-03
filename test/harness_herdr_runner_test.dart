@@ -91,14 +91,16 @@ void main() {
       environment: const <String, String>{'PATH': '/first'},
     );
 
-    await runner.call(
-      const <String>['herdr', 'server', 'status'],
-      timeout: const Duration(seconds: 2),
-    );
-    await runner.call(
-      const <String>['herdr', 'server', 'status'],
-      timeout: const Duration(seconds: 2),
-    );
+    await runner.call(const <String>[
+      'herdr',
+      'server',
+      'status',
+    ], timeout: const Duration(seconds: 2));
+    await runner.call(const <String>[
+      'herdr',
+      'server',
+      'status',
+    ], timeout: const Duration(seconds: 2));
 
     // 同一份注入快照被两次读取：每次启动都从当前快照取值，不缓存旧值。
     expect(environments, hasLength(2));
@@ -136,10 +138,10 @@ void main() {
       environment: const <String, String>{},
     );
 
-    final result = await runner.call(
-      const <String>['herdr', 'version'],
-      timeout: const Duration(seconds: 2),
-    );
+    final result = await runner.call(const <String>[
+      'herdr',
+      'version',
+    ], timeout: const Duration(seconds: 2));
 
     // 订阅发生在 attach 之前，所以极短命令的输出不会丢。
     expect(result.stdout, '{"version":"1.2.3"}');
@@ -148,40 +150,46 @@ void main() {
     await runner.dispose();
   });
 
-  test('saved override wins over the host path and the environment variable', () async {
-    final overrides = <String?>[];
-    final runner = HerdrCliRunner(
-      explicitPath: r'D:\host\herdr.exe',
-      resolver: _RecordingResolver(onInvocation: overrides.add),
-      supervisor: ProcessSupervisor(
-        isWindows: false,
-        processStarter:
-            (
-              String executable,
-              List<String> argv, {
-              String? workingDirectory,
-              Map<String, String>? environment,
-              bool includeParentEnvironment = true,
-              bool runInShell = false,
-              ProcessStartMode mode = ProcessStartMode.normal,
-            }) async {
-              final process = _FakeProcess(exitCode: 0);
-              process.complete();
-              return process as Process;
-            },
-      ),
-      readOverride: () async => r'C:\saved\herdr.exe',
-      environment: const <String, String>{'QFLI_HERDR_PATH': r'E:\env\herdr.exe'},
-    );
+  test(
+    'saved override wins over the host path and the environment variable',
+    () async {
+      final overrides = <String?>[];
+      final runner = HerdrCliRunner(
+        explicitPath: r'D:\host\herdr.exe',
+        resolver: _RecordingResolver(onInvocation: overrides.add),
+        supervisor: ProcessSupervisor(
+          isWindows: false,
+          processStarter:
+              (
+                String executable,
+                List<String> argv, {
+                String? workingDirectory,
+                Map<String, String>? environment,
+                bool includeParentEnvironment = true,
+                bool runInShell = false,
+                ProcessStartMode mode = ProcessStartMode.normal,
+              }) async {
+                final process = _FakeProcess(exitCode: 0);
+                process.complete();
+                return process as Process;
+              },
+        ),
+        readOverride: () async => r'C:\saved\herdr.exe',
+        environment: const <String, String>{
+          'QFLI_HERDR_PATH': r'E:\env\herdr.exe',
+        },
+      );
 
-    await runner.call(
-      const <String>['herdr', 'agent', 'list'],
-      timeout: const Duration(seconds: 2),
-    );
+      await runner.call(const <String>[
+        'herdr',
+        'agent',
+        'list',
+      ], timeout: const Duration(seconds: 2));
 
-    expect(overrides, <String?>[r'C:\saved\herdr.exe']);
-    await runner.dispose();
-  });
+      expect(overrides, <String?>[r'C:\saved\herdr.exe']);
+      await runner.dispose();
+    },
+  );
 
   test('falls back to the discovered install path, not bare PATH', () async {
     final overrides = <String?>[];
@@ -209,10 +217,11 @@ void main() {
     );
 
     // 发现阶段在 %ProgramFiles% 找到的路径，解析器的 PATH 搜索看不到。
-    await runner.call(
-      const <String>[r'C:\Program Files\herdr-windows-x86_64\herdr.exe', 'agent', 'list'],
-      timeout: const Duration(seconds: 2),
-    );
+    await runner.call(const <String>[
+      r'C:\Program Files\herdr-windows-x86_64\herdr.exe',
+      'agent',
+      'list',
+    ], timeout: const Duration(seconds: 2));
 
     expect(overrides, <String?>[
       r'C:\Program Files\herdr-windows-x86_64\herdr.exe',
@@ -220,80 +229,90 @@ void main() {
     await runner.dispose();
   });
 
-  test('a bare discovered name resolves through PATH instead of failing', () async {
-    final overrides = <String?>[];
-    final runner = HerdrCliRunner(
-      resolver: _RecordingResolver(onInvocation: overrides.add),
-      supervisor: ProcessSupervisor(
-        isWindows: false,
-        processStarter:
-            (
-              String executable,
-              List<String> argv, {
-              String? workingDirectory,
-              Map<String, String>? environment,
-              bool includeParentEnvironment = true,
-              bool runInShell = false,
-              ProcessStartMode mode = ProcessStartMode.normal,
-            }) async {
-              final process = _FakeProcess(exitCode: 0);
-              process.complete();
-              return process as Process;
-            },
-      ),
-      readOverride: () async => null,
-      environment: const <String, String>{'PATH': '/usr/local/bin'},
-    );
-
-    await runner.call(
-      const <String>['herdr', 'agent', 'list'],
-      timeout: const Duration(seconds: 2),
-    );
-
-    // 裸名字不能当成覆盖路径，否则会得到 invalidOverride。
-    expect(overrides, <String?>[null]);
-    await runner.dispose();
-  });
-
-  test('refuses a shell shim instead of passing prompt text through cmd', () async {
-    var started = 0;
-    final runner = HerdrCliRunner(
-      resolver: _StubResolver(
-        invocation: _invocation(
-          executable: r'C:\Windows\System32\cmd.exe',
-          support: CliInvocationSupport.unsupportedShellShim,
+  test(
+    'a bare discovered name resolves through PATH instead of failing',
+    () async {
+      final overrides = <String?>[];
+      final runner = HerdrCliRunner(
+        resolver: _RecordingResolver(onInvocation: overrides.add),
+        supervisor: ProcessSupervisor(
+          isWindows: false,
+          processStarter:
+              (
+                String executable,
+                List<String> argv, {
+                String? workingDirectory,
+                Map<String, String>? environment,
+                bool includeParentEnvironment = true,
+                bool runInShell = false,
+                ProcessStartMode mode = ProcessStartMode.normal,
+              }) async {
+                final process = _FakeProcess(exitCode: 0);
+                process.complete();
+                return process as Process;
+              },
         ),
-      ),
-      supervisor: ProcessSupervisor(
-        isWindows: false,
-        processStarter:
-            (
-              String executable,
-              List<String> argv, {
-              String? workingDirectory,
-              Map<String, String>? environment,
-              bool includeParentEnvironment = true,
-              bool runInShell = false,
-              ProcessStartMode mode = ProcessStartMode.normal,
-            }) async {
-              started += 1;
-              throw StateError('must not start');
-            },
-      ),
-      readOverride: () async => null,
-      environment: const <String, String>{},
-    );
+        readOverride: () async => null,
+        environment: const <String, String>{'PATH': '/usr/local/bin'},
+      );
 
-    final result = await runner.call(
-      const <String>['herdr', 'agent', 'prompt', 'a', 'b & whoami'],
-      timeout: const Duration(seconds: 1),
-    );
+      await runner.call(const <String>[
+        'herdr',
+        'agent',
+        'list',
+      ], timeout: const Duration(seconds: 2));
 
-    expect(started, 0);
-    expect(result.spawnError, 'unsupported_shell_shim');
-    expect(result.exitCode, -1);
-    await runner.dispose();
-  });
+      // 裸名字不能当成覆盖路径，否则会得到 invalidOverride。
+      expect(overrides, <String?>[null]);
+      await runner.dispose();
+    },
+  );
+
+  test(
+    'refuses a shell shim instead of passing prompt text through cmd',
+    () async {
+      var started = 0;
+      final runner = HerdrCliRunner(
+        resolver: _StubResolver(
+          invocation: _invocation(
+            executable: r'C:\Windows\System32\cmd.exe',
+            support: CliInvocationSupport.unsupportedShellShim,
+          ),
+        ),
+        supervisor: ProcessSupervisor(
+          isWindows: false,
+          processStarter:
+              (
+                String executable,
+                List<String> argv, {
+                String? workingDirectory,
+                Map<String, String>? environment,
+                bool includeParentEnvironment = true,
+                bool runInShell = false,
+                ProcessStartMode mode = ProcessStartMode.normal,
+              }) async {
+                started += 1;
+                throw StateError('must not start');
+              },
+        ),
+        readOverride: () async => null,
+        environment: const <String, String>{},
+      );
+
+      final result = await runner.call(const <String>[
+        'herdr',
+        'agent',
+        'prompt',
+        'a',
+        'b & whoami',
+      ], timeout: const Duration(seconds: 1));
+
+      expect(started, 0);
+      expect(result.spawnError, 'unsupported_shell_shim');
+      expect(result.exitCode, -1);
+      await runner.dispose();
+    },
+  );
 
   test('reports a start failure and releases the supervisor', () async {
     final supervisor = ProcessSupervisor(
@@ -322,10 +341,11 @@ void main() {
     );
     addTearDown(runner.dispose);
 
-    final result = await runner.call(
-      const <String>['herdr', 'agent', 'list'],
-      timeout: const Duration(seconds: 1),
-    );
+    final result = await runner.call(const <String>[
+      'herdr',
+      'agent',
+      'list',
+    ], timeout: const Duration(seconds: 1));
 
     expect(result.spawnError, 'ENOENT');
     expect(result.stderr, 'No such file or directory');
@@ -334,39 +354,43 @@ void main() {
     await runner.dispose();
   });
 
-  test('a discovery failure becomes ENOENT without starting anything', () async {
-    var started = 0;
-    final runner = HerdrCliRunner(
-      resolver: _ThrowingResolver(),
-      supervisor: ProcessSupervisor(
-        isWindows: false,
-        processStarter:
-            (
-              String executable,
-              List<String> argv, {
-              String? workingDirectory,
-              Map<String, String>? environment,
-              bool includeParentEnvironment = true,
-              bool runInShell = false,
-              ProcessStartMode mode = ProcessStartMode.normal,
-            }) async {
-              started += 1;
-              throw StateError('must not start');
-            },
-      ),
-      readOverride: () async => null,
-      environment: const <String, String>{},
-    );
+  test(
+    'a discovery failure becomes ENOENT without starting anything',
+    () async {
+      var started = 0;
+      final runner = HerdrCliRunner(
+        resolver: _ThrowingResolver(),
+        supervisor: ProcessSupervisor(
+          isWindows: false,
+          processStarter:
+              (
+                String executable,
+                List<String> argv, {
+                String? workingDirectory,
+                Map<String, String>? environment,
+                bool includeParentEnvironment = true,
+                bool runInShell = false,
+                ProcessStartMode mode = ProcessStartMode.normal,
+              }) async {
+                started += 1;
+                throw StateError('must not start');
+              },
+        ),
+        readOverride: () async => null,
+        environment: const <String, String>{},
+      );
 
-    final result = await runner.call(
-      const <String>['herdr', 'agent', 'list'],
-      timeout: const Duration(seconds: 1),
-    );
+      final result = await runner.call(const <String>[
+        'herdr',
+        'agent',
+        'list',
+      ], timeout: const Duration(seconds: 1));
 
-    expect(started, 0);
-    expect(result.spawnError, 'ENOENT');
-    await runner.dispose();
-  });
+      expect(started, 0);
+      expect(result.spawnError, 'ENOENT');
+      await runner.dispose();
+    },
+  );
 
   test('timeout cancels the child and reports it', () async {
     final process = _FakeProcess(exitCode: 0, exitOnOwn: false);
@@ -390,10 +414,11 @@ void main() {
       environment: const <String, String>{},
     );
 
-    final result = await runner.call(
-      const <String>['herdr', 'agent', 'wait'],
-      timeout: const Duration(milliseconds: 40),
-    );
+    final result = await runner.call(const <String>[
+      'herdr',
+      'agent',
+      'wait',
+    ], timeout: const Duration(milliseconds: 40));
 
     expect(result.timedOut, isTrue);
     expect(process.killCount, greaterThan(0));
@@ -412,10 +437,11 @@ void main() {
     await runner.dispose();
     await runner.dispose();
 
-    final result = await runner.call(
-      const <String>['herdr', 'agent', 'list'],
-      timeout: const Duration(seconds: 1),
-    );
+    final result = await runner.call(const <String>[
+      'herdr',
+      'agent',
+      'list',
+    ], timeout: const Duration(seconds: 1));
     expect(result.spawnError, 'disposed');
   });
 }
@@ -423,7 +449,9 @@ void main() {
 CliToolInvocation _invocation({
   String executable = '/usr/local/bin/herdr',
   List<String> arguments = const <String>['agent', 'list'],
-  Map<String, String> environment = const <String, String>{'PATH': '/opt/herdr'},
+  Map<String, String> environment = const <String, String>{
+    'PATH': '/opt/herdr',
+  },
   CliInvocationSupport support = CliInvocationSupport.supported,
 }) => CliToolInvocation(
   id: CliToolId.herdr,
@@ -441,8 +469,13 @@ class _StubResolver implements CliToolResolver {
   final CliToolInvocation invocation;
 
   @override
-  Future<CliToolResult> resolve(CliToolSpec tool, {String? overridePath}) async =>
-      const CliToolResult(id: CliToolId.herdr, status: CliDiscoveryStatus.available);
+  Future<CliToolResult> resolve(
+    CliToolSpec tool, {
+    String? overridePath,
+  }) async => const CliToolResult(
+    id: CliToolId.herdr,
+    status: CliDiscoveryStatus.available,
+  );
 
   @override
   Future<CliToolInvocation> resolveInvocation(
@@ -468,8 +501,13 @@ class _RecordingResolver implements CliToolResolver {
   final void Function(String? overridePath) onInvocation;
 
   @override
-  Future<CliToolResult> resolve(CliToolSpec tool, {String? overridePath}) async =>
-      const CliToolResult(id: CliToolId.herdr, status: CliDiscoveryStatus.available);
+  Future<CliToolResult> resolve(
+    CliToolSpec tool, {
+    String? overridePath,
+  }) async => const CliToolResult(
+    id: CliToolId.herdr,
+    status: CliDiscoveryStatus.available,
+  );
 
   @override
   Future<CliToolInvocation> resolveInvocation(
@@ -489,8 +527,10 @@ class _RecordingResolver implements CliToolResolver {
 
 class _ThrowingResolver implements CliToolResolver {
   @override
-  Future<CliToolResult> resolve(CliToolSpec tool, {String? overridePath}) async =>
-      throw StateError('not used');
+  Future<CliToolResult> resolve(
+    CliToolSpec tool, {
+    String? overridePath,
+  }) async => throw StateError('not used');
 
   @override
   Future<CliToolInvocation> resolveInvocation(
@@ -576,4 +616,3 @@ class _FakeProcess implements Process {
     if (!_stdinController.isClosed) _stdinController.close();
   }
 }
-

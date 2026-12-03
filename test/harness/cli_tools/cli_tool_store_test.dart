@@ -36,7 +36,11 @@ void main() {
 
     test('every CliPathSource survives a lowercase round trip', () {
       for (final source in CliPathSource.values) {
-        expect(CliPathSource.fromName(source.name), source, reason: source.name);
+        expect(
+          CliPathSource.fromName(source.name),
+          source,
+          reason: source.name,
+        );
         expect(
           CliPathSource.fromName(source.name.toUpperCase()),
           source,
@@ -109,11 +113,17 @@ void main() {
 
     test('rejects unknown ids and statuses', () {
       expect(
-        CliToolResult.fromJson(<String, Object?>{'id': 'nope', 'status': 'available'}),
+        CliToolResult.fromJson(<String, Object?>{
+          'id': 'nope',
+          'status': 'available',
+        }),
         isNull,
       );
       expect(
-        CliToolResult.fromJson(<String, Object?>{'id': 'git', 'status': 'nope'}),
+        CliToolResult.fromJson(<String, Object?>{
+          'id': 'git',
+          'status': 'nope',
+        }),
         isNull,
       );
       expect(CliToolResult.fromJson('git'), isNull);
@@ -162,7 +172,10 @@ void main() {
       final backend = LocalMemoryBackend();
       final store = JsonCliToolStore(backend: backend);
       await store.load();
-      await store.saveOverride(CliToolId.node, r'C:\Program Files\nodejs\node.exe');
+      await store.saveOverride(
+        CliToolId.node,
+        r'C:\Program Files\nodejs\node.exe',
+      );
       await store.saveOverride(CliToolId.git, '/usr/bin/git');
       await store.saveResult(
         const CliToolResult(
@@ -189,10 +202,10 @@ void main() {
         lessThan(payload.indexOf('"results"')),
       );
       final encoded = jsonDecode(payload) as Map<String, Object?>;
-      expect(
-        (encoded['overrides'] as Map<String, Object?>).keys,
-        <String>['git', 'node'],
-      );
+      expect((encoded['overrides'] as Map<String, Object?>).keys, <String>[
+        'git',
+        'node',
+      ]);
       expect(
         (encoded['results'] as List<Object?>).map(
           (result) => (result as Map<String, Object?>)['id'],
@@ -207,43 +220,46 @@ void main() {
       expect(snapshot.results[CliToolId.node]!.version, 'v22.11.0');
     });
 
-    test('every status and source survives an encode/decode round trip', () async {
-      // 文件写入 `status.name` / `source.name`。任何多词值在重读时丢失，
-      // 都会让设置页把“未找到”显示成“从未检查”。
-      final backend = LocalMemoryBackend();
-      final store = JsonCliToolStore(backend: backend);
-      await store.load();
+    test(
+      'every status and source survives an encode/decode round trip',
+      () async {
+        // 文件写入 `status.name` / `source.name`。任何多词值在重读时丢失，
+        // 都会让设置页把“未找到”显示成“从未检查”。
+        final backend = LocalMemoryBackend();
+        final store = JsonCliToolStore(backend: backend);
+        await store.load();
 
-      final statuses = CliDiscoveryStatus.values
-          .where((value) => value != CliDiscoveryStatus.checking)
-          .toList();
-      final sources = CliPathSource.values.toList();
-      for (var index = 0; index < statuses.length; index++) {
-        await store.saveResult(
-          CliToolResult(
-            id: kCliToolOrder[index],
-            status: statuses[index],
-            resolvedPath: '/opt/${kCliToolOrder[index].id}',
-            pathSource: sources[index % sources.length],
-          ),
-        );
-      }
-      await store.settled();
+        final statuses = CliDiscoveryStatus.values
+            .where((value) => value != CliDiscoveryStatus.checking)
+            .toList();
+        final sources = CliPathSource.values.toList();
+        for (var index = 0; index < statuses.length; index++) {
+          await store.saveResult(
+            CliToolResult(
+              id: kCliToolOrder[index],
+              status: statuses[index],
+              resolvedPath: '/opt/${kCliToolOrder[index].id}',
+              pathSource: sources[index % sources.length],
+            ),
+          );
+        }
+        await store.settled();
 
-      final snapshot = JsonCliToolStore.decode(backend.payload);
-      expect(snapshot.results, hasLength(statuses.length));
-      for (var index = 0; index < statuses.length; index++) {
-        final id = kCliToolOrder[index];
-        final restored = snapshot.results[id];
-        expect(restored, isNotNull, reason: id.id);
-        expect(restored!.status, statuses[index], reason: id.id);
-        expect(
-          restored.pathSource,
-          sources[index % sources.length],
-          reason: id.id,
-        );
-      }
-    });
+        final snapshot = JsonCliToolStore.decode(backend.payload);
+        expect(snapshot.results, hasLength(statuses.length));
+        for (var index = 0; index < statuses.length; index++) {
+          final id = kCliToolOrder[index];
+          final restored = snapshot.results[id];
+          expect(restored, isNotNull, reason: id.id);
+          expect(restored!.status, statuses[index], reason: id.id);
+          expect(
+            restored.pathSource,
+            sources[index % sources.length],
+            reason: id.id,
+          );
+        }
+      },
+    );
 
     test('a multi-word status written by an older build still loads', () {
       // 旧版本可能存在磁盘上的原文（camelCase）；无论大小写都要读回。
@@ -256,7 +272,10 @@ void main() {
         ']}',
       );
 
-      expect(snapshot.results[CliToolId.git]!.status, CliDiscoveryStatus.notFound);
+      expect(
+        snapshot.results[CliToolId.git]!.status,
+        CliDiscoveryStatus.notFound,
+      );
       expect(
         snapshot.results[CliToolId.git]!.pathSource,
         CliPathSource.manualOverride,
@@ -273,28 +292,40 @@ void main() {
         snapshot.results[CliToolId.node]!.status,
         CliDiscoveryStatus.probeFailed,
       );
-      expect(snapshot.results[CliToolId.node]!.pathSource, CliPathSource.system);
+      expect(
+        snapshot.results[CliToolId.node]!.pathSource,
+        CliPathSource.system,
+      );
     });
 
-    test('serializes concurrent writes without losing earlier entries', () async {
-      final backend = LocalMemoryBackend();
-      final store = JsonCliToolStore(backend: backend);
-      await store.load();
+    test(
+      'serializes concurrent writes without losing earlier entries',
+      () async {
+        final backend = LocalMemoryBackend();
+        final store = JsonCliToolStore(backend: backend);
+        await store.load();
 
-      await Future.wait<void>(<Future<void>>[
-        store.saveOverride(CliToolId.git, r'C:\git\git.exe'),
-        store.saveOverride(CliToolId.gh, r'C:\gh\gh.exe'),
-        store.saveResult(
-          const CliToolResult(id: CliToolId.gh, status: CliDiscoveryStatus.available),
-        ),
-      ]);
-      await store.settled();
+        await Future.wait<void>(<Future<void>>[
+          store.saveOverride(CliToolId.git, r'C:\git\git.exe'),
+          store.saveOverride(CliToolId.gh, r'C:\gh\gh.exe'),
+          store.saveResult(
+            const CliToolResult(
+              id: CliToolId.gh,
+              status: CliDiscoveryStatus.available,
+            ),
+          ),
+        ]);
+        await store.settled();
 
-      final snapshot = JsonCliToolStore.decode(backend.payload);
-      expect(snapshot.overrides[CliToolId.git], r'C:\git\git.exe');
-      expect(snapshot.overrides[CliToolId.gh], r'C:\gh\gh.exe');
-      expect(snapshot.results[CliToolId.gh]!.status, CliDiscoveryStatus.available);
-    });
+        final snapshot = JsonCliToolStore.decode(backend.payload);
+        expect(snapshot.overrides[CliToolId.git], r'C:\git\git.exe');
+        expect(snapshot.overrides[CliToolId.gh], r'C:\gh\gh.exe');
+        expect(
+          snapshot.results[CliToolId.gh]!.status,
+          CliDiscoveryStatus.available,
+        );
+      },
+    );
 
     test('clears an override with null or blank input', () async {
       final backend = LocalMemoryBackend();
@@ -309,12 +340,15 @@ void main() {
       expect(snapshot.overrides, isEmpty);
     });
 
-    test('returns empty state for missing, oversized and malformed payloads', () async {
-      expect(JsonCliToolStore.decode(null).overrides, isEmpty);
-      expect(JsonCliToolStore.decode('   ').results, isEmpty);
-      expect(JsonCliToolStore.decode('{not json').results, isEmpty);
-      expect(JsonCliToolStore.decode('[' * 70000).results, isEmpty);
-    });
+    test(
+      'returns empty state for missing, oversized and malformed payloads',
+      () async {
+        expect(JsonCliToolStore.decode(null).overrides, isEmpty);
+        expect(JsonCliToolStore.decode('   ').results, isEmpty);
+        expect(JsonCliToolStore.decode('{not json').results, isEmpty);
+        expect(JsonCliToolStore.decode('[' * 70000).results, isEmpty);
+      },
+    );
 
     test('skips bad records but keeps good ones', () {
       final snapshot = JsonCliToolStore.decode(
@@ -329,7 +363,9 @@ void main() {
     });
 
     test('load() is storage-only and reads the backend once', () async {
-      final backend = _CountingBackend('{"version":1,"overrides":{"pi":"/opt/pi"}}');
+      final backend = _CountingBackend(
+        '{"version":1,"overrides":{"pi":"/opt/pi"}}',
+      );
       final store = JsonCliToolStore(backend: backend);
       final first = await store.load();
       final second = await store.load();
@@ -339,21 +375,24 @@ void main() {
       expect(identical(first, second), isTrue);
     });
 
-    test('a write with no storage directory fails instead of reporting success', () async {
-      // LocalFileBackend 在没有存储目录时静默返回；store 必须把它当失败，
-      // 否则界面会把未落盘的路径当成已保存。
-      final store = JsonCliToolStore(
-        backend: const LocalFileBackend('x.json'),
-        storageDirectory: () async => null,
-      );
+    test(
+      'a write with no storage directory fails instead of reporting success',
+      () async {
+        // LocalFileBackend 在没有存储目录时静默返回；store 必须把它当失败，
+        // 否则界面会把未落盘的路径当成已保存。
+        final store = JsonCliToolStore(
+          backend: const LocalFileBackend('x.json'),
+          storageDirectory: () async => null,
+        );
 
-      await expectLater(
-        store.saveOverride(CliToolId.git, '/usr/bin/git'),
-        throwsA(isA<CliToolPersistenceException>()),
-      );
+        await expectLater(
+          store.saveOverride(CliToolId.git, '/usr/bin/git'),
+          throwsA(isA<CliToolPersistenceException>()),
+        );
 
-      expect(store.snapshot.overrides[CliToolId.git], '/usr/bin/git');
-    });
+        expect(store.snapshot.overrides[CliToolId.git], '/usr/bin/git');
+      },
+    );
 
     test('failed write still leaves memory state usable', () async {
       final store = JsonCliToolStore(backend: _FailingBackend());
@@ -367,38 +406,53 @@ void main() {
       expect(store.snapshot.overrides[CliToolId.node], '/usr/bin/node');
     });
 
-    test('saveOverride loads storage first so an unsaved file is not overwritten', () async {
-      // 磁盘上已有别的工具的记录；没先读盘就写会把它们抹掉。
-      final backend = LocalMemoryBackend(
-        '{"version":1,"overrides":{"gh":"C:\\\\gh\\\\gh.exe"},'
-        '"results":[{"id":"git","status":"available"}]}',
-      );
-      final store = JsonCliToolStore(backend: backend);
+    test(
+      'saveOverride loads storage first so an unsaved file is not overwritten',
+      () async {
+        // 磁盘上已有别的工具的记录；没先读盘就写会把它们抹掉。
+        final backend = LocalMemoryBackend(
+          '{"version":1,"overrides":{"gh":"C:\\\\gh\\\\gh.exe"},'
+          '"results":[{"id":"git","status":"available"}]}',
+        );
+        final store = JsonCliToolStore(backend: backend);
 
-      await store.saveOverride(CliToolId.pi, '/opt/pi');
-      await store.settled();
+        await store.saveOverride(CliToolId.pi, '/opt/pi');
+        await store.settled();
 
-      final snapshot = JsonCliToolStore.decode(backend.payload);
-      expect(snapshot.overrides[CliToolId.gh], r'C:\gh\gh.exe');
-      expect(snapshot.overrides[CliToolId.pi], '/opt/pi');
-      expect(snapshot.results[CliToolId.git]!.status, CliDiscoveryStatus.available);
-    });
+        final snapshot = JsonCliToolStore.decode(backend.payload);
+        expect(snapshot.overrides[CliToolId.gh], r'C:\gh\gh.exe');
+        expect(snapshot.overrides[CliToolId.pi], '/opt/pi');
+        expect(
+          snapshot.results[CliToolId.git]!.status,
+          CliDiscoveryStatus.available,
+        );
+      },
+    );
 
-    test('saveResult loads storage first and keeps existing overrides', () async {
-      final backend = LocalMemoryBackend(
-        '{"version":1,"overrides":{"node":"/usr/bin/node"}}',
-      );
-      final store = JsonCliToolStore(backend: backend);
+    test(
+      'saveResult loads storage first and keeps existing overrides',
+      () async {
+        final backend = LocalMemoryBackend(
+          '{"version":1,"overrides":{"node":"/usr/bin/node"}}',
+        );
+        final store = JsonCliToolStore(backend: backend);
 
-      await store.saveResult(
-        const CliToolResult(id: CliToolId.node, status: CliDiscoveryStatus.available),
-      );
-      await store.settled();
+        await store.saveResult(
+          const CliToolResult(
+            id: CliToolId.node,
+            status: CliDiscoveryStatus.available,
+          ),
+        );
+        await store.settled();
 
-      final snapshot = JsonCliToolStore.decode(backend.payload);
-      expect(snapshot.overrides[CliToolId.node], '/usr/bin/node');
-      expect(snapshot.results[CliToolId.node]!.status, CliDiscoveryStatus.available);
-    });
+        final snapshot = JsonCliToolStore.decode(backend.payload);
+        expect(snapshot.overrides[CliToolId.node], '/usr/bin/node');
+        expect(
+          snapshot.results[CliToolId.node]!.status,
+          CliDiscoveryStatus.available,
+        );
+      },
+    );
 
     test('reports a write failure instead of claiming success', () async {
       final store = JsonCliToolStore(backend: _FailingBackend());

@@ -86,7 +86,9 @@ void main() {
             ? CliPathSource.system
             : CliPathSource.manualOverride,
       );
-    final store = _MemoryStore(overrides: <CliToolId, String>{CliToolId.pi: '/opt/pi'});
+    final store = _MemoryStore(
+      overrides: <CliToolId, String>{CliToolId.pi: '/opt/pi'},
+    );
     final controller = CliToolController(resolver: resolver, store: store);
     addTearDown(controller.dispose);
     await controller.load();
@@ -103,7 +105,10 @@ void main() {
 
   test('redetect surfaces resolver exceptions as probeFailed', () async {
     final resolver = _ThrowingResolver();
-    final controller = CliToolController(resolver: resolver, store: _MemoryStore());
+    final controller = CliToolController(
+      resolver: resolver,
+      store: _MemoryStore(),
+    );
     addTearDown(controller.dispose);
     await controller.load();
 
@@ -116,61 +121,79 @@ void main() {
 
   test('redetectAll checks all 13 tools in catalog order', () async {
     final resolver = _RecordingResolver();
-    final controller = CliToolController(resolver: resolver, store: _MemoryStore());
+    final controller = CliToolController(
+      resolver: resolver,
+      store: _MemoryStore(),
+    );
     addTearDown(controller.dispose);
     await controller.load();
 
     await controller.redetectAll();
 
-    expect(
-      <CliToolId>[for (final call in resolver.resolveCalls) call.$1.id],
-      kCliToolOrder,
-    );
+    expect(<CliToolId>[
+      for (final call in resolver.resolveCalls) call.$1.id,
+    ], kCliToolOrder);
     expect(controller.results, hasLength(13));
   });
 
-  test('setOverride keeps an invalid path and never falls back silently', () async {
-    final resolver = _RecordingResolver()
-      ..resultFor = (CliToolSpec spec, String? overridePath) => CliToolResult(
-        id: spec.id,
-        status: overridePath == null
-            ? CliDiscoveryStatus.available
-            : CliDiscoveryStatus.invalidOverride,
-        checkedAt: DateTime.utc(2026, 12, 2),
-        resolvedPath: overridePath,
-        pathSource: overridePath == null
-            ? CliPathSource.system
-            : CliPathSource.manualOverride,
+  test(
+    'setOverride keeps an invalid path and never falls back silently',
+    () async {
+      final resolver = _RecordingResolver()
+        ..resultFor = (CliToolSpec spec, String? overridePath) => CliToolResult(
+          id: spec.id,
+          status: overridePath == null
+              ? CliDiscoveryStatus.available
+              : CliDiscoveryStatus.invalidOverride,
+          checkedAt: DateTime.utc(2026, 12, 2),
+          resolvedPath: overridePath,
+          pathSource: overridePath == null
+              ? CliPathSource.system
+              : CliPathSource.manualOverride,
+        );
+      final store = _MemoryStore();
+      final controller = CliToolController(resolver: resolver, store: store);
+      addTearDown(controller.dispose);
+      await controller.load();
+
+      await controller.setOverride(CliToolId.codex, r'C:\missing\codex.exe');
+
+      expect(controller.overrideFor(CliToolId.codex), r'C:\missing\codex.exe');
+      expect(store.overrides[CliToolId.codex], r'C:\missing\codex.exe');
+      expect(
+        controller.resultFor(CliToolId.codex)!.status,
+        CliDiscoveryStatus.invalidOverride,
       );
-    final store = _MemoryStore();
-    final controller = CliToolController(resolver: resolver, store: store);
-    addTearDown(controller.dispose);
-    await controller.load();
+    },
+  );
 
-    await controller.setOverride(CliToolId.codex, r'C:\missing\codex.exe');
+  test(
+    'clearOverride removes the saved path and rechecks from system PATH',
+    () async {
+      final resolver = _RecordingResolver();
+      final store = _MemoryStore(
+        overrides: <CliToolId, String>{CliToolId.node: '/opt/node'},
+      );
+      final controller = CliToolController(resolver: resolver, store: store);
+      addTearDown(controller.dispose);
+      await controller.load();
 
-    expect(controller.overrideFor(CliToolId.codex), r'C:\missing\codex.exe');
-    expect(store.overrides[CliToolId.codex], r'C:\missing\codex.exe');
-    expect(controller.resultFor(CliToolId.codex)!.status, CliDiscoveryStatus.invalidOverride);
-  });
+      await controller.clearOverride(CliToolId.node);
 
-  test('clearOverride removes the saved path and rechecks from system PATH', () async {
-    final resolver = _RecordingResolver();
-    final store = _MemoryStore(overrides: <CliToolId, String>{CliToolId.node: '/opt/node'});
-    final controller = CliToolController(resolver: resolver, store: store);
-    addTearDown(controller.dispose);
-    await controller.load();
-
-    await controller.clearOverride(CliToolId.node);
-
-    expect(controller.overrideFor(CliToolId.node), isNull);
-    expect(store.overrides.containsKey(CliToolId.node), isFalse);
-    expect(resolver.resolveCalls.single.$2, isNull);
-  });
+      expect(controller.overrideFor(CliToolId.node), isNull);
+      expect(store.overrides.containsKey(CliToolId.node), isFalse);
+      expect(resolver.resolveCalls.single.$2, isNull);
+    },
+  );
 
   test('blank override behaves like clear', () async {
-    final store = _MemoryStore(overrides: <CliToolId, String>{CliToolId.gh: '/x/gh'});
-    final controller = CliToolController(resolver: _RecordingResolver(), store: store);
+    final store = _MemoryStore(
+      overrides: <CliToolId, String>{CliToolId.gh: '/x/gh'},
+    );
+    final controller = CliToolController(
+      resolver: _RecordingResolver(),
+      store: store,
+    );
     addTearDown(controller.dispose);
     await controller.load();
 
@@ -182,7 +205,10 @@ void main() {
   test('checking state is exposed while a redetect is running', () async {
     final gate = Completer<CliToolResult>();
     final resolver = _GatedResolver(gate);
-    final controller = CliToolController(resolver: resolver, store: _MemoryStore());
+    final controller = CliToolController(
+      resolver: resolver,
+      store: _MemoryStore(),
+    );
     addTearDown(controller.dispose);
     await controller.load();
 
@@ -192,34 +218,43 @@ void main() {
     expect(controller.resultFor(CliToolId.herdr), isNull);
 
     gate.complete(
-      const CliToolResult(id: CliToolId.herdr, status: CliDiscoveryStatus.notFound),
+      const CliToolResult(
+        id: CliToolId.herdr,
+        status: CliDiscoveryStatus.notFound,
+      ),
     );
     await pending;
 
     expect(controller.isChecking(CliToolId.herdr), isFalse);
-    expect(controller.resultFor(CliToolId.herdr)!.status, CliDiscoveryStatus.notFound);
-  });
-
-  test('setOverride surfaces a write failure but keeps the applied state', () async {
-    final store = _FailingStore();
-    final resolver = _RecordingResolver();
-    final controller = CliToolController(resolver: resolver, store: store);
-    addTearDown(controller.dispose);
-    await controller.load();
-
-    await expectLater(
-      controller.setOverride(CliToolId.git, '/usr/bin/git'),
-      throwsA(isA<CliToolPersistenceException>()),
+    expect(
+      controller.resultFor(CliToolId.herdr)!.status,
+      CliDiscoveryStatus.notFound,
     );
-
-    // 界面能看到新路径与本次检查结果，也能看到持久化失败。
-    expect(controller.overrideFor(CliToolId.git), '/usr/bin/git');
-    expect(controller.resultFor(CliToolId.git), isNotNull);
-    expect(controller.persistenceError, isA<CliToolPersistenceException>());
-
-    controller.clearPersistenceError();
-    expect(controller.persistenceError, isNull);
   });
+
+  test(
+    'setOverride surfaces a write failure but keeps the applied state',
+    () async {
+      final store = _FailingStore();
+      final resolver = _RecordingResolver();
+      final controller = CliToolController(resolver: resolver, store: store);
+      addTearDown(controller.dispose);
+      await controller.load();
+
+      await expectLater(
+        controller.setOverride(CliToolId.git, '/usr/bin/git'),
+        throwsA(isA<CliToolPersistenceException>()),
+      );
+
+      // 界面能看到新路径与本次检查结果，也能看到持久化失败。
+      expect(controller.overrideFor(CliToolId.git), '/usr/bin/git');
+      expect(controller.resultFor(CliToolId.git), isNotNull);
+      expect(controller.persistenceError, isA<CliToolPersistenceException>());
+
+      controller.clearPersistenceError();
+      expect(controller.persistenceError, isNull);
+    },
+  );
 
   test('a successful result write keeps an unsaved override visible', () async {
     // 覆盖写入失败后，检测结果仍会写回；后者成功不能把前者的失败提示挤掉。
@@ -306,46 +341,67 @@ void main() {
       ),
     );
     await newer;
-    expect(controller.resultFor(CliToolId.herdr)?.status, CliDiscoveryStatus.available);
+    expect(
+      controller.resultFor(CliToolId.herdr)?.status,
+      CliDiscoveryStatus.available,
+    );
     expect(controller.resultFor(CliToolId.herdr)?.version, 'herdr 9.9.9');
     expect(controller.isChecking(CliToolId.herdr), isFalse);
     expect(store.results[CliToolId.herdr]?.version, 'herdr 9.9.9');
   });
 
-  test('saving an override during an in-flight recheck keeps the newer result', () async {
-    // setOverride 会立即按新路径重查；在那之前发出的检查已经过期。
-    final inFlight = Completer<CliToolResult>();
-    final resolver = _QueuedResolver(<Completer<CliToolResult>>[inFlight]);
-    final store = _MemoryStore();
-    final controller = CliToolController(resolver: resolver, store: store);
-    addTearDown(controller.dispose);
-    await controller.load();
+  test(
+    'saving an override during an in-flight recheck keeps the newer result',
+    () async {
+      // setOverride 会立即按新路径重查；在那之前发出的检查已经过期。
+      final inFlight = Completer<CliToolResult>();
+      final resolver = _QueuedResolver(<Completer<CliToolResult>>[inFlight]);
+      final store = _MemoryStore();
+      final controller = CliToolController(resolver: resolver, store: store);
+      addTearDown(controller.dispose);
+      await controller.load();
 
-    final stale = controller.redetect(CliToolId.claude);
-    await Future<void>.delayed(Duration.zero);
-    await controller.setOverride(CliToolId.claude, r'C:\manual\claude.exe');
+      final stale = controller.redetect(CliToolId.claude);
+      await Future<void>.delayed(Duration.zero);
+      await controller.setOverride(CliToolId.claude, r'C:\manual\claude.exe');
 
-    // 覆盖保存后的检查已经结束；迟到的旧结果不能把它覆盖回去。
-    expect(controller.resultFor(CliToolId.claude)?.pathSource, CliPathSource.manualOverride);
-    expect(controller.isChecking(CliToolId.claude), isFalse);
+      // 覆盖保存后的检查已经结束；迟到的旧结果不能把它覆盖回去。
+      expect(
+        controller.resultFor(CliToolId.claude)?.pathSource,
+        CliPathSource.manualOverride,
+      );
+      expect(controller.isChecking(CliToolId.claude), isFalse);
 
-    inFlight.complete(
-      const CliToolResult(
-        id: CliToolId.claude,
-        status: CliDiscoveryStatus.notFound,
-        diagnosticCode: 'stale',
-      ),
-    );
-    await stale;
+      inFlight.complete(
+        const CliToolResult(
+          id: CliToolId.claude,
+          status: CliDiscoveryStatus.notFound,
+          diagnosticCode: 'stale',
+        ),
+      );
+      await stale;
 
-    expect(controller.resultFor(CliToolId.claude)?.status, CliDiscoveryStatus.available);
-    expect(controller.resultFor(CliToolId.claude)?.pathSource, CliPathSource.manualOverride);
-    expect(store.results[CliToolId.claude]?.status, CliDiscoveryStatus.available);
-  });
+      expect(
+        controller.resultFor(CliToolId.claude)?.status,
+        CliDiscoveryStatus.available,
+      );
+      expect(
+        controller.resultFor(CliToolId.claude)?.pathSource,
+        CliPathSource.manualOverride,
+      );
+      expect(
+        store.results[CliToolId.claude]?.status,
+        CliDiscoveryStatus.available,
+      );
+    },
+  );
 
   test('disposal stops further redetection', () async {
     final resolver = _RecordingResolver();
-    final controller = CliToolController(resolver: resolver, store: _MemoryStore());
+    final controller = CliToolController(
+      resolver: resolver,
+      store: _MemoryStore(),
+    );
     await controller.load();
     controller.dispose();
 
@@ -354,26 +410,32 @@ void main() {
     expect(resolver.resolveCalls, isEmpty);
   });
 
-  test('unsupported platform results are cached without launching anything', () async {
-    final resolver = _RecordingResolver()
-      ..resultFor = (CliToolSpec spec, String? overridePath) => CliToolResult(
-        id: spec.id,
-        status: CliDiscoveryStatus.unsupportedPlatform,
-        checkedAt: DateTime.utc(2026, 12, 2),
-        diagnosticCode: 'desktop_only',
+  test(
+    'unsupported platform results are cached without launching anything',
+    () async {
+      final resolver = _RecordingResolver()
+        ..resultFor = (CliToolSpec spec, String? overridePath) => CliToolResult(
+          id: spec.id,
+          status: CliDiscoveryStatus.unsupportedPlatform,
+          checkedAt: DateTime.utc(2026, 12, 2),
+          diagnosticCode: 'desktop_only',
+        );
+      final controller = CliToolController(
+        resolver: resolver,
+        store: _MemoryStore(),
       );
-    final controller = CliToolController(resolver: resolver, store: _MemoryStore());
-    addTearDown(controller.dispose);
-    await controller.load();
+      addTearDown(controller.dispose);
+      await controller.load();
 
-    await controller.redetect(CliToolId.cursorAgent);
+      await controller.redetect(CliToolId.cursorAgent);
 
-    expect(
-      controller.resultFor(CliToolId.cursorAgent)!.status,
-      CliDiscoveryStatus.unsupportedPlatform,
-    );
-    expect(resolver.invocationCalls, isEmpty);
-  });
+      expect(
+        controller.resultFor(CliToolId.cursorAgent)!.status,
+        CliDiscoveryStatus.unsupportedPlatform,
+      );
+      expect(resolver.invocationCalls, isEmpty);
+    },
+  );
 }
 
 class _RecordingResolver implements CliToolResolver {
@@ -382,7 +444,10 @@ class _RecordingResolver implements CliToolResolver {
   CliToolResult Function(CliToolSpec spec, String? overridePath)? resultFor;
 
   @override
-  Future<CliToolResult> resolve(CliToolSpec tool, {String? overridePath}) async {
+  Future<CliToolResult> resolve(
+    CliToolSpec tool, {
+    String? overridePath,
+  }) async {
     resolveCalls.add((tool, overridePath));
     final builder = resultFor;
     if (builder != null) return builder(tool, overridePath);
@@ -407,8 +472,10 @@ class _RecordingResolver implements CliToolResolver {
 
 class _ThrowingResolver implements CliToolResolver {
   @override
-  Future<CliToolResult> resolve(CliToolSpec tool, {String? overridePath}) async =>
-      throw StateError('probe exploded');
+  Future<CliToolResult> resolve(
+    CliToolSpec tool, {
+    String? overridePath,
+  }) async => throw StateError('probe exploded');
 
   @override
   Future<CliToolInvocation> resolveInvocation(
@@ -425,7 +492,8 @@ class _GatedResolver implements CliToolResolver {
   final Completer<CliToolResult> gate;
 
   @override
-  Future<CliToolResult> resolve(CliToolSpec tool, {String? overridePath}) => gate.future;
+  Future<CliToolResult> resolve(CliToolSpec tool, {String? overridePath}) =>
+      gate.future;
 
   @override
   Future<CliToolInvocation> resolveInvocation(
@@ -466,7 +534,8 @@ class _MemoryStore implements CliToolStore {
   }
 
   @override
-  Future<void> saveResult(CliToolResult result) async => results[result.id] = result;
+  Future<void> saveResult(CliToolResult result) async =>
+      results[result.id] = result;
 
   @override
   Future<void> settled() async {}
@@ -474,7 +543,8 @@ class _MemoryStore implements CliToolStore {
 
 class _UnreadableStore implements CliToolStore {
   @override
-  Future<CliToolSettingsSnapshot> load() async => throw StateError('unreadable');
+  Future<CliToolSettingsSnapshot> load() async =>
+      throw StateError('unreadable');
 
   @override
   Future<void> saveOverride(CliToolId id, String? path) async {}
@@ -517,7 +587,8 @@ class _QueuedResolver implements CliToolResolver {
     required List<String> arguments,
     required String workingDirectory,
     String? overridePath,
-  }) async => throw StateError('settings page must never resolve an invocation');
+  }) async =>
+      throw StateError('settings page must never resolve an invocation');
 }
 
 /// 覆盖写入失败但结果写入成功。
@@ -542,7 +613,8 @@ class _OverrideFailingStore implements CliToolStore {
   }
 
   @override
-  Future<void> saveResult(CliToolResult result) async => results[result.id] = result;
+  Future<void> saveResult(CliToolResult result) async =>
+      results[result.id] = result;
 
   @override
   Future<void> settled() async {}

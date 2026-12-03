@@ -124,6 +124,7 @@ class SupervisedCliVersionProbe implements CliVersionProbe {
     void completeQuietly(Completer<void> completer) {
       if (!completer.isCompleted) completer.complete();
     }
+
     void append(List<int> chunk) {
       if (overflow || chunk.isEmpty) return;
       final remaining = maxOutputBytes - output.length;
@@ -179,11 +180,7 @@ class SupervisedCliVersionProbe implements CliVersionProbe {
       for (final subscription in subscriptions) {
         await subscription.cancel();
       }
-      return const CliProbeOutput(
-        exitCode: -1,
-        output: '',
-        startFailed: true,
-      );
+      return const CliProbeOutput(exitCode: -1, output: '', startFailed: true);
     }
 
     var timedOut = false;
@@ -256,7 +253,8 @@ class JsonLegacyProviderSource implements CliLegacyProviderSource {
   JsonLegacyProviderSource({
     LocalStoreBackend? backend,
     this.maxBytes = 64 * 1024,
-  }) : _backend = backend ?? const LocalFileBackend('qfli_harness_providers.json');
+  }) : _backend =
+           backend ?? const LocalFileBackend('qfli_harness_providers.json');
 
   final LocalStoreBackend _backend;
   final int maxBytes;
@@ -325,7 +323,8 @@ class CliToolResolutionException implements Exception {
   final String message;
 
   @override
-  String toString() => 'CliToolResolutionException(${id.id}, ${status.name}): $message';
+  String toString() =>
+      'CliToolResolutionException(${id.id}, ${status.name}): $message';
 }
 
 /// 发现与启动绑定契约。
@@ -408,7 +407,9 @@ class LocalCliToolResolver implements CliToolResolver {
         id: tool.id,
         status: CliDiscoveryStatus.unsupportedPlatform,
         checkedAt: checkedAt,
-        diagnosticCode: tool.desktopOnly ? 'desktop_only' : 'platform_unsupported',
+        diagnosticCode: tool.desktopOnly
+            ? 'desktop_only'
+            : 'platform_unsupported',
       );
     }
     return _resolveWith(
@@ -474,7 +475,10 @@ class LocalCliToolResolver implements CliToolResolver {
 
     final legacy = await _legacyFor(tool.id);
     if (legacy != null) {
-      for (final detectPath in <String>[...legacy.detectPaths, legacy.executable]) {
+      for (final detectPath in <String>[
+        ...legacy.detectPaths,
+        legacy.executable,
+      ]) {
         final expanded = _expand(detectPath, environment);
         final hit = _locateCandidate(expanded, environment, includePath: true);
         if (hit == null) continue;
@@ -520,7 +524,8 @@ class LocalCliToolResolver implements CliToolResolver {
       throw CliToolResolutionException(
         id: tool.id,
         status: location.failure ?? CliDiscoveryStatus.notFound,
-        message: location.diagnostic ??
+        message:
+            location.diagnostic ??
             (location.failure ?? CliDiscoveryStatus.notFound).name,
       );
     }
@@ -761,11 +766,15 @@ class LocalCliToolResolver implements CliToolResolver {
     final extensions = _candidateExtensions(name, environment);
     final directories = <String>[
       ...environment.pathDirectories,
-      ...additionalSearchDirectories.map((String dir) => _expand(dir, environment)),
+      ...additionalSearchDirectories.map(
+        (String dir) => _expand(dir, environment),
+      ),
     ];
     for (final directory in directories) {
       for (final extension in extensions) {
-        final candidate = _path.normalize('$directory${_path.separator}$name$extension');
+        final candidate = _path.normalize(
+          '$directory${_path.separator}$name$extension',
+        );
         final hit = _probeFile(candidate);
         if (hit != null) return hit;
       }
@@ -834,7 +843,8 @@ class LocalCliToolResolver implements CliToolResolver {
   }
 
   String? _commandProcessorPath(CliRuntimeEnvironment environment) {
-    final comspec = environment.variable('ComSpec') ?? environment.variable('COMSPEC');
+    final comspec =
+        environment.variable('ComSpec') ?? environment.variable('COMSPEC');
     if (comspec != null && _fileSystem.fileExists(comspec)) return comspec;
     final systemRoot =
         environment.variable('SystemRoot') ?? environment.variable('windir');
@@ -848,13 +858,10 @@ class LocalCliToolResolver implements CliToolResolver {
   String _expand(String value, CliRuntimeEnvironment environment) {
     final withHome = expandHomePrefix(value, homeDirectory);
     if (!isWindows || !withHome.contains('%')) return withHome;
-    return expandWindowsVariables(
-      withHome,
-      <String, String>{
-        for (final entry in environment.environment.entries)
-          entry.key.toUpperCase(): entry.value,
-      },
-    );
+    return expandWindowsVariables(withHome, <String, String>{
+      for (final entry in environment.environment.entries)
+        entry.key.toUpperCase(): entry.value,
+    });
   }
 
   bool _looksLikePath(String value) {

@@ -8,21 +8,24 @@ import 'package:qfli_studio_core/harness/cli_tools/cli_tool_spec.dart';
 void main() {
   test('catalog has exactly 13 entries in PRD order', () {
     expect(kCliToolCatalog, hasLength(13));
-    expect(<CliToolId>[for (final spec in kCliToolCatalog) spec.id], <CliToolId>[
-      CliToolId.herdr,
-      CliToolId.codex,
-      CliToolId.claude,
-      CliToolId.pi,
-      CliToolId.gemini,
-      CliToolId.opencode,
-      CliToolId.qwen,
-      CliToolId.kimi,
-      CliToolId.cursorAgent,
-      CliToolId.copilot,
-      CliToolId.git,
-      CliToolId.gh,
-      CliToolId.node,
-    ]);
+    expect(
+      <CliToolId>[for (final spec in kCliToolCatalog) spec.id],
+      <CliToolId>[
+        CliToolId.herdr,
+        CliToolId.codex,
+        CliToolId.claude,
+        CliToolId.pi,
+        CliToolId.gemini,
+        CliToolId.opencode,
+        CliToolId.qwen,
+        CliToolId.kimi,
+        CliToolId.cursorAgent,
+        CliToolId.copilot,
+        CliToolId.git,
+        CliToolId.gh,
+        CliToolId.node,
+      ],
+    );
   });
 
   test('catalog ids are unique and stable strings', () {
@@ -50,6 +53,8 @@ void main() {
     for (final spec in kCliToolCatalog) {
       expect(cliToolSpecFor(spec.id), same(spec));
     }
-    expect(kCliToolOrder, <CliToolId>[for (final spec in kCliToolCatalog) spec.id]);
+    expect(kCliToolOrder, <CliToolId>[
+      for (final spec in kCliToolCatalog) spec.id,
+    ]);
   });
 }

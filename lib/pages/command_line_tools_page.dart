@@ -181,9 +181,9 @@ class _CommandLineToolsPageState extends State<CommandLineToolsPage> {
 
   void _showMessage(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -200,9 +200,7 @@ class _CommandLineToolsPageState extends State<CommandLineToolsPage> {
           ),
           if (_loading) ...[
             const SizedBox(height: 12),
-            const LinearProgressIndicator(
-              key: ValueKey('cli-tools-loading'),
-            ),
+            const LinearProgressIndicator(key: ValueKey('cli-tools-loading')),
           ],
           const SizedBox(height: 12),
           Align(
@@ -288,9 +286,7 @@ class _CommandLineToolsPageState extends State<CommandLineToolsPage> {
         ),
         _detailLine(
           '状态',
-          _statusLabel(
-            checking ? CliDiscoveryStatus.checking : result?.status,
-          ),
+          _statusLabel(checking ? CliDiscoveryStatus.checking : result?.status),
         ),
         _detailLine('来源', _sourceLabel(result?.pathSource)),
         _detailLine('最近检测', _checkedAt(result?.checkedAt)),

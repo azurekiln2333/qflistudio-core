@@ -23,10 +23,11 @@ import 'protocol_types.dart';
 /// Inventory is metadata only. History uses get_messages, with the shared
 /// transport's byte bound and an explicit snapshot bound; it never reads a
 /// file transcript as a replacement for protocol history.
-typedef PiInvocationResolver = Future<CliToolInvocation> Function({
-  required List<String> arguments,
-  required String workingDirectory,
-});
+typedef PiInvocationResolver =
+    Future<CliToolInvocation> Function({
+      required List<String> arguments,
+      required String workingDirectory,
+    });
 
 class PiRpcAdapter implements AgentProtocolAdapter {
   PiRpcAdapter({
@@ -99,7 +100,9 @@ class PiRpcAdapter implements AgentProtocolAdapter {
   }) async {
     _ensureActive();
     ProtocolHistoryPage.validateLimit(limit);
-    final refs = await _inventory.listSessions(maxSessions: maxInventorySessions);
+    final refs = await _inventory.listSessions(
+      maxSessions: maxInventorySessions,
+    );
     if (refs.length >= maxInventorySessions) {
       throw PiHistorySnapshotLimitException(maxInventorySessions);
     }
@@ -117,22 +120,26 @@ class PiRpcAdapter implements AgentProtocolAdapter {
         sourceKind: 'pi-session-path',
         sourceRef: ref.filePath,
       );
-      sessions.add(ProtocolSessionRef(
-        providerId: provider,
-        sessionId: metadata.id,
-        cwd: metadata.cwd,
-        title: ref.title,
-        identity: identity,
-        updatedAt: ref.updatedAt,
-        sourceRef: ref.filePath,
-      ));
+      sessions.add(
+        ProtocolSessionRef(
+          providerId: provider,
+          sessionId: metadata.id,
+          cwd: metadata.cwd,
+          title: ref.title,
+          identity: identity,
+          updatedAt: ref.updatedAt,
+          sourceRef: ref.filePath,
+        ),
+      );
     }
     var start = 0;
     if (cursor != null) {
       final anchor = _decodeCursor(cursor, 'pi-inventory', cwd);
       final index = sessions.indexWhere((ref) => ref.identity.key == anchor);
       if (index < 0) {
-        throw const FormatException('Pi inventory cursor is no longer available.');
+        throw const FormatException(
+          'Pi inventory cursor is no longer available.',
+        );
       }
       start = index + 1;
     }
@@ -176,7 +183,9 @@ class PiRpcAdapter implements AgentProtocolAdapter {
       throw ArgumentError('The exact Pi session header is missing.');
     }
     if (header.id != ref.sessionId || !_samePath(header.cwd, ref.cwd)) {
-      throw StateError('The exact Pi session header or working directory changed.');
+      throw StateError(
+        'The exact Pi session header or working directory changed.',
+      );
     }
     final wire = await _start(ref.cwd);
     try {
@@ -217,7 +226,9 @@ class PiRpcAdapter implements AgentProtocolAdapter {
     try {
       _requireSwitch(await wire.command('new_session'), 'new_session');
       if (title != null && title.trim().isNotEmpty) {
-        await wire.command('set_session_name', <String, Object?>{'name': title});
+        await wire.command('set_session_name', <String, Object?>{
+          'name': title,
+        });
       }
       final state = PiRpcState._decode(await wire.command('get_state'));
       _ensureActive();
@@ -225,7 +236,9 @@ class PiRpcAdapter implements AgentProtocolAdapter {
         hostId: hostId,
         providerId: provider,
         sessionId: state.sessionId,
-        sourceKind: state.sessionFile == null ? 'pi-session-id' : 'pi-session-path',
+        sourceKind: state.sessionFile == null
+            ? 'pi-session-id'
+            : 'pi-session-path',
         sourceRef: state.sessionFile,
       );
       return PiRpcSession._(
@@ -253,7 +266,9 @@ class PiRpcAdapter implements AgentProtocolAdapter {
     if (invocation.id != CliToolId.pi ||
         invocation.workingDirectory != cwd ||
         invocation.support != CliInvocationSupport.supported) {
-      throw StateError('Resolved Pi invocation does not support this RPC launch.');
+      throw StateError(
+        'Resolved Pi invocation does not support this RPC launch.',
+      );
     }
     // The resolver owns reviewed Windows shim quoting. Do not reinterpret its
     // executable/argument vector or add session/user text to that vector.
@@ -437,9 +452,15 @@ class PiRpcSession implements ProtocolSession {
     final projected = <ProtocolEvent>[];
     final eventIds = <String>{};
     for (final message in messages) {
-      for (final event in _projectMessage(message, decoderTools, completedTools: toolResults)) {
+      for (final event in _projectMessage(
+        message,
+        decoderTools,
+        completedTools: toolResults,
+      )) {
         if (!eventIds.add(event.conversationEvent.id)) {
-          throw const FormatException('Pi history contains a repeated event identity.');
+          throw const FormatException(
+            'Pi history contains a repeated event identity.',
+          );
         }
         projected.add(event);
         if (projected.length > maxHistoryEvents) {
@@ -451,7 +472,9 @@ class PiRpcSession implements ProtocolSession {
     if (anchor != null) {
       end = projected.indexWhere((event) => _eventAnchor(event) == anchor);
       if (end < 0) {
-        throw const FormatException('Pi history cursor is no longer in this session.');
+        throw const FormatException(
+          'Pi history cursor is no longer in this session.',
+        );
       }
     }
     await readState();
@@ -470,7 +493,8 @@ class PiRpcSession implements ProtocolSession {
     _PiMessage message,
     Map<String, _PiTool> tools, {
     bool running = false,
-    Map<String, AgentEventStatus> completedTools = const <String, AgentEventStatus>{},
+    Map<String, AgentEventStatus> completedTools =
+        const <String, AgentEventStatus>{},
   }) sync* {
     final status = running && message.role == 'assistant'
         ? AgentEventStatus.running
@@ -495,7 +519,9 @@ class PiRpcSession implements ProtocolSession {
             : outcome?.files.isNotEmpty == true
             ? outcome!.files
             : _toolFiles(tool, message.diff),
-        plan: message.plan.isNotEmpty ? message.plan : outcome?.plan ?? const <AgentPlanStep>[],
+        plan: message.plan.isNotEmpty
+            ? message.plan
+            : outcome?.plan ?? const <AgentPlanStep>[],
         details: true,
       );
       return;
@@ -529,13 +555,16 @@ class PiRpcSession implements ProtocolSession {
         text: block.text,
         at: message.at,
         status: block.kind == AgentEventKind.toolCall && !running
-            ? completedTools[tool?.id] ?? _outcomes[tool?.id]?.status ?? AgentEventStatus.unknown
+            ? completedTools[tool?.id] ??
+                  _outcomes[tool?.id]?.status ??
+                  AgentEventStatus.unknown
             : status,
         toolCallId: tool?.id,
         toolName: tool?.name,
         command: tool?.command,
         files: _toolFiles(tool, null),
-        details: block.kind != AgentEventKind.user &&
+        details:
+            block.kind != AgentEventKind.user &&
             block.kind != AgentEventKind.assistant,
       );
     }
@@ -568,7 +597,11 @@ class PiRpcSession implements ProtocolSession {
           }
           _activeMessage = message;
           if (message.role == 'assistant') {
-            for (final event in _projectMessage(message, _tools, running: true)) {
+            for (final event in _projectMessage(
+              message,
+              _tools,
+              running: true,
+            )) {
               _events.add(event);
             }
           }
@@ -579,23 +612,26 @@ class PiRpcSession implements ProtocolSession {
           final index = message.apply(record.update!, maxHistoryEvents);
           if (index == null) return;
           final block = message.blocks[index];
-          if (block.kind == null || (block.text.isEmpty && block.tool == null)) return;
+          if (block.kind == null || (block.text.isEmpty && block.tool == null))
+            return;
           final tool = block.tool;
           if (tool?.id != null) _rememberTool(tool!);
-          _events.add(_event(
-            id: tool?.id == null
-                ? 'pi:${identity.key}:message:${message.key}/$index'
-                : _toolId(tool!.id!, 'call'),
-            kind: block.kind!,
-            text: block.text,
-            at: message.at,
-            status: AgentEventStatus.running,
-            toolCallId: tool?.id,
-            toolName: tool?.name,
-            command: tool?.command,
-            files: _toolFiles(tool, null),
-            details: block.kind == AgentEventKind.reasoning || tool != null,
-          ));
+          _events.add(
+            _event(
+              id: tool?.id == null
+                  ? 'pi:${identity.key}:message:${message.key}/$index'
+                  : _toolId(tool!.id!, 'call'),
+              kind: block.kind!,
+              text: block.text,
+              at: message.at,
+              status: AgentEventStatus.running,
+              toolCallId: tool?.id,
+              toolName: tool?.name,
+              command: tool?.command,
+              files: _toolFiles(tool, null),
+              details: block.kind == AgentEventKind.reasoning || tool != null,
+            ),
+          );
           return;
         case 'message_end':
           final message = record.message;
@@ -630,7 +666,9 @@ class PiRpcSession implements ProtocolSession {
           _emitStatus(
             'run:$_run',
             record.aborted ? 'Agent stopped' : 'Agent finished',
-            record.aborted ? AgentEventStatus.cancelled : AgentEventStatus.completed,
+            record.aborted
+                ? AgentEventStatus.cancelled
+                : AgentEventStatus.completed,
           );
           return;
         case 'compaction_start':
@@ -656,7 +694,10 @@ class PiRpcSession implements ProtocolSession {
           return;
         case 'extension_ui_request':
           if (record.requiresInput) {
-            _onError(const PiUnsupportedExtensionUiException(), StackTrace.current);
+            _onError(
+              const PiUnsupportedExtensionUiException(),
+              StackTrace.current,
+            );
           }
           return;
         default:
@@ -676,43 +717,53 @@ class PiRpcSession implements ProtocolSession {
     _rememberTool(tool);
     final ended = record.type == 'tool_execution_end';
     final status = ended
-        ? record.isError ? AgentEventStatus.error : AgentEventStatus.completed
+        ? record.isError
+              ? AgentEventStatus.error
+              : AgentEventStatus.completed
         : AgentEventStatus.running;
     if (ended) {
       _outcomes[id] = _PiToolOutcome(
         status: status,
         durationMs: record.durationMs,
-        files: record.files.isNotEmpty ? record.files : _toolFiles(tool, record.diff),
+        files: record.files.isNotEmpty
+            ? record.files
+            : _toolFiles(tool, record.diff),
         plan: record.plan,
       );
     }
-    _events.add(_event(
-      id: _toolId(id, 'call'),
-      kind: AgentEventKind.toolCall,
-      text: tool.command ?? '',
-      at: record.at,
-      status: status,
-      toolCallId: id,
-      toolName: tool.name,
-      command: tool.command,
-      files: _toolFiles(tool, null),
-      details: true,
-    ));
-    if (record.type != 'tool_execution_start') {
-      _events.add(_event(
-        id: _toolId(id, 'result'),
-        kind: AgentEventKind.toolResult,
-        text: record.text ?? '',
+    _events.add(
+      _event(
+        id: _toolId(id, 'call'),
+        kind: AgentEventKind.toolCall,
+        text: tool.command ?? '',
         at: record.at,
         status: status,
         toolCallId: id,
         toolName: tool.name,
         command: tool.command,
-        durationMs: record.durationMs,
-        files: record.files.isNotEmpty ? record.files : _toolFiles(tool, record.diff),
-        plan: record.plan,
+        files: _toolFiles(tool, null),
         details: true,
-      ));
+      ),
+    );
+    if (record.type != 'tool_execution_start') {
+      _events.add(
+        _event(
+          id: _toolId(id, 'result'),
+          kind: AgentEventKind.toolResult,
+          text: record.text ?? '',
+          at: record.at,
+          status: status,
+          toolCallId: id,
+          toolName: tool.name,
+          command: tool.command,
+          durationMs: record.durationMs,
+          files: record.files.isNotEmpty
+              ? record.files
+              : _toolFiles(tool, record.diff),
+          plan: record.plan,
+          details: true,
+        ),
+      );
     }
   }
 
@@ -735,13 +786,15 @@ class PiRpcSession implements ProtocolSession {
       'pi:${identity.key}:tool:${jsonEncode(callId)}:$stage';
 
   void _emitStatus(String suffix, String text, AgentEventStatus status) {
-    _events.add(_event(
-      id: 'pi:${identity.key}:$suffix',
-      kind: AgentEventKind.system,
-      text: text,
-      status: status,
-      details: true,
-    ));
+    _events.add(
+      _event(
+        id: 'pi:${identity.key}:$suffix',
+        kind: AgentEventKind.system,
+        text: text,
+        status: status,
+        details: true,
+      ),
+    );
   }
 
   ProtocolEvent _event({
@@ -777,8 +830,11 @@ class PiRpcSession implements ProtocolSession {
         id: id,
         role: switch (kind) {
           AgentEventKind.user => TranscriptRole.user,
-          AgentEventKind.assistant || AgentEventKind.reasoning => TranscriptRole.assistant,
-          AgentEventKind.toolCall || AgentEventKind.toolResult || AgentEventKind.fileChange ||
+          AgentEventKind.assistant ||
+          AgentEventKind.reasoning => TranscriptRole.assistant,
+          AgentEventKind.toolCall ||
+          AgentEventKind.toolResult ||
+          AgentEventKind.fileChange ||
           AgentEventKind.plan => TranscriptRole.tool,
           _ => TranscriptRole.system,
         },
@@ -828,7 +884,10 @@ class _PiWire {
       onError: _fail,
       onDone: () => _finish(),
     );
-    _stderr = transport.stderr.listen((_) {}, onError: (Object _, StackTrace __) {});
+    _stderr = transport.stderr.listen(
+      (_) {},
+      onError: (Object _, StackTrace __) {},
+    );
     unawaited(_watchExit());
   }
 
@@ -856,7 +915,8 @@ class _PiWire {
     void Function(Object, StackTrace) onError,
     void Function() onDone,
   ) {
-    if (_listener != null) throw StateError('Pi runtime already has an event decoder.');
+    if (_listener != null)
+      throw StateError('Pi runtime already has an event decoder.');
     _listener = listener;
     _errorListener = onError;
     _doneListener = onDone;
@@ -888,35 +948,55 @@ class _PiWire {
     });
   }
 
-  Future<Map> command(String type, [Map<String, Object?> fields = const <String, Object?>{}]) {
-    if (closed) return Future<Map>.error(StateError('Pi RPC transport is closed.'));
+  Future<Map> command(
+    String type, [
+    Map<String, Object?> fields = const <String, Object?>{},
+  ]) {
+    if (closed)
+      return Future<Map>.error(StateError('Pi RPC transport is closed.'));
     if (_pending.length >= 128) {
       return Future<Map>.error(StateError('Too many pending Pi RPC commands.'));
     }
     final id = 'qfli-pi-$generation-${++_sequence}';
     final pending = _PiPending(type);
     _pending[id] = pending;
-    final result = pending.completer.future.timeout(timeout, onTimeout: () {
-      _pending.remove(id);
-      throw TimeoutException('Pi RPC command timed out: $type');
-    });
+    final result = pending.completer.future.timeout(
+      timeout,
+      onTimeout: () {
+        _pending.remove(id);
+        throw TimeoutException('Pi RPC command timed out: $type');
+      },
+    );
     unawaited(_send(id, type, fields, pending));
     return result;
   }
 
-  Future<void> _send(String id, String type, Map<String, Object?> fields, _PiPending pending) async {
+  Future<void> _send(
+    String id,
+    String type,
+    Map<String, Object?> fields,
+    _PiPending pending,
+  ) async {
     try {
-      await transport.send(<String, Object?>{...fields, 'id': id, 'type': type});
+      await transport.send(<String, Object?>{
+        ...fields,
+        'id': id,
+        'type': type,
+      });
     } catch (error, stack) {
       if (identical(_pending[id], pending)) _pending.remove(id);
-      if (!pending.completer.isCompleted) pending.completer.completeError(error, stack);
+      if (!pending.completer.isCompleted)
+        pending.completer.completeError(error, stack);
     }
   }
 
   void _onMessage(Object? raw) {
     if (closed) return;
     if (raw is! Map) {
-      _fail(const FormatException('Pi RPC record must be an object.'), StackTrace.current);
+      _fail(
+        const FormatException('Pi RPC record must be an object.'),
+        StackTrace.current,
+      );
       return;
     }
     if (raw['type'] == 'response') {
@@ -924,7 +1004,9 @@ class _PiWire {
       final pending = id is String ? _pending.remove(id) : null;
       if (pending == null) return;
       if (raw['command'] != pending.command || raw['success'] is! bool) {
-        pending.completer.completeError(const FormatException('Pi RPC response does not match its command.'));
+        pending.completer.completeError(
+          const FormatException('Pi RPC response does not match its command.'),
+        );
       } else if (raw['success'] == false) {
         // Do not retain or log provider error payloads. Errors can contain
         // credentials, prompt contents, or opaque private provider data.
@@ -934,7 +1016,9 @@ class _PiWire {
         if (data == null || data is Map) {
           pending.completer.complete(data as Map? ?? const <String, Object?>{});
         } else {
-          pending.completer.completeError(const FormatException('Pi RPC data must be an object.'));
+          pending.completer.completeError(
+            const FormatException('Pi RPC data must be an object.'),
+          );
         }
       }
       return;
@@ -948,7 +1032,10 @@ class _PiWire {
       } else if (_buffer.length < maxBufferedEvents) {
         _buffer.add(record);
       } else {
-        _fail(ProtocolReplayOverflowException(maxBufferedEvents), StackTrace.current);
+        _fail(
+          ProtocolReplayOverflowException(maxBufferedEvents),
+          StackTrace.current,
+        );
         unawaited(close());
       }
     } catch (error, stack) {
@@ -958,7 +1045,8 @@ class _PiWire {
 
   void _fail(Object error, StackTrace stack) {
     for (final pending in _pending.values) {
-      if (!pending.completer.isCompleted) pending.completer.completeError(error, stack);
+      if (!pending.completer.isCompleted)
+        pending.completer.completeError(error, stack);
     }
     _pending.clear();
     final listener = _errorListener;
@@ -1013,7 +1101,8 @@ class _PiWire {
     closed = true;
     final error = StateError('Pi RPC transport closed.');
     for (final pending in _pending.values) {
-      if (!pending.completer.isCompleted) pending.completer.completeError(error);
+      if (!pending.completer.isCompleted)
+        pending.completer.completeError(error);
     }
     _pending.clear();
     await _subscription?.cancel();
@@ -1036,7 +1125,8 @@ class _PiPending {
 
 /// Only decoded allowlisted data can be retained while startup is replaying.
 class _PiRecord {
-  const _PiRecord(this.type, {
+  const _PiRecord(
+    this.type, {
     this.message,
     this.update,
     this.tool,
@@ -1073,7 +1163,10 @@ class _PiRecord {
         final message = _PiMessage.decode(raw['message']);
         return _PiRecord(type!, message: message);
       case 'message_update':
-        return _PiRecord(type!, update: _PiUpdate.decode(raw['assistantMessageEvent']));
+        return _PiRecord(
+          type!,
+          update: _PiUpdate.decode(raw['assistantMessageEvent']),
+        );
       case 'tool_execution_start':
       case 'tool_execution_update':
       case 'tool_execution_end':
@@ -1103,16 +1196,22 @@ class _PiRecord {
           type!,
           text: result is Map
               ? safeResult is Map
-                  ? _text(safeResult['summary'])
-                  : null
+                    ? _text(safeResult['summary'])
+                    : null
               : _text(raw['errorMessage']),
           aborted: raw['aborted'] == true,
           isError: raw['errorMessage'] is String,
         );
       case 'extension_ui_request':
-        return _PiRecord(type!, requiresInput: const <String>{
-          'select', 'confirm', 'input', 'editor',
-        }.contains(raw['method']));
+        return _PiRecord(
+          type!,
+          requiresInput: const <String>{
+            'select',
+            'confirm',
+            'input',
+            'editor',
+          }.contains(raw['method']),
+        );
       default:
         return null;
     }
@@ -1133,7 +1232,10 @@ class _PiMessage {
     this.diff,
     this.files = const <AgentFileChange>[],
     this.plan = const <AgentPlanStep>[],
-  }) : _retainedChars = blocks.fold<int>(0, (sum, block) => sum + block.text.length);
+  }) : _retainedChars = blocks.fold<int>(
+         0,
+         (sum, block) => sum + block.text.length,
+       );
 
   final String role;
   final DateTime at;
@@ -1152,7 +1254,8 @@ class _PiMessage {
   String get key => jsonEncode(<Object?>[role, at.millisecondsSinceEpoch]);
 
   static _PiMessage decode(Object? raw) {
-    if (raw is! Map) throw const FormatException('Pi message must be an object.');
+    if (raw is! Map)
+      throw const FormatException('Pi message must be an object.');
     final role = _text(raw['role']);
     final at = _time(raw['timestamp']);
     if (role == null || at == null) {
@@ -1165,17 +1268,21 @@ class _PiMessage {
     }
     final blocks = <_PiBlock>[];
     var chars = 0;
-    final hiddenFromTimeline = role == 'system' ||
-        (role == 'custom' && raw['display'] != true);
+    final hiddenFromTimeline =
+        role == 'system' || (role == 'custom' && raw['display'] != true);
     for (final block in rawBlocks) {
-      final decoded = hiddenFromTimeline ? const _PiBlock() : _PiBlock.decode(block, role);
+      final decoded = hiddenFromTimeline
+          ? const _PiBlock()
+          : _PiBlock.decode(block, role);
       chars += decoded.text.length;
       if (chars > 1024 * 1024) {
         throw const PiHistorySnapshotLimitException(1024 * 1024);
       }
       blocks.add(decoded);
     }
-    final details = role == 'toolResult' && !_private(raw) ? raw['details'] : null;
+    final details = role == 'toolResult' && !_private(raw)
+        ? raw['details']
+        : null;
     final stop = _text(raw['stopReason']);
     final status = raw['isError'] == true || stop == 'error'
         ? AgentEventStatus.error
@@ -1187,12 +1294,16 @@ class _PiMessage {
               'stop' || 'length' || 'toolUse' => AgentEventStatus.completed,
               _ => AgentEventStatus.unknown,
             },
-            'toolResult' => raw['isError'] == false
-                ? AgentEventStatus.completed
-                : AgentEventStatus.unknown,
-            'bashExecution' => raw['exitCode'] is int
-                ? raw['exitCode'] == 0 ? AgentEventStatus.completed : AgentEventStatus.error
-                : AgentEventStatus.unknown,
+            'toolResult' =>
+              raw['isError'] == false
+                  ? AgentEventStatus.completed
+                  : AgentEventStatus.unknown,
+            'bashExecution' =>
+              raw['exitCode'] is int
+                  ? raw['exitCode'] == 0
+                        ? AgentEventStatus.completed
+                        : AgentEventStatus.error
+                  : AgentEventStatus.unknown,
             'user' || 'system' || 'custom' => AgentEventStatus.completed,
             _ => AgentEventStatus.unknown,
           };
@@ -1208,7 +1319,9 @@ class _PiMessage {
           : role == 'bashExecution'
           ? _text(raw['output']) ?? ''
           : _content(content),
-      command: !_private(raw) && role == 'bashExecution' ? _text(raw['command']) : null,
+      command: !_private(raw) && role == 'bashExecution'
+          ? _text(raw['command'])
+          : null,
       error: !_private(raw) && (stop == 'error' || stop == 'aborted')
           ? _text(raw['errorMessage'])
           : null,
@@ -1221,7 +1334,8 @@ class _PiMessage {
   int? apply(_PiUpdate update, int bound) {
     final index = update.index;
     if (index == null) return null;
-    if (index < 0 || index >= bound) throw PiHistorySnapshotLimitException(bound);
+    if (index < 0 || index >= bound)
+      throw PiHistorySnapshotLimitException(bound);
     while (blocks.length <= index) {
       blocks.add(const _PiBlock());
     }
@@ -1234,7 +1348,9 @@ class _PiMessage {
       case 'text_end':
         blocks[index] = _PiBlock(
           kind: AgentEventKind.assistant,
-          text: update.type == 'text_delta' ? previous.text + update.text : update.text,
+          text: update.type == 'text_delta'
+              ? previous.text + update.text
+              : update.text,
         );
         break;
       case 'thinking_start':
@@ -1244,7 +1360,9 @@ class _PiMessage {
       case 'thinking_end':
         blocks[index] = _PiBlock(
           kind: AgentEventKind.reasoning,
-          text: update.type == 'thinking_delta' ? previous.text + update.text : update.text,
+          text: update.type == 'thinking_delta'
+              ? previous.text + update.text
+              : update.text,
         );
         break;
       case 'toolcall_start':
@@ -1258,7 +1376,8 @@ class _PiMessage {
       default:
         return null;
     }
-    final total = _retainedChars - previous.text.length + blocks[index].text.length;
+    final total =
+        _retainedChars - previous.text.length + blocks[index].text.length;
     if (total > 1024 * 1024) {
       blocks[index] = previous;
       throw const PiHistorySnapshotLimitException(1024 * 1024);
@@ -1284,10 +1403,17 @@ class _PiBlock {
         return _PiBlock(kind: _roleKind(role), text: _text(raw['text']) ?? '');
       case 'thinking':
         if (raw['redacted'] == true) return const _PiBlock();
-        return _PiBlock(kind: AgentEventKind.reasoning, text: _text(raw['thinking']) ?? '');
+        return _PiBlock(
+          kind: AgentEventKind.reasoning,
+          text: _text(raw['thinking']) ?? '',
+        );
       case 'toolCall':
         final tool = _PiTool.decode(raw['id'], raw['name'], raw['arguments']);
-        return _PiBlock(kind: AgentEventKind.toolCall, text: tool.command ?? '', tool: tool);
+        return _PiBlock(
+          kind: AgentEventKind.toolCall,
+          text: tool.command ?? '',
+          tool: tool,
+        );
       default:
         // Includes encrypted/redacted blocks and extension-specific payloads.
         return const _PiBlock();
@@ -1330,12 +1456,16 @@ class _PiTool {
 
   static _PiTool decode(Object? id, Object? name, Object? args) {
     final toolName = _text(name);
-    final input = args is Map && !_private(args) ? args : const <String, Object?>{};
+    final input = args is Map && !_private(args)
+        ? args
+        : const <String, Object?>{};
     return _PiTool(
       id: _text(id),
       name: toolName,
       command: toolName == 'bash' ? _text(input['command']) : null,
-      path: const <String>{'write', 'edit'}.contains(toolName) ? _text(input['path']) : null,
+      path: const <String>{'write', 'edit'}.contains(toolName)
+          ? _text(input['path'])
+          : null,
     );
   }
 
@@ -1378,13 +1508,15 @@ class PiHistorySnapshotLimitException implements Exception {
 class PiMessageIdentityException implements Exception {
   const PiMessageIdentityException();
   @override
-  String toString() => 'Pi returned messages with an ambiguous timestamp/role identity.';
+  String toString() =>
+      'Pi returned messages with an ambiguous timestamp/role identity.';
 }
 
 class PiUnsupportedExtensionUiException implements Exception {
   const PiUnsupportedExtensionUiException();
   @override
-  String toString() => 'This Pi extension requested an unsupported interactive dialog.';
+  String toString() =>
+      'This Pi extension requested an unsupported interactive dialog.';
 }
 
 class _PiHeader {
@@ -1417,16 +1549,19 @@ void _requireSwitch(Map data, String command) {
   if (data['cancelled'] == true) throw StateError('Pi canceled $command.');
 }
 
-void _requireBinding(PiRpcState state, AgentSessionIdentity identity, String? file) {
+void _requireBinding(
+  PiRpcState state,
+  AgentSessionIdentity identity,
+  String? file,
+) {
   if (state.sessionId != identity.sessionId ||
       (file != null && !_samePath(state.sessionFile ?? '', file))) {
     throw StateError('Pi RPC no longer refers to the exact requested session.');
   }
 }
 
-String _eventAnchor(ProtocolEvent event) => sha256.convert(utf8.encode(
-  event.conversationEvent.id,
-)).toString();
+String _eventAnchor(ProtocolEvent event) =>
+    sha256.convert(utf8.encode(event.conversationEvent.id)).toString();
 
 String _encodeCursor(String kind, String scope, String anchor) =>
     jsonEncode(<String>[kind, scope, anchor]);
@@ -1435,7 +1570,11 @@ String _decodeCursor(String value, String kind, String scope) {
   try {
     if (value.length > 16384) throw const FormatException();
     final raw = jsonDecode(value);
-    if (raw is! List || raw.length != 3 || raw[0] != kind || raw[1] != scope || raw[2] is! String) {
+    if (raw is! List ||
+        raw.length != 3 ||
+        raw[0] != kind ||
+        raw[1] != scope ||
+        raw[2] is! String) {
       throw const FormatException();
     }
     return raw[2] as String;
@@ -1452,7 +1591,9 @@ DateTime? _time(Object? value) {
   return DateTime.fromMillisecondsSinceEpoch(value, isUtc: true);
 }
 
-bool _private(Map value) => value.containsKey('encrypted_content') || value.containsKey('encryptedContent');
+bool _private(Map value) =>
+    value.containsKey('encrypted_content') ||
+    value.containsKey('encryptedContent');
 
 String _toolResultContent(Object? result) {
   if (result is! Map || _private(result)) return '';
@@ -1463,7 +1604,8 @@ String _toolResultContent(Object? result) {
 
 String _content(Object? value) {
   if (value is String) return value;
-  if (value is List) return value.map(_content).where((text) => text.isNotEmpty).join('\n');
+  if (value is List)
+    return value.map(_content).where((text) => text.isNotEmpty).join('\n');
   if (value is! Map || _private(value) || value['type'] != 'text') return '';
   return _text(value['text']) ?? '';
 }
@@ -1480,7 +1622,8 @@ String? _diff(Object? details) => details is Map && !_private(details)
     : null;
 
 List<AgentFileChange> _files(Object? details) {
-  if (details is! Map || _private(details) || details['files'] is! List) return const <AgentFileChange>[];
+  if (details is! Map || _private(details) || details['files'] is! List)
+    return const <AgentFileChange>[];
   return List<AgentFileChange>.unmodifiable(<AgentFileChange>[
     for (final file in details['files'] as List)
       if (file is Map && !_private(file) && file['path'] is String)
@@ -1494,7 +1637,8 @@ List<AgentFileChange> _files(Object? details) {
 }
 
 List<AgentPlanStep> _plan(Object? details) {
-  if (details is! Map || _private(details) || details['plan'] is! List) return const <AgentPlanStep>[];
+  if (details is! Map || _private(details) || details['plan'] is! List)
+    return const <AgentPlanStep>[];
   return List<AgentPlanStep>.unmodifiable(<AgentPlanStep>[
     for (final step in details['plan'] as List)
       if (step is Map && !_private(step) && step['text'] is String)
@@ -1513,5 +1657,7 @@ List<AgentPlanStep> _plan(Object? details) {
 }
 
 bool _absolutePath(String value) => p.isAbsolute(value);
-bool _samePath(String left, String right) => left.isNotEmpty && right.isNotEmpty &&
+bool _samePath(String left, String right) =>
+    left.isNotEmpty &&
+    right.isNotEmpty &&
     p.equals(p.normalize(left), p.normalize(right));

@@ -71,7 +71,8 @@ class CliToolController extends ChangeNotifier {
   Set<CliToolId> get checking => Set<CliToolId>.unmodifiable(_checking);
 
   /// 当前覆盖路径快照。
-  Map<CliToolId, String> get overrides => Map<CliToolId, String>.unmodifiable(_overrides);
+  Map<CliToolId, String> get overrides =>
+      Map<CliToolId, String>.unmodifiable(_overrides);
 
   /// 当前结果快照，未检查的工具不在表里。
   Map<CliToolId, CliToolResult> get results =>

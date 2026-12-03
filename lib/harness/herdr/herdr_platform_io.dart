@@ -44,8 +44,8 @@ Future<String?> locateHerdrExecutable({
   Future<Map<String, String>> Function()? readEnvironment,
   Future<String?> Function()? readOverride,
 }) async {
-  final env = environment ??
-      await (readEnvironment ?? _readCurrentEnvironment)();
+  final env =
+      environment ?? await (readEnvironment ?? _readCurrentEnvironment)();
   final windows = isWindows ?? Platform.isWindows;
   final macos = isMacOS ?? Platform.isMacOS;
   final probe = isExecutable ?? _defaultIsExecutable;
@@ -228,8 +228,7 @@ List<String> _executableNames(
       .map((entry) => entry.value)
       .firstOrNull;
   return <String>[
-    for (final extension in
-        (extensions ?? '.COM;.EXE;.BAT;.CMD').split(';'))
+    for (final extension in (extensions ?? '.COM;.EXE;.BAT;.CMD').split(';'))
       if (LocalCliToolResolver.runnableWindowsExtensions.contains(
         extension.trim().toLowerCase(),
       ))
@@ -299,9 +298,9 @@ class HerdrCliRunner {
     Map<String, String>? environment,
     this.explicitPath,
   }) : _supervisor = supervisor ?? ProcessSupervisor(),
-       _resolver = resolver ?? LocalCliToolResolver(
-         legacyProviders: JsonLegacyProviderSource(),
-       ),
+       _resolver =
+           resolver ??
+           LocalCliToolResolver(legacyProviders: JsonLegacyProviderSource()),
        _readOverride = readOverride ?? _readHerdrOverride,
        _environment = environment;
 

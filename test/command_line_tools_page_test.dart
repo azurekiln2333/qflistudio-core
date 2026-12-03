@@ -155,7 +155,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('settings-command-line-tools')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('settings-command-line-tools')),
+      findsNothing,
+    );
     await tester.tap(find.widgetWithText(ListTile, '编辑器'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('settings-command-line-tools')));
@@ -173,82 +176,88 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('all 13 saved rows show path, version, source and status in order', (
-    tester,
-  ) async {
-    store.snapshot = CliToolSettingsSnapshot(
-      overrides: const <CliToolId, String>{
-        CliToolId.herdr: r'C:\saved\herdr.exe',
-      },
-      results: <CliToolId, CliToolResult>{
-        for (final tool in kCliToolCatalog)
-          tool.id: _savedResult(tool.id),
-      },
-    );
-    await tester.pumpWidget(
-      MaterialApp(home: CommandLineToolsPage(controller: controller)),
-    );
-    await tester.pumpAndSettle();
-
-    const expectedIds = <CliToolId>[
-      CliToolId.herdr,
-      CliToolId.codex,
-      CliToolId.claude,
-      CliToolId.pi,
-      CliToolId.gemini,
-      CliToolId.opencode,
-      CliToolId.qwen,
-      CliToolId.kimi,
-      CliToolId.cursorAgent,
-      CliToolId.copilot,
-      CliToolId.git,
-      CliToolId.gh,
-      CliToolId.node,
-    ];
-    expect(kCliToolCatalog.map((tool) => tool.id), orderedEquals(expectedIds));
-    final list = tester.widget<ListView>(find.byType(ListView));
-    final children = (list.childrenDelegate as SliverChildListDelegate).children;
-    expect(
-      children.whereType<Column>().map((row) => row.key),
-      orderedEquals(
-        expectedIds.map((id) => ValueKey('cli-tool-${id.name}')),
-      ),
-    );
-    for (final tool in kCliToolCatalog) {
-      final row = find.byKey(ValueKey('cli-tool-${tool.id.name}'));
-      await tester.scrollUntilVisible(
-        row,
-        240,
-        scrollable: find.byType(Scrollable).first,
+  testWidgets(
+    'all 13 saved rows show path, version, source and status in order',
+    (tester) async {
+      store.snapshot = CliToolSettingsSnapshot(
+        overrides: const <CliToolId, String>{
+          CliToolId.herdr: r'C:\saved\herdr.exe',
+        },
+        results: <CliToolId, CliToolResult>{
+          for (final tool in kCliToolCatalog) tool.id: _savedResult(tool.id),
+        },
       );
-      expect(find.descendant(of: row, matching: find.text(tool.label)), findsOneWidget);
-      for (final detail in <String>[
-        '路径：C:\\saved\\${tool.id.id}.exe',
-        '版本：${tool.id.id} 1.2.3',
-        '状态：可用',
-        '来源：系统路径',
-      ]) {
+      await tester.pumpWidget(
+        MaterialApp(home: CommandLineToolsPage(controller: controller)),
+      );
+      await tester.pumpAndSettle();
+
+      const expectedIds = <CliToolId>[
+        CliToolId.herdr,
+        CliToolId.codex,
+        CliToolId.claude,
+        CliToolId.pi,
+        CliToolId.gemini,
+        CliToolId.opencode,
+        CliToolId.qwen,
+        CliToolId.kimi,
+        CliToolId.cursorAgent,
+        CliToolId.copilot,
+        CliToolId.git,
+        CliToolId.gh,
+        CliToolId.node,
+      ];
+      expect(
+        kCliToolCatalog.map((tool) => tool.id),
+        orderedEquals(expectedIds),
+      );
+      final list = tester.widget<ListView>(find.byType(ListView));
+      final children =
+          (list.childrenDelegate as SliverChildListDelegate).children;
+      expect(
+        children.whereType<Column>().map((row) => row.key),
+        orderedEquals(expectedIds.map((id) => ValueKey('cli-tool-${id.name}'))),
+      );
+      for (final tool in kCliToolCatalog) {
+        final row = find.byKey(ValueKey('cli-tool-${tool.id.name}'));
+        await tester.scrollUntilVisible(
+          row,
+          240,
+          scrollable: find.byType(Scrollable).first,
+        );
         expect(
-          find.descendant(of: row, matching: find.text(detail)),
+          find.descendant(of: row, matching: find.text(tool.label)),
           findsOneWidget,
-          reason: '${tool.id.id}: $detail',
+        );
+        for (final detail in <String>[
+          '路径：C:\\saved\\${tool.id.id}.exe',
+          '版本：${tool.id.id} 1.2.3',
+          '状态：可用',
+          '来源：系统路径',
+        ]) {
+          expect(
+            find.descendant(of: row, matching: find.text(detail)),
+            findsOneWidget,
+            reason: '${tool.id.id}: $detail',
+          );
+        }
+        final checked = DateTime.utc(
+          2026,
+          12,
+          2,
+        ).toLocal().toIso8601String().replaceFirst('T', ' ');
+        expect(
+          find.descendant(of: row, matching: find.text('最近检测：$checked')),
+          findsOneWidget,
         );
       }
-      final checked = DateTime.utc(2026, 12, 2)
-          .toLocal()
-          .toIso8601String()
-          .replaceFirst('T', ' ');
-      expect(
-        find.descendant(of: row, matching: find.text('最近检测：$checked')),
-        findsOneWidget,
-      );
-    }
-    expect(controller.loadCalls, 1);
-    expect(resolver.resolveCalls, isEmpty);
-    expect(resolver.resolveInvocationCalls, 0);
-    expect(store.savedResults, isEmpty);
-    expect(tester.takeException(), isNull);
-  });
+      expect(controller.loadCalls, 1);
+      expect(resolver.resolveCalls, isEmpty);
+      expect(resolver.resolveInvocationCalls, 0);
+      expect(store.savedResults, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('page waits for storage without starting discovery', (
     tester,
@@ -261,9 +270,11 @@ void main() {
     await tester.pump();
     expect(find.byKey(const ValueKey('cli-tools-loading')), findsOneWidget);
     expect(
-      tester.widget<FilledButton>(
-        find.byKey(const ValueKey('cli-tools-recheck-all')),
-      ).onPressed,
+      tester
+          .widget<FilledButton>(
+            find.byKey(const ValueKey('cli-tools-recheck-all')),
+          )
+          .onPressed,
       isNull,
     );
     expect(resolver.resolveCalls, isEmpty);
@@ -349,41 +360,50 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('save retains invalid overrides and clear returns to system paths', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      MaterialApp(home: CommandLineToolsPage(controller: controller)),
-    );
-    await tester.pumpAndSettle();
-    resolver.nextStatus = CliDiscoveryStatus.invalidOverride;
-    final field = find.byKey(const ValueKey('cli-tool-override-herdr'));
-    await tester.ensureVisible(field);
-    await tester.enterText(field, r'  D:\missing\herdr.exe  ');
-    await tester.ensureVisible(find.byKey(const ValueKey('cli-tool-save-herdr')));
-    await tester.tap(find.byKey(const ValueKey('cli-tool-save-herdr')));
-    await tester.pumpAndSettle();
+  testWidgets(
+    'save retains invalid overrides and clear returns to system paths',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(home: CommandLineToolsPage(controller: controller)),
+      );
+      await tester.pumpAndSettle();
+      resolver.nextStatus = CliDiscoveryStatus.invalidOverride;
+      final field = find.byKey(const ValueKey('cli-tool-override-herdr'));
+      await tester.ensureVisible(field);
+      await tester.enterText(field, r'  D:\missing\herdr.exe  ');
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('cli-tool-save-herdr')),
+      );
+      await tester.tap(find.byKey(const ValueKey('cli-tool-save-herdr')));
+      await tester.pumpAndSettle();
 
-    expect(store.snapshot.overrides[CliToolId.herdr], r'D:\missing\herdr.exe');
-    expect(controller.overrideFor(CliToolId.herdr), r'D:\missing\herdr.exe');
-    expect(resolver.overridePaths, <String?>[r'D:\missing\herdr.exe']);
-    expect(find.text('状态：手动路径无效'), findsOneWidget);
-    expect(find.text('来源：手动路径'), findsOneWidget);
-    expect(find.text('版本：未读取到版本'), findsOneWidget);
-    expect(tester.widget<TextField>(field).controller!.text, r'D:\missing\herdr.exe');
+      expect(
+        store.snapshot.overrides[CliToolId.herdr],
+        r'D:\missing\herdr.exe',
+      );
+      expect(controller.overrideFor(CliToolId.herdr), r'D:\missing\herdr.exe');
+      expect(resolver.overridePaths, <String?>[r'D:\missing\herdr.exe']);
+      expect(find.text('状态：手动路径无效'), findsOneWidget);
+      expect(find.text('来源：手动路径'), findsOneWidget);
+      expect(find.text('版本：未读取到版本'), findsOneWidget);
+      expect(
+        tester.widget<TextField>(field).controller!.text,
+        r'D:\missing\herdr.exe',
+      );
 
-    resolver.nextStatus = CliDiscoveryStatus.available;
-    await tester.tap(find.byKey(const ValueKey('cli-tool-clear-herdr')));
-    await tester.pumpAndSettle();
-    expect(store.snapshot.overrides, isEmpty);
-    expect(controller.overrideFor(CliToolId.herdr), isNull);
-    expect(resolver.overridePaths, <String?>[r'D:\missing\herdr.exe', null]);
-    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
-    expect(find.text('路径：C:\\resolved\\herdr.exe'), findsOneWidget);
-    expect(find.text('来源：系统路径'), findsOneWidget);
-    expect(resolver.resolveInvocationCalls, 0);
-    expect(tester.takeException(), isNull);
-  });
+      resolver.nextStatus = CliDiscoveryStatus.available;
+      await tester.tap(find.byKey(const ValueKey('cli-tool-clear-herdr')));
+      await tester.pumpAndSettle();
+      expect(store.snapshot.overrides, isEmpty);
+      expect(controller.overrideFor(CliToolId.herdr), isNull);
+      expect(resolver.overridePaths, <String?>[r'D:\missing\herdr.exe', null]);
+      expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+      expect(find.text('路径：C:\\resolved\\herdr.exe'), findsOneWidget);
+      expect(find.text('来源：系统路径'), findsOneWidget);
+      expect(resolver.resolveInvocationCalls, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('blank save does not clear a stored override or run discovery', (
     tester,
@@ -399,7 +419,9 @@ void main() {
     final field = find.byKey(const ValueKey('cli-tool-override-herdr'));
     await tester.ensureVisible(field);
     await tester.enterText(field, '   ');
-    await tester.ensureVisible(find.byKey(const ValueKey('cli-tool-save-herdr')));
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('cli-tool-save-herdr')),
+    );
     await tester.tap(find.byKey(const ValueKey('cli-tool-save-herdr')));
     await tester.pumpAndSettle();
     expect(find.text('请输入可执行文件路径，或清除手动路径'), findsOneWidget);
@@ -409,78 +431,88 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('unfocused draft survives a recheck and is never probed unsaved', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      MaterialApp(home: CommandLineToolsPage(controller: controller)),
-    );
-    await tester.pumpAndSettle();
-    final field = find.byKey(const ValueKey('cli-tool-override-herdr'));
-    await tester.ensureVisible(field);
-    await tester.enterText(field, r'D:\draft\herdr.exe');
-    tester.widget<TextField>(field).focusNode!.unfocus();
-    await tester.pump();
-    await tester.ensureVisible(find.byKey(const ValueKey('cli-tool-recheck-herdr')));
-    await tester.tap(find.byKey(const ValueKey('cli-tool-recheck-herdr')));
-    await tester.pumpAndSettle();
+  testWidgets(
+    'unfocused draft survives a recheck and is never probed unsaved',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(home: CommandLineToolsPage(controller: controller)),
+      );
+      await tester.pumpAndSettle();
+      final field = find.byKey(const ValueKey('cli-tool-override-herdr'));
+      await tester.ensureVisible(field);
+      await tester.enterText(field, r'D:\draft\herdr.exe');
+      tester.widget<TextField>(field).focusNode!.unfocus();
+      await tester.pump();
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('cli-tool-recheck-herdr')),
+      );
+      await tester.tap(find.byKey(const ValueKey('cli-tool-recheck-herdr')));
+      await tester.pumpAndSettle();
 
-    expect(tester.widget<TextField>(field).controller!.text, r'D:\draft\herdr.exe');
-    expect(resolver.overridePaths, <String?>[null]);
-    expect(store.overrideWriteCalls, 0);
-    expect(controller.overrideFor(CliToolId.herdr), isNull);
-    expect(tester.takeException(), isNull);
-  });
+      expect(
+        tester.widget<TextField>(field).controller!.text,
+        r'D:\draft\herdr.exe',
+      );
+      expect(resolver.overridePaths, <String?>[null]);
+      expect(store.overrideWriteCalls, 0);
+      expect(controller.overrideFor(CliToolId.herdr), isNull);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
-  testWidgets('pending recheck keeps cached details and prevents duplicate actions', (
-    tester,
-  ) async {
-    store.snapshot = CliToolSettingsSnapshot(
-      overrides: const <CliToolId, String>{},
-      results: <CliToolId, CliToolResult>{
-        CliToolId.herdr: _savedResult(CliToolId.herdr),
-      },
-    );
-    await tester.pumpWidget(
-      MaterialApp(home: CommandLineToolsPage(controller: controller)),
-    );
-    await tester.pumpAndSettle();
-    final pending = Completer<CliToolResult>();
-    resolver.pendingResult = pending;
-    final recheck = find.byKey(const ValueKey('cli-tool-recheck-herdr'));
-    await tester.ensureVisible(recheck);
-    await tester.tap(recheck);
-    await tester.pump();
+  testWidgets(
+    'pending recheck keeps cached details and prevents duplicate actions',
+    (tester) async {
+      store.snapshot = CliToolSettingsSnapshot(
+        overrides: const <CliToolId, String>{},
+        results: <CliToolId, CliToolResult>{
+          CliToolId.herdr: _savedResult(CliToolId.herdr),
+        },
+      );
+      await tester.pumpWidget(
+        MaterialApp(home: CommandLineToolsPage(controller: controller)),
+      );
+      await tester.pumpAndSettle();
+      final pending = Completer<CliToolResult>();
+      resolver.pendingResult = pending;
+      final recheck = find.byKey(const ValueKey('cli-tool-recheck-herdr'));
+      await tester.ensureVisible(recheck);
+      await tester.tap(recheck);
+      await tester.pump();
 
-    expect(find.text('路径：C:\\saved\\herdr.exe'), findsOneWidget);
-    expect(find.text('版本：herdr 1.2.3'), findsOneWidget);
-    expect(find.text('状态：检测中'), findsOneWidget);
-    expect(tester.widget<TextButton>(recheck).onPressed, isNull);
-    expect(
-      tester.widget<TextButton>(find.byKey(const ValueKey('cli-tool-save-herdr')))
-          .onPressed,
-      isNull,
-    );
-    final recheckAll = find.byKey(const ValueKey('cli-tools-recheck-all'));
-    await tester.scrollUntilVisible(
-      recheckAll,
-      -240,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(tester.widget<FilledButton>(recheckAll).onPressed, isNull);
-    expect(resolver.resolveCalls, <CliToolId>[CliToolId.herdr]);
-    pending.complete(_savedResult(CliToolId.herdr));
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      recheck,
-      240,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(find.text('状态：可用'), findsOneWidget);
-    expect(tester.widget<TextButton>(recheck).onPressed, isNotNull);
-    expect(resolver.resolveInvocationCalls, 0);
-    expect(tester.takeException(), isNull);
-  });
+      expect(find.text('路径：C:\\saved\\herdr.exe'), findsOneWidget);
+      expect(find.text('版本：herdr 1.2.3'), findsOneWidget);
+      expect(find.text('状态：检测中'), findsOneWidget);
+      expect(tester.widget<TextButton>(recheck).onPressed, isNull);
+      expect(
+        tester
+            .widget<TextButton>(
+              find.byKey(const ValueKey('cli-tool-save-herdr')),
+            )
+            .onPressed,
+        isNull,
+      );
+      final recheckAll = find.byKey(const ValueKey('cli-tools-recheck-all'));
+      await tester.scrollUntilVisible(
+        recheckAll,
+        -240,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(tester.widget<FilledButton>(recheckAll).onPressed, isNull);
+      expect(resolver.resolveCalls, <CliToolId>[CliToolId.herdr]);
+      pending.complete(_savedResult(CliToolId.herdr));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        recheck,
+        240,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('状态：可用'), findsOneWidget);
+      expect(tester.widget<TextButton>(recheck).onPressed, isNotNull);
+      expect(resolver.resolveInvocationCalls, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('result write failure is visible inline, not reported as saved', (
     tester,
@@ -506,7 +538,10 @@ void main() {
     expect(find.text('未保存：检测结果只在本次会话生效'), findsOneWidget);
     expect(controller.hasUnsavedOverride, isFalse);
     expect(controller.hasUnsavedResult, isTrue);
-    expect(controller.resultFor(CliToolId.herdr)?.status, CliDiscoveryStatus.available);
+    expect(
+      controller.resultFor(CliToolId.herdr)?.status,
+      CliDiscoveryStatus.available,
+    );
     expect(store.savedResults, isEmpty);
     expect(resolver.resolveInvocationCalls, 0);
     store.failResultWrite = false;
@@ -534,94 +569,109 @@ void main() {
     expect(controller.persistenceError, isNull);
     expect(controller.hasUnsavedResult, isFalse);
     expect(store.savedResults, contains(CliToolId.herdr));
-    expect(resolver.resolveCalls, <CliToolId>[CliToolId.herdr, CliToolId.herdr]);
-    expect(resolver.resolveInvocationCalls, 0);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('override write failure stays visible after a successful result write', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      MaterialApp(home: CommandLineToolsPage(controller: controller)),
-    );
-    await tester.pumpAndSettle();
-    store.failOverrideWrite = true;
-    final field = find.byKey(const ValueKey('cli-tool-override-herdr'));
-    await tester.ensureVisible(field);
-    await tester.enterText(field, r'D:\manual\herdr.exe');
-    await tester.ensureVisible(find.byKey(const ValueKey('cli-tool-save-herdr')));
-    await tester.tap(find.byKey(const ValueKey('cli-tool-save-herdr')));
-    await tester.pumpAndSettle();
-
-    await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('cli-tools-action-error')),
-      -240,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(find.textContaining('test override write failed'), findsOneWidget);
-    expect(controller.overrideFor(CliToolId.herdr), r'D:\manual\herdr.exe');
-    expect(store.snapshot.overrides, isEmpty);
-    expect(store.savedResults, contains(CliToolId.herdr));
-    expect(resolver.overridePaths, <String?>[r'D:\manual\herdr.exe']);
-    expect(controller.hasUnsavedOverride, isTrue);
-    expect(controller.hasUnsavedResult, isFalse);
-
-    store.failOverrideWrite = false;
-    final save = find.byKey(const ValueKey('cli-tool-save-herdr'));
-    await tester.scrollUntilVisible(
-      save,
-      240,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.tap(save);
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('cli-tools-recheck-all')),
-      -240,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(find.byKey(const ValueKey('cli-tools-action-error')), findsNothing);
-    expect(find.byKey(const ValueKey('cli-tools-unsaved-state')), findsNothing);
-    expect(controller.persistenceError, isNull);
-    expect(controller.hasUnsavedOverride, isFalse);
-    expect(controller.hasUnsavedResult, isFalse);
-    expect(store.snapshot.overrides[CliToolId.herdr], r'D:\manual\herdr.exe');
-    expect(store.overrideWriteCalls, 2);
-    expect(resolver.overridePaths, <String?>[
-      r'D:\manual\herdr.exe',
-      r'D:\manual\herdr.exe',
+    expect(resolver.resolveCalls, <CliToolId>[
+      CliToolId.herdr,
+      CliToolId.herdr,
     ]);
     expect(resolver.resolveInvocationCalls, 0);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('an unsaved override is named separately from an unsaved result', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      MaterialApp(home: CommandLineToolsPage(controller: controller)),
-    );
-    await tester.pumpAndSettle();
-    store.failOverrideWrite = true;
-    final field = find.byKey(const ValueKey('cli-tool-override-herdr'));
-    await tester.ensureVisible(field);
-    await tester.enterText(field, r'D:\manual\herdr.exe');
-    await tester.ensureVisible(find.byKey(const ValueKey('cli-tool-save-herdr')));
-    await tester.tap(find.byKey(const ValueKey('cli-tool-save-herdr')));
-    await tester.pumpAndSettle();
+  testWidgets(
+    'override write failure stays visible after a successful result write',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(home: CommandLineToolsPage(controller: controller)),
+      );
+      await tester.pumpAndSettle();
+      store.failOverrideWrite = true;
+      final field = find.byKey(const ValueKey('cli-tool-override-herdr'));
+      await tester.ensureVisible(field);
+      await tester.enterText(field, r'D:\manual\herdr.exe');
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('cli-tool-save-herdr')),
+      );
+      await tester.tap(find.byKey(const ValueKey('cli-tool-save-herdr')));
+      await tester.pumpAndSettle();
 
-    final unsaved = find.byKey(const ValueKey('cli-tools-unsaved-state'));
-    await tester.scrollUntilVisible(
-      unsaved,
-      -240,
-      scrollable: find.byType(Scrollable).first,
-    );
-    // 本次只有覆写失败：结果写回成功，提示只说路径。
-    expect(find.text('未保存：手动路径只在本次会话生效'), findsOneWidget);
-    expect(store.savedResults, contains(CliToolId.herdr));
-    expect(tester.takeException(), isNull);
-  });
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('cli-tools-action-error')),
+        -240,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.textContaining('test override write failed'), findsOneWidget);
+      expect(controller.overrideFor(CliToolId.herdr), r'D:\manual\herdr.exe');
+      expect(store.snapshot.overrides, isEmpty);
+      expect(store.savedResults, contains(CliToolId.herdr));
+      expect(resolver.overridePaths, <String?>[r'D:\manual\herdr.exe']);
+      expect(controller.hasUnsavedOverride, isTrue);
+      expect(controller.hasUnsavedResult, isFalse);
+
+      store.failOverrideWrite = false;
+      final save = find.byKey(const ValueKey('cli-tool-save-herdr'));
+      await tester.scrollUntilVisible(
+        save,
+        240,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('cli-tools-recheck-all')),
+        -240,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(
+        find.byKey(const ValueKey('cli-tools-action-error')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('cli-tools-unsaved-state')),
+        findsNothing,
+      );
+      expect(controller.persistenceError, isNull);
+      expect(controller.hasUnsavedOverride, isFalse);
+      expect(controller.hasUnsavedResult, isFalse);
+      expect(store.snapshot.overrides[CliToolId.herdr], r'D:\manual\herdr.exe');
+      expect(store.overrideWriteCalls, 2);
+      expect(resolver.overridePaths, <String?>[
+        r'D:\manual\herdr.exe',
+        r'D:\manual\herdr.exe',
+      ]);
+      expect(resolver.resolveInvocationCalls, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'an unsaved override is named separately from an unsaved result',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(home: CommandLineToolsPage(controller: controller)),
+      );
+      await tester.pumpAndSettle();
+      store.failOverrideWrite = true;
+      final field = find.byKey(const ValueKey('cli-tool-override-herdr'));
+      await tester.ensureVisible(field);
+      await tester.enterText(field, r'D:\manual\herdr.exe');
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('cli-tool-save-herdr')),
+      );
+      await tester.tap(find.byKey(const ValueKey('cli-tool-save-herdr')));
+      await tester.pumpAndSettle();
+
+      final unsaved = find.byKey(const ValueKey('cli-tools-unsaved-state'));
+      await tester.scrollUntilVisible(
+        unsaved,
+        -240,
+        scrollable: find.byType(Scrollable).first,
+      );
+      // 本次只有覆写失败：结果写回成功，提示只说路径。
+      expect(find.text('未保存：手动路径只在本次会话生效'), findsOneWidget);
+      expect(store.savedResults, contains(CliToolId.herdr));
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('retries clear only recovered override and result errors', (
     tester,
@@ -724,41 +774,44 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('unsupported platform keeps rows and never invokes a version probe', (
-    tester,
-  ) async {
-    final probe = _ForbiddenVersionProbe();
-    final unsupportedController = CliToolController(
-      resolver: LocalCliToolResolver(isDesktop: false, versionProbe: probe),
-      store: store,
-    );
-    addTearDown(unsupportedController.dispose);
-    await tester.pumpWidget(
-      MaterialApp(home: CommandLineToolsPage(controller: unsupportedController)),
-    );
-    await tester.pumpAndSettle();
-    expect(probe.calls, 0);
-    await tester.tap(find.byKey(const ValueKey('cli-tools-recheck-all')));
-    await tester.pumpAndSettle();
-
-    expect(unsupportedController.results, hasLength(13));
-    for (final tool in kCliToolCatalog) {
-      expect(
-        unsupportedController.resultFor(tool.id)?.status,
-        CliDiscoveryStatus.unsupportedPlatform,
+  testWidgets(
+    'unsupported platform keeps rows and never invokes a version probe',
+    (tester) async {
+      final probe = _ForbiddenVersionProbe();
+      final unsupportedController = CliToolController(
+        resolver: LocalCliToolResolver(isDesktop: false, versionProbe: probe),
+        store: store,
       );
-    }
-    expect(find.text('状态：当前平台不支持'), findsWidgets);
-    expect(probe.calls, 0);
-    final lastRow = find.byKey(const ValueKey('cli-tool-node'));
-    await tester.scrollUntilVisible(
-      lastRow,
-      240,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(lastRow, findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+      addTearDown(unsupportedController.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CommandLineToolsPage(controller: unsupportedController),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(probe.calls, 0);
+      await tester.tap(find.byKey(const ValueKey('cli-tools-recheck-all')));
+      await tester.pumpAndSettle();
+
+      expect(unsupportedController.results, hasLength(13));
+      for (final tool in kCliToolCatalog) {
+        expect(
+          unsupportedController.resultFor(tool.id)?.status,
+          CliDiscoveryStatus.unsupportedPlatform,
+        );
+      }
+      expect(find.text('状态：当前平台不支持'), findsWidgets);
+      expect(probe.calls, 0);
+      final lastRow = find.byKey(const ValueKey('cli-tool-node'));
+      await tester.scrollUntilVisible(
+        lastRow,
+        240,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(lastRow, findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('replacing the injected controller detaches the old listener', (
     tester,
@@ -783,7 +836,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(controller.hasAttachedListeners, isFalse);
     final field = find.byKey(const ValueKey('cli-tool-override-herdr'));
-    expect(tester.widget<TextField>(field).controller!.text, r'E:\other\herdr.exe');
+    expect(
+      tester.widget<TextField>(field).controller!.text,
+      r'E:\other\herdr.exe',
+    );
     expect(replacement.loadCalls, 1);
     expect(resolver.resolveCalls, isEmpty);
     await tester.pumpWidget(const SizedBox());
@@ -837,7 +893,10 @@ class _FakeCliToolResolver implements CliToolResolver {
   Completer<CliToolResult>? pendingResult;
 
   @override
-  Future<CliToolResult> resolve(CliToolSpec tool, {String? overridePath}) async {
+  Future<CliToolResult> resolve(
+    CliToolSpec tool, {
+    String? overridePath,
+  }) async {
     resolveCalls.add(tool.id);
     overridePaths.add(overridePath);
     final pending = pendingResult;
@@ -876,7 +935,8 @@ class _FakeCliToolResolver implements CliToolResolver {
 
 class _MemoryCliToolStore implements CliToolStore {
   CliToolSettingsSnapshot snapshot = CliToolSettingsSnapshot.empty;
-  final Map<CliToolId, CliToolResult> savedResults = <CliToolId, CliToolResult>{};
+  final Map<CliToolId, CliToolResult> savedResults =
+      <CliToolId, CliToolResult>{};
   int loadCalls = 0;
   int overrideWriteCalls = 0;
   Completer<CliToolSettingsSnapshot>? pendingLoad;
@@ -917,7 +977,10 @@ class _MemoryCliToolStore implements CliToolStore {
     savedResults[result.id] = result;
     snapshot = CliToolSettingsSnapshot(
       overrides: snapshot.overrides,
-      results: <CliToolId, CliToolResult>{...snapshot.results, result.id: result},
+      results: <CliToolId, CliToolResult>{
+        ...snapshot.results,
+        result.id: result,
+      },
     );
   }
 
