@@ -49,12 +49,12 @@ void main() {
           'dart': _pie('libqfli_dart.so'),
         }),
       ]);
-      final original = <String>['dart', r'$HOME/*', 'two words', 'a;b', '$(id)'];
+      final original = <String>['dart', r'$HOME/*', 'two words', 'a;b', r'$(id)'];
 
       final result = registry.resolve(original);
       original[1] = 'mutated';
 
-      expect(result.argv, <String>['dart', r'$HOME/*', 'two words', 'a;b', '$(id)']);
+      expect(result.argv, <String>['dart', r'$HOME/*', 'two words', 'a;b', r'$(id)']);
       expect(result.argv, isNot(same(original)));
     });
 
