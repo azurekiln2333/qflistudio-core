@@ -73,40 +73,36 @@ void main() {
           reason: 'two list-only refresh children and one shared runtime',
         );
         for (final listTransport in factory.transports.take(2)) {
-          expect(
-            listTransport.calls.map((call) => call.method),
-            <String>['initialize', 'thread/list'],
-          );
+          expect(listTransport.calls.map((call) => call.method), <String>[
+            'initialize',
+            'thread/list',
+          ]);
         }
         final runtimeTransport = factory.transports.last;
+        expect(runtimeTransport.calls.map((call) => call.method), <String>[
+          'initialize',
+          'thread/read',
+          'thread/resume',
+          'thread/items/list',
+          'thread/items/list',
+        ]);
         expect(
-          runtimeTransport.calls.map((call) => call.method),
-          <String>[
-            'initialize',
-            'thread/read',
-            'thread/resume',
-            'thread/items/list',
-            'thread/items/list',
-          ],
-        );
-        expect(
-          runtimeTransport.calls.where((call) => call.method == 'thread/resume'),
+          runtimeTransport.calls.where(
+            (call) => call.method == 'thread/resume',
+          ),
           hasLength(1),
         );
         final page = await (first as HarnessPagedTranscriptHandle)
             .readTranscriptPage();
         expect(page.events.single.text, 'provider answer');
-        expect(
-          runtimeTransport.calls.map((call) => call.method),
-          <String>[
-            'initialize',
-            'thread/read',
-            'thread/resume',
-            'thread/items/list',
-            'thread/items/list',
-            'thread/items/list',
-          ],
-        );
+        expect(runtimeTransport.calls.map((call) => call.method), <String>[
+          'initialize',
+          'thread/read',
+          'thread/resume',
+          'thread/items/list',
+          'thread/items/list',
+          'thread/items/list',
+        ]);
         expect(page.events.single.conversationEvent!.text, 'provider answer');
         expect(resolver.invocations, hasLength(3));
         expect(
@@ -186,10 +182,10 @@ void main() {
 
         expect(factory.transports, hasLength(3));
         for (final listTransport in factory.transports.take(2)) {
-          expect(
-            listTransport.calls.map((call) => call.method),
-            <String>['initialize', 'thread/list'],
-          );
+          expect(listTransport.calls.map((call) => call.method), <String>[
+            'initialize',
+            'thread/list',
+          ]);
         }
         expect(
           factory.transports.last.calls.map((call) => call.method),
@@ -298,10 +294,7 @@ void main() {
         expect(handle.sessionIdentity.sourceRef, file.path);
         expect(handle.historyUnsupportedError, isA<UnsupportedError>());
         expect(handle.info.capabilities, contains(HarnessCapability.prompt));
-        expect(
-          handle.info.capabilities,
-          contains(HarnessCapability.approve),
-        );
+        expect(handle.info.capabilities, contains(HarnessCapability.approve));
         await expectLater(handle.readTranscriptPage(), throwsUnsupportedError);
         final events = <TranscriptEvent>[];
         final subscription = handle.transcript!.listen(events.add);
