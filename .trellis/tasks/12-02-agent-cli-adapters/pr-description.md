@@ -1,0 +1,7 @@
+Local agent sessions now use the supported Codex app-server, Claude stream-JSON, Pi RPC and ACP interfaces. Command-line settings expose detected tools and explicit path overrides, and each launch resolves the current executable and environment. Protocol sessions retain exact identities, bounded history, shared runtime leases and verified permission controls.
+
+Subscribe before attaching CLI child streams so early output survives process startup. Keep launch working directories separate from optional global-session filters, and preserve existing PTY/file routes and timeline widgets.
+
+Validation at `5eccd0d732f06001e3b05a98b48d9a2e6a24e9e7`: core-check `47220717313` attempt 1 passed all seven jobs, including formatting, analysis, the complete test suite, screenshots and path-layout contracts. core-consumer-check `47220717286` attempt 1 passed both official and OHOS Flutter consumers. All execution was hosted on GitHub Actions.
+
+PR #4 merged as `81e0352b78feb4712e2bbef9d005fbdd0d9c8657`. At that exact main revision, core-check `47225247922` attempt 1 passed all seven jobs and core-consumer-check `47225247911` attempt 1 passed both consumer jobs. PR logs checked out synthetic merge `618c132a6fc80f8e349abbce19655715d86375cd`; main logs checked out the actual merge. Exact job IDs and retained artifact references are recorded in [validation.md](validation.md). Hosted checks do not establish device behavior or production signing.
