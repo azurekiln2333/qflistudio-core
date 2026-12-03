@@ -1,0 +1,81 @@
+# Shared toolchain contracts
+
+## Scope and trigger
+
+Apply when editing `lib/interop/` toolchain APIs, the shared receiver under
+`interop/ohos/receiver/v1/`, or their hosted generators and adapters. Frozen
+Next contract `2ceb001003b4185b01544242116bb7fb0d07e1e4` governs wire values.
+Source/API review and hosted checks do not establish device or release acceptance.
+
+## Signatures
+
+- `ToolchainCapabilities.decode(List<int>)` validates the entire capability document.
+- `ToolchainProducts` supplies identity lookup, not installed support.
+- `ToolchainDispatcher.start(...)` returns `ToolchainOperation` synchronously.
+- `ToolchainLauncher` returns `Future<ToolchainProcess>`; its byte streams retain
+  output produced before the future completes and before listeners attach.
+- `ToolchainOperation.result`, `done`, and `cancel()` describe different states.
+- `ProductCodeFormatter.start(CodeFormatRequest)` returns an immediate operation
+  over a captured `CodeDocumentSnapshot`; only successful `done` proves cleanup.
+- `sync_ohos_receiver.py --sync|--check --core-ref <full-SHA>` reads exact Git blobs.
+
+## Contracts
+
+Capabilities reject duplicate decoded keys, invalid UTF-8/scalars, NUL and
+fractional/exponent integer fields. Canonical object keys sort by Unicode scalar
+value, recursively; array order is retained. The size ceiling applies to canonical
+UTF-8. Execute the frozen four byte/digest vectors in both implementations.
+
+Request syntax retains numeric lexemes and escaped NUL until trusted correlation
+and semantic validation. Do not reuse capability rejection as the request parser.
+
+Register session, generation and deadline before launch. Buffer early output;
+never expose an unbounded or lossy broadcast startup stream. A terminal event
+callback is provisional until actual process exit and stream/resource cleanup.
+Cancellation latches intent; it cannot invent confirmed termination. Preserve the
+lane and owned resources when cleanup is unconfirmed.
+
+Preview descriptors are untrusted metadata. A caller-supplied binding validator
+must authorize readiness. Missing validation cannot produce a usable preview.
+Unfrozen HTTP proposals add no receiver or JSONL fields.
+
+Catalog rows infer neither capabilities nor Ability routes. Command lookup is
+builtin-first, uses trusted installed snapshots supplied by Next, and refuses
+ambiguous external names. Core does not verify installed packages or launch aliases.
+
+## Validation and error matrix
+
+| Input or event | Required result |
+| --- | --- |
+| Duplicate escaped-equivalent key | Reject before map overwrite |
+| Request semantic NUL or fractional timeout | Preserve parsing, reject after correlation |
+| Unknown capability field or invalid queryModes | Reject whole document |
+| Prior generation callback | Ignore; do not mutate current session |
+| Cancel result without cleanup | Retain cleanup fence and lane |
+| Preview without binding validator | Unavailable readiness |
+| Unexpected synchronized receiver file | Refuse sync; never delete it |
+
+## Good, base and bad cases
+
+- Good: capture unsaved bytes synchronously, retain immutable overlays, and let
+  Next materialize and lease the Android snapshot through confirmed cleanup.
+- Base: no product formatter keeps the existing synchronous formatter.
+- Bad: reread source from disk after capture, infer installed support from identity,
+  or reinterpret a returned cancellation future as process-tree termination.
+
+## Required tests
+
+Cover exact canonical bytes/digests, nested duplicates, lexical number and NUL
+boundaries, startup output before launcher return, cancel/deadline/late-launch
+races, provisional terminal events, and preview binding failures. Preserve legacy
+interop tests. Generation must be deterministic and `--check` must not repair.
+Run all validation on GitHub-hosted runners. Node behavior tests over staged
+production source are distinct from genuine SDK ArkTS compilation and device tests.
+
+## Wrong versus correct
+
+Wrong: expose bare broadcast stdout before the dispatcher can subscribe, then
+accept an incomplete sequence or claim a cancellation proves cleanup.
+
+Correct: buffer from process registration, enforce the accepted-first sequence,
+and settle cleanup only from the actual process/stream/resource completion fence.

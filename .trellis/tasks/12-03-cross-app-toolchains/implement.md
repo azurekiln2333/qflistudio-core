@@ -141,6 +141,27 @@ Root owns barrel export coordination and exact-head hosted acceptance.
 
 ## 6. Review and handoff
 
+### Additive Android editor snapshot seam
+
+Next supplied the reviewed source map at immutable `9bcb27e6d1ea457aff9dfcd5966689345335ea5e`,
+`research/next-snapshot-implementation-plan.md` in its cross-app task. Core owns
+the additive buffer input and callback seam; Next owns native inventory,
+materialization, installed verification and cleanup lifetime.
+
+- p7 owns `lib/interop/interop_project_snapshot.dart` and its focused test:
+  an absolute lexically normalized Android/POSIX source root, relative entry,
+  and deeply copied encoded buffer overlays. No disk reads or symlink trust.
+- Overlays use the frozen 32 MiB/4096-file/64-component/240-relative-path-byte
+  ceilings. Next counts the complete snapshot, including non-overlay files.
+- After p4 releases editor ownership, root coordinates a separate source unit
+  to synchronously encode every open selected-project buffer before any await,
+  then invoke an explicitly configured snapshot callback. Legacy OHOS collector,
+  wire, 256 KiB/64-file limits, and ordinary local-run save behavior stay intact.
+- Callback registration and result/cleanup ownership must be explicit; source
+  root limits must not be confused with the separate materialized driver root.
+- Hosted regressions cover mutation isolation, unsaved/new entries, unrelated
+  project exclusion, encoding preservation, and captured input during later edits.
+
 - Required: every core-check and core-consumer-check job, plus ArkTS harness
   and generator/sync. Record run ID, attempt, head SHA, job conclusions.
 - Handoff lists separately: codec/catalog/caller/receiver/sync exports, reviewed
