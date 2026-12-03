@@ -26,6 +26,36 @@ defaults:
     working-directory: qfli_studio_core
 
 jobs:
+  interop-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: qfli_studio_core
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22.14.0'
+      - name: Install pinned receiver harness tools on the hosted runner
+        run: |
+          set -euo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          python3 --version
+          npm install --prefix "$RUNNER_TEMP/core-interop-tools" --no-save --no-package-lock --ignore-scripts --no-audit --no-fund typescript@5.7.3 @types/node@22.13.10 undici-types@6.20.0
+      - name: Verify deterministic generation and receiver provenance
+        run: |
+          set -euo pipefail
+          python3 -B -m unittest discover -s tool/interop/tests/generation -p 'test_*.py' -v
+          python3 -B tool/interop/generate_catalog.py --check
+          python3 -B tool/interop/sync_ohos_receiver.py --sync --consumer-root "$RUNNER_TEMP/core-interop-consumer" --core-ref "$(git rev-parse HEAD)"
+          python3 -B tool/interop/sync_ohos_receiver.py --check --consumer-root "$RUNNER_TEMP/core-interop-consumer" --core-ref "$(git rev-parse HEAD)"
+      - name: Execute production shared receiver behavior tests
+        run: |
+          set -euo pipefail
+          python3 -B tool/interop/run_receiver_harness.py --repo-root "$PWD" --tsc "$RUNNER_TEMP/core-interop-tools/node_modules/typescript/bin/tsc" --type-roots "$RUNNER_TEMP/core-interop-tools/node_modules/@types"
+
   check:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
