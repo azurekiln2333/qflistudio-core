@@ -1,5 +1,12 @@
 # Implement: shared cross-app toolchain contracts
 
+Current authority: Next amendment 4 `bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd`.
+Root read its exact design/implement/review receipt. Align only the two narrower
+artifact-ID validators and run A45 decoded token vectors in Dart and production
+receiver tests. Engine grammar already matches; installed Archive.id is Next's
+boundary. Preserve closed schemas, independent paths and SQL membership.
+The amendment-3 work below remains the implementation foundation.
+
 Status: reviewed plan under existing user implementation authorization. Frozen
 contract `2ceb001003b4185b01544242116bb7fb0d07e1e4`. Root owns Git, PRs,
 workflow edits and merge order. Product validation runs only on GitHub-hosted

@@ -4,7 +4,8 @@
 
 Apply when editing `lib/interop/` toolchain APIs, the shared receiver under
 `interop/ohos/receiver/v1/`, or their hosted generators and adapters. Frozen
-Next contract `2ceb001003b4185b01544242116bb7fb0d07e1e4` governs wire values.
+Next contract `bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd` (amendment 4)
+governs wire values; amendment 3 canonical byte vectors remain unchanged.
 Source/API review and hosted checks do not establish device or release acceptance.
 
 ## Signatures
@@ -29,6 +30,13 @@ Capabilities reject duplicate decoded keys, invalid UTF-8/scalars, NUL and
 fractional/exponent integer fields. Canonical object keys sort by Unicode scalar
 value, recursively; array order is retained. The size ceiling applies to canonical
 UTF-8. Execute the frozen four byte/digest vectors in both implementations.
+
+Engine and artifact IDs require the complete decoded string to contain 1..64
+visible ASCII characters (U+0021..U+007E). Slash, backslash, quote and colon are
+opaque ID characters, never path, URI or shell input. Preserve exact identity,
+duplicate rejection and advertised SQL engine membership. Validate separate
+path/type/command fields with their existing grammars. Next owns Archive.id;
+Core supplies no installed-archive parser.
 
 Request syntax retains numeric lexemes and escaped NUL until trusted correlation
 and semantic validation. Do not reuse capability rejection as the request parser.
@@ -65,6 +73,8 @@ ambiguous external names. Core does not verify installed packages or launch alia
 | Duplicate escaped-equivalent key | Reject before map overwrite |
 | Request semantic NUL or fractional timeout | Preserve parsing, reject after correlation |
 | Unknown capability field or invalid queryModes | Reject whole document |
+| Valid opaque ID with independently invalid artifact path | Reject the path |
+| Trailing LF, space, DEL, non-ASCII or 65-character ID | Reject the whole ID |
 | Prior generation callback | Ignore; do not mutate current session |
 | Cancel result without cleanup | Retain cleanup fence and lane |
 | Cancel or timeout during preparation | Notify control; await I/O quiescence and stage release |

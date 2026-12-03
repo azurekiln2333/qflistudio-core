@@ -1,5 +1,10 @@
 # Design: shared cross-app toolchain contracts
 
+Current authority: Next amendment 4 `bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd`,
+design blob `9ea3fe76c25afe3e007d338c06b15d4dd84892fc`. Artifact IDs join the
+existing engine full decoded visible-ASCII rule; no schema or protocol changes.
+The amendment-3 foundation and canonical vectors below remain in force.
+
 Status: reviewed implementation design. Frozen Next contract:
 `2ceb001003b4185b01544242116bb7fb0d07e1e4`, design blob
 `8117175f49c174d190b340e29d4851a4bc8dba34`. Core read the exact design,
