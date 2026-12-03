@@ -3,7 +3,7 @@
   "name": "cross-app-toolchains",
   "title": "Implement shared cross-app toolchain contracts",
   "description": "Deliver frozen amendment1 Core capability codec, catalog, JSONL caller, shared OHOS receiver and product integration hooks through hosted PR gates.",
-  "status": "planning",
+  "status": "in_progress",
   "dev_type": null,
   "scope": null,
   "package": null,
