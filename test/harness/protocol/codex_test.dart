@@ -60,7 +60,7 @@ void main() {
         'includeTurns': false,
       });
 
-      const prompt = 'Do not expand $(touch x) & keep this exact text';
+      const prompt = r'Do not expand $(touch x) & keep this exact text';
       await opened.sendPrompt(prompt);
       expect(openTransport.calls.last.method, 'turn/start');
       expect(openTransport.calls.last.params, <String, Object?>{

@@ -370,8 +370,8 @@ class _AcpProtocolSession implements ProtocolSession {
 
   static RpcRequestIdMap? _requestIdsFor(ProtocolTransport transport) =>
       transport is ProtocolTransportRequestIds
-          ? (transport as ProtocolTransportRequestIds).requestIds
-          : null;
+      ? (transport as ProtocolTransportRequestIds).requestIds
+      : null;
 
   @override
   ProtocolCapabilities get capabilities => ProtocolCapabilities(

@@ -18,7 +18,6 @@ import 'package:qfli_studio_core/agent_ui/models/agent_conversation_event.dart';
 import 'package:qfli_studio_core/agent_ui/models/agent_session_identity.dart';
 import 'package:qfli_studio_core/harness/cli_tools/cli_tool_catalog.dart';
 import 'package:qfli_studio_core/harness/cli_tools/cli_tool_resolver.dart';
-import 'package:qfli_studio_core/harness/cli_tools/cli_tool_result.dart';
 import 'package:qfli_studio_core/harness/cli_tools/cli_tool_spec.dart';
 import 'package:qfli_studio_core/harness/harness_host.dart';
 import 'package:qfli_studio_core/harness/protocol/protocol_session_pool.dart'
@@ -212,7 +211,11 @@ class CodexAppServerAdapter
         'thread/read result',
       );
       _ensureUsable();
-      _verifyThread(_object(read['thread'], 'Codex thread'), ref.sessionId, ref.cwd);
+      _verifyThread(
+        _object(read['thread'], 'Codex thread'),
+        ref.sessionId,
+        ref.cwd,
+      );
       final resumed = _object(
         await _request(
           transport,
@@ -231,7 +234,9 @@ class CodexAppServerAdapter
         ref.cwd,
       );
       if (resumed['cwd'] != null && resumed['cwd'] != ref.cwd) {
-        throw StateError('Codex resumed thread has a different effective directory.');
+        throw StateError(
+          'Codex resumed thread has a different effective directory.',
+        );
       }
       session.activate();
       return session;
@@ -251,7 +256,9 @@ class CodexAppServerAdapter
     _ensureUsable();
     if (cwd.trim().isEmpty) throw ArgumentError.value(cwd, 'cwd');
     if (arguments.isNotEmpty) {
-      throw ArgumentError('Codex app-server launch arguments are adapter-owned.');
+      throw ArgumentError(
+        'Codex app-server launch arguments are adapter-owned.',
+      );
     }
     await _ensureInitialized();
     final transport = await _startTransport(cwd);
@@ -290,7 +297,8 @@ class CodexAppServerAdapter
       _ensureUsable();
       final thread = _object(response['thread'], 'Codex started thread');
       final ref = _sessionRef(thread);
-      if (ref == null || ref.cwd != cwd ||
+      if (ref == null ||
+          ref.cwd != cwd ||
           (response['cwd'] != null && response['cwd'] != cwd)) {
         throw const FormatException(
           'Codex thread/start did not preserve its exact session directory.',
@@ -301,10 +309,7 @@ class CodexAppServerAdapter
         await _request(
           transport,
           'thread/name/set',
-          params: <String, Object?>{
-            'threadId': ref.sessionId,
-            'name': title,
-          },
+          params: <String, Object?>{'threadId': ref.sessionId, 'name': title},
         );
         _ensureUsable();
       }
@@ -356,7 +361,9 @@ class CodexAppServerAdapter
     try {
       transport = await _transportFactory.start(invocation: invocation);
     } on Object catch (error) {
-      throw StateError('Codex app-server startup failed (${error.runtimeType}).');
+      throw StateError(
+        'Codex app-server startup failed (${error.runtimeType}).',
+      );
     }
     // A child returned after dispose was never registered as a session. Its
     // starter owns this one close; callers receive an error, not the child.
@@ -400,7 +407,8 @@ class CodexAppServerAdapter
     if (id == null || cwd == null || id.length > 4096 || cwd.length > 32768) {
       return null;
     }
-    final title = _nonEmptyString(thread['name']) ??
+    final title =
+        _nonEmptyString(thread['name']) ??
         _nonEmptyString(thread['preview']) ??
         id;
     if (title.length > 256 * 1024) {
@@ -435,7 +443,9 @@ class CodexAppServerAdapter
         ref.sessionId.length > 4096 ||
         ref.cwd.trim().isEmpty ||
         ref.cwd.length > 32768) {
-      throw ArgumentError('Codex session reference does not match this adapter.');
+      throw ArgumentError(
+        'Codex session reference does not match this adapter.',
+      );
     }
   }
 
@@ -491,7 +501,7 @@ class _CodexProtocolSession implements ProtocolSession {
   }) : _adapter = adapter,
        _transport = transport,
        _requestIds = transport is ProtocolTransportRequestIds
-           ? transport.requestIds
+           ? (transport as ProtocolTransportRequestIds).requestIds
            : InMemoryRpcRequestIdMap() {
     _decisionGate = ProtocolRequestDecisionGate(requestIds: _requestIds);
     _events = StreamController<ProtocolEvent>.broadcast(
@@ -614,7 +624,9 @@ class _CodexProtocolSession implements ProtocolSession {
     );
     final rawData = response['data'];
     if (rawData is! List) {
-      throw const FormatException('Codex thread/items/list omitted its data list.');
+      throw const FormatException(
+        'Codex thread/items/list omitted its data list.',
+      );
     }
     if (rawData.length > limit) {
       throw ProtocolHistoryLimitException(limit, rawData.length);
@@ -732,7 +744,9 @@ class _CodexProtocolSession implements ProtocolSession {
         'result': <String, Object?>{
           'answers': <String, Object?>{
             for (final questionId in question.questionIds)
-              questionId: <String, Object?>{'answers': <String>[answer]},
+              questionId: <String, Object?>{
+                'answers': <String>[answer],
+              },
           },
         },
       });
@@ -784,9 +798,12 @@ class _CodexProtocolSession implements ProtocolSession {
       if (event != null) _publishOrBuffer(event);
     } on Object catch (error) {
       _emitError(
-        error is ProtocolReplayOverflowException || error is ProtocolCapabilityException
+        error is ProtocolReplayOverflowException ||
+                error is ProtocolCapabilityException
             ? error
-            : StateError('Codex event projection failed (${error.runtimeType}).'),
+            : StateError(
+                'Codex event projection failed (${error.runtimeType}).',
+              ),
       );
       unawaited(release());
     }
@@ -850,8 +867,8 @@ class _CodexProtocolSession implements ProtocolSession {
         : _boundedString(params['command'], maxOutputChars) ??
               _boundedString(params['reason'], maxOutputChars) ??
               'Command requires approval.';
-    final idSuffix = _boundedString(params['approvalId']) ??
-        wireId.correlationKey;
+    final idSuffix =
+        _boundedString(params['approvalId']) ?? wireId.correlationKey;
     final eventId = _eventId(turnId, '$itemId:approval:$idSuffix');
     final effectiveDecisions = decisions;
     final event = AgentConversationEvent(
@@ -877,25 +894,27 @@ class _CodexProtocolSession implements ProtocolSession {
       decisions: effectiveDecisions,
     );
     _uiRequestByWireKey[wireId.correlationKey] = uiId;
-    _publishOrBuffer(ProtocolEvent(
-      conversationEvent: event,
-      transcriptEvent: TranscriptEvent(
-        id: eventId,
-        role: TranscriptRole.system,
-        text: summary,
-        at: at,
-        requestId: uiId,
-        options: effectiveDecisions,
+    _publishOrBuffer(
+      ProtocolEvent(
         conversationEvent: event,
+        transcriptEvent: TranscriptEvent(
+          id: eventId,
+          role: TranscriptRole.system,
+          text: summary,
+          at: at,
+          requestId: uiId,
+          options: effectiveDecisions,
+          conversationEvent: event,
+        ),
+        command: fileChange ? null : _optionalString(params['command']),
+        permissionRequest: ProtocolPermissionRequest(
+          requestId: uiId,
+          kind: method,
+          displaySummary: summary,
+          decisions: effectiveDecisions,
+        ),
       ),
-      command: fileChange ? null : _optionalString(params['command']),
-      permissionRequest: ProtocolPermissionRequest(
-        requestId: uiId,
-        kind: method,
-        displaySummary: summary,
-        decisions: effectiveDecisions,
-      ),
-    ));
+    );
   }
 
   void _handleQuestion(RpcRequestId wireId, Map<String, Object?> params) {
@@ -917,7 +936,8 @@ class _CodexProtocolSession implements ProtocolSession {
     for (final raw in rawQuestions) {
       if (raw is! Map || raw['isSecret'] != false) continue;
       if (raw['id'] is! String || raw['question'] is! String) continue;
-      if ((raw['id'] as String).isEmpty || (raw['id'] as String).length > 4096) {
+      if ((raw['id'] as String).isEmpty ||
+          (raw['id'] as String).length > 4096) {
         throw StateError('Codex question ID exceeded its configured bound.');
       }
       questions.add(<String, Object?>{
@@ -978,12 +998,16 @@ class _CodexProtocolSession implements ProtocolSession {
       throw StateError('Codex question exceeded its configured bound.');
     }
     final prompt = prompts.join('\n\n');
-    final retainedChars = questionIds.fold<int>(0, (sum, id) => sum + id.length) +
+    final retainedChars =
+        questionIds.fold<int>(0, (sum, id) => sum + id.length) +
         choices.fold<int>(0, (sum, choice) => sum + choice.length);
     if (prompt.length + retainedChars > _maxRetainedChars ||
-        retainedChars + _questions.values.fold<int>(
-          0, (sum, question) => sum + question.retainedChars,
-        ) > _maxRetainedChars) {
+        retainedChars +
+                _questions.values.fold<int>(
+                  0,
+                  (sum, question) => sum + question.retainedChars,
+                ) >
+            _maxRetainedChars) {
       throw StateError('Codex question exceeded its aggregate bound.');
     }
     final uiId = _requestIds.register(wireId);
@@ -1011,23 +1035,25 @@ class _CodexProtocolSession implements ProtocolSession {
       allowOther: allowOther,
     );
     _uiRequestByWireKey[wireId.correlationKey] = uiId;
-    _publishOrBuffer(ProtocolEvent(
-      conversationEvent: event,
-      transcriptEvent: TranscriptEvent(
-        id: eventId,
-        role: TranscriptRole.system,
-        text: prompt,
-        at: at,
-        requestId: uiId,
-        options: displayedChoices,
+    _publishOrBuffer(
+      ProtocolEvent(
         conversationEvent: event,
+        transcriptEvent: TranscriptEvent(
+          id: eventId,
+          role: TranscriptRole.system,
+          text: prompt,
+          at: at,
+          requestId: uiId,
+          options: displayedChoices,
+          conversationEvent: event,
+        ),
+        questionRequest: ProtocolQuestionRequest(
+          requestId: uiId,
+          prompt: prompt,
+          options: displayedChoices,
+        ),
       ),
-      questionRequest: ProtocolQuestionRequest(
-        requestId: uiId,
-        prompt: prompt,
-        options: displayedChoices,
-      ),
-    ));
+    );
   }
 
   ProtocolEvent? _decodeNotification(
@@ -1157,7 +1183,9 @@ class _CodexProtocolSession implements ProtocolSession {
         final turnId = _nonEmptyString(turn['id']);
         if (turnId == null) return null;
         if (turnId.length > 4096) {
-          throw StateError('Codex turn identity exceeded its configured bound.');
+          throw StateError(
+            'Codex turn identity exceeded its configured bound.',
+          );
         }
         _activeTurnId = turnId;
         return _event(
@@ -1175,7 +1203,9 @@ class _CodexProtocolSession implements ProtocolSession {
         final turnId = _nonEmptyString(turn['id']);
         if (turnId == null) return null;
         if (turnId.length > 4096) {
-          throw StateError('Codex turn identity exceeded its configured bound.');
+          throw StateError(
+            'Codex turn identity exceeded its configured bound.',
+          );
         }
         if (_activeTurnId == turnId) _activeTurnId = null;
         for (final uiId in <String>[
@@ -1187,7 +1217,9 @@ class _CodexProtocolSession implements ProtocolSession {
           _forgetRequest(uiId);
         }
         for (final id in <String>{
-          ..._assistantText.keys, ..._reasoningSummary.keys, ..._commandOutput.keys,
+          ..._assistantText.keys,
+          ..._reasoningSummary.keys,
+          ..._commandOutput.keys,
           ..._commands.keys,
         }) {
           if (id.startsWith('codex:${identity.sessionId}:turn:$turnId:item:')) {
@@ -1225,7 +1257,8 @@ class _CodexProtocolSession implements ProtocolSession {
     final itemId = _nonEmptyString(item['id']);
     if (type == null || itemId == null) return null;
     final id = _eventId(turnId, itemId);
-    final at = _milliseconds(completedAtMs) ??
+    final at =
+        _milliseconds(completedAtMs) ??
         _milliseconds(startedAtMs) ??
         _milliseconds(item['completedAtMs']) ??
         _milliseconds(item['startedAtMs']);
@@ -1251,7 +1284,8 @@ class _CodexProtocolSession implements ProtocolSession {
           kind: AgentEventKind.assistant,
           text: text,
           at: at,
-          status: forceStatus ??
+          status:
+              forceStatus ??
               (phase == 'final_answer'
                   ? AgentEventStatus.completed
                   : AgentEventStatus.unknown),
@@ -1277,7 +1311,10 @@ class _CodexProtocolSession implements ProtocolSession {
         final steps = <AgentPlanStep>[
           for (final line in text.split('\n'))
             if (line.trim().isNotEmpty)
-              AgentPlanStep(text: line.trim(), status: AgentEventStatus.unknown),
+              AgentPlanStep(
+                text: line.trim(),
+                status: AgentEventStatus.unknown,
+              ),
         ];
         return _event(
           id: id,
@@ -1291,15 +1328,20 @@ class _CodexProtocolSession implements ProtocolSession {
         );
       case 'commandExecution':
         final command = _boundedString(item['command']) ?? '';
-        final output = _boundedString(item['aggregatedOutput']) ??
-            _commandOutput[id]?.toString() ?? '';
+        final output =
+            _boundedString(item['aggregatedOutput']) ??
+            _commandOutput[id]?.toString() ??
+            '';
         if (forceStatus == AgentEventStatus.running && command.isNotEmpty) {
-          if (_commands.length >= _maxBufferedEvents && !_commands.containsKey(id)) {
+          if (_commands.length >= _maxBufferedEvents &&
+              !_commands.containsKey(id)) {
             throw StateError('Codex active commands exceeded their bound.');
           }
           _retainedOutputChars -= _commands[id]?.length ?? 0;
           if (_retainedOutputChars + command.length > _maxRetainedChars) {
-            throw StateError('Codex active commands exceeded their text bound.');
+            throw StateError(
+              'Codex active commands exceeded their text bound.',
+            );
           }
           _commands[id] = command;
           _retainedOutputChars += command.length;
@@ -1399,8 +1441,8 @@ class _CodexProtocolSession implements ProtocolSession {
     }
     final role = switch (kind) {
       AgentEventKind.user => TranscriptRole.user,
-      AgentEventKind.assistant || AgentEventKind.reasoning =>
-        TranscriptRole.assistant,
+      AgentEventKind.assistant ||
+      AgentEventKind.reasoning => TranscriptRole.assistant,
       AgentEventKind.toolCall ||
       AgentEventKind.toolResult ||
       AgentEventKind.fileChange ||
@@ -1486,7 +1528,8 @@ class _CodexProtocolSession implements ProtocolSession {
       }
       _pendingLiveEvents.add(event);
       _pendingLiveChars += chars;
-      if (_activated && _events.hasListener) scheduleMicrotask(_flushLiveEvents);
+      if (_activated && _events.hasListener)
+        scheduleMicrotask(_flushLiveEvents);
       return;
     }
     _events.add(event);
@@ -1497,7 +1540,9 @@ class _CodexProtocolSession implements ProtocolSession {
     if (_initialized && _activated && !_released) {
       while (_pendingLiveEvents.isNotEmpty && _events.hasListener) {
         final event = _pendingLiveEvents.removeAt(0);
-        _pendingLiveChars -= jsonEncode(event.conversationEvent.toJson()).length;
+        _pendingLiveChars -= jsonEncode(
+          event.conversationEvent.toJson(),
+        ).length;
         _events.add(event);
       }
     }
@@ -1536,7 +1581,9 @@ class _CodexProtocolSession implements ProtocolSession {
 
   StringBuffer _outputBuffer(Map<String, StringBuffer> buffers, String id) {
     if (!buffers.containsKey(id) &&
-        _assistantText.length + _reasoningSummary.length + _commandOutput.length >=
+        _assistantText.length +
+                _reasoningSummary.length +
+                _commandOutput.length >=
             _maxBufferedEvents) {
       throw StateError('Codex active item buffers exceeded their bound.');
     }
@@ -1545,7 +1592,9 @@ class _CodexProtocolSession implements ProtocolSession {
 
   void _forgetOutput(String id) {
     for (final buffers in <Map<String, StringBuffer>>[
-      _assistantText, _reasoningSummary, _commandOutput,
+      _assistantText,
+      _reasoningSummary,
+      _commandOutput,
     ]) {
       _retainedOutputChars -= buffers.remove(id)?.length ?? 0;
     }
@@ -1555,7 +1604,9 @@ class _CodexProtocolSession implements ProtocolSession {
   bool _appendBounded(StringBuffer buffer, String value) {
     if (buffer.length + value.length > maxOutputChars ||
         _retainedOutputChars + value.length > _maxRetainedChars) {
-      _emitError(StateError('Codex item output exceeded its configured bound.'));
+      _emitError(
+        StateError('Codex item output exceeded its configured bound.'),
+      );
       unawaited(release());
       return false;
     }
@@ -1565,7 +1616,9 @@ class _CodexProtocolSession implements ProtocolSession {
   }
 
   void _onTransportError(Object error, StackTrace stack) {
-    _emitError(StateError('Codex app-server transport failed (${error.runtimeType}).'));
+    _emitError(
+      StateError('Codex app-server transport failed (${error.runtimeType}).'),
+    );
     unawaited(release());
   }
 
@@ -1738,38 +1791,72 @@ Future<void> _closeTransport(ProtocolTransport transport) async {
 Map<String, Object?>? _publicPendingMessage(Map value, int maxChars) {
   final method = value['method'];
   if (!const <String>{
-    'item/started', 'item/completed', 'item/agentMessage/delta',
-    'item/reasoning/summaryTextDelta', 'item/commandExecution/outputDelta',
-    'item/fileChange/patchUpdated', 'turn/plan/updated',
-    'turn/started', 'turn/completed', 'serverRequest/resolved',
-    'item/commandExecution/requestApproval', 'item/fileChange/requestApproval',
+    'item/started',
+    'item/completed',
+    'item/agentMessage/delta',
+    'item/reasoning/summaryTextDelta',
+    'item/commandExecution/outputDelta',
+    'item/fileChange/patchUpdated',
+    'turn/plan/updated',
+    'turn/started',
+    'turn/completed',
+    'serverRequest/resolved',
+    'item/commandExecution/requestApproval',
+    'item/fileChange/requestApproval',
     'item/tool/requestUserInput',
-  }.contains(method)) return null;
+  }.contains(method))
+    return null;
   final raw = value['params'];
   if (raw is! Map || raw['threadId'] is! String) return null;
   final fieldsForMethod = switch (method) {
     'item/started' || 'item/completed' => const <String>{
-      'turnId', 'item', 'startedAtMs', 'completedAtMs',
+      'turnId',
+      'item',
+      'startedAtMs',
+      'completedAtMs',
     },
-    'item/agentMessage/delta' || 'item/reasoning/summaryTextDelta' ||
-    'item/commandExecution/outputDelta' => const <String>{'turnId', 'itemId', 'delta'},
-    'item/fileChange/patchUpdated' => const <String>{'turnId', 'itemId', 'changes'},
+    'item/agentMessage/delta' ||
+    'item/reasoning/summaryTextDelta' ||
+    'item/commandExecution/outputDelta' => const <String>{
+      'turnId',
+      'itemId',
+      'delta',
+    },
+    'item/fileChange/patchUpdated' => const <String>{
+      'turnId',
+      'itemId',
+      'changes',
+    },
     'turn/plan/updated' => const <String>{'turnId', 'explanation', 'plan'},
     'turn/started' || 'turn/completed' => const <String>{'turn'},
     'serverRequest/resolved' => const <String>{'requestId'},
     'item/commandExecution/requestApproval' => const <String>{
-      'turnId', 'itemId', 'kind', 'reason', 'command', 'approvalId', 'startedAtMs',
+      'turnId',
+      'itemId',
+      'kind',
+      'reason',
+      'command',
+      'approvalId',
+      'startedAtMs',
     },
     'item/fileChange/requestApproval' => const <String>{
-      'turnId', 'itemId', 'reason', 'startedAtMs',
+      'turnId',
+      'itemId',
+      'reason',
+      'startedAtMs',
     },
-    'item/tool/requestUserInput' => const <String>{'turnId', 'itemId', 'questions'},
+    'item/tool/requestUserInput' => const <String>{
+      'turnId',
+      'itemId',
+      'questions',
+    },
     _ => const <String>{},
   };
   final keys = <String>{'threadId', ...fieldsForMethod};
   var copiedChars = 0;
   Object? copy(Object? input, String key, [int depth = 0]) {
-    if (depth > 6) throw StateError('Codex public payload exceeded its depth bound.');
+    if (depth > 6)
+      throw StateError('Codex public payload exceeded its depth bound.');
     if (input == null || input is bool || input is num) return input;
     if (input is String) {
       copiedChars += input.length;
@@ -1795,14 +1882,20 @@ Map<String, Object?>? _publicPendingMessage(Map value, int maxChars) {
       case 'item':
         final type = input['type'];
         fields = <String>{
-          'id', 'type', 'startedAtMs', 'completedAtMs',
+          'id',
+          'type',
+          'startedAtMs',
+          'completedAtMs',
           ...(switch (type) {
             'userMessage' => const <String>{'content'},
             'agentMessage' => const <String>{'text', 'phase'},
             'reasoning' => const <String>{'summary'},
             'plan' => const <String>{'text'},
             'commandExecution' => const <String>{
-              'command', 'aggregatedOutput', 'status', 'durationMs',
+              'command',
+              'aggregatedOutput',
+              'status',
+              'durationMs',
             },
             'fileChange' => const <String>{'changes', 'status'},
             'functionCallOutput' => const <String>{'name', 'output'},
@@ -1819,7 +1912,13 @@ Map<String, Object?>? _publicPendingMessage(Map value, int maxChars) {
         fields = const <String>{'type', 'text'};
         break;
       case 'turn':
-        fields = const <String>{'id', 'status', 'startedAt', 'completedAt', 'durationMs'};
+        fields = const <String>{
+          'id',
+          'status',
+          'startedAt',
+          'completedAt',
+          'durationMs',
+        };
         break;
       case 'changes':
         fields = const <String>{'path', 'diff'};
@@ -1832,7 +1931,12 @@ Map<String, Object?>? _publicPendingMessage(Map value, int maxChars) {
           return const <String, Object?>{'isSecret': true};
         }
         fields = const <String>{
-          'id', 'header', 'question', 'isOther', 'isSecret', 'options',
+          'id',
+          'header',
+          'question',
+          'isOther',
+          'isSecret',
+          'options',
         };
         break;
       case 'options':
@@ -1843,12 +1947,15 @@ Map<String, Object?>? _publicPendingMessage(Map value, int maxChars) {
     }
     return <String, Object?>{
       for (final field in fields)
-        if (input.containsKey(field)) field: copy(input[field], field, depth + 1),
+        if (input.containsKey(field))
+          field: copy(input[field], field, depth + 1),
     };
   }
+
   return <String, Object?>{
     'method': method,
-    if (value.containsKey('id')) 'id': RpcRequestId.tryParse(value['id'])?.toJsonValue(),
+    if (value.containsKey('id'))
+      'id': RpcRequestId.tryParse(value['id'])?.toJsonValue(),
     'params': <String, Object?>{
       for (final key in keys)
         if (raw.containsKey(key)) key: copy(raw[key], key),
@@ -1861,8 +1968,7 @@ Map<String, Object?> _object(Object? value, String label) {
     throw FormatException('$label must be a JSON object with string keys.');
   }
   return <String, Object?>{
-    for (final entry in value.entries)
-      entry.key as String: entry.value,
+    for (final entry in value.entries) entry.key as String: entry.value,
   };
 }
 
@@ -1938,13 +2044,14 @@ String _functionOutput(Object? value) {
   return parts.join('\n');
 }
 
-AgentEventStatus _codexStatus(Object? value) => switch (_optionalString(value)) {
-  'inProgress' => AgentEventStatus.running,
-  'completed' => AgentEventStatus.completed,
-  'failed' => AgentEventStatus.error,
-  'declined' => AgentEventStatus.cancelled,
-  _ => AgentEventStatus.unknown,
-};
+AgentEventStatus _codexStatus(Object? value) =>
+    switch (_optionalString(value)) {
+      'inProgress' => AgentEventStatus.running,
+      'completed' => AgentEventStatus.completed,
+      'failed' => AgentEventStatus.error,
+      'declined' => AgentEventStatus.cancelled,
+      _ => AgentEventStatus.unknown,
+    };
 
 AgentEventStatus _turnStatus(Object? value) => switch (_optionalString(value)) {
   'inProgress' => AgentEventStatus.running,

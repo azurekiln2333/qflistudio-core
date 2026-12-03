@@ -31,10 +31,11 @@ const String _claudeProtocolSource = 'claude-stream-json';
 const String _verifiedControlVersion = '2.1.332';
 
 /// Reads only session inventory metadata from Claude's local project tree.
-typedef ClaudeSessionInventory = Future<List<LogSessionRef>> Function({
-  required String cwd,
-  required int limit,
-});
+typedef ClaudeSessionInventory =
+    Future<List<LogSessionRef>> Function({
+      required String cwd,
+      required int limit,
+    });
 
 /// Claude's stream-json interface is paired with the version-pinned stdio
 /// control fixture exercised by this adapter's fake-transport tests. Permission
@@ -124,7 +125,9 @@ class ClaudeCodeProtocolAdapter implements AgentProtocolAdapter {
     final inventory = _inventory ?? _defaultInventory;
     final offset = _decodeInventoryCursor(cursor);
     if (offset > 4000) {
-      throw const FormatException('Claude inventory cursor exceeds the bounded inventory.');
+      throw const FormatException(
+        'Claude inventory cursor exceeds the bounded inventory.',
+      );
     }
     final refs = await inventory(cwd: cwd, limit: offset + limit + 1);
     if (offset > refs.length) {
@@ -170,10 +173,7 @@ class ClaudeCodeProtocolAdapter implements AgentProtocolAdapter {
   }) async {
     final root = _sessionRootPath;
     if (root == null || root.trim().isEmpty) return const <LogSessionRef>[];
-    final reader = ClaudeCodeLogReader(
-      providerId: providerId,
-      rootPath: root,
-    );
+    final reader = ClaudeCodeLogReader(providerId: providerId, rootPath: root);
     final refs = await reader.listSessions(maxSessions: limit);
     if (cwd.isEmpty) return refs;
     return refs
@@ -211,7 +211,9 @@ class ClaudeCodeProtocolAdapter implements AgentProtocolAdapter {
   }) async {
     _ensureUsable();
     if (arguments.isNotEmpty) {
-      throw ArgumentError('Claude protocol launch arguments are adapter-owned.');
+      throw ArgumentError(
+        'Claude protocol launch arguments are adapter-owned.',
+      );
     }
     if (cwd.trim().isEmpty) throw ArgumentError.value(cwd, 'cwd');
     await _ensureInitialized();
@@ -239,14 +241,17 @@ class ClaudeCodeProtocolAdapter implements AgentProtocolAdapter {
     _ensureUsable();
     if (cwd.trim().isEmpty) throw ArgumentError.value(cwd, 'cwd');
     final overridePath = _overridePath?.call();
-    final available = await _resolveAvailableVersion(overridePath: overridePath);
+    final available = await _resolveAvailableVersion(
+      overridePath: overridePath,
+    );
     _ensureUsable();
     final launchVersion = available.version!;
     _version = launchVersion;
     _initialized = true;
     _refreshCapabilities();
-    final supportsControlProtocol =
-        _supportsPinnedControlVersion(launchVersion);
+    final supportsControlProtocol = _supportsPinnedControlVersion(
+      launchVersion,
+    );
     final arguments = List<String>.unmodifiable(<String>[
       '--print',
       '--input-format',
@@ -333,8 +338,10 @@ class ClaudeCodeProtocolAdapter implements AgentProtocolAdapter {
     required List<String> arguments,
     required String cwd,
   }) async {
-    if (!invocation.canLaunch || invocation.runInShell ||
-        invocation.id != CliToolId.claude || invocation.workingDirectory != cwd) {
+    if (!invocation.canLaunch ||
+        invocation.runInShell ||
+        invocation.id != CliToolId.claude ||
+        invocation.workingDirectory != cwd) {
       throw StateError('Claude Code protocol launch is unsupported.');
     }
     final path = available.resolvedPath!;
@@ -344,15 +351,22 @@ class ClaudeCodeProtocolAdapter implements AgentProtocolAdapter {
         : arguments;
     final executableMatches = batch
         ? p.windows.isAbsolute(invocation.executable) &&
-            p.windows.basename(invocation.executable).toLowerCase() == 'cmd.exe'
+              p.windows.basename(invocation.executable).toLowerCase() ==
+                  'cmd.exe'
         : invocation.executable == path;
-    if (!executableMatches || expectedArguments == null ||
+    if (!executableMatches ||
+        expectedArguments == null ||
         jsonEncode(invocation.arguments) != jsonEncode(expectedArguments)) {
-      throw StateError('Claude Code executable changed during launch resolution.');
+      throw StateError(
+        'Claude Code executable changed during launch resolution.',
+      );
     }
     final versionArguments = cliToolSpecFor(CliToolId.claude)!.versionArguments;
     final probeArguments = batch
-        ? windowsShellShimInvocation(scriptPath: path, arguments: versionArguments)
+        ? windowsShellShimInvocation(
+            scriptPath: path,
+            arguments: versionArguments,
+          )
         : versionArguments;
     if (probeArguments == null) {
       throw StateError('Claude Code version probe launch is unsupported.');
@@ -370,9 +384,14 @@ class ClaudeCodeProtocolAdapter implements AgentProtocolAdapter {
       );
       _ensureUsable();
       final version = output.output.trim();
-      if (output.exitCode != 0 || output.startFailed || output.timedOut ||
-          output.outputLimitExceeded || version != available.version!.trim()) {
-        throw StateError('Claude Code launch version does not match its probe.');
+      if (output.exitCode != 0 ||
+          output.startFailed ||
+          output.timedOut ||
+          output.outputLimitExceeded ||
+          version != available.version!.trim()) {
+        throw StateError(
+          'Claude Code launch version does not match its probe.',
+        );
       }
     } finally {
       if (_launchVersionProbe == null) {
@@ -388,7 +407,9 @@ class ClaudeCodeProtocolAdapter implements AgentProtocolAdapter {
 
   void _refreshCapabilities() {
     if (_disposed) {
-      _capabilities = const ProtocolCapabilities(values: <ProtocolCapability>{});
+      _capabilities = const ProtocolCapabilities(
+        values: <ProtocolCapability>{},
+      );
       return;
     }
     final values = <ProtocolCapability>{
@@ -397,14 +418,22 @@ class ClaudeCodeProtocolAdapter implements AgentProtocolAdapter {
       ProtocolCapability.sendPrompt,
       if (_sessionRootPath != null || _inventory != null)
         ProtocolCapability.listSessions,
-      if (_sessions.any((session) => session.capabilities.supports(ProtocolCapability.interrupt)))
+      if (_sessions.any(
+        (session) =>
+            session.capabilities.supports(ProtocolCapability.interrupt),
+      ))
         ProtocolCapability.interrupt,
-      if (_sessions.any((session) =>
-          session.capabilities.supports(ProtocolCapability.respondToPermission)))
+      if (_sessions.any(
+        (session) => session.capabilities.supports(
+          ProtocolCapability.respondToPermission,
+        ),
+      ))
         ProtocolCapability.respondToPermission,
     };
-    final hasVerifiedPermissionSession = _sessions.any((session) =>
-        session.capabilities.supports(ProtocolCapability.respondToPermission));
+    final hasVerifiedPermissionSession = _sessions.any(
+      (session) =>
+          session.capabilities.supports(ProtocolCapability.respondToPermission),
+    );
     _capabilities = ProtocolCapabilities(
       values: Set<ProtocolCapability>.unmodifiable(values),
       permissionKinds: hasVerifiedPermissionSession
@@ -423,7 +452,9 @@ class ClaudeCodeProtocolAdapter implements AgentProtocolAdapter {
         !_isClaudeSessionId(session.sessionId) ||
         (sourceKind != _claudeProtocolSource && sourceKind != 'claude-log') ||
         (session.sourceRef != null && session.sourceRef != identitySource)) {
-      throw ArgumentError('Claude session reference does not match this provider.');
+      throw ArgumentError(
+        'Claude session reference does not match this provider.',
+      );
     }
   }
 
@@ -435,7 +466,9 @@ class ClaudeCodeProtocolAdapter implements AgentProtocolAdapter {
     final bytes = List<int>.generate(16, (_) => _random.nextInt(256));
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    final hex = bytes.map((value) => value.toRadixString(16).padLeft(2, '0')).join();
+    final hex = bytes
+        .map((value) => value.toRadixString(16).padLeft(2, '0'))
+        .join();
     return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
   }
 
@@ -453,7 +486,10 @@ class ClaudeCodeProtocolAdapter implements AgentProtocolAdapter {
     StackTrace? firstStack;
     await Future.wait<void>(<Future<void>>[
       for (final session in sessions)
-        Future<void>.sync(session.release).catchError((Object error, StackTrace stack) {
+        Future<void>.sync(session.release).catchError((
+          Object error,
+          StackTrace stack,
+        ) {
           if (firstError == null) {
             firstError = error;
             firstStack = stack;
@@ -477,7 +513,7 @@ class _ClaudeProtocolSession implements ProtocolSession {
        _transport = transport,
        _decisionGate = ProtocolRequestDecisionGate(
          requestIds: transport is ProtocolTransportRequestIds
-             ? transport.requestIds
+             ? (transport as ProtocolTransportRequestIds).requestIds
              : null,
        ) {
     _events = StreamController<ProtocolEvent>.broadcast(
@@ -584,8 +620,8 @@ class _ClaudeProtocolSession implements ProtocolSession {
       const <String, Object?>{'subtype': 'initialize', 'hooks': null},
     ).timeout(initializeTimeout);
     _ensureActive();
-    _permissionControlsVerified = response['commands'] is List &&
-        response['output_style'] is String;
+    _permissionControlsVerified =
+        response['commands'] is List && response['output_style'] is String;
     _initialized = true;
     _finishStartupInitialization();
     _ensureActive();
@@ -625,10 +661,9 @@ class _ClaudeProtocolSession implements ProtocolSession {
       );
     }
     final requestId = RpcRequestId.string('qfli-interrupt-${++_nextControlId}');
-    await _sendControlRequest(
-      requestId,
-      const <String, Object?>{'subtype': 'interrupt'},
-    ).timeout(initializeTimeout);
+    await _sendControlRequest(requestId, const <String, Object?>{
+      'subtype': 'interrupt',
+    }).timeout(initializeTimeout);
   }
 
   @override
@@ -651,10 +686,7 @@ class _ClaudeProtocolSession implements ProtocolSession {
     if (wireId == null) return;
     _pendingPermissions.remove(decision.requestId);
     final result = decision.decision == 'allow'
-        ? <String, Object?>{
-            'behavior': 'allow',
-            'updatedInput': request.input,
-          }
+        ? <String, Object?>{'behavior': 'allow', 'updatedInput': request.input}
         : <String, Object?>{
             'behavior': 'deny',
             'message': decision.text?.trim().isNotEmpty == true
@@ -684,7 +716,9 @@ class _ClaudeProtocolSession implements ProtocolSession {
     _controlReplies[key] = completer;
     // Attach an error handler before writing: a fast child can exit during send.
     final response = completer.future.timeout(initializeTimeout);
-    unawaited(response.then<void>((_) {}, onError: (Object _, StackTrace __) {}));
+    unawaited(
+      response.then<void>((_) {}, onError: (Object _, StackTrace __) {}),
+    );
     try {
       await _transport.send(<String, Object?>{
         'type': 'control_request',
@@ -700,8 +734,10 @@ class _ClaudeProtocolSession implements ProtocolSession {
   void _onFirstEventListener() {
     if (!_events.hasListener) return;
     _hasEventListener = true;
-    while (_startupEvents.isNotEmpty && !_adapter._disposed &&
-        !_released && !_transportEnded) {
+    while (_startupEvents.isNotEmpty &&
+        !_adapter._disposed &&
+        !_released &&
+        !_transportEnded) {
       final buffered = _startupEvents.removeFirst();
       _startupEventBytes -= buffered.byteCount;
       _events.add(buffered.event);
@@ -716,19 +752,25 @@ class _ClaudeProtocolSession implements ProtocolSession {
   void _finishStartupInitialization() {
     if (_adapter._disposed || _released || _transportEnded) return;
     _startupBuffering = false;
-    while (_startupFrames.isNotEmpty && !_adapter._disposed &&
-        !_released && !_transportEnded) {
+    while (_startupFrames.isNotEmpty &&
+        !_adapter._disposed &&
+        !_released &&
+        !_transportEnded) {
       final frame = _startupFrames.removeFirst();
       _startupFrameBytes -= _frameSize(frame);
       _onMessage(frame);
     }
     if (_startupFrames.isEmpty) _startupFrameBytes = 0;
-    if (_adapter._disposed || _released || _transportEnded) _startupFrames.clear();
+    if (_adapter._disposed || _released || _transportEnded)
+      _startupFrames.clear();
   }
 
   void _onMessage(Object? value) {
-    if (_adapter._disposed || _released || _transportEnded ||
-        value is! Map<String, Object?>) return;
+    if (_adapter._disposed ||
+        _released ||
+        _transportEnded ||
+        value is! Map<String, Object?>)
+      return;
     if (value['type'] == 'control_response') {
       _handleControlResponse(value);
       return;
@@ -760,8 +802,11 @@ class _ClaudeProtocolSession implements ProtocolSession {
       final id = RpcRequestId.tryParse(value['request_id']);
       if (id != null) {
         final matches = _pendingPermissions.entries
-            .where((entry) => entry.value.wireId.correlationKey == id.correlationKey)
-            .map((entry) => entry.key).toList(growable: false);
+            .where(
+              (entry) => entry.value.wireId.correlationKey == id.correlationKey,
+            )
+            .map((entry) => entry.key)
+            .toList(growable: false);
         for (final uiId in matches) {
           _pendingPermissions.remove(uiId);
           _decisionGate.consume(
@@ -779,7 +824,10 @@ class _ClaudeProtocolSession implements ProtocolSession {
       final event = _decodeMessage(value);
       if (event != null) _publish(event);
     } on Object catch (_, stack) {
-      _onTransportError(StateError('Invalid Claude stream-json record.'), stack);
+      _onTransportError(
+        StateError('Invalid Claude stream-json record.'),
+        stack,
+      );
     }
   }
 
@@ -810,8 +858,12 @@ class _ClaudeProtocolSession implements ProtocolSession {
   }
 
   void _handlePermissionRequest(Map<String, Object?> frame) {
-    if (_adapter._disposed || _released || _transportEnded || !_permissionControlsVerified ||
-        frame['type'] != 'control_request') return;
+    if (_adapter._disposed ||
+        _released ||
+        _transportEnded ||
+        !_permissionControlsVerified ||
+        frame['type'] != 'control_request')
+      return;
     final wireId = RpcRequestId.tryParse(frame['request_id']);
     final request = frame['request'];
     if (wireId == null || request is! Map<String, Object?>) return;
@@ -831,7 +883,10 @@ class _ClaudeProtocolSession implements ProtocolSession {
       advertisedDecisions: const <String>['allow', 'deny'],
     );
     final title = _firstString(request, const ['title', 'display_name']);
-    final description = _firstString(request, const ['description', 'decision_reason']);
+    final description = _firstString(request, const [
+      'description',
+      'decision_reason',
+    ]);
     final blockedPath = _optionalString(request['blocked_path']);
     final summary = <String>[
       title ?? toolName,
@@ -879,11 +934,13 @@ class _ClaudeProtocolSession implements ProtocolSession {
     final type = frame['type'];
     if (type == 'result') {
       final errors = frame['errors'];
-      final text = _optionalString(frame['result']) ??
+      final text =
+          _optionalString(frame['result']) ??
           (errors is List ? errors.whereType<String>().join('\n') : null);
       if (text == null || text.isEmpty) return null;
       if (frame['is_error'] != true && text == _lastAssistantText) return null;
-      final messageId = _optionalString(frame['uuid']) ?? 'result-${++_nextEventId}';
+      final messageId =
+          _optionalString(frame['uuid']) ?? 'result-${++_nextEventId}';
       return _textEvent(
         id: 'claude-${identity.sessionId}-$messageId',
         kind: AgentEventKind.assistant,
@@ -896,12 +953,14 @@ class _ClaudeProtocolSession implements ProtocolSession {
         summary: 'result',
       );
     }
-    if (type != 'user' && type != 'assistant' && type != 'stream_event') return null;
+    if (type != 'user' && type != 'assistant' && type != 'stream_event')
+      return null;
     if (type == 'stream_event') return _decodeStreamEvent(frame);
     final message = frame['message'];
     final envelope = message is Map<String, Object?> ? message : frame;
     final content = envelope['content'] ?? frame['content'];
-    final messageId = _optionalString(envelope['id']) ??
+    final messageId =
+        _optionalString(envelope['id']) ??
         _optionalString(frame['uuid']) ??
         'message-${++_nextEventId}';
     final at = _timestamp(frame['timestamp'] ?? envelope['timestamp']);
@@ -944,7 +1003,8 @@ class _ClaudeProtocolSession implements ProtocolSession {
     if (raw['type'] == 'message_start') {
       final message = raw['message'];
       _streamMessageId = message is Map<String, Object?>
-          ? _optionalString(message['id']) : null;
+          ? _optionalString(message['id'])
+          : null;
       _streamText.clear();
       return null;
     }
@@ -954,13 +1014,17 @@ class _ClaudeProtocolSession implements ProtocolSession {
     if (raw['type'] == 'content_block_start') {
       final block = raw['content_block'];
       if (block is Map<String, Object?> && block['type'] == 'text') {
-        _streamText[index] = StringBuffer(block['text'] is String ? block['text'] : '');
+        final blockText = block['text'];
+        _streamText[index] = StringBuffer(blockText is String ? blockText : '');
       }
       return null;
     }
     final delta = raw['delta'];
-    if (raw['type'] != 'content_block_delta' || delta is! Map<String, Object?> ||
-        delta['type'] != 'text_delta' || delta['text'] is! String) return null;
+    if (raw['type'] != 'content_block_delta' ||
+        delta is! Map<String, Object?> ||
+        delta['type'] != 'text_delta' ||
+        delta['text'] is! String)
+      return null;
     final buffer = _streamText[index];
     if (buffer == null) return null;
     buffer.write(delta['text']);
@@ -1004,7 +1068,9 @@ class _ClaudeProtocolSession implements ProtocolSession {
       final inputValue = block['input'];
       if (toolName == null || inputValue is! Map) return null;
       final input = _allowlistedMap(inputValue);
-      final command = toolName == 'Bash' ? _optionalString(input['command']) : null;
+      final command = toolName == 'Bash'
+          ? _optionalString(input['command'])
+          : null;
       final summary = _toolSummary(toolName, input, command);
       final event = AgentConversationEvent(
         id: id,
@@ -1089,7 +1155,8 @@ class _ClaudeProtocolSession implements ProtocolSession {
   }
 
   void _publish(ProtocolEvent event) {
-    if (_adapter._disposed || _released || _transportEnded || _events.isClosed) return;
+    if (_adapter._disposed || _released || _transportEnded || _events.isClosed)
+      return;
     if (_hasEventListener) {
       _events.add(event);
       return;
@@ -1116,29 +1183,34 @@ class _ClaudeProtocolSession implements ProtocolSession {
         ? null
         : _pendingPermissions[request.requestId]?.input;
     final transcript = event.transcriptEvent;
-    return utf8.encode(jsonEncode(<String, Object?>{
-      'conversation': event.conversationEvent.toJson(),
-      if (transcript != null)
-        'transcript': <String, Object?>{
-          'role': transcript.role.name,
-          'text': transcript.text,
-          if (transcript.requestId != null) 'requestId': transcript.requestId,
-          'options': transcript.options,
-        },
-      if (event.command != null) 'command': event.command,
-      if (request != null)
-        'permission': <String, Object?>{
-          'kind': request.kind,
-          'summary': request.displaySummary,
-          'decisions': request.decisions,
-          if (permissionInput != null) 'input': permissionInput,
-        },
-      if (event.questionRequest case final question?)
-        'question': <String, Object?>{
-          'prompt': question.prompt,
-          'options': question.options,
-        },
-    })).length;
+    return utf8
+        .encode(
+          jsonEncode(<String, Object?>{
+            'conversation': event.conversationEvent.toJson(),
+            if (transcript != null)
+              'transcript': <String, Object?>{
+                'role': transcript.role.name,
+                'text': transcript.text,
+                if (transcript.requestId != null)
+                  'requestId': transcript.requestId,
+                'options': transcript.options,
+              },
+            if (event.command != null) 'command': event.command,
+            if (request != null)
+              'permission': <String, Object?>{
+                'kind': request.kind,
+                'summary': request.displaySummary,
+                'decisions': request.decisions,
+                if (permissionInput != null) 'input': permissionInput,
+              },
+            if (event.questionRequest case final question?)
+              'question': <String, Object?>{
+                'prompt': question.prompt,
+                'options': question.options,
+              },
+          }),
+        )
+        .length;
   }
 
   void _onTransportError(Object error, StackTrace stack) {
@@ -1199,7 +1271,9 @@ class _ClaudeProtocolSession implements ProtocolSession {
     _pendingPermissions.clear();
     for (final completer in _controlReplies.values) {
       if (!completer.isCompleted) {
-        completer.completeError(StateError('Claude Code session was released.'));
+        completer.completeError(
+          StateError('Claude Code session was released.'),
+        );
       }
     }
     _controlReplies.clear();
@@ -1255,9 +1329,17 @@ int _decodeInventoryCursor(String? cursor) {
   return decoded['offset']! as int;
 }
 
-String _toolSummary(String toolName, Map<String, Object?> input, String? command) {
+String _toolSummary(
+  String toolName,
+  Map<String, Object?> input,
+  String? command,
+) {
   if (command != null) return command;
-  final path = _firstString(input, const ['file_path', 'path', 'notebook_path']);
+  final path = _firstString(input, const [
+    'file_path',
+    'path',
+    'notebook_path',
+  ]);
   return path == null ? toolName : '$toolName · $path';
 }
 
@@ -1295,8 +1377,12 @@ String? _safeContent(Object? value) {
 }
 
 bool _isJsonValue(Object? value) =>
-    value == null || value is String || value is bool || value is num ||
-    value is List || value is Map;
+    value == null ||
+    value is String ||
+    value is bool ||
+    value is num ||
+    value is List ||
+    value is Map;
 
 String? _firstString(Map<String, Object?> source, List<String> keys) {
   for (final key in keys) {

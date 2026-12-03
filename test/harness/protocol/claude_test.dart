@@ -42,7 +42,7 @@ void main() {
         'type': 'control_request', 'request_id': 'qfli-init-1',
         'request': <String, Object?>{'subtype': 'initialize', 'hooks': null},
       });
-      const prompt = 'literal prompt & $(never a command)\nsecond line';
+      const prompt = 'literal prompt & \$(never a command)\nsecond line';
       await session.sendPrompt(prompt);
       expect(invocation.arguments.join(' '), isNot(contains(prompt)));
       expect(harness.transport.sent.last, <String, Object?>{
