@@ -49,7 +49,7 @@ cp "$lock" "$evidence_dir/sdk-lock.json"
 jq -e '
   .schema == 1 and .repository == "ErBWs/ohos-sdk" and
   .releaseId == 380949054 and .toolsVersion == "26.0.0.821" and
-  .apiVersion == "26" and .nodeVersion == "v24.14.1" and
+  .sdkVersion == "26.0.0.105" and .apiVersion == "26" and .nodeVersion == "v24.14.1" and
   .reference.repository == "azurekiln2333/qflistudio-next" and
   .reference.commit == "2ceb001003b4185b01544242116bb7fb0d07e1e4" and
   .reference.setupScriptBlob == "f36d8d0ffeb6bea0e753bf3be164949ad0fa9a4f" and
@@ -69,6 +69,7 @@ jq -e '
 sdk_repository="$(jq -er '.repository' "$lock")"
 release_id="$(jq -er '.releaseId' "$lock")"
 tools_version="$(jq -er '.toolsVersion' "$lock")"
+sdk_version="$(jq -er '.sdkVersion' "$lock")"
 api_version="$(jq -er '.apiVersion' "$lock")"
 node_version="$(jq -er '.nodeVersion' "$lock")"
 
@@ -110,17 +111,18 @@ node="$tools_root/tool/node/bin/node"
 [[ -f "$sdk_metadata" ]] || fail "expected SDK metadata at $sdk_metadata; inspect sdk-archive-layout.txt"
 # Next 2ceb001 setup.sh:75-76 reads these embedded SDK fields. Its release-tag
 # input is the CLI tools version, not proof that data.version has the same value.
+# Hosted run 47150016033/job 144408576996 confirms SDK 26.0.0.105 and API "26".
 # Preserve and print the exact metadata before the strict check can terminate.
 cp "$sdk_metadata" "$evidence_dir/sdk-pkg.json"
 printf 'Embedded SDK metadata before validation (CLI tools release is a separate version):\n'
-jq --arg tools "$tools_version" --arg api "$api_version" '
-  {toolsReleaseVersion: $tools, requiredApiVersion: $api,
+jq --arg tools "$tools_version" --arg sdk "$sdk_version" --arg api "$api_version" '
+  {toolsReleaseVersion: $tools, requiredSdkVersion: $sdk, requiredApiVersion: $api,
    embeddedSdk: {version: .data.version, apiVersion: .data.apiVersion},
    embeddedTypes: {version: (.data.version | type), apiVersion: (.data.apiVersion | type)}}
 ' "$sdk_metadata" | tee "$evidence_dir/sdk-version-check.json"
 [[ -x "$node" ]] || fail "expected bundled Node at $node; inspect sdk-archive-layout.txt"
-jq -e --arg version "$tools_version" --arg api "$api_version" \
-  '.data.version == $version and (.data.apiVersion | tostring) == $api' \
+jq -e --arg version "$sdk_version" --arg api "$api_version" \
+  '.data.version == $version and .data.apiVersion == $api' \
   "$sdk_metadata" >/dev/null || fail 'extracted SDK version/API differs from sdk-lock.json; see sdk-version-check.json'
 [[ "$("$node" --version)" == "$node_version" ]] || fail 'bundled Node version differs from sdk-lock.json'
 cp -R "$fixture" "$project_dir"
@@ -246,8 +248,8 @@ done
 export ohpmBin="$work_dir/no-package-install/ohpm"
 export PATH="$work_dir/no-package-install:$tools_root/tool/node/bin:$tools_root/bin:$PATH"
 
-printf 'Compiling source %s with SDK %s/API%s, Node %s\n' \
-  "$source_commit" "$tools_version" "$api_version" "$node_version"
+printf 'Compiling source %s with tools %s, SDK %s/API%s, Node %s\n' \
+  "$source_commit" "$tools_version" "$sdk_version" "$api_version" "$node_version"
 (
   cd "$project_dir"
   "$node" "$hvigor_js" assembleHap \
@@ -258,18 +260,18 @@ printf 'Compiling source %s with SDK %s/API%s, Node %s\n' \
 hap="$project_dir/entry/build/default/outputs/default/entry-default-unsigned.hap"
 [[ -s "$hap" ]] || fail "assembleHap did not produce the expected unsigned fixture: $hap"
 sha256sum "$hap" | tee "$evidence_dir/hap.sha256"
-jq -n --arg commit "$source_commit" --arg sdk "$tools_version" --arg api "$api_version" \
-  --arg node "$node_version" --arg hap "$hap" \
-  '{sourceCommit: $commit, sdkVersion: $sdk, apiVersion: $api, nodeVersion: $node,
-    hap: $hap, signed: false, deviceExecution: false}' > "$evidence_dir/compile-result.json"
+jq -n --arg commit "$source_commit" --arg tools "$tools_version" --arg sdk "$sdk_version" \
+  --arg api "$api_version" --arg node "$node_version" --arg hap "$hap" \
+  '{sourceCommit: $commit, toolsVersion: $tools, sdkVersion: $sdk, apiVersion: $api,
+    nodeVersion: $node, hap: $hap, signed: false, deviceExecution: false}' > "$evidence_dir/compile-result.json"
 if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
   printf 'hap-path=%s\n' "$hap" >> "$GITHUB_OUTPUT"
 fi
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
   {
     printf '### Production receiver ArkTS compile\n\n'
-    printf -- '- Source: `%s`\n- SDK: `%s` / API `%s`\n- Node: `%s`\n' \
-      "$source_commit" "$tools_version" "$api_version" "$node_version"
+    printf -- '- Source: `%s`\n- Tools release: `%s`\n- SDK: `%s` / API `%s`\n- Node: `%s`\n' \
+      "$source_commit" "$tools_version" "$sdk_version" "$api_version" "$node_version"
     printf -- '- `assembleHap` produced the unsigned compile-only fixture.\n'
     printf -- '- This is not a receiver behavior, device, signing, or release gate.\n'
   } >> "$GITHUB_STEP_SUMMARY"
