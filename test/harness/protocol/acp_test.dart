@@ -15,6 +15,8 @@ import 'protocol_adapter_fakes.dart';
 // c2e6d27765cd1636d6ded46bf51197271621a915, schema/v1/schema.json:
 // AgentCapabilities, SessionCapabilities, RequestPermissionRequest/Response,
 // ContentChunk, ToolCallUpdate, ListSessionsRequest and ResumeSessionRequest.
+// ListSessionsRequest at schema lines 6248-6269 has no required fields; cwd is
+// an optional nullable absolute-directory filter, not a process launch setting.
 const _baseline = <String, Object?>{
   'protocolVersion': 1,
   'agentCapabilities': <String, Object?>{},
@@ -51,6 +53,10 @@ void main() {
         );
         await expectLater(
           h.adapter.listSessions(cwd: '/work'),
+          throwsA(isA<ProtocolCapabilityException>()),
+        );
+        await expectLater(
+          h.adapter.listGlobalSessions(workingDirectory: '/launch'),
           throwsA(isA<ProtocolCapabilityException>()),
         );
         expect(h.factory.transports, hasLength(1));
@@ -135,6 +141,14 @@ void main() {
         ]);
         expect(h.transport.closeCount, 1);
         await expectLater(
+          h.adapter.listGlobalSessions(workingDirectory: '/launch'),
+          throwsA(isA<ProtocolCapabilityException>()),
+        );
+        expect(h.transport.calls.map((call) => call.method), <String>[
+          'initialize',
+        ]);
+        expect(h.transport.closeCount, 1);
+        await expectLater(
           h.adapter.openSession(_ref()),
           throwsA(isA<ProtocolCapabilityException>()),
         );
@@ -162,7 +176,8 @@ void main() {
           ],
           'nextCursor': 'opaque next',
         };
-        final page = await h.adapter.listSessions(
+        final AgentProtocolAdapter legacy = h.adapter;
+        final page = await legacy.listSessions(
           cwd: '/work',
           cursor: 'opaque before',
           limit: 2,
@@ -180,6 +195,7 @@ void main() {
           '/fresh/1/opencode',
           '/fresh/2/opencode',
         ]);
+        expect(h.resolver.invocations.last.workingDirectory, '/work');
         h.listReply = <String, Object?>{
           'sessions': <Object?>[<String, Object?>{}, <String, Object?>{}],
         };
@@ -190,6 +206,136 @@ void main() {
         expect(h.transport.closeCount, 1);
       },
     );
+
+    test(
+      'global list omits cwd and retains mixed-project pages and cursors',
+      () async {
+        final h = _Harness();
+        addTearDown(h.adapter.dispose);
+        await h.adapter.initialize();
+        final GlobalProtocolSessionListingAdapter listing = h.adapter;
+        h.listReply = <String, Object?>{
+          'sessions': <Object?>[
+            <String, Object?>{
+              'sessionId': 'opaque:first/1',
+              'cwd': '/projects/first',
+            },
+            <String, Object?>{
+              'sessionId': 'opaque:second/2',
+              'cwd': '/projects/second',
+            },
+          ],
+          'nextCursor': ' opaque next ',
+        };
+        final first = await listing.listGlobalSessions(
+          workingDirectory: '/launch',
+          limit: 2,
+        );
+        expect(h.transport.calls.last.method, 'session/list');
+        expect(h.transport.calls.last.params, <String, Object?>{});
+        expect(h.resolver.invocations.last.workingDirectory, '/launch');
+        expect(first.sessions.map((ref) => ref.cwd), <String>[
+          '/projects/first',
+          '/projects/second',
+        ]);
+        expect(first.sessions.map((ref) => ref.sessionId), <String>[
+          'opaque:first/1',
+          'opaque:second/2',
+        ]);
+        expect(first.sessions.first.identity, _ref('opaque:first/1').identity);
+        expect(first.sessions.last.identity, _ref('opaque:second/2').identity);
+        expect(first.nextCursor, ' opaque next ');
+        expect(first.hasMore, isTrue);
+        expect(h.transport.closeCount, 1);
+
+        h.listReply = <String, Object?>{
+          'sessions': <Object?>[
+            <String, Object?>{
+              'sessionId': 'opaque:third/3',
+              'cwd': '/projects/third',
+            },
+          ],
+        };
+        final second = await listing.listGlobalSessions(
+          workingDirectory: '/launch',
+          cwd: null,
+          cursor: first.nextCursor,
+          limit: 2,
+        );
+        expect(h.transport.calls.last.params, <String, Object?>{
+          'cursor': ' opaque next ',
+        });
+        expect(h.resolver.invocations.last.workingDirectory, '/launch');
+        expect(second.sessions.single.cwd, '/projects/third');
+        expect(second.sessions.single.sessionId, 'opaque:third/3');
+        expect(second.nextCursor, isNull);
+        expect(second.hasMore, isFalse);
+        expect(h.transport.closeCount, 1);
+
+        h.listReply = <String, Object?>{
+          'sessions': <Object?>[<String, Object?>{}, <String, Object?>{}],
+        };
+        await expectLater(
+          listing.listGlobalSessions(workingDirectory: '/launch', limit: 1),
+          throwsA(isA<AcpSessionPageLimitException>()),
+        );
+        expect(h.transport.calls.last.params, <String, Object?>{});
+        expect(h.transport.closeCount, 1);
+      },
+    );
+
+    test(
+      'global list keeps its filter independent from process launch',
+      () async {
+        final h = _Harness();
+        addTearDown(h.adapter.dispose);
+        await h.adapter.initialize();
+        await h.adapter.listGlobalSessions(
+          workingDirectory: '/launch',
+          cwd: '/filtered project',
+          cursor: ' opaque before ',
+        );
+        expect(h.resolver.invocations.last.workingDirectory, '/launch');
+        expect(h.transport.calls.last.params, <String, Object?>{
+          'cwd': '/filtered project',
+          'cursor': ' opaque before ',
+        });
+        expect(h.transport.closeCount, 1);
+      },
+    );
+
+    test('blank listing directories and bad limits start no child', () async {
+      final h = _Harness();
+      addTearDown(h.adapter.dispose);
+      await h.adapter.initialize();
+      final starts = h.factory.transports.length;
+      final resolutions = h.resolver.invocations.length;
+      for (final blank in <String>['', '   ']) {
+        await expectLater(
+          h.adapter.listGlobalSessions(workingDirectory: blank),
+          throwsArgumentError,
+        );
+        await expectLater(
+          h.adapter.listGlobalSessions(workingDirectory: '/launch', cwd: blank),
+          throwsArgumentError,
+        );
+        await expectLater(
+          h.adapter.listSessions(cwd: blank),
+          throwsArgumentError,
+        );
+      }
+      for (final limit in <int>[0, 201]) {
+        await expectLater(
+          h.adapter.listGlobalSessions(
+            workingDirectory: '/launch',
+            limit: limit,
+          ),
+          throwsRangeError,
+        );
+      }
+      expect(h.factory.transports, hasLength(starts));
+      expect(h.resolver.invocations, hasLength(resolutions));
+    });
 
     test(
       'load replays bounded history, cursor is exclusive and live updates replace IDs',

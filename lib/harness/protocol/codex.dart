@@ -47,7 +47,8 @@ const Set<String> _permissionKinds = <String>{
 };
 
 /// Runs the verified Codex app-server protocol over a supervised child.
-class CodexAppServerAdapter implements AgentProtocolAdapter {
+class CodexAppServerAdapter
+    implements AgentProtocolAdapter, GlobalProtocolSessionListingAdapter {
   CodexAppServerAdapter({
     required CliToolResolver resolver,
     required ProtocolTransportFactory transportFactory,
@@ -108,12 +109,32 @@ class CodexAppServerAdapter implements AgentProtocolAdapter {
     required String cwd,
     String? cursor,
     int limit = 80,
+  }) => listGlobalSessions(
+    workingDirectory: cwd,
+    cwd: cwd,
+    cursor: cursor,
+    limit: limit,
+  );
+
+  /// Launches in [workingDirectory] without implicitly filtering thread cwd.
+  /// A null [cwd] omits the official thread/list cwd filter entirely.
+  @override
+  Future<ProtocolSessionPage> listGlobalSessions({
+    required String workingDirectory,
+    String? cwd,
+    String? cursor,
+    int limit = 80,
   }) async {
     _ensureUsable();
     ProtocolHistoryPage.validateLimit(limit);
-    if (cwd.trim().isEmpty) throw ArgumentError.value(cwd, 'cwd');
+    if (workingDirectory.trim().isEmpty) {
+      throw ArgumentError.value(workingDirectory, 'workingDirectory');
+    }
+    if (cwd != null && cwd.trim().isEmpty) {
+      throw ArgumentError.value(cwd, 'cwd');
+    }
     await _ensureInitialized();
-    final transport = await _startTransport(cwd);
+    final transport = await _startTransport(workingDirectory);
     try {
       _ensureUsable();
       await _initializeTransport(transport);
@@ -123,7 +144,7 @@ class CodexAppServerAdapter implements AgentProtocolAdapter {
           transport,
           'thread/list',
           params: <String, Object?>{
-            'cwd': cwd,
+            if (cwd != null) 'cwd': cwd,
             'limit': limit,
             'sortDirection': 'desc',
             if (cursor != null) 'cursor': cursor,
@@ -143,7 +164,7 @@ class CodexAppServerAdapter implements AgentProtocolAdapter {
       for (final value in rows) {
         final thread = _object(value, 'thread/list row');
         final ref = _sessionRef(thread);
-        if (ref != null && ref.cwd == cwd) sessions.add(ref);
+        if (ref != null && (cwd == null || ref.cwd == cwd)) sessions.add(ref);
       }
       final nextCursor = _optionalString(result['nextCursor']);
       return ProtocolSessionPage(

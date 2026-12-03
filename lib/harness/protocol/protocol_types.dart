@@ -91,6 +91,19 @@ abstract interface class AgentProtocolAdapter {
   Future<void> dispose();
 }
 
+/// Optional global listing; negotiated provider capabilities still apply.
+abstract interface class GlobalProtocolSessionListingAdapter {
+  /// Uses [workingDirectory] only for process launch, never as a cwd filter.
+  /// Omits the provider filter when [cwd] is null. A supplied [cwd] is absolute.
+  /// Empty or whitespace-only directory values are invalid.
+  Future<ProtocolSessionPage> listGlobalSessions({
+    required String workingDirectory,
+    String? cwd,
+    String? cursor,
+    int limit = 80,
+  });
+}
+
 /// One protocol-backed view of a provider session.
 abstract interface class ProtocolSession {
   AgentSessionIdentity get identity;

@@ -29,7 +29,8 @@ class AcpAuthMethodInfo {
   final String type;
 }
 
-class AcpProtocolAdapter implements AgentProtocolAdapter {
+class AcpProtocolAdapter
+    implements AgentProtocolAdapter, GlobalProtocolSessionListingAdapter {
   AcpProtocolAdapter({
     required CliToolResolver resolver,
     required ProtocolTransportFactory transportFactory,
@@ -139,13 +140,32 @@ class AcpProtocolAdapter implements AgentProtocolAdapter {
     required String cwd,
     String? cursor,
     int limit = 80,
+  }) => listGlobalSessions(
+    workingDirectory: cwd,
+    cwd: cwd,
+    cursor: cursor,
+    limit: limit,
+  );
+
+  @override
+  Future<ProtocolSessionPage> listGlobalSessions({
+    required String workingDirectory,
+    String? cwd,
+    String? cursor,
+    int limit = 80,
   }) async {
     _ensureInitialized();
+    if (workingDirectory.trim().isEmpty) {
+      throw ArgumentError.value(workingDirectory, 'workingDirectory');
+    }
+    if (cwd != null && cwd.trim().isEmpty) {
+      throw ArgumentError.value(cwd, 'cwd');
+    }
     ProtocolHistoryPage.validateLimit(limit);
     if (!_capabilities.supports(ProtocolCapability.listSessions)) {
       throw const ProtocolCapabilityException(ProtocolCapability.listSessions);
     }
-    final peer = await _startPeer(cwd: cwd);
+    final peer = await _startPeer(cwd: workingDirectory);
     try {
       // A new child may advertise fewer methods than the bootstrap child.
       if (!peer.capabilities.supports(ProtocolCapability.listSessions)) {
@@ -153,9 +173,11 @@ class AcpProtocolAdapter implements AgentProtocolAdapter {
           ProtocolCapability.listSessions,
         );
       }
+      // The pinned ACP v1 ListSessionsRequest makes cwd an optional absolute
+      // directory filter, independent of the child process working directory.
       final response = _asMap(
         await peer.request('session/list', <String, Object?>{
-          'cwd': cwd,
+          if (cwd != null) 'cwd': cwd,
           if (cursor != null) 'cursor': cursor,
         }),
       );

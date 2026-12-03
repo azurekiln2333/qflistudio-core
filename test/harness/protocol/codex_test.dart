@@ -198,7 +198,9 @@ void main() {
     });
 
     test('dispose during discovery prevents initialization and later launch', () async {
-      for (final operation in <String>['initialize', 'list', 'create', 'open', 'resume']) {
+      for (final operation in <String>[
+        'initialize', 'list', 'global', 'create', 'open', 'resume',
+      ]) {
         final harness = _CodexHarness();
         addTearDown(harness.adapter.dispose);
         final gate = Completer<void>();
@@ -220,7 +222,7 @@ void main() {
     });
 
     test('dispose during invocation resolution starts no late child', () async {
-      for (final operation in <String>['list', 'create', 'open', 'resume']) {
+      for (final operation in <String>['list', 'global', 'create', 'open', 'resume']) {
         final harness = _CodexHarness();
         addTearDown(harness.adapter.dispose);
         await harness.adapter.initialize();
@@ -241,7 +243,7 @@ void main() {
     });
 
     test('dispose closes a delayed factory child exactly once before registration', () async {
-      for (final operation in <String>['list', 'create', 'open', 'resume']) {
+      for (final operation in <String>['list', 'global', 'create', 'open', 'resume']) {
         final harness = _CodexHarness();
         addTearDown(harness.adapter.dispose);
         await harness.adapter.initialize();
@@ -402,6 +404,190 @@ void main() {
       await harness.adapter.dispose();
       expect(harness.factory.transports.map((transport) => transport.closeCalls),
           <int>[1, 1, 1]);
+    });
+
+    test('global listing omits cwd and preserves cross-project pages and IDs', () async {
+      const launchDirectory = '/launch directory';
+      const nextCursor = ' opaque:next/01 ';
+      final harness = _CodexHarness(configure: (transport) {
+        transport.handleRequest = (method, params) {
+          if (method != 'thread/list') {
+            return transport.defaultResponse(method, params);
+          }
+          final cursor = (params as Map)['cursor'];
+          return <String, Object?>{
+            'data': cursor == null
+                ? <Object?>[
+                    <String, Object?>{..._thread('01'), 'cwd': '/project-a'},
+                    <String, Object?>{..._thread('1'), 'cwd': '/project-b'},
+                  ]
+                : <Object?>[
+                    <String, Object?>{
+                      ..._thread('12345678901234567890'), 'cwd': '/project-c',
+                    },
+                  ],
+            'nextCursor': cursor == null ? nextCursor : null,
+          };
+        };
+      });
+      addTearDown(harness.adapter.dispose);
+      final AgentProtocolAdapter adapter = harness.adapter;
+      expect(adapter, isA<GlobalProtocolSessionListingAdapter>());
+      final global = adapter as GlobalProtocolSessionListingAdapter;
+      final first = await global.listGlobalSessions(
+        workingDirectory: launchDirectory, limit: 2,
+      );
+      expect(first.sessions.map((session) => session.cwd),
+          <String>['/project-a', '/project-b']);
+      expect(first.sessions.map((session) => session.sessionId), <String>['01', '1']);
+      for (final session in first.sessions) {
+        expect(session.identity.sessionId, session.sessionId);
+        expect(session.identity.hostId, 'local-host');
+        expect(session.identity.providerId, 'codex');
+        expect(session.identity.sourceKind, 'codex-app-server');
+      }
+      expect(first.sessions.first.identity, isNot(first.sessions.last.identity));
+      expect(first.nextCursor, nextCursor);
+      expect(first.hasMore, isTrue);
+      final second = await global.listGlobalSessions(
+        workingDirectory: launchDirectory, cwd: null,
+        cursor: first.nextCursor, limit: 2,
+      );
+      expect(second.sessions.single.cwd, '/project-c');
+      expect(second.sessions.single.sessionId, '12345678901234567890');
+      expect(second.sessions.single.identity.sessionId, '12345678901234567890');
+      expect(second.nextCursor, isNull);
+      expect(second.hasMore, isFalse);
+      expect(harness.transportFor(0).calls.last.params, <String, Object?>{
+        'limit': 2, 'sortDirection': 'desc',
+      });
+      expect(harness.transportFor(1).calls.last.params, <String, Object?>{
+        'limit': 2, 'sortDirection': 'desc', 'cursor': nextCursor,
+      });
+      for (final invocation in harness.factory.invocations) {
+        expect(invocation.workingDirectory, launchDirectory);
+      }
+      for (final transport in harness.factory.transports) {
+        expect(transport.closed, isTrue);
+        expect(transport.closeCalls, 1);
+      }
+    });
+
+    test('global filter is exact and legacy listing remains filtered', () async {
+      const filter = '/project with spaces ';
+      const cursor = ' cursor/01 ';
+      final harness = _CodexHarness(configure: (transport) {
+        transport.handleRequest = (method, params) {
+          if (method != 'thread/list') {
+            return transport.defaultResponse(method, params);
+          }
+          return <String, Object?>{
+            'data': <Object?>[
+              <String, Object?>{..._thread('01'), 'cwd': filter},
+              <String, Object?>{..._thread('1'), 'cwd': '/other-project'},
+            ],
+            'nextCursor': 'next-filtered',
+          };
+        };
+      });
+      addTearDown(harness.adapter.dispose);
+      final global = await harness.adapter.listGlobalSessions(
+        workingDirectory: '/launch', cwd: filter, cursor: cursor, limit: 2,
+      );
+      final legacy = await harness.adapter.listSessions(
+        cwd: filter, cursor: cursor, limit: 2,
+      );
+      expect(global.sessions.single.cwd, filter);
+      expect(global.sessions.single.sessionId, '01');
+      expect(legacy.sessions.single.identity, global.sessions.single.identity);
+      expect(legacy.nextCursor, 'next-filtered');
+      expect(legacy.hasMore, isTrue);
+      expect(harness.factory.invocations.map((invocation) => invocation.workingDirectory),
+          <String>['/launch', filter]);
+      for (final transport in harness.factory.transports) {
+        expect(transport.calls.last.params, <String, Object?>{
+          'cwd': filter, 'limit': 2, 'sortDirection': 'desc', 'cursor': cursor,
+        });
+        expect(transport.closeCalls, 1);
+      }
+    });
+
+    test('global listing rejects blank directories and filters before I/O', () async {
+      final harness = _CodexHarness();
+      addTearDown(harness.adapter.dispose);
+      for (final blank in <String>['', ' \t\n']) {
+        await expectLater(harness.adapter.listGlobalSessions(
+          workingDirectory: blank,
+        ), throwsArgumentError);
+        await expectLater(harness.adapter.listGlobalSessions(
+          workingDirectory: '/launch', cwd: blank,
+        ), throwsArgumentError);
+        await expectLater(harness.adapter.listSessions(cwd: blank), throwsArgumentError);
+      }
+      for (final limit in <int>[0, 201]) {
+        await expectLater(harness.adapter.listGlobalSessions(
+          workingDirectory: '/launch', limit: limit,
+        ), throwsRangeError);
+      }
+      expect(harness.resolver.resolveCalls, 0);
+      expect(harness.resolver.invocationCalls, 0);
+      expect(harness.factory.transports, isEmpty);
+    });
+
+    test('held global listing rejects after dispose and closes its transport once', () async {
+      final gate = Completer<Object?>();
+      final entered = Completer<void>();
+      final harness = _CodexHarness(configure: (transport) {
+        transport.handleRequest = (method, params) {
+          if (method == 'thread/list') {
+            entered.complete();
+            return gate.future;
+          }
+          return transport.defaultResponse(method, params);
+        };
+      });
+      addTearDown(harness.adapter.dispose);
+      final pending = harness.adapter.listGlobalSessions(workingDirectory: '/launch');
+      final rejected = expectLater(pending, throwsStateError);
+      await entered.future;
+      final transport = harness.transportFor(0);
+      expect(transport.calls.last.params, <String, Object?>{
+        'limit': 80, 'sortDirection': 'desc',
+      });
+      await harness.adapter.dispose();
+      gate.complete(<String, Object?>{
+        'data': <Object?>[
+          <String, Object?>{..._thread('01'), 'cwd': '/different-project'},
+        ],
+        'nextCursor': null,
+      });
+      await rejected;
+      expect(transport.closeCalls, 1);
+      expect(transport.closed, isTrue);
+      await harness.adapter.dispose();
+      expect(transport.closeCalls, 1);
+    });
+
+    test('global listing enforces its page bound without truncation', () async {
+      final harness = _CodexHarness(configure: (transport) {
+        transport.handleRequest = (method, params) {
+          if (method != 'thread/list') {
+            return transport.defaultResponse(method, params);
+          }
+          return <String, Object?>{
+            'data': <Object?>[
+              <String, Object?>{..._thread('01'), 'cwd': '/project-a'},
+              <String, Object?>{..._thread('1'), 'cwd': '/project-b'},
+            ],
+            'nextCursor': 'not-truncated',
+          };
+        };
+      });
+      addTearDown(harness.adapter.dispose);
+      await expectLater(harness.adapter.listGlobalSessions(
+        workingDirectory: '/launch', limit: 1,
+      ), throwsA(isA<ProtocolHistoryLimitException>()));
+      expect(harness.transportFor(0).closeCalls, 1);
     });
 
     test('uses the pinned initialize and pagination schemas', () async {
@@ -966,6 +1152,7 @@ Future<Object?> _startLifecycleOperation(
   return switch (operation) {
     'initialize' => adapter.initialize(),
     'list' => adapter.listSessions(cwd: '/work'),
+    'global' => adapter.listGlobalSessions(workingDirectory: '/launch'),
     'create' => adapter.createSession(cwd: '/work'),
     'open' => adapter.openSession(ref),
     'resume' => adapter.resumeSession(ref),
