@@ -14,6 +14,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../../i18n/herdr_lookup_localizations.dart';
 import '../../remote_control/models/herdr.dart' as herdr;
 import '../../remote_control/models/protocol.dart' as protocol;
 import '../../remote_control/state/remote_controller.dart' show ConnectionPhase;
@@ -288,7 +289,7 @@ class RemoteHarnessHost implements HarnessHost, HarnessDeviceHost {
       final rawId = sessionId.substring('session:'.length);
       final session = _sessionById(rawId);
       if (session == null) {
-        throw StateError('找不到该会话，可能已在电脑上关闭');
+        throw StateError(currentHerdrLookupLocalizations.remoteSessionNotFound);
       }
       final handle = RemoteSessionHandle(
         port: _remote,
@@ -314,7 +315,7 @@ class RemoteHarnessHost implements HarnessHost, HarnessDeviceHost {
       }
       final agent = _agentByPane(paneId);
       if (agent == null) {
-        throw StateError('找不到该 Herdr 面板，可能已关闭');
+        throw StateError(currentHerdrLookupLocalizations.herdrPaneNotFound);
       }
       final handle = RemoteHerdrHandle(
         herdrPort: port,
@@ -339,7 +340,9 @@ class RemoteHarnessHost implements HarnessHost, HarnessDeviceHost {
       }
       final thread = _threadById(threadId);
       if (thread == null) {
-        throw StateError('找不到该 Codex 会话');
+        throw StateError(
+          currentHerdrLookupLocalizations.codexThreadNotInLoadedList,
+        );
       }
       final handle = RemoteCodexThreadHandle(
         codex: port,

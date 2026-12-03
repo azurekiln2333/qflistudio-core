@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 ///
 /// Streaming changes only the final bounded chunk. Settled prefix widgets are
 /// reused verbatim, so their paragraphs do not reshape on every live delta.
-/// Replacements, text-style changes and streaming completion reset the cache.
+/// Text replacements and style changes rebuild the cached chunks.
 class AgentConversationText extends StatefulWidget {
   const AgentConversationText({
     super.key,
@@ -62,19 +62,35 @@ class _AgentConversationTextState extends State<AgentConversationText> {
       final limit = start + _chunkSize;
       // Search only a bounded suffix, not the entire remaining response.
       var end = limit;
+      var endedAtLineBreak = false;
       final searchEnd = (limit + _chunkSize).clamp(0, text.length);
       for (var index = limit - 1; index < searchEnd; index++) {
         if (text.codeUnitAt(index) == 10) {
           end = index + 1;
+          endedAtLineBreak = true;
           break;
         }
       }
       // Leave a final chunk mutable until a later append settles it.
       if (end >= text.length) break;
-      // A hard boundary must not split a UTF-16 surrogate pair.
-      final unit = text.codeUnitAt(end);
-      if (unit >= 0xDC00 && unit <= 0xDFFF) end--;
-      _settled.add(_buildChunk(_settled.length, text.substring(start, end)));
+      // A hard boundary must not split a UTF-16 surrogate pair. A newline
+      // already separates chunks, so leave the complete next character intact.
+      if (!endedAtLineBreak) {
+        final unit = text.codeUnitAt(end);
+        if (unit >= 0xDC00 && unit <= 0xDFFF) end--;
+      }
+      // Text widgets already form separate paragraphs. Consume the boundary
+      // newline instead of adding an empty trailing line to the settled chunk.
+      final newlineLength =
+          endedAtLineBreak && end > start + 1 && text.codeUnitAt(end - 2) == 13
+          ? 2
+          : endedAtLineBreak
+          ? 1
+          : 0;
+      final chunkEnd = end - newlineLength;
+      _settled.add(
+        _buildChunk(_settled.length, text.substring(start, chunkEnd)),
+      );
       start = end;
     }
     _consumed = start;

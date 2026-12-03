@@ -10,6 +10,7 @@ import '../harness/cli_tools/cli_tool_controller.dart';
 import '../harness/cli_tools/cli_tool_resolver.dart'
     show JsonLegacyProviderSource, LocalCliToolResolver;
 import '../harness/cli_tools/cli_tool_store.dart' show JsonCliToolStore;
+import '../i18n/studio_localizations.dart';
 import '../remote_control/remote_computer_page.dart';
 import '../services/account_erasure_service.dart';
 import '../services/app_backup_service.dart';
@@ -479,8 +480,12 @@ class _SettingsPageState extends State<SettingsPage> {
                                   snapshot.data ??
                                       (snapshot.connectionState ==
                                               ConnectionState.done
-                                          ? '暂时无法读取目录'
-                                          : '正在读取…'),
+                                          ? StudioLocalizations.of(
+                                              context,
+                                            ).backupDirectoryPathUnavailable
+                                          : StudioLocalizations.of(
+                                              context,
+                                            ).backupDirectoryPathLoading),
                                 ),
                               ),
                             ),

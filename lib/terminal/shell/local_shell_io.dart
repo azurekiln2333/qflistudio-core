@@ -3,8 +3,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show Locale;
 
 import '../../config/ohos_platform.dart';
+import '../../i18n/studio_localizations.dart';
 import '../../services/process_supervisor.dart';
 import 'command_parser.dart';
 import 'portable_filesystem.dart';
@@ -16,8 +18,13 @@ import 'shell_backend.dart';
 /// Each command is spawned as its own process with the session's working
 /// directory, so `cd` is tracked in Dart instead of relying on a persistent
 /// interactive shell. Output is streamed as it is produced.
-ShellBackend createLocalShell({String? workingDirectory}) =>
-    LocalShellBackend(workingDirectory: workingDirectory);
+ShellBackend createLocalShell({
+  String? workingDirectory,
+  Locale Function()? localeProvider,
+}) => LocalShellBackend(
+  workingDirectory: workingDirectory,
+  localeProvider: localeProvider,
+);
 
 /// Creates the unified in-app sandbox terminal backend used across the app.
 ///
@@ -30,9 +37,13 @@ ShellBackend createSandboxShell({
   String? startDirectory,
   String label = 'Sandbox',
   TerminalCommandDelegate? delegate,
+  Locale Function()? localeProvider,
 }) {
   final desktopShell = localShellAvailable()
-      ? LocalShellBackend(workingDirectory: startDirectory ?? sandboxRoot)
+      ? LocalShellBackend(
+          workingDirectory: startDirectory ?? sandboxRoot,
+          localeProvider: localeProvider,
+        )
       : null;
   final sandbox = SandboxShellBackend(
     sandboxRoot: sandboxRoot,
@@ -146,7 +157,12 @@ List<String> _probeArgs(String binary) => binary == 'powershell.exe'
     : const <String>['-c', 'exit 0'];
 
 class LocalShellBackend extends BaseShellBackend {
-  LocalShellBackend({String? workingDirectory}) {
+  LocalShellBackend({
+    String? workingDirectory,
+    Locale Function()? localeProvider,
+    ProcessSupervisor? processSupervisor,
+  }) : _localeProvider = localeProvider,
+       _processSupervisor = processSupervisor ?? ProcessSupervisor() {
     cwd = workingDirectory ?? homeDirectory ?? Directory.current.path;
   }
 
@@ -154,7 +170,8 @@ class LocalShellBackend extends BaseShellBackend {
       '[Console]::OutputEncoding=[System.Text.Encoding]::UTF8;'
       r'$OutputEncoding=[System.Text.Encoding]::UTF8;';
 
-  final ProcessSupervisor _processSupervisor = ProcessSupervisor();
+  final Locale Function()? _localeProvider;
+  final ProcessSupervisor _processSupervisor;
   ManagedProcess? _process;
 
   /// Completes with the started process, or null when startup failed/was
@@ -271,8 +288,27 @@ QFLI 终端 · $shellLabel
         startPending.complete(null);
         // Report which binary and why, instead of letting a bare
         // "ProcessException: Permission denied" reach the user.
-        emitLine('无法启动 $shell：${error.message}', OutputKind.stderr);
-        emitLine('该平台可能不允许应用执行系统命令，可以改用「沙盒终端」。', OutputKind.system);
+        final labels = StudioLocalizations(
+          StudioLocalizations.resolveLocale(
+            _localeProvider?.call() ?? const Locale('zh', 'CN'),
+          ),
+        );
+        emitLine(
+          labels.isEnglish
+              ? 'Failed to start $shell: ${error.message}'
+              : labels.isTraditionalChinese
+              ? '無法啟動 $shell：${error.message}'
+              : '无法启动 $shell：${error.message}',
+          OutputKind.stderr,
+        );
+        emitLine(
+          labels.isEnglish
+              ? 'Use the sandbox terminal instead.'
+              : labels.isTraditionalChinese
+              ? '可改用「沙盒終端機」。'
+              : '可改用「沙盒终端」。',
+          OutputKind.system,
+        );
         return;
       }
 

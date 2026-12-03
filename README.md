@@ -1,40 +1,66 @@
-# qfli_studio_core
+# QFLIStudio Core
+English | [简体中文](docs/README.zh-CN.md) | [繁體中文](docs/README.zh-TW.md)
 
-Shared Flutter IDE package for QFLIStudioN and the language apps. This Git repository also contains the patched `re_editor` package in `vendor/re_editor`.
+QFLIStudio Core is the shared Flutter editor library for QFLIStudioN and language applications.
 
-Check out this repository alongside `qflistudio` and the language app repositories. Each app references it through a sibling path dependency and resolves its own lockfile.
+## Features
 
-## Vibe Coding acceptance driver
+- Browse and search project files.
+- Save named workspaces and reopen their projects.
+- Browse tutorials and example code.
+- Export and restore project archives.
+- Use Base64, URL conversion, hash digest, and regular expression tools.
+- Choose a light or dark theme, or follow the system theme.
 
-`tool/vibe_e2e.dart` drives `VibeCodingController` headless against the debug
-upstream and writes a JSON report.
+## Used by
 
-```bash
-# Offline self-check of the report model and the scenarios.
-flutter test --no-pub test/vibe_e2e_harness_test.dart test/vibe_e2e_runner_test.dart
+- [QFLIStudioN](https://github.com/azurekiln2333/qflistudio-next)
+- [QFLIScript](https://github.com/azurekiln2333/qflistudio-lua)
+- [QFLIRustCore](https://github.com/azurekiln2333/qflistudio-rust)
+- [QFLIGoShift](https://github.com/azurekiln2333/qflistudio-go)
+- [QFLIJVMX](https://github.com/azurekiln2333/qflistudio-java)
+- [QFLIWebForge](https://github.com/azurekiln2333/qflistudio-web)
+- [QFLIPyFlow](https://github.com/azurekiln2333/qflistudio-python)
+- [QFLIForge](https://github.com/azurekiln2333/qflistudio-cpp)
+- [QFLIDartWing](https://github.com/azurekiln2333/qflistudio-dart)
+- [QFLISQLab](https://github.com/azurekiln2333/qflistudio-sql)
+- [QFLIJson](https://github.com/azurekiln2333/qflistudio-json)
+- [QFLINote](https://github.com/azurekiln2333/qflistudio-note)
 
-# Live scenarios against the debug upstream. The whole file skips when any of
-# the three variables is missing; the driver never opens a credential file.
-flutter test --no-pub test/vibe_live_e2e_test.dart
+## How to use
+
+### For users
+
+Open any linked app and open a project in that app.
+Core runs inside the app you choose.
+Check that app's repository for its supported platforms.
+
+### For integrations
+
+Place this checkout beside a consumer repository. Add the shared package and the editor and terminal overrides:
+
+```yaml
+dependencies:
+  qfli_studio_core:
+    path: ../qflistudio-core
+dependency_overrides:
+  re_editor:
+    path: ../qflistudio-core/vendor/re_editor
+  xterm:
+    path: ../qflistudio-core/vendor/xterm
 ```
 
-The report stores the upstream host, the model name, whether a key was present
-and its length. It never stores the key. Reports default to
-`<scratch>/.artifacts/vibe-e2e/` so prompts and source snippets stay out of every
-Git root.
+## Related projects
 
-`qflistudio/tool/verify_vibe_e2e.dart` is the operator entry: it checks the
-environment, runs the live host above and prints a table. See
-`qflistudio/docs/vibe-acceptance.md` and
-`qflistudio/.trellis/spec/frontend/vibe-e2e.md`.
+- [QFLIStudioN](https://github.com/azurekiln2333/qflistudio-next)
+- [QFLIStudio Git](https://github.com/azurekiln2333/qflistudio-git)
 
-`dart run` alone cannot load this package, because it imports Flutter. That is
-why the live host is a `flutter test` file; `tool/vibe_e2e.dart` stays as the CLI
-for an SDK-side adapter and shares `tool/vibe_e2e_runner.dart` with the test.
+## License
 
-## Tests
+This repository does not specify a license for QFLIStudio Core.
 
-```bash
-flutter analyze --no-pub
-flutter test --no-pub
-```
+The bundled [re_editor](https://github.com/reqable/re-editor) and [xterm.dart](https://github.com/TerminalStudio/xterm.dart) components use MIT licenses.
+Read the [re_editor license](vendor/re_editor/LICENSE) and [xterm.dart license](vendor/xterm/LICENSE).
+[Roboto Mono](https://github.com/googlefonts/robotomono) uses the [SIL Open Font License 1.1](assets/fonts/roboto_mono/OFL.txt).
+
+Developer documentation: [docs/development.md](docs/development.md)

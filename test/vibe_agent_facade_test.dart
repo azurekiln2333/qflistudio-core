@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
+import 'package:qfli_studio_core/chat/composer_state.dart';
 import 'package:qfli_studio_core/services/api_client.dart';
 import 'package:qfli_studio_core/services/studio_profile.dart';
 import 'package:qfli_studio_core/session/agent_session.dart';
@@ -56,6 +57,7 @@ void main() {
     _FakeRelay relay, {
     String? token = 'local-token',
     String Function()? configuredModel,
+    AiEndpoint Function()? endpointProvider,
     Directory? cacheDir,
   }) => VibeAgentRuntime(
     api: ApiClient(transport: relay.client),
@@ -64,6 +66,7 @@ void main() {
     projectRootOf: (_) => project.path,
     languageOf: (_) => 'python',
     configuredModel: configuredModel,
+    endpointProvider: endpointProvider,
     // 不扫开发机 $HOME：结果与耗时不能跟着机器变。
     skillLibraryFactory: (String root, String language) => VibeSkillLibrary(
       projectRoot: root,
@@ -456,6 +459,160 @@ void main() {
     expect(await runtime(_FakeRelay()..modelsFail = true).models(), isEmpty);
   });
 
+  for (final status in [503, 401]) {
+    for (final configured in [false, true]) {
+      test('catalog HTTP $status keeps settings choice=$configured', () async {
+        final relay = _FakeRelay()..modelsStatus = status;
+        final agent = runtime(
+          relay,
+          configuredModel: configured ? () => 'configured-model' : null,
+        );
+        expect(agent.modelDefaultSource, AgentModelDefaultSource.server);
+        final result = await agent.loadModelList();
+        expect(
+          result.status,
+          status == 401
+              ? AgentModelListStatus.signInRequired
+              : AgentModelListStatus.failed,
+        );
+        expect(
+          result.models.map((model) => model.id),
+          configured ? ['configured-model'] : isEmpty,
+        );
+        // Compatibility: catalog failures do not make models() throw.
+        expect(
+          (await agent.models()).map((model) => model.id),
+          configured ? ['configured-model'] : isEmpty,
+        );
+        expect(relay.modelRequests, 2);
+      });
+    }
+
+    test(
+      'HTTP $status preserves the selected model and effort on send',
+      () async {
+        final relay = _FakeRelay()
+          ..modelsStatus = status
+          ..chatReplies.add(_textReply('done'));
+        final agent = runtime(relay, configuredModel: () => 'configured-model');
+        final composer = ComposerState(
+          modelId: 'retained-model',
+          reasoningEffort: 'max',
+        );
+        addTearDown(composer.dispose);
+        final result = await agent.loadModelList();
+        expect(result.models.single.id, 'configured-model');
+        expect(composer.modelId, 'retained-model');
+        expect(composer.reasoningEffort, 'max');
+        final meta = await store.create('p1');
+        final facade = await agent.open('p1', meta.id);
+        await facade.send(
+          'keep the selected model',
+          permission: composer.permission,
+          modelId: composer.modelId,
+          reasoningEffort: composer.reasoningEffort,
+        );
+        await settle(facade);
+        expect(relay.chatBodies.single['model'], 'retained-model');
+        expect(relay.chatBodies.single['reasoning_effort'], 'max');
+      },
+    );
+  }
+
+  test('an empty catalog stays distinct from settings choices', () async {
+    for (final configured in [false, true]) {
+      final result = await runtime(
+        _FakeRelay(),
+        configuredModel: configured ? () => 'configured-model' : null,
+      ).loadModelList();
+      expect(result.status, AgentModelListStatus.empty);
+      expect(
+        result.models.map((model) => model.id),
+        configured ? ['configured-model'] : isEmpty,
+      );
+    }
+  });
+
+  test('signed-out catalog reports sign-in without a request', () async {
+    final relay = _FakeRelay();
+    final agent = runtime(
+      relay,
+      token: null,
+      configuredModel: () => 'configured-model',
+    );
+    final result = await agent.loadModelList();
+    expect(result.status, AgentModelListStatus.signInRequired);
+    expect(result.models, isEmpty);
+    expect(relay.modelRequests, 0);
+    await expectLater(agent.models(), throwsA(isA<AgentLoginRequired>()));
+  });
+
+  test(
+    'direct model settings remain usable without a catalog request',
+    () async {
+      final relay = _FakeRelay();
+      final agent = runtime(
+        relay,
+        configuredModel: () => 'configured-model',
+        endpointProvider: () => const AiEndpoint.direct(
+          baseUrl: 'https://example.com/v1',
+          apiKey: 'test-key',
+          model: 'configured-model',
+        ),
+      );
+      expect(agent.modelDefaultSource, AgentModelDefaultSource.settings);
+      final result = await agent.loadModelList();
+      expect(result.status, AgentModelListStatus.empty);
+      expect(result.models.single.id, 'configured-model');
+      expect((await agent.models()).single.id, 'configured-model');
+      expect(relay.requestCount, 0);
+    },
+  );
+
+  test('relay null selection omits model fields despite settings', () async {
+    final relay = _FakeRelay()..chatReplies.add(_textReply('default'));
+    final agent = runtime(relay, configuredModel: () => 'configured-model');
+    expect(agent.modelDefaultSource, AgentModelDefaultSource.server);
+    final meta = await store.create('p1');
+    final facade = await agent.open('p1', meta.id);
+    await facade.send(
+      'use routing default',
+      permission: AgentPermissionMode.readOnly,
+    );
+    await settle(facade);
+    expect(relay.chatBodies.single.containsKey('model'), isFalse);
+    expect(relay.chatBodies.single.containsKey('reasoning_effort'), isFalse);
+  });
+
+  test(
+    'model listing retries a failure instead of caching the fallback',
+    () async {
+      final relay = _FakeRelay()..modelsStatus = 503;
+      final agent = runtime(relay, configuredModel: () => 'configured-model');
+      expect((await agent.loadModelList()).status, AgentModelListStatus.failed);
+      relay
+        ..modelsStatus = 200
+        ..models = {
+          'object': 'list',
+          'data': [
+            {
+              'id': 'recovered-model',
+              'reasoning_efforts': ['low', 'high'],
+              'context_window': 128000,
+            },
+          ],
+        };
+      final recovered = await agent.loadModelList();
+      expect(recovered.status, AgentModelListStatus.ready);
+      expect(recovered.models.single.id, 'recovered-model');
+      expect(recovered.models.single.reasoningEfforts, ['low', 'high']);
+      expect(recovered.models.single.contextWindowTokens, 128000);
+      expect(relay.modelRequests, 2);
+      expect((await agent.loadModelList()).status, AgentModelListStatus.ready);
+      expect(relay.modelRequests, 2);
+    },
+  );
+
   test('skills lists project skills for the sidebar', () async {
     Directory(
       p.join(project.path, '.qfli', 'skills', 'demo'),
@@ -656,8 +813,129 @@ void main() {
 
     // 新运行时读盘缓存，仍然不请求。
     final second = runtime(relay, cacheDir: cacheDir);
-    expect((await second.models()).map((m) => m.id), ['fast-model']);
+    final cached = await second.loadModelList();
+    expect(cached.status, AgentModelListStatus.ready);
+    expect(cached.models.single.id, 'fast-model');
     expect(relay.modelRequests, 1);
+  });
+
+  test('concurrent same-token cold-cache loads both remain ready', () async {
+    final relay = _FakeRelay()
+      ..models = {
+        'object': 'list',
+        'data': [
+          {'id': 'cold-model', 'object': 'model'},
+        ],
+      };
+    final agent = runtime(
+      relay,
+      cacheDir: Directory(p.join(root.path, 'cold')),
+    );
+
+    final results = await Future.wait([
+      agent.loadModelList(),
+      agent.loadModelList(),
+    ]);
+
+    expect(
+      results.map((result) => result.status),
+      everyElement(AgentModelListStatus.ready),
+    );
+    expect(
+      results.map((result) => result.models.single.id),
+      everyElement('cold-model'),
+    );
+    expect(relay.modelRequests, 2);
+  });
+
+  test('concurrent same-token warm-cache loads both remain ready', () async {
+    final relay = _FakeRelay()
+      ..models = {
+        'object': 'list',
+        'data': [
+          {'id': 'warm-model', 'object': 'model'},
+        ],
+      };
+    final agent = runtime(
+      relay,
+      cacheDir: Directory(p.join(root.path, 'warm')),
+    );
+    expect((await agent.loadModelList()).status, AgentModelListStatus.ready);
+
+    final results = await Future.wait([
+      agent.loadModelList(),
+      agent.loadModelList(),
+    ]);
+
+    expect(
+      results.map((result) => result.status),
+      everyElement(AgentModelListStatus.ready),
+    );
+    expect(
+      results.map((result) => result.models.single.id),
+      everyElement('warm-model'),
+    );
+    expect(relay.modelRequests, 1);
+  });
+  test('a late prior-token catalog cannot overwrite the new cache', () async {
+    var token = 'catalog-token-A';
+    final started = Completer<void>();
+    final release = Completer<void>();
+    var requests = 0;
+    final transport = MockClient.streaming((request, body) async {
+      expect(request.url.path, '/api/ai/models');
+      requests++;
+      final prior =
+          request.headers['authorization'] == 'Bearer catalog-token-A';
+      if (prior) {
+        started.complete();
+        await release.future;
+      }
+      return http.StreamedResponse(
+        Stream.value(
+          utf8.encode(
+            jsonEncode({
+              'object': 'list',
+              'data': [
+                {'id': prior ? 'old-model' : 'new-model'},
+              ],
+            }),
+          ),
+        ),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    });
+    addTearDown(transport.close);
+    final cacheDir = Directory(p.join(root.path, 'model-race-cache'));
+    final AgentRuntime agent = VibeAgentRuntime(
+      api: ApiClient(transport: transport),
+      tokenProvider: () => token,
+      sessions: store,
+      projectRootOf: (_) => project.path,
+      cacheDir: cacheDir,
+    );
+    final prior = agent.loadModelList();
+    await started.future;
+    token = 'catalog-token-B';
+    final current = await agent.loadModelList();
+    expect(current.models.single.id, 'new-model');
+    release.complete();
+    await prior;
+    expect((await agent.loadModelList()).models.single.id, 'new-model');
+    expect(requests, 2);
+    final file = File(p.join(cacheDir.path, 'models_cache.json'));
+    final encoded = await file.readAsString();
+    expect(encoded, contains('new-model'));
+    expect(encoded, isNot(contains('old-model')));
+    expect(encoded, isNot(contains('catalog-token-A')));
+    expect(encoded, isNot(contains('catalog-token-B')));
+    expect(encoded, isNot(contains('Bearer')));
+    final reloaded = runtime(
+      _FakeRelay()..failOnRequest = true,
+      cacheDir: cacheDir,
+    );
+    expect((await reloaded.loadModelList()).models.single.id, 'new-model');
   });
 
   test('send and retryLast ignore duplicate triggers while active', () async {
@@ -745,10 +1023,10 @@ class _FakeRelay {
       final body = await utf8.decoder.bind(bodyStream).join();
       if (request.url.path == '/api/ai/models') {
         modelRequests++;
-        if (modelsFail) {
+        if (modelsFail || modelsStatus != 200) {
           return http.StreamedResponse(
             Stream.value(utf8.encode(jsonEncode({'error': '服务不可用'}))),
-            503,
+            modelsFail ? 503 : modelsStatus,
             headers: {'content-type': 'application/json'},
           );
         }
@@ -784,6 +1062,7 @@ class _FakeRelay {
   final List<Map<String, dynamic>> chatBodies = [];
   Map<String, dynamic>? models;
   bool modelsFail = false;
+  int modelsStatus = 200;
 
   /// 任何请求都直接失败，用来证明某条路径不碰网络。
   bool failOnRequest = false;
