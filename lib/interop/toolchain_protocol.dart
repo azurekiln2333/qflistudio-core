@@ -133,7 +133,9 @@ class ToolchainLease {
     required String abi,
     required String manifestSha256,
   }) {
+    // Matching package names are ASCII, so decoded length equals UTF-8 bytes.
     if (!_packagePattern.hasMatch(packageName) ||
+        packageName.length > 223 ||
         !RegExp(r'^[1-9][0-9]{0,18}$').hasMatch(longVersionCode) ||
         BigInt.parse(longVersionCode) > BigInt.parse('9223372036854775807') ||
         !const {'arm64-v8a', 'x86_64'}.contains(abi) ||
