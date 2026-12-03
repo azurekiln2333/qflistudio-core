@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "products": [
+    {
+      "id": "qflistudio-cpp",
+      "primaryLanguage": "cpp",
+      "androidExtensionId": "com.azurekiln.qfli.cpp.toolchain",
+      "ohosBundleName": "com.azurekiln.qfli.cpp"
+    },
+    {
+      "id": "qflistudio-dart",
+      "primaryLanguage": "dart",
+      "androidExtensionId": "com.azurekiln.qfli.dart.toolchain",
+      "ohosBundleName": "com.azurekiln.qfli.dart"
+    },
+    {
+      "id": "qflistudio-go",
+      "primaryLanguage": "go",
+      "androidExtensionId": "com.azurekiln.qfli.go.toolchain",
+      "ohosBundleName": "com.azurekiln.qfli.go"
+    },
+    {
+      "id": "qflistudio-java",
+      "primaryLanguage": "java",
+      "androidExtensionId": "com.azurekiln.qfli.java.toolchain",
+      "ohosBundleName": "com.azurekiln.qfli.java"
+    },
+    {
+      "id": "qflistudio-json",
+      "primaryLanguage": "json",
+      "androidExtensionId": "com.azurekiln.qfli.json.toolchain",
+      "ohosBundleName": "com.azurekiln.qfli.json"
+    },
+    {
+      "id": "qflistudio-lua",
+      "primaryLanguage": "lua",
+      "androidExtensionId": "com.azurekiln.qfli.script.toolchain",
+      "ohosBundleName": "com.azurekiln.qfli.script"
+    },
+    {
+      "id": "qflistudio-note",
+      "primaryLanguage": "note",
+      "androidExtensionId": "com.azurekiln.qfli.note.toolchain",
+      "ohosBundleName": "com.azurekiln.qfli.note"
+    },
+    {
+      "id": "qflistudio-python",
+      "primaryLanguage": "python",
+      "androidExtensionId": "com.azurekiln.qfli.pyflow.toolchain",
+      "ohosBundleName": "com.azurekiln.qfli.pyflow"
+    },
+    {
+      "id": "qflistudio-rust",
+      "primaryLanguage": "rust",
+      "androidExtensionId": "com.azurekiln.qfli.rust.toolchain",
+      "ohosBundleName": "com.azurekiln.qfli.rust"
+    },
+    {
+      "id": "qflistudio-sql",
+      "primaryLanguage": "sql",
+      "androidExtensionId": "com.azurekiln.qfli.sql.toolchain",
+      "ohosBundleName": "com.azurekiln.qfli.sql"
+    },
+    {
+      "id": "qflistudio-web",
+      "primaryLanguage": "web",
+      "androidExtensionId": "com.azurekiln.qfli.web.toolchain",
+      "ohosBundleName": "com.azurekiln.qfli.web"
+    }
+  ]
+}
