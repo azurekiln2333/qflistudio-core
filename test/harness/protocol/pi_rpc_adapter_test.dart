@@ -222,7 +222,7 @@ void main() {
       addTearDown(harness.adapter.dispose);
       final session = await harness.adapter.createSession(cwd: '/work') as PiRpcSession;
       harness.transport.streaming = true;
-      const prompt = 'Do not expand $(touch x) & echo "user text"\nsecond line';
+      const prompt = 'Do not expand \$(touch x) & echo "user text"\nsecond line';
       await session.sendPrompt(prompt);
       final command = harness.transport.commands.last;
       expect(command['type'], 'prompt');
