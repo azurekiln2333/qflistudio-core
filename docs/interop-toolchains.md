@@ -2,11 +2,32 @@
 
 **Status: committed source APIs. Node behavior receipt available; full Core and genuine ArkTS acceptance pending.**
 
-This guide describes Core source interfaces, not an accepted dependency pin, device execution, signing, or release approval. The source receipts supplied for this handoff are distinct from green acceptance:
+This guide describes Core source interfaces, not an accepted dependency pin, device execution, signing, or release approval.
+
+## Contract authority and source receipts
+
+The current authority is Next revision 1, **amendment 4**, commit `bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd`. The exact contract objects under `.trellis/tasks/12-02-cross-app-toolchains/` are:
+
+| Contract object | Git blob at the frozen Next commit |
+| --- | --- |
+| `design.md`, sections 3, 4.1 and 7 | `9ea3fe76c25afe3e007d338c06b15d4dd84892fc` |
+| `implement.md`, A45 and section 9 | `5c3356c780153bfdceb9601bffd610b63ce3fe75` |
+| `research/amendment4-review-receipt.md` | `27c4f89bedd1c6d46b339a46710f60f7a3716728` |
+
+Amendments 1–3 remain in force, including the amendment-3 canonical bytes and vectors. Amendment 4 clarifies decoded opaque identifiers; it changes no fields, object shapes, schema numbers, protocol versions or enum values. Contract adoption is not implementation acceptance.
+
+### Reviewed receiver source
 
 | Source receipt | Scope |
 | --- | --- |
-| `009fbc3` | Shared OHOS receiver source and adapter-facing contract. |
+| `b8c1de9dd40f3c1bf68f251aae3ace90e34f89f5` | Reviewed shared OHOS receiver, including `ReceiverPreparationControl`, preparation deadlines/cancellation and cleanup ownership. |
+
+### Other source and historical guide receipts
+
+| Source receipt | Scope |
+| --- | --- |
+| `009fbc3c23860780f9383a4c994fa95b3334b6b8` | Historical receiver baseline used by the amendment-4 review; superseded by the reviewed receiver source above. |
+| `080ba8b8494871396beab8b12f0721f74963bbea` | Previously committed snapshot/preparation lifecycle guide; documentation receipt, not a receiver implementation or green check. |
 | `f3fc4a3` | Additive Dart toolchain barrel. |
 | `6bd2bda` | Immutable Android editor-buffer snapshot input. |
 | `0ee1433c33398ac20a8e130f0b26532d1e6fa672` | Optional Android `EditorPage` callback and host-owned UI boundary. |
@@ -55,6 +76,16 @@ final ToolchainActionDescriptor? run = android.action('run');
 Android and OHOS profiles remain isolated. A declared action does not prove installation, signer trust, runtime readiness, or authorization to execute.
 
 `ToolchainProducts` exposes `all`, `byId`, `byAndroidExtensionId`, and `byReceiverBundle`. Its eleven rows contain only `id`, `primaryLanguage`, `androidExtensionId`, and `ohosBundleName`. The catalog supplies no support flags, Ability names, labels, aliases, suffixes, or runnable fallback. It does not expand legacy `InteropTargets` routing.
+
+### Amendment 4 decoded identifier rule
+
+`ActionDescriptor.engine`, delivered artifact descriptor `id`, and installed asset `Archive.id` must be JSON strings whose **entire decoded value** matches `[\x21-\x7e]{1,64}`: 1–64 visible-ASCII characters, U+0021 through U+007E. Decode JSON escapes before counting. Empty values, spaces, controls (including a trailing LF or decoded NUL), DEL, non-ASCII characters and 65-character values are invalid. Do not trim, case-fold, normalize, or require an alphanumeric first character.
+
+Slash, backslash, colon and quote are valid opaque identifier characters, not path, URI or shell syntax. Exact identity lookup and archive references are allowed. JSON `"/"`, `"\/"` and `"\u002f"` denote the same identity; `A` and `a`, or `/` and `%2F`, remain distinct. Preserve required uniqueness and SQL's currently advertised-engine membership checks. A lexically valid token does not authorize an engine. Use separately validated `path`, `assetPath` and `entry` values for filesystem work. All other named grammars, closed schemas and canonical escaping stay unchanged.
+
+Core applies this rule at the Dart and OHOS engine validators, the Dart artifact decoder and the OHOS artifact-grant validator. Whole-value validation must reject a trailing line feed even when a regular-expression end anchor would match before it. Core has **no installed asset `Archive.id` parser**; Next owns that manifest/reference boundary. The receiver's injected `readArchive` inventory port is not such a parser.
+
+A45 requires decoded punctuation/escape equivalence, 64/65-character edges, whole-token control rejection, exact identity and unchanged path/schema/SQL membership checks in GitHub-hosted tests for each implemented boundary. Acceptance requires the immutable implementation revision and its passing hosted receipt. HTTP preview proof, preserved-binary acquisition and canonical ZIP/payload inventory proposals remain unadopted.
 
 ### Shared capability producer (hosted only)
 
