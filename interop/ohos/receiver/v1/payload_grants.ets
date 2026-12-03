@@ -58,7 +58,8 @@ export class ReceiverPayloadGrants {
       return record;
     } catch (error) {
       await this.cleanup(state);
-      throw error;
+      if (error instanceof Error) throw error;
+      throw new Error('grant_publish_failed');
     }
   }
 

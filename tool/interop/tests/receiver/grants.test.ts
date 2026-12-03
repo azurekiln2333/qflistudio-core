@@ -124,6 +124,44 @@ test('input stage lifetime is absent from grant policy and retained output has n
   assert.equal(f.calls.some(call => call === 'runtime' || call === 'input.release'), false);
 });
 
+test('persist rejection waits for owned cleanup and retains Error failures', async () => {
+  const failures: unknown[] = [new Error('persist_failed'), 'persist_failed', null, undefined, 7, { message: 'persist_failed' }];
+  for (const failure of failures) {
+    const f = grantFixture();
+    let finishDelete!: () => void;
+    const deletion = new Promise<void>(resolve => { finishDelete = resolve; });
+    let enteredDelete!: () => void;
+    const deleting = new Promise<void>(resolve => { enteredDelete = resolve; });
+    const ports: ReceiverGrantPorts = {
+      ...f.ports,
+      persist: async () => { f.calls.push('persist'); throw failure; },
+      deleteOwnedData: async record => {
+        f.calls.push(`delete:${record.id}`);
+        enteredDelete();
+        await deletion;
+      },
+    };
+    const grants = new ReceiverPayloadGrants(ports, f.clock.port, sha256);
+    let settled = false;
+    const publication = grants.publish(binding, [artifact]);
+    publication.then(() => { settled = true; }, () => { settled = true; });
+    const rejected = assert.rejects(publication, error => {
+      if (failure instanceof Error) assert.equal(error, failure);
+      else assert.equal(error instanceof Error && error.message === 'grant_publish_failed', true);
+      return true;
+    });
+    await deleting;
+    assert.equal(settled, false);
+    assert.deepEqual(f.calls, ['recover', 'create:10:900010', 'persist', 'revoke:grant-1', 'delete:grant-1']);
+    finishDelete();
+    await rejected;
+    await grants.sweep();
+    assert.equal(f.calls.filter(call => call === 'revoke:grant-1').length, 1);
+    assert.equal(f.calls.filter(call => call === 'delete:grant-1').length, 1);
+    assert.equal(f.clock.callbacks.size, 0);
+  }
+});
+
 test('digest/size/path/count violations fail before creating or persisting a URI', async () => {
   for (const files of [
     [{ ...artifact, path: '../escape' }],

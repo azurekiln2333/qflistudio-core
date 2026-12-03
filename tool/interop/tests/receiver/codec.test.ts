@@ -178,6 +178,30 @@ test('SQL query engine selection remains exact to the advertised engine', () => 
   );
 });
 
+test('SQL statement parameters preserve null/string values and UTF-8 boundaries', () => {
+  const advertised = decodeReceiverCapabilities(JSON.stringify(capabilityDocument()), sha256);
+  const values = [null, '', 'quoted " value', 'é'.repeat(2048), null];
+  const accepted = sqlQueryRequest(advertised, 'sqlite', JSON.stringify({
+    engine: 'sqlite', mode: 'statement', parameters: values,
+  }));
+  assert.deepEqual(accepted.options.get('parameters'), values);
+  assert.deepEqual(sqlQueryRequest(advertised, 'sqlite', JSON.stringify({
+    engine: 'sqlite', mode: 'statement', parameters: Array(256).fill(null),
+  })).options.get('parameters'), Array(256).fill(null));
+});
+
+test('SQL parameters reject other JSON values, oversize strings, counts and script mode', () => {
+  const advertised = decodeReceiverCapabilities(JSON.stringify(capabilityDocument()), sha256);
+  for (const parameters of [[false], [true], [1], [{}], [[]], ['é'.repeat(2048) + 'x'], ['a\u0000b'], Array(257).fill(null)]) {
+    assert.throws(() => sqlQueryRequest(advertised, 'sqlite', JSON.stringify({
+      engine: 'sqlite', mode: 'statement', parameters,
+    })));
+  }
+  assert.throws(() => sqlQueryRequest(advertised, 'sqlite', JSON.stringify({
+    engine: 'sqlite', mode: 'script', parameters: [null, 'value'],
+  })));
+});
+
 function engineDocumentFromEncodedToken(token: string): string {
   const document = JSON.stringify(capabilityDocument());
   const encodedDefault = '"sqlite"';
@@ -185,7 +209,8 @@ function engineDocumentFromEncodedToken(token: string): string {
   return document.replace(encodedDefault, token);
 }
 
-function sqlQueryRequest(capabilities: ReturnType<typeof decodeReceiverCapabilities>, engine: string) {
+function sqlQueryRequest(capabilities: ReturnType<typeof decodeReceiverCapabilities>, engine: string,
+  optionsJson = JSON.stringify({ engine, mode: 'statement' })) {
   const files = '[{"content":"c2VsZWN0IDE=","path":"main.sql"}]';
   const parameters = new Map<string, ReceiverParameterValue>([
     [CALLER_BUNDLE_KEY, STUDIO_BUNDLE], [CALLER_UID_KEY, 10], [CALLER_TOKEN_KEY, 11],
@@ -194,7 +219,7 @@ function sqlQueryRequest(capabilities: ReturnType<typeof decodeReceiverCapabilit
     ['callerBundle', STUDIO_BUNDLE], ['bridgeAction', 'fixture.callback'], ['files', files],
     ['filesDigest', sha256(strictUtf8(files))], ['purpose', 'execute'], ['extensionRevision', '1'],
     ['generation', 1], ['expectedReceiverBundle', 'com.azurekiln.qfli.sql'], ['stdinPresent', false],
-    ['argvJson', '[]'], ['optionsJson', JSON.stringify({ engine, mode: 'statement' })],
+    ['argvJson', '[]'], ['optionsJson', optionsJson],
   ]);
   const correlation = {
     caller: { bundle: STUDIO_BUNDLE, uid: 10, token: 11 },

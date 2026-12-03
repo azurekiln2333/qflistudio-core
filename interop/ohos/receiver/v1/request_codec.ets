@@ -150,9 +150,13 @@ function parseOptions(raw: string, action: ReceiverAction, engine: string, query
       if (mode !== 'statement' || !(parameters instanceof StrictJsonArray) || parameters.items.length > 256) return bad();
       const items: Array<string | null> = [];
       for (const parameter of parameters.items) {
-        if (parameter !== null && typeof parameter !== 'string') return bad();
-        if (typeof parameter === 'string' && strictUtf8(parameter, true).length > 4096) return bad();
-        items.push(parameter);
+        if (parameter === null) {
+          items.push(null);
+        } else {
+          const text = jsonText(parameter);
+          if (strictUtf8(text, true).length > 4096) return bad();
+          items.push(text);
+        }
       }
       result.set('parameters', items);
     }
