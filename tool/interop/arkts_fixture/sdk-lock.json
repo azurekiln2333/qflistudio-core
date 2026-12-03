@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "reference": {
+    "repository": "azurekiln2333/qflistudio-next",
+    "commit": "2ceb001003b4185b01544242116bb7fb0d07e1e4",
+    "setupScriptBlob": "f36d8d0ffeb6bea0e753bf3be164949ad0fa9a4f",
+    "buildScriptBlob": "65b24429be21ca092795686d6eae881a4ff3b9e8"
+  },
+  "repository": "ErBWs/ohos-sdk",
+  "releaseId": 380949054,
+  "toolsVersion": "26.0.0.821",
+  "apiVersion": "26",
+  "nodeVersion": "v24.14.1",
+  "assets": [
+    {
+      "id": 540521089,
+      "name": "ohos-sdk-linux-amd64.tar.gz.aa",
+      "length": 1572864000,
+      "sha256": "4321eb328558169e9531594139910a42b1c88057fb09f852be85ff2487e6adbc"
+    },
+    {
+      "id": 540521084,
+      "name": "ohos-sdk-linux-amd64.tar.gz.ab",
+      "length": 700317187,
+      "sha256": "26e9ae251e761fbc9ec4e7ad780b5b291130e7824af2324167530941e11ad592"
+    },
+    {
+      "id": 540521076,
+      "name": "ohos-sdk-linux-amd64.tar.gz.sha256",
+      "length": 94,
+      "sha256": "5fe2778499e5b6d34c18d19e33c7a9752cc7644ba02de92c2ec2b81ddd95f818"
+    }
+  ],
+  "bundledPackages": [
+    { "name": "@ohos/hvigor", "version": "6.26.4", "entry": "bin/hvigor.js" },
+    { "name": "@ohos/hvigor-ohos-plugin", "version": "6.26.4", "entry": "index.js" }
+  ]
+}

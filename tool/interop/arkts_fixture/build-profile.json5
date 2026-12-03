@@ -1,0 +1,26 @@
+{
+  "app": {
+    "signingConfigs": [],
+    "products": [
+      {
+        "name": "default",
+        "runtimeOS": "HarmonyOS",
+        "compatibleSdkVersion": 26,
+        "compileSdkVersion": 26,
+        "targetSdkVersion": 26
+      }
+    ],
+    "buildModeSet": [
+      { "name": "debug" }
+    ]
+  },
+  "modules": [
+    {
+      "name": "entry",
+      "srcPath": "./entry",
+      "targets": [
+        { "name": "default", "applyToProducts": ["default"] }
+      ]
+    }
+  ]
+}
