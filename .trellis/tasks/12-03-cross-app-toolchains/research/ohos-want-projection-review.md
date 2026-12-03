@@ -78,14 +78,46 @@ Docs line 44 also lists the following system-assigned parameters. The inspected 
 
 The string/integer discrepancy is real at the **source-contract** level: docs line 44 says caller PID/token are strings; utility 61–69 writes native integers. This review has not proved the native-to-ArkTS conversion for the selected device/SDK. Keep the existing token string/integer normalization and reject invalid/boolean/fractional/out-of-range identities. PID is ignored metadata and must not be added to `SystemCaller` or promoted to an authentication fallback.
 
+## Proposed six-key input representation contract
+
+This table closes the proposed input contract for the **six exact local metadata keys only**. It does not change current Core decoding or approve an SDK/route. The native column describes writes in the pinned utility, not values observed in ArkTS. The docs column describes the independently pinned API document, not a native-to-ArkTS conversion receipt. Neither the independent base key-string pin nor the docs pin establishes a jointly built SDK/runtime/device.
+
+The following are research predicates, not new exported types or Want parameters:
+
+- **I32**: a primitive `number`, finite and integral, in `-2147483648..2147483647` inclusive. Numeric negative zero counts as zero. Reject fractions, `NaN`, infinities and overflow. This proposed range follows native `int32_t` storage width only; it is not an observed ArkTS range or an identity-policy extension. Do not infer nonnegative metadata, a smaller maximum clone count or a PID-liveness requirement.
+- **D32**: a primitive `string` equal to `0` or matching the complete ASCII decimal grammar `-?[1-9][0-9]{0,9}`, with its signed base-10 value in `-2147483648..2147483647` inclusive. Reject empty strings, a plus sign, negative zero, leading zeroes, whitespace, fractional/exponent notation, non-ASCII digits and overflow. This is a proposed PID-string grammar and native-width range; docs line 44 specifies `string` but supplies neither. Do not use permissive numeric coercion or `parseInt` prefix acceptance.
+- **T**: any primitive `string`, including empty, with length zero or greater and no added per-field maximum or character grammar. The pins supply no string-length, nonempty or identifier-pattern rule for these ignored fields. This proposal deliberately adds none; it does not assert that native producers emit every ArkTS string. Do not trim, normalize, parse or copy the value into protocol input. Existing protocol validation and delivery/snapshot limits remain independent.
+
+| Exact stripped key | Pinned native write type | Pinned docs type | Proposed raw ArkTS input when present |
+| --- | --- | --- | --- |
+| `ohos.aafwk.param.callerPid` | `int32_t`; utility 63, 68–69 | `string`; docs 44 | **I32 in candidate N**, or **D32 in candidate S**; these are mutually exclusive review alternatives, not an automatically accepted union |
+| `ohos.aafwk.param.callerAbilityName` | String, possibly empty; utility 92, 98–99, 321–325 | `string`; docs 44 | **T** in either candidate |
+| `ohos.param.callerAppCloneIndex` | `int32_t`, including the zero fallback; utility 93, 100, 327–331 | `number`; docs 44 | **I32** in either candidate; decimal strings are not admitted |
+| `ohos.aafwk.param.callerAppId` | String; utility 101, 104–117 | `string`; docs 44 | **T** in either candidate |
+| `ohos.aafwk.param.callerAppIdentifier` | String; utility 101, 104–117 | `string`; docs 44 | **T** in either candidate |
+| `ohos.aafwk.param.callerNativeName` | String; utility 75–90 | `string`; docs 44 | **T** in either candidate |
+
+Every key is optional: absence needs no replacement or default. When present, its value must satisfy its selected predicate before it is discarded. Reject `null`, `undefined`, booleans, arrays, objects, boxed primitives, functions, symbols and bigints for all six keys. Also reject any other value outside that key's predicate; never stringify or silently drop an unsupported representation. I32/D32 apply only to discarded metadata: they must not replace the trio's existing nonnegative signed-int32 normalization or nonzero-token requirement.
+
+### SDK/route binding remains an adoption gate
+
+| Review-only candidate | PID representation | Other five representations | SDK/route evidence status |
+| --- | --- | --- | --- |
+| N | I32 only | As specified above | No selected SDK/API or delivered-ArkTS receipt in these pins; native integer writes alone do not select N |
+| S | D32 only | As specified above | No selected SDK/API or delivered-ArkTS receipt in these pins; the documented PID string alone does not select S |
+
+Both candidates concern the **same proposed ordinary local, non-as-caller Ability-delivery boundary** already scoped above. They add no route. Before adoption, Core/Next must bind exactly one candidate to the installed adapter's immutable source revision, exact SDK/API build and selected delivery entrypoint, with actual cold/warm delivered-key/type evidence for that entrypoint. The `ability_manager_service.cpp` callsites are native control-flow receipts, not proof of those ArkTS representations. Record any runtime/base/SDK pairing only with its own manifest receipt; none is supplied here. The installed adapter selects the profile, never the incoming Want, and no numeric/string fallback or representation auto-detection is proposed.
+
+This six-key table admits neither `callerRequestCode` nor the four documentation-only candidates, removed keys or DMS keys. Their separate review status is unchanged. It also does not prove OS provenance: fields can survive branches without being overwritten. Read the authentication trio from the original Ability-delivered system Want, retain current normalization and correlation, and require the existing OS-injection provenance evidence independently. A projected fixture or a caller-supplied map cannot establish that evidence. Do not use any of the six fields to repair missing/invalid identity. Authenticate/correlate before reporting a representation error: an untrusted caller remains silent; an authenticated unsupported representation fails as correlated `bad_request` before staging or runtime work.
+
 ## Additive projection proposal for Core/Next review
 
 1. Add a platform-boundary helper for the actual Ability-delivered local Want. Keep existing portable receiver entrypoints and protocol schemas. Its reviewed runtime profile pins the SDK, local delivery route and exact metadata-key set above. Cross-device/as-caller/Anco/DMS routes are not implicitly admitted by this helper.
 2. Read the authentication trio directly from the received system Want. Apply current normalization and Studio/session correlation; never replace it with application `callerBundle`, PID, app ID, clone index, a project field or caller-supplied metadata. Untrusted identity remains silent before staging, runtime work or callbacks.
-3. Enumerate every own raw parameter key once. Keep the trio in the projected map because current `identity.ets` consumes it. Copy protocol keys unchanged, preserving their types and values. Strip/ignore only exact keys from the reviewed optional metadata set; never consume their values as application inputs or policy. Unexpected representations of an admitted metadata field fail the authenticated projection rather than gaining a new coercion rule.
+3. Enumerate every own raw parameter key once. Keep the trio in the projected map because current `identity.ets` consumes it. Copy protocol keys unchanged, preserving their types and values. For each of the six exact metadata keys, require the selected predicate in the proposed representation table, then strip/ignore the value; never consume it as application input or policy. An unsupported representation fails the authenticated projection rather than gaining a coercion rule or being discarded without validation.
 4. Every remaining key is an unknown protocol input and must still fail. The helper may retain representable unknowns for the existing `request_codec.ets:194` rejection, or report the equivalent correlated `bad_request` when a value cannot fit the portable type. It must not build a protocol-key-only map that silently drops unknowns, and must not exempt keys by `ohos.*`, `component.*` or any prefix.
 5. Pass the immutable projected map, original reviewed URI/flags/type and existing correlation to the shared receiver. This minimal compatibility shape needs no new public Want key, protocol revision, caller-selected runtime profile or broad object type. Keep metadata matching and protocol rejection in separate tables/functions so later additions receive source/SDK review.
-6. Include the six extra local caller metadata key names in the initial proposed profile, solely so the adapter can strip/ignore them before closed protocol decoding. Their values are never trusted. `callerRequestCode` and the four documentation-only keys require explicit profile approval for the selected route; do not call them verified utility injections. Unsupported keys remain rejected until that review completes.
+6. Include only the six extra local caller metadata key names in the initial proposed strip profile, with the exact predicates and unresolved SDK/route binding above. Their values are never trusted. `callerRequestCode` and the four documentation-only keys require separate explicit profile approval for the selected route; do not call them verified utility injections. Unsupported keys remain rejected until that review completes.
 
 These are proposed internal adapter semantics only. The current raw-map entrypoint remains closed. The platform profile is selected by installed application code, not by a parameter in the incoming Want.
 
@@ -95,17 +127,23 @@ At docs commit `f41b9345badd47c7ab0c263344cd7f4b5a549afb`, the English file stat
 
 This projection runs **after delivery** and cannot repair an IPC size failure. It cannot justify transmitting a 256 KiB snapshot inline, silently dropping source bytes, or shrinking the agreed snapshot allowance. Core's `request_codec.ets:12–13` retains `MAX_INPUT_BYTES=262144` and `MAX_INPUT_FILES=64`. Root/Next must resolve transport framing and overhead against the selected SDK separately. This report changes neither transport nor those budgets.
 
-## Proposed hosted acceptance, not executed
+## Proposed Core hosted checks, not executed
 
-- A valid correlated local request plus each approved metadata key still decodes; cover conditional absence and the complete normal-ability metadata set.
-- Exercise token decimal-string and integer representations, preserving existing int32 validation. Exercise both documented/native PID representations as ignored metadata. Reject invalid admitted metadata types according to the reviewed profile.
-- Spoofed/missing trio, wrong bundle, session/token/generation mismatch and a supplied app ID/PID/clone index cannot authenticate. Untrusted callers remain silent.
-- Unknown ordinary keys and unknown `ohos.*`/`component.*` keys still reject. Unknown object/function-shaped inputs cannot disappear during scalar projection.
+These are proposed helper checks after owner adoption, not additional acceptance requirements for the current frozen Core implementation.
+
+- A valid correlated local request plus each of the six metadata keys still decodes under its explicitly selected candidate; cover absence and the complete normal-ability metadata set. Every retained trio/protocol value remains unchanged.
+- Exercise existing token decimal-string/integer normalization independently of PID. For candidate N, PID accepts numeric `-2147483648`, zero and `2147483647` and rejects strings. For candidate S, PID accepts strings `-2147483648`, `0` and `2147483647` and rejects numbers, empty strings, `01`, `+1`, `-0`, whitespace, fractional/exponent notation, non-ASCII digits and overflow. Never retry a failed candidate as the other candidate.
+- Clone index accepts numeric `-2147483648`, zero and `2147483647` in either candidate and rejects strings. I32 rejects fractions, `NaN`, infinities and values below/above its bounds. All four T fields accept empty and nonempty primitive strings and reject nonstrings; cover every six-key row with `null`, `undefined`, boolean, array, object and boxed-primitive failures. Unsupported function/symbol/bigint values cannot vanish during projection.
+- Spoofed/missing trio, wrong bundle, session/token/generation mismatch and a supplied app ID/PID/clone index cannot authenticate. Invalid metadata does not change silent handling of untrusted callers; authenticated representation failures return correlated `bad_request` without staging or runtime work.
+- Unknown ordinary keys and unknown `ohos.*`/`component.*` keys still reject. The unapproved documentation-only, request-code and DMS keys remain unknown. Unknown object/function-shaped inputs cannot disappear during scalar projection.
 - Metadata cannot modify argv/options, URI/flags, callback route, cancellation binding, snapshot size, session generation or runtime profile. Preserve original protocol values and the independent finite-input checks.
-- Use real cold and warm local Ability delivery to record actual parameter names/types under the exact SDK/runtime. A fixture proves helper behavior, not platform provenance or native-to-ArkTS representation.
+
+## Separate consumer/device adoption evidence, not executed
+
+Use real cold and warm local Ability delivery at the exact selected SDK/API, adapter revision and entrypoint to record parameter names, raw ArkTS types and representative values. Bind the reviewed candidate to those receipts and establish local OS-injection provenance separately. These remain consumer/device gates, distinct from Core hosted fixture acceptance. A fixture proves helper behavior, not platform provenance, native-to-ArkTS conversion, a runtime/base/SDK pairing or device execution.
 
 ## Handoff
 
-Required before production edits: Core/Next review of the exact metadata profile and helper boundary; separate root/Next transport decision; exact implementation pin and hosted behavior checks; platform evidence for local OS provenance and represented types. No proposed change is adopted by this report.
+Adoption requires Core/Next approval of the exact six-key predicate table, one SDK/route representation binding and the helper boundary. A separate root/Next decision still owns transport. Any implementation must carry its own exact source pin and hosted behavior checks; consumer/device receipts must separately establish delivered representations and local OS provenance. No proposed change is adopted by this report.
 
 All repository/source inspection was read-only. The only workspace write authorized for this task is this research document. No peer production files, Git state, artifacts or running product processes were changed.
