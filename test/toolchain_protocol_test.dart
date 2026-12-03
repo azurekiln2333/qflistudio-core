@@ -50,11 +50,7 @@ ToolchainJsonlDecoder _decoder(ToolchainLease lease) => ToolchainJsonlDecoder(
   limits: ToolchainProtocolLimits(),
 );
 
-String _eventSource(
-  int seq,
-  String event,
-  Map<String, Object?> fields,
-) {
+String _eventSource(int seq, String event, Map<String, Object?> fields) {
   final envelope = {
     'protocol': kToolchainProtocol,
     'sessionId': _session,
@@ -79,10 +75,7 @@ String _unicodeJsonString(String value) {
 }
 
 String _replacePackage(String source, String encodedPackage) =>
-    source.replaceFirst(
-      '"packageName":"a.b"',
-      '"packageName":$encodedPackage',
-    );
+    source.replaceFirst('"packageName":"a.b"', '"packageName":$encodedPackage');
 
 Matcher _failure([String code = ToolchainErrorCode.protocolError]) => throwsA(
   isA<ToolchainProtocolException>().having((error) => error.code, 'code', code),
@@ -108,10 +101,7 @@ void main() {
         expect((event as ToolchainAcceptedEvent).lease, lease);
         decoder.add(
           utf8.encode(
-            _eventSource(2, 'done', {
-              'exitCode': 0,
-              'outputTruncated': false,
-            }),
+            _eventSource(2, 'done', {'exitCode': 0, 'outputTruncated': false}),
           ),
         );
         decoder.finish(processExitCode: 0, supervisorConfirmedStop: true);
@@ -175,9 +165,9 @@ void main() {
       for (final packageName in packages) {
         final lease = _lease(packageName);
         final envelope = _decodeRequest(jsonEncode(_request(packageName)));
-        final event = _decoder(lease)
-            .add(_accepted(envelope.lease.toJson()))
-            .single;
+        final event = _decoder(
+          lease,
+        ).add(_accepted(envelope.lease.toJson())).single;
         expect(
           (event as ToolchainAcceptedEvent).lease.packageName,
           packageName,
@@ -363,10 +353,9 @@ void main() {
     test('duplicate decoded lease keys reject before request correlation', () {
       for (final key in ['"packageName"', r'"\u0070ackageName"']) {
         final member = '"packageName":"a.b",$key:"a.b"';
-        final request = jsonEncode(_request('a.b')).replaceFirst(
-          '"packageName":"a.b"',
-          member,
-        );
+        final request = jsonEncode(
+          _request('a.b'),
+        ).replaceFirst('"packageName":"a.b"', member);
         expect(() => _decodeRequest(request), throwsFormatException);
         final accepted = _eventSource(1, 'accepted', {
           'lease': _leaseJson('a.b'),
@@ -430,9 +419,9 @@ void main() {
         limits: ToolchainProtocolLimits(),
         stdinLength: 0,
       );
-      final event = _decoder(envelope.lease)
-          .add(_accepted(envelope.lease.toJson()))
-          .single;
+      final event = _decoder(
+        envelope.lease,
+      ).add(_accepted(envelope.lease.toJson())).single;
       expect((event as ToolchainAcceptedEvent).lease, _lease(packageName));
       // Installed identity and capability checks authorize work, not syntax.
     });
@@ -452,10 +441,8 @@ void main() {
         expect(decoder.accepted, isFalse);
         expect(decoder.terminal, isNull);
         expect(
-          () => decoder.finish(
-            processExitCode: 0,
-            supervisorConfirmedStop: true,
-          ),
+          () =>
+              decoder.finish(processExitCode: 0, supervisorConfirmedStop: true),
           _failure(),
         );
       }
@@ -482,16 +469,18 @@ void main() {
           ),
           _failure(code),
         );
-        final event = decoder.add(
-          utf8.encode(
-            _eventSource(2, 'error', {
-              'code': code,
-              'text': 'Invalid request semantics',
-              'exitCode': 1,
-              'outputTruncated': false,
-            }),
-          ),
-        ).single;
+        final event = decoder
+            .add(
+              utf8.encode(
+                _eventSource(2, 'error', {
+                  'code': code,
+                  'text': 'Invalid request semantics',
+                  'exitCode': 1,
+                  'outputTruncated': false,
+                }),
+              ),
+            )
+            .single;
         expect((event as ToolchainTerminalEvent).code, code);
         decoder.finish(processExitCode: 1, supervisorConfirmedStop: true);
       }
