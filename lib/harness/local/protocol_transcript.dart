@@ -63,11 +63,16 @@ class ProtocolTranscriptSessionHandle
         : session;
     late final ProtocolTranscriptSessionHandle handle;
     try {
-      validateProtocolSessionIdentity(expected: reference.identity, session: session);
+      validateProtocolSessionIdentity(
+        expected: reference.identity,
+        session: session,
+      );
       if (info.id != reference.identity.key ||
           info.hostId != reference.identity.hostId ||
           info.providerId != reference.providerId) {
-        throw StateError('Protocol transcript metadata changed its exact identity.');
+        throw StateError(
+          'Protocol transcript metadata changed its exact identity.',
+        );
       }
       handle = ProtocolTranscriptSessionHandle(
         session: replaySession,
@@ -99,7 +104,8 @@ class ProtocolTranscriptSessionHandle
   final ProtocolSession _session;
   final ProtocolSessionRef _reference;
   final HarnessSessionInfo _baseInfo;
-  final Future<void> Function(ProtocolTranscriptSessionHandle handle)? _onRelease;
+  final Future<void> Function(ProtocolTranscriptSessionHandle handle)?
+  _onRelease;
   final int historyLimit;
   final int maxBufferedEvents;
   final ValueNotifier<HarnessSessionStatus> _status;
@@ -126,7 +132,8 @@ class ProtocolTranscriptSessionHandle
   Object? get historyError => _replay.historyError;
 
   /// Claude can resume live even when its protocol exposes no history method.
-  Object? get historyUnsupportedError => historyUnavailable ? historyError : null;
+  Object? get historyUnsupportedError =>
+      historyUnavailable ? historyError : null;
 
   @override
   HarnessSessionInfo get info => HarnessSessionInfo(
@@ -184,7 +191,8 @@ class ProtocolTranscriptSessionHandle
     ProtocolHistoryPage.validateLimit(limit);
     if (!_loaded) throw StateError('Protocol transcript is not ready.');
     if (historyUnavailable) {
-      throw historyError ?? UnsupportedError('Protocol history is unavailable.');
+      throw historyError ??
+          UnsupportedError('Protocol history is unavailable.');
     }
     // Page metadata belongs to the provider page that produced it. The cached
     // transcript may also contain older pages and live events, so it cannot
@@ -209,7 +217,8 @@ class ProtocolTranscriptSessionHandle
   Future<HarnessTranscriptPage> loadEarlier() async {
     _ensureAvailable();
     if (historyUnavailable) {
-      throw historyError ?? UnsupportedError('Protocol history is unavailable.');
+      throw historyError ??
+          UnsupportedError('Protocol history is unavailable.');
     }
     final cursor = _beforeCursor;
     if (!_hasEarlier || cursor == null) {
@@ -236,7 +245,9 @@ class ProtocolTranscriptSessionHandle
   @override
   Future<void> reply(HarnessReply reply) async {
     if (_released) return;
-    if (!_session.capabilities.supports(ProtocolCapability.respondToPermission)) {
+    if (!_session.capabilities.supports(
+      ProtocolCapability.respondToPermission,
+    )) {
       throw const ProtocolCapabilityException(
         ProtocolCapability.respondToPermission,
       );
@@ -353,12 +364,19 @@ class ProtocolTranscriptSessionHandle
     final eventId = event.conversationEvent.id;
     final previous = _requestByEvent.remove(eventId);
     if (previous != null) _pendingRequests.remove(previous);
-    final requestId = event.permissionRequest?.requestId ??
-        event.questionRequest?.requestId ?? event.transcriptEvent?.requestId;
-    final decisions = event.permissionRequest?.decisions ??
-        event.questionRequest?.options ?? event.transcriptEvent?.options;
-    if (requestId == null || decisions == null ||
-        decisions.isEmpty || _answeredRequests.contains(requestId)) return;
+    final requestId =
+        event.permissionRequest?.requestId ??
+        event.questionRequest?.requestId ??
+        event.transcriptEvent?.requestId;
+    final decisions =
+        event.permissionRequest?.decisions ??
+        event.questionRequest?.options ??
+        event.transcriptEvent?.options;
+    if (requestId == null ||
+        decisions == null ||
+        decisions.isEmpty ||
+        _answeredRequests.contains(requestId))
+      return;
     _requestByEvent[eventId] = requestId;
     _pendingRequests[requestId] = List<String>.unmodifiable(decisions);
   }
@@ -383,7 +401,8 @@ class ProtocolTranscriptSessionHandle
       for (final event in projected) {
         // Existing rows retain their position and live content, not the older
         // page's duplicate. Do not mark skipped IDs as already inserted.
-        if (!_indexes.containsKey(event.id) && seen.add(event.id)) next.add(event);
+        if (!_indexes.containsKey(event.id) && seen.add(event.id))
+          next.add(event);
       }
       for (final event in _history) {
         if (seen.add(event.id)) next.add(event);
@@ -414,7 +433,9 @@ class ProtocolTranscriptSessionHandle
     _indexes
       ..clear()
       ..addEntries(
-        events.indexed.map((entry) => MapEntry<String, int>(entry.$2.id, entry.$1)),
+        events.indexed.map(
+          (entry) => MapEntry<String, int>(entry.$2.id, entry.$1),
+        ),
       );
   }
 
@@ -438,13 +459,18 @@ class ProtocolTranscriptSessionHandle
     return TranscriptEvent(
       id: conversation.id,
       role: _roleOf(conversation.kind),
-      text: conversation.text.isNotEmpty ? conversation.text :
-          event.permissionRequest?.displaySummary ??
-          event.questionRequest?.prompt ?? conversation.summary ?? '',
+      text: conversation.text.isNotEmpty
+          ? conversation.text
+          : event.permissionRequest?.displaySummary ??
+                event.questionRequest?.prompt ??
+                conversation.summary ??
+                '',
       at: conversation.at,
-      requestId: event.permissionRequest?.requestId ??
+      requestId:
+          event.permissionRequest?.requestId ??
           event.questionRequest?.requestId,
-      options: event.permissionRequest?.decisions ??
+      options:
+          event.permissionRequest?.decisions ??
           event.questionRequest?.options ??
           const <String>[],
       conversationEvent: conversation,
@@ -456,7 +482,8 @@ class ProtocolTranscriptSessionHandle
       AgentEventKind.approval => HarnessSessionStatus.blocked,
       _ when event.status == AgentEventStatus.running =>
         HarnessSessionStatus.working,
-      _ when event.status == AgentEventStatus.error => HarnessSessionStatus.exited,
+      _ when event.status == AgentEventStatus.error =>
+        HarnessSessionStatus.exited,
       _ when event.status == AgentEventStatus.cancelled =>
         HarnessSessionStatus.idle,
       _ when event.status == AgentEventStatus.completed =>
@@ -468,8 +495,8 @@ class ProtocolTranscriptSessionHandle
 
   static TranscriptRole _roleOf(AgentEventKind kind) => switch (kind) {
     AgentEventKind.user => TranscriptRole.user,
-    AgentEventKind.assistant || AgentEventKind.reasoning =>
-      TranscriptRole.assistant,
+    AgentEventKind.assistant ||
+    AgentEventKind.reasoning => TranscriptRole.assistant,
     AgentEventKind.toolCall ||
     AgentEventKind.toolResult ||
     AgentEventKind.fileChange => TranscriptRole.tool,
@@ -492,18 +519,24 @@ class _HistoryUnavailableSession implements ProtocolSession {
   @override
   Stream<ProtocolEvent> get events => _delegate.events.transform(
     StreamTransformer<ProtocolEvent, ProtocolEvent>.fromHandlers(
-      handleError: (Object error, StackTrace stack, EventSink<ProtocolEvent> sink) {
-        if (error is UnsupportedError) {
-          sink.addError(StateError('Claude live protocol stream failed.'), stack);
-        } else {
-          sink.addError(error, stack);
-        }
-      },
+      handleError:
+          (Object error, StackTrace stack, EventSink<ProtocolEvent> sink) {
+            if (error is UnsupportedError) {
+              sink.addError(
+                StateError('Claude live protocol stream failed.'),
+                stack,
+              );
+            } else {
+              sink.addError(error, stack);
+            }
+          },
     ),
   );
   @override
-  Future<ProtocolHistoryPage> readRecentHistory({int limit = 80, String? beforeCursor}) =>
-      _delegate.readRecentHistory(limit: limit, beforeCursor: beforeCursor);
+  Future<ProtocolHistoryPage> readRecentHistory({
+    int limit = 80,
+    String? beforeCursor,
+  }) => _delegate.readRecentHistory(limit: limit, beforeCursor: beforeCursor);
   @override
   Future<void> sendPrompt(String text) => _delegate.sendPrompt(text);
   @override
