@@ -34,11 +34,14 @@ void main() {
       });
       registry.replaceSnapshots(<ToolchainCommandSnapshot>[snapshot]);
 
-      final result = registry.resolve(const <String>['dart', 'run', 'a file.dart']);
+      final result = registry.resolve(const <String>[
+        'dart',
+        'run',
+        'a file.dart',
+      ]);
 
       expect(result.kind, ToolchainCommandResolutionKind.external);
-      expect(result.executablePath,
-          '/data/app/lib/arm64-v8a/libqfli_dart.so');
+      expect(result.executablePath, '/data/app/lib/arm64-v8a/libqfli_dart.so');
       expect(result.lease, snapshot.lease);
       expect(result.argv, <String>['dart', 'run', 'a file.dart']);
     });
@@ -49,24 +52,42 @@ void main() {
           'dart': _pie('libqfli_dart.so'),
         }),
       ]);
-      final original = <String>['dart', r'$HOME/*', 'two words', 'a;b', r'$(id)'];
+      final original = <String>[
+        'dart',
+        r'$HOME/*',
+        'two words',
+        'a;b',
+        r'$(id)',
+      ];
 
       final result = registry.resolve(original);
       original[1] = 'mutated';
 
-      expect(result.argv, <String>['dart', r'$HOME/*', 'two words', 'a;b', r'$(id)']);
+      expect(result.argv, <String>[
+        'dart',
+        r'$HOME/*',
+        'two words',
+        'a;b',
+        r'$(id)',
+      ]);
       expect(result.argv, isNot(same(original)));
     });
 
     test('reports unsupported for absent and invalid public names', () {
       registry.replaceSnapshots(<ToolchainCommandSnapshot>[]);
 
-      expect(registry.resolve(const <String>['python']).kind,
-          ToolchainCommandResolutionKind.unsupported);
-      expect(registry.resolve(const <String>['../python']).kind,
-          ToolchainCommandResolutionKind.unsupported);
-      expect(registry.resolve(const <String>['dart run a.dart']).kind,
-          ToolchainCommandResolutionKind.unsupported);
+      expect(
+        registry.resolve(const <String>['python']).kind,
+        ToolchainCommandResolutionKind.unsupported,
+      );
+      expect(
+        registry.resolve(const <String>['../python']).kind,
+        ToolchainCommandResolutionKind.unsupported,
+      );
+      expect(
+        registry.resolve(const <String>['dart run a.dart']).kind,
+        ToolchainCommandResolutionKind.unsupported,
+      );
     });
 
     test('aliases share a PIE without replacing the public argv0', () {
@@ -76,7 +97,9 @@ void main() {
           {'cc': _pie('libqfli_cc.so'), 'c++': _pie('libqfli_cc.so')},
           nativeFiles: const <ToolchainCommandNativeFile>[
             ToolchainCommandNativeFile(
-              file: 'libqfli_cc.so', abi: 'arm64-v8a', kind: 'pie',
+              file: 'libqfli_cc.so',
+              abi: 'arm64-v8a',
+              kind: 'pie',
             ),
           ],
         ),
@@ -124,8 +147,7 @@ void main() {
 
       final result = registry.resolve(const <String>['shared']);
       expect(result.kind, ToolchainCommandResolutionKind.external);
-      expect(result.executablePath,
-          '/data/app/lib/arm64-v8a/libqfli_one.so');
+      expect(result.executablePath, '/data/app/lib/arm64-v8a/libqfli_one.so');
       expect(registry.conflictingNames, isEmpty);
     });
 
@@ -140,12 +162,13 @@ void main() {
 
       registry.updateSnapshot(updated);
 
-      expect(registry.resolve(const <String>['dart']).kind,
-          ToolchainCommandResolutionKind.unsupported);
+      expect(
+        registry.resolve(const <String>['dart']).kind,
+        ToolchainCommandResolutionKind.unsupported,
+      );
       final result = registry.resolve(const <String>['dart2']);
       expect(result.kind, ToolchainCommandResolutionKind.external);
-      expect(result.executablePath,
-          '/data/app/lib/arm64-v8a/libqfli_new.so');
+      expect(result.executablePath, '/data/app/lib/arm64-v8a/libqfli_new.so');
       expect(result.lease, updated.lease);
     });
 
@@ -169,26 +192,31 @@ void main() {
       expect(result.lease, current.lease);
     });
 
-    test('invalid package update cannot partially change the current state', () {
-      final current = _snapshot('com.azurekiln.qfli.dart.toolchain', {
-        'dart': _pie('libqfli_dart.so'),
-      });
-      registry.replaceSnapshots(<ToolchainCommandSnapshot>[current]);
-      final invalid = _snapshot(
-        current.lease.packageName,
-        {'replacement': _pie('libqfli_new.so')},
-        version: '2',
-        nativeKind: 'data',
-      );
+    test(
+      'invalid package update cannot partially change the current state',
+      () {
+        final current = _snapshot('com.azurekiln.qfli.dart.toolchain', {
+          'dart': _pie('libqfli_dart.so'),
+        });
+        registry.replaceSnapshots(<ToolchainCommandSnapshot>[current]);
+        final invalid = _snapshot(
+          current.lease.packageName,
+          {'replacement': _pie('libqfli_new.so')},
+          version: '2',
+          nativeKind: 'data',
+        );
 
-      expect(
-        () => registry.updateSnapshot(invalid),
-        throwsA(isA<ToolchainCommandSnapshotException>()),
-      );
-      expect(registry.resolve(const <String>['dart']).lease, current.lease);
-      expect(registry.resolve(const <String>['replacement']).kind,
-          ToolchainCommandResolutionKind.unsupported);
-    });
+        expect(
+          () => registry.updateSnapshot(invalid),
+          throwsA(isA<ToolchainCommandSnapshotException>()),
+        );
+        expect(registry.resolve(const <String>['dart']).lease, current.lease);
+        expect(
+          registry.resolve(const <String>['replacement']).kind,
+          ToolchainCommandResolutionKind.unsupported,
+        );
+      },
+    );
 
     test('full replacement and final removal leave no stale commands', () {
       registry.replaceSnapshots(<ToolchainCommandSnapshot>[
@@ -201,12 +229,16 @@ void main() {
       });
 
       registry.replaceSnapshots(<ToolchainCommandSnapshot>[replacement]);
-      expect(registry.resolve(const <String>['dart']).kind,
-          ToolchainCommandResolutionKind.unsupported);
+      expect(
+        registry.resolve(const <String>['dart']).kind,
+        ToolchainCommandResolutionKind.unsupported,
+      );
       expect(registry.resolve(const <String>['go']).lease, replacement.lease);
       registry.removeSnapshot(replacement.lease.packageName);
-      expect(registry.resolve(const <String>['go']).kind,
-          ToolchainCommandResolutionKind.unsupported);
+      expect(
+        registry.resolve(const <String>['go']).kind,
+        ToolchainCommandResolutionKind.unsupported,
+      );
       registry.removeSnapshot(replacement.lease.packageName);
       expect(registry.conflictingNames, isEmpty);
     });
@@ -217,8 +249,10 @@ void main() {
       registry.replaceSnapshots(<ToolchainCommandSnapshot>[snapshot]);
 
       expect(registry.conflictingNames, isEmpty);
-      expect(registry.resolve(const <String>['dart']).kind,
-          ToolchainCommandResolutionKind.unsupported);
+      expect(
+        registry.resolve(const <String>['dart']).kind,
+        ToolchainCommandResolutionKind.unsupported,
+      );
     });
 
     test('rejects command mappings without a selected-ABI PIE', () {
@@ -237,8 +271,10 @@ void main() {
         () => registry.replaceSnapshots(<ToolchainCommandSnapshot>[wrongAbi]),
         throwsA(isA<ToolchainCommandSnapshotException>()),
       );
-      expect(registry.resolve(const <String>['dart']).kind,
-          ToolchainCommandResolutionKind.unsupported);
+      expect(
+        registry.resolve(const <String>['dart']).kind,
+        ToolchainCommandResolutionKind.unsupported,
+      );
     });
 
     test('rejects invalid command names and path-like native files', () {
@@ -250,54 +286,62 @@ void main() {
       });
 
       expect(
-        () => registry.replaceSnapshots(<ToolchainCommandSnapshot>[invalidName]),
+        () =>
+            registry.replaceSnapshots(<ToolchainCommandSnapshot>[invalidName]),
         throwsA(isA<ToolchainCommandSnapshotException>()),
       );
       expect(
-        () => registry.replaceSnapshots(<ToolchainCommandSnapshot>[invalidFile]),
+        () =>
+            registry.replaceSnapshots(<ToolchainCommandSnapshot>[invalidFile]),
         throwsA(isA<ToolchainCommandSnapshotException>()),
       );
     });
 
     test('rejects malformed native roots and duplicate package snapshots', () {
-      final malformedRoot = _snapshot(
-        'com.azurekiln.qfli.dart.toolchain',
-        {'dart': _pie('libqfli_dart.so')},
-        nativeDirectory: '/data/app/../lib',
-      );
+      final malformedRoot = _snapshot('com.azurekiln.qfli.dart.toolchain', {
+        'dart': _pie('libqfli_dart.so'),
+      }, nativeDirectory: '/data/app/../lib');
       final valid = _snapshot('com.azurekiln.qfli.dart.toolchain', {
         'dart': _pie('libqfli_dart.so'),
       });
 
       expect(
-        () => registry.replaceSnapshots(<ToolchainCommandSnapshot>[malformedRoot]),
+        () => registry.replaceSnapshots(<ToolchainCommandSnapshot>[
+          malformedRoot,
+        ]),
         throwsA(isA<ToolchainCommandSnapshotException>()),
       );
       expect(
-        () => registry.replaceSnapshots(<ToolchainCommandSnapshot>[valid, valid]),
+        () =>
+            registry.replaceSnapshots(<ToolchainCommandSnapshot>[valid, valid]),
         throwsA(isA<ToolchainCommandSnapshotException>()),
       );
     });
 
-    test('rejects empty argv and NUL-bearing arguments without launch data', () {
-      registry.replaceSnapshots(<ToolchainCommandSnapshot>[
-        _snapshot('com.azurekiln.qfli.dart.toolchain', {
-          'dart': _pie('libqfli_dart.so'),
-        }),
-      ]);
+    test(
+      'rejects empty argv and NUL-bearing arguments without launch data',
+      () {
+        registry.replaceSnapshots(<ToolchainCommandSnapshot>[
+          _snapshot('com.azurekiln.qfli.dart.toolchain', {
+            'dart': _pie('libqfli_dart.so'),
+          }),
+        ]);
 
-      expect(registry.resolve(const <String>[]).kind,
-          ToolchainCommandResolutionKind.invalidInvocation);
-      expect(registry.resolve(const <String>['dart', 'a\u0000b']).kind,
-          ToolchainCommandResolutionKind.invalidInvocation);
-    });
+        expect(
+          registry.resolve(const <String>[]).kind,
+          ToolchainCommandResolutionKind.invalidInvocation,
+        );
+        expect(
+          registry.resolve(const <String>['dart', 'a\u0000b']).kind,
+          ToolchainCommandResolutionKind.invalidInvocation,
+        );
+      },
+    );
   });
 }
 
-ToolchainCommand _pie(String file) => ToolchainCommand(
-  file: file,
-  kind: ToolchainCommandKind.pie,
-);
+ToolchainCommand _pie(String file) =>
+    ToolchainCommand(file: file, kind: ToolchainCommandKind.pie);
 
 ToolchainCommandSnapshot _snapshot(
   String packageName,
@@ -318,13 +362,15 @@ ToolchainCommandSnapshot _snapshot(
     ),
     nativeLibraryDirectory: nativeDirectory,
     commands: commands,
-    nativeFiles: nativeFiles ?? <ToolchainCommandNativeFile>[
-      for (final command in commands.values)
-        ToolchainCommandNativeFile(
-          file: command.file,
-          abi: inventoryAbi ?? abi,
-          kind: nativeKind,
-        ),
-    ],
+    nativeFiles:
+        nativeFiles ??
+        <ToolchainCommandNativeFile>[
+          for (final command in commands.values)
+            ToolchainCommandNativeFile(
+              file: command.file,
+              abi: inventoryAbi ?? abi,
+              kind: nativeKind,
+            ),
+        ],
   );
 }

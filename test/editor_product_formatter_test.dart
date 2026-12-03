@@ -26,6 +26,8 @@ void main() {
   late StudioProfile? previousProfile;
   late _Formatter formatter;
 
+  String controllerPath() => p.join(root.path, 'data.json');
+
   setUp(() async {
     previousProfile = StudioProfile.current;
     root = await Directory.systemTemp.createTemp('qfli_product_formatter_');
@@ -117,9 +119,11 @@ void main() {
     );
   }
 
-  bool formatEnabled(WidgetTester tester) => tester
-      .widget<InkWell>(find.byKey(const ValueKey('quick-format')))
-      .onTap != null;
+  bool formatEnabled(WidgetTester tester) =>
+      tester
+          .widget<InkWell>(find.byKey(const ValueKey('quick-format')))
+          .onTap !=
+      null;
 
   Future<void> complete(
     WidgetTester tester,
@@ -196,7 +200,9 @@ void main() {
     expect(controller.text, '{\r\n  "newer": 1\r\n}\r\n');
     expect(formatter.starts, 1);
 
-    running.resultCompleter.complete(const CodeFormatSuccess('{"stale":true}\n'));
+    running.resultCompleter.complete(
+      const CodeFormatSuccess('{"stale":true}\n'),
+    );
     running.doneCompleter.complete();
     await tester.pump();
     await tester.pump();
@@ -258,26 +264,27 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('composition blocks admission and cancels an existing operation', (
-    tester,
-  ) async {
-    await mount(tester);
-    final controller = editor(tester).current!.controller;
-    final original = controller.text;
-    controller.composing = const TextRange(start: 0, end: 1);
-    invokeFormat(tester);
-    expect(formatter.starts, 0);
-    expect(controller.text, original);
-    controller.composing = TextRange.empty;
-    invokeFormat(tester);
-    final running = formatter.lastOperation!;
-    controller.composing = const TextRange(start: 0, end: 1);
-    expect(running.cancelCalls, 1);
-    controller.composing = TextRange.empty;
-    await complete(tester, running);
-    expect(controller.text, original);
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'composition blocks admission and cancels an existing operation',
+    (tester) async {
+      await mount(tester);
+      final controller = editor(tester).current!.controller;
+      final original = controller.text;
+      controller.composing = const TextRange(start: 0, end: 1);
+      invokeFormat(tester);
+      expect(formatter.starts, 0);
+      expect(controller.text, original);
+      controller.composing = TextRange.empty;
+      invokeFormat(tester);
+      final running = formatter.lastOperation!;
+      controller.composing = const TextRange(start: 0, end: 1);
+      expect(running.cancelCalls, 1);
+      controller.composing = TextRange.empty;
+      await complete(tester, running);
+      expect(controller.text, original);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('editing then undoing does not revive the captured revision', (
     tester,
@@ -532,7 +539,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('equivalent normalized success adds no undo step', (tester) async {
+  testWidgets('equivalent normalized success adds no undo step', (
+    tester,
+  ) async {
     await mount(tester);
     final controller = editor(tester).current!.controller;
     final original = controller.text;
@@ -601,7 +610,6 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  String controllerPath() => p.join(root.path, 'data.json');
 }
 
 class _Formatter implements ProductCodeFormatter {
