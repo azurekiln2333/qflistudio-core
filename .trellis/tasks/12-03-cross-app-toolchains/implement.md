@@ -124,6 +124,21 @@ including the complete existing suite.
 
 Gate: generator/sync suite and ArkTS harness green at one head.
 
+## 5a. p7 — pure command registry
+
+1. Add `lib/interop/toolchain_commands.dart` and
+   `test/toolchain_commands_test.dart`; coordinate p2 capability and p5 lease
+   types before writing duplicate models.
+2. Accept explicit argv and trusted installed-snapshot inputs. Resolve builtins
+   first, require declared PIE entries, and reject ambiguous external names.
+3. Replace snapshot sets atomically on update/removal. Preserve argv values;
+   do not evaluate shell text or create aliases/processes.
+4. Cover builtin priority, missing command, duplicate providers, unsafe command
+   names/files, argument preservation and stale update/removal in hosted tests.
+
+Next owns actual snapshot verification, PATH aliases and native supervision.
+Root owns barrel export coordination and exact-head hosted acceptance.
+
 ## 6. Review and handoff
 
 - Required: every core-check and core-consumer-check job, plus ArkTS harness

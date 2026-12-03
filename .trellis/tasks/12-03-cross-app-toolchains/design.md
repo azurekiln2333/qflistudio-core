@@ -27,6 +27,7 @@ Untouched: `lib/services/process_supervisor.dart`, `lib/harness/**`, `lib/git/**
 | p3 | `interop/ohos/receiver/v1/**`, injected-port host | hosted ArkTS harness |
 | p4 | `code_formatting.dart`, `StudioProfile.codeFormatter`, editor lane, `ToolsGrid` overrides | Core Flutter tests |
 | p5 | `interop_jsonl.dart`, `toolchain_protocol.dart`, cancellable dispatch | Dart vectors |
+| p7 | `toolchain_commands.dart`, pure builtin-first command registry | Dart registry tests |
 | p8 | catalog/receiver generators, provenance manifest, root-owned workflow wiring | generator drift checks |
 
 ## 3. Capability codec (p2)
@@ -79,6 +80,18 @@ enforced as crossed, never by truncating input.
 returns one cancellable result, and reports `cancelled`, `timedOut`,
 `protocolFailed` distinctly. A local deadline reports `cancelRequested`; it never
 fabricates a stop. `InteropEventKind` gains no new value.
+
+### Command registry (p7)
+
+`toolchain_commands.dart` consumes explicit argv and current trusted installed
+lease inputs supplied by Next. Builtins win before external resolution. Register
+only advertised PIE commands; two packages advertising the same external name
+produce a conflict, never first-found precedence. Updates replace the previous
+snapshot atomically so stale entries cannot survive package removal or version
+changes. No shell evaluation, process launch, installed-package verification or
+PATH alias creation belongs in this pure Core registry. Next confirmed this
+ownership boundary on December 3, 2026; desktop agent discovery remains separate
+under Next-owned `lib/harness/cli_tools`.
 
 ## 6. OHOS receiver host (p3)
 
