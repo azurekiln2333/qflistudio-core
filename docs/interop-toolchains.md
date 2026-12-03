@@ -9,6 +9,8 @@ This guide describes Core source interfaces, not an accepted dependency pin, dev
 | `009fbc3` | Shared OHOS receiver source and adapter-facing contract. |
 | `f3fc4a3` | Additive Dart toolchain barrel. |
 | `6bd2bda` | Immutable Android editor-buffer snapshot input. |
+| `0ee1433c33398ac20a8e130f0b26532d1e6fa672` | Optional Android `EditorPage` callback and host-owned UI boundary. |
+| `8a83f4f229e46b1716c3eca0a392a0b7b17049d6` | Synchronous capture of writable selected-project editor buffers. |
 | `0f2bc08` | Genuine ArkTS compilation wiring; acceptance pending. |
 | `e1a872f` | Existing source handoff receipt, not green acceptance. |
 | `03fc46d09481cb5003e9447cc251a56507ab5046` | Shared capability-producer CLI using the production Dart codec. |
@@ -19,17 +21,19 @@ The Android driver protocol is `qfli-toolchain/1`. It is separate from the exist
 
 ## Dart entry points
 
-`package:qfli_studio_core/interop/interop_toolchain.dart` is the public additive barrel. It exports capabilities, JSONL dispatch, catalog, commands, and protocol. Direct imports remain available:
+`package:qfli_studio_core/interop/interop_toolchain.dart` is the public additive barrel. It exports capabilities, JSONL dispatch, catalog, commands, protocol, Android snapshot input/capture, and the `EditorPage` snapshot handler. Direct imports remain available:
 
 | Package import | Public API |
 | --- | --- |
-| `interop/interop_toolchain.dart` | Barrel for the five toolchain modules listed above. |
+| `interop/interop_toolchain.dart` | Toolchain modules plus snapshot input, capture helper, snapshot handler and run outcome. |
 | `interop/interop_capabilities.dart` | `ToolchainCapabilities`, `ToolchainPlatformProfile`, `ToolchainActionDescriptor`, `ToolchainCommand`, `ToolchainCommandKind` |
 | `interop/toolchain_catalog.dart` | `ToolchainProduct`, `ToolchainProducts` |
 | `interop/toolchain_protocol.dart` | `ToolchainLease`, `ToolchainProtocolLimits`, typed events, artifact and preview descriptors, request envelope, protocol errors |
 | `interop/interop_jsonl.dart` | `ToolchainJsonlDecoder`, `ToolchainDispatcher`, process/launcher ports, operation/result types, preview validator |
 | `interop/toolchain_commands.dart` | Command snapshot, native-file inventory, registry and resolution types |
-| `interop/interop_project_snapshot.dart` | `InteropProjectSnapshotInput`; separate import, not exported by the toolchain barrel. |
+| `interop/interop_project_snapshot.dart` | `InteropProjectSnapshotInput`; also exported by the toolchain barrel. |
+| `interop/interop_snapshot_capture.dart` | `captureInteropProjectSnapshot`; also exported by the toolchain barrel. |
+| `interop/interop_snapshot_handler.dart` | `InteropSnapshotHandler`, `InteropRunOutcome`; also exported by the toolchain barrel. |
 | `services/code_formatting.dart` | Product formatter request, operation, result and stop types; separate import. |
 
 `services/studio_profile.dart` re-exports the code-formatting types. `lib/interop/src/` contains internal implementation details, not consumer entry points.
@@ -94,7 +98,29 @@ Import `package:qfli_studio_core/interop/interop_project_snapshot.dart` directly
 
 The factory enforces at most 33,554,432 overlay bytes, 4096 overlay files, 64 components per relative path including the filename, and 240 UTF-8 bytes per relative path. It preserves supplied bytes exactly, including encoding and line endings. An overlay replaces a disk file or adds an unsaved file. Empty overlays are valid, and the entry need not have an overlay.
 
-This value does not collect open buffers, wire an editor callback, materialize files, or hold a project lease. The caller supplies already-encoded captured buffers. Next owns complete capture, filesystem verification, aggregate limits over overlays plus other project files, materialization, and retention through confirmed process/output cleanup. The driver's separate 4096 UTF-8-byte root limit applies to Next's staged directory, not this internal source-workspace root. This API adds no wire or capability keys and does not change the legacy OHOS 262,144-byte / 64-file payload limits.
+This value does not itself collect open buffers, wire an editor callback, materialize files, or hold a project lease. `captureInteropProjectSnapshot` performs the editor-buffer capture described below. Next owns complete filesystem capture/verification, materialization, aggregate limits over overlays plus other project files, and retention through confirmed process/output cleanup. The driver's separate 4096 UTF-8-byte root limit applies to Next's staged directory, not this internal source-workspace root. This API adds no wire or capability keys and does not change the legacy OHOS 262,144-byte / 64-file payload limits.
+
+### EditorPage Android snapshot callback
+
+The committed [EditorPage callback source](https://github.com/azurekiln2333/qflistudio-core/blob/0ee1433c33398ac20a8e130f0b26532d1e6fa672/lib/editor/editor_page.dart) adds optional `androidSnapshotHandler: InteropSnapshotHandler?`. It is active only on Android and non-web builds. Other platforms ignore it. Without a configured handler, the existing legacy route remains unchanged, including refusal to run when selected-project buffers are dirty.
+
+The [handler contract](https://github.com/azurekiln2333/qflistudio-core/blob/0ee1433c33398ac20a8e130f0b26532d1e6fa672/lib/interop/interop_snapshot_handler.dart) is:
+
+```dart
+typedef InteropSnapshotHandler = Future<InteropRunOutcome?> Function({
+  required BuildContext context,
+  required InteropProjectSnapshotInput snapshot,
+  required String language,
+});
+```
+
+The capture helper returns `InteropProjectSnapshotInput` and takes required named arguments `String projectRoot`, `String entry`, and `Iterable<OpenFile> openFiles`.
+
+[`captureInteropProjectSnapshot`](https://github.com/azurekiln2333/qflistudio-core/blob/8a83f4f229e46b1716c3eca0a392a0b7b17049d6/lib/interop/interop_snapshot_capture.dart) is called synchronously before the handler is awaited. It includes every writable buffer owned by the selected project, including clean buffers; it excludes read-only historical tabs and buffers owned by other projects. It freezes selected text and encoding before encoding any buffer, then preserves each buffer's encoding in the captured bytes. Conflicting text or encoding at one normalized path throws `FormatException`. The entry may be absolute or relative to the project root and need not be open.
+
+Capture uses normalized Android/POSIX paths. It performs no disk lookup or symlink check. It supplies overlays, not a complete or verified filesystem snapshot. Next owns filesystem checks, disk inputs, installed capabilities, materialization and native leases. This path does not change or expand the existing three-target `InteropTargets` entry-to-target map.
+
+The callback future reports UI flow, not native process or cleanup state. A null result, callback exception, page disposal, or completion of the editor's running gesture does not confirm native termination or release snapshot/SDK leases. The host retains those resources until its process-tree, stream and cleanup fences complete. The Android callback path does not fall back to the legacy disk collector or local run route after null, error, or unavailable outcomes. The host must check `context.mounted` before using the context after an await.
 
 ## JSONL decoder
 
@@ -197,13 +223,29 @@ These are the exported source members and their exact string values. Do not subs
 | `studioBridgeAction` | `string`; fixed reviewed Studio action, never selected by the Want. |
 | `clock` | `ReceiverClock` |
 | `sha256` | `(bytes: Uint8Array) => string` |
-| `readOwnIdentity` | `() => Promise<ReceiverIdentity>` |
+| `readOwnIdentity` | `(control?: ReceiverPreparationControl) => Promise<ReceiverIdentity>`; control is optional for handshake/rejection/final reads. |
 | `readCapabilities` | `() => string` |
 | `hasInputReadGrant` | `(flags: number) => boolean` |
-| `createStage` | `(binding: ReceiverRuntimeBinding) => Promise<ReceiverProjectStage>` |
+| `createStage` | `(binding: ReceiverRuntimeBinding, control: ReceiverPreparationControl) => Promise<ReceiverProjectStage>`; control is mandatory. |
 | `startRuntime` | `(request: ReceiverRequest, context: ReceiverExecutionContext) => ReceiverRuntimeHandle` |
 | `replyToStudio` | `(reply: ReceiverReply) => Promise<void>`; fixed Studio destination/action. |
 | `grants` | `ReceiverGrantPorts` |
+
+`ReceiverPreparationControl` is exported from the public `index.ets` alongside these ports. The host creates one control per admitted session and shares it with preparation identity lookup, `createStage`, `readArchive`, `materialize`, and `prepareInput`:
+
+```ts
+interface ReceiverPreparationControl {
+  readonly deadlineMs: number;
+  readonly stopReason: () => ReceiverStopReason | null;
+  readonly onStop: (listener: (reason: ReceiverStopReason) => void) => () => void;
+}
+```
+
+`deadlineMs` is the original absolute monotonic session deadline (`receivedAt + timeoutMs`); readiness waiting and all preparation consume that same budget. `stopReason()` returns the first latched reason or `null` and checks the deadline even if its timer callback is delayed. `onStop(listener)` also refreshes the deadline before subscribing. It delivers the first latched reason once; a listener added after stop is called immediately. Listener exceptions do not block other listeners. The returned unsubscribe function is idempotent.
+
+`readOwnIdentity(control?: ReceiverPreparationControl)` accepts the control optionally because handshake, rejection, and final-reply identity reads do not belong to session preparation. Every identity lookup must be bounded, including calls without a control. When supplied, the adapter honors the stop and settles only after its lookup I/O quiesces. `createStage(binding: ReceiverRuntimeBinding, control: ReceiverPreparationControl)` always receives the session control. On cancellation or failure before returning a stage, it must quiesce I/O and clean partial allocations before rejecting, or return the owned stage so the host can release it. It must not abandon partial stage state.
+
+Every stage-preparation Promise settles only after its actual I/O has quiesced, including on cancellation. Adapters must not race the stop signal against still-active I/O. The host latches and notifies stop immediately, then waits for preparation to settle before cleanup. Once an owned stage is available, `release(): Promise<boolean>` runs without a cancellation control, is idempotent, and settles only after actual cleanup. If preparation or release remains unconfirmed, the host retains the receiver's busy slot; a stop request or timeout alone never frees it for another session.
 
 `ReceiverIdentity` contains `bundle: string`, `uid: number`, `token: number`, and `version: string`; the adapter reads its own real identity/version. `ReceiverRuntimeBinding` adds that receiver identity to caller identity, expected receiver bundle, session ID, session token, and generation. Receiver identity and session token serve different roles.
 
@@ -211,14 +253,14 @@ These are the exported source members and their exact string values. Do not subs
 
 `ReceiverProjectStage` supplies `binding`, `projectRoot`, `fresh`, and these functions:
 
-- `readArchive(uri: string, flags: number): Promise<readonly ReceiverArchiveEntry[]>` copies the read-granted archive into the owned stage and returns bounded inventory/bytes without extraction or following links.
-- `materialize(files: readonly ReceiverFile[]): Promise<void>` writes the validated files into that stage.
-- `prepareInput(input: ReceiverFiniteInput): Promise<void>` prepares finite input; it never uses inherited/global stdin.
-- `release(): Promise<boolean>` idempotently releases the input grant, finite input, and complete owned stage.
+- `readArchive(uri: string, flags: number, control: ReceiverPreparationControl): Promise<readonly ReceiverArchiveEntry[]>` copies the read-granted URI into the owned stage and returns bounded inventory/bytes without extraction or following links. Its Promise settles only after I/O quiesces, including on stop.
+- `materialize(files: readonly ReceiverFile[], control: ReceiverPreparationControl): Promise<void>` writes the validated files and settles only after writes quiesce.
+- `prepareInput(input: ReceiverFiniteInput, control: ReceiverPreparationControl): Promise<void>` prepares finite input, never uses inherited/global stdin, and settles only after I/O quiesces.
+- `release(): Promise<boolean>` has no control argument. It idempotently releases the input grant, finite input, and complete owned stage after active preparation I/O has quiesced.
 
 `ReceiverFiniteInput` contains `stdinPresent`, `bytes`, optional `policy`, `fallback`, `overlay`, and `eof`. The host sets `eof` to `true` and never synthesizes an omitted stdin policy.
 
-`startRuntime` returns its handle **synchronously, before native asynchronous start**. `ReceiverExecutionContext` carries the runtime binding, project root, finite input, deadline, `previewReady: () => void`, and `publishArtifacts: (files: readonly ReceiverArtifact[]) => Promise<ReceiverGrantRecord>`. `ReceiverRuntimeHandle.completion` is `Promise<ReceiverRuntimeOutcome>`; its outcome contains `exitCode`, `reason`, `text`, and `outputTruncated`. `stopAndRelease(reason: ReceiverStopReason)` separately returns `Promise<ReceiverStopOutcome>` with `runtimeStopped` and `resourcesReleased`. Only both flags plus successful stage release establish `confirmedStop`. Runtime completion, preview-ready, focus, and pause are not cleanup confirmation; preview-ready, focus, and pause do not complete a session.
+`startRuntime` returns its handle **synchronously, before native asynchronous start**. `ReceiverExecutionContext` carries the runtime binding, project root, finite input, deadline, `previewReady: () => void`, and `publishArtifacts: (files: readonly ReceiverArtifact[]) => Promise<ReceiverGrantRecord>`. Artifact publication is accepted only after `startRuntime` has returned that synchronous handle; a call made inside `startRuntime` rejects, so adapters publish from a later continuation. `ReceiverRuntimeHandle.completion` is `Promise<ReceiverRuntimeOutcome>`; its outcome contains `exitCode`, `reason`, `text`, and `outputTruncated`. `stopAndRelease(reason: ReceiverStopReason)` separately returns `Promise<ReceiverStopOutcome>` with `runtimeStopped` and `resourcesReleased`. Only both flags plus successful stage release establish `confirmedStop`. Runtime completion, preview-ready, focus, and pause are not cleanup confirmation; preview-ready, focus, and pause do not complete a session.
 
 `ReceiverGrantPorts` provides:
 
