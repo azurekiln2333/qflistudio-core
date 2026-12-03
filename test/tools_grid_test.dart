@@ -514,94 +514,96 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('JSON override keeps persisted favorites and recent IDs on reload', (
-    tester,
-  ) async {
-    final backend = LocalMemoryBackend();
-    final original = ToolStateStore(backend: backend);
-    await original.load();
-    await original.toggleFavorite(CommonToolIds.json);
-    await original.recordRecent(CommonToolIds.json);
-    await original.settled();
-    original.dispose();
-    final reloaded = ToolStateStore(backend: backend);
-    addTearDown(reloaded.dispose);
-    var replacementTaps = 0;
-    await _mount(
-      tester,
-      size: const Size(1100, 4000),
-      home: Scaffold(
-        body: ToolsGrid(
-          state: reloaded,
-          commonToolOverrides: {
-            CommonToolIds.json: ToolDefinition(
-              id: CommonToolIds.json,
-              icon: Icons.data_object,
-              title: 'Product JSON',
-              description: 'Product formatter',
-              onTap: () => replacementTaps++,
-            ),
-          },
-        ),
-      ),
-    );
-    expect(reloaded.favorites, {CommonToolIds.json});
-    expect(reloaded.recent, [CommonToolIds.json]);
-    expect(_card('JSON 格式化'), findsNothing);
-    // Recent and common sections refer to the same replaced entry.
-    expect(_card('Product JSON'), findsNWidgets(2));
-    expect(
-      tester.widgetList<ToolCard>(_card('Product JSON')).every(
-        (card) => card.isFavorite == true,
-      ),
-      isTrue,
-    );
-    await tester.tap(_card('Product JSON').first);
-    await tester.pump();
-    await reloaded.settled();
-    expect(replacementTaps, 1);
-    expect(reloaded.recent, [CommonToolIds.json]);
-    expect(backend.payload, contains(CommonToolIds.json));
-    expect(backend.payload, isNot(contains('builtin:Product JSON')));
-    expect(tester.takeException(), isNull);
-  });
-
-  for (final explicitId in [false, true]) {
-    testWidgets('rejects product duplication of an override (explicit $explicitId)', (
-      tester,
-    ) async {
+  testWidgets(
+    'JSON override keeps persisted favorites and recent IDs on reload',
+    (tester) async {
+      final backend = LocalMemoryBackend();
+      final original = ToolStateStore(backend: backend);
+      await original.load();
+      await original.toggleFavorite(CommonToolIds.json);
+      await original.recordRecent(CommonToolIds.json);
+      await original.settled();
+      original.dispose();
+      final reloaded = ToolStateStore(backend: backend);
+      addTearDown(reloaded.dispose);
+      var replacementTaps = 0;
       await _mount(
         tester,
+        size: const Size(1100, 4000),
         home: Scaffold(
           body: ToolsGrid(
-            sections: [
-              ToolSection(
-                title: 'Product',
-                icon: Icons.code,
-                tools: [
-                  ToolDefinition(
-                    id: explicitId ? CommonToolIds.json : null,
-                    icon: Icons.data_object,
-                    title: explicitId ? 'Product JSON' : 'JSON 格式化',
-                    description: 'Duplicated slot',
-                    onTap: () {},
-                  ),
-                ],
-              ),
-            ],
+            state: reloaded,
             commonToolOverrides: {
               CommonToolIds.json: ToolDefinition(
+                id: CommonToolIds.json,
                 icon: Icons.data_object,
-                title: 'Replacement JSON',
+                title: 'Product JSON',
                 description: 'Product formatter',
-                onTap: () {},
+                onTap: () => replacementTaps++,
               ),
             },
           ),
         ),
       );
-      expect(tester.takeException(), isA<ArgumentError>());
-    });
+      expect(reloaded.favorites, {CommonToolIds.json});
+      expect(reloaded.recent, [CommonToolIds.json]);
+      expect(_card('JSON 格式化'), findsNothing);
+      // Recent and common sections refer to the same replaced entry.
+      expect(_card('Product JSON'), findsNWidgets(2));
+      expect(
+        tester
+            .widgetList<ToolCard>(_card('Product JSON'))
+            .every((card) => card.isFavorite == true),
+        isTrue,
+      );
+      await tester.tap(_card('Product JSON').first);
+      await tester.pump();
+      await reloaded.settled();
+      expect(replacementTaps, 1);
+      expect(reloaded.recent, [CommonToolIds.json]);
+      expect(backend.payload, contains(CommonToolIds.json));
+      expect(backend.payload, isNot(contains('builtin:Product JSON')));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  for (final explicitId in [false, true]) {
+    testWidgets(
+      'rejects product duplication of an override (explicit $explicitId)',
+      (tester) async {
+        await _mount(
+          tester,
+          home: Scaffold(
+            body: ToolsGrid(
+              sections: [
+                ToolSection(
+                  title: 'Product',
+                  icon: Icons.code,
+                  tools: [
+                    ToolDefinition(
+                      id: explicitId ? CommonToolIds.json : null,
+                      icon: Icons.data_object,
+                      title: explicitId ? 'Product JSON' : 'JSON 格式化',
+                      description: 'Duplicated slot',
+                      onTap: () {},
+                    ),
+                  ],
+                ),
+              ],
+              commonToolOverrides: {
+                CommonToolIds.json: ToolDefinition(
+                  icon: Icons.data_object,
+                  title: 'Replacement JSON',
+                  description: 'Product formatter',
+                  onTap: () {},
+                ),
+              },
+            ),
+          ),
+        );
+        expect(tester.takeException(), isA<ArgumentError>());
+      },
+    );
   }
 
   testWidgets('common override rejects unknown and contradictory IDs', (

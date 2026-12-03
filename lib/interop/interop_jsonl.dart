@@ -17,26 +17,43 @@ class ToolchainJsonlDecoder {
     this.action,
     Set<String>? artifactTypes,
     Set<String> programArtifactTypes = const {},
-  }) : artifactTypes = artifactTypes == null ? null : Set.unmodifiable(artifactTypes),
+  }) : artifactTypes = artifactTypes == null
+           ? null
+           : Set.unmodifiable(artifactTypes),
        programArtifactTypes = Set.unmodifiable(programArtifactTypes),
        _line = Uint8List(limits.eventLineBytes) {
     if (!isToolchainSessionId(sessionId)) {
-      throw ArgumentError.value(sessionId, 'sessionId', 'Expected 32 lowercase hex characters');
+      throw ArgumentError.value(
+        sessionId,
+        'sessionId',
+        'Expected 32 lowercase hex characters',
+      );
     }
-    if (programArtifactTypes.any((type) =>
-        !RegExp(r'^[a-z][a-z0-9-]{0,47}$').hasMatch(type) || _nonProgramTypes.contains(type))) {
-      throw ArgumentError.value(programArtifactTypes, 'programArtifactTypes', 'Expected only program type tokens');
+    if (programArtifactTypes.any(
+      (type) =>
+          !RegExp(r'^[a-z][a-z0-9-]{0,47}$').hasMatch(type) ||
+          _nonProgramTypes.contains(type),
+    )) {
+      throw ArgumentError.value(
+        programArtifactTypes,
+        'programArtifactTypes',
+        'Expected only program type tokens',
+      );
     }
   }
 
   static const _nonProgramTypes = {
-    'diagnostics', 'query-result', 'formatted-document', 'html-document',
+    'diagnostics',
+    'query-result',
+    'formatted-document',
+    'html-document',
   };
   final String sessionId;
   final ToolchainLease lease;
   final ToolchainProtocolLimits limits;
   final ToolchainAction? action;
   final Set<String>? artifactTypes;
+
   /// Additional program output classifications from a trusted negotiated profile.
   /// This never authorizes using an artifact as a later run's input.
   final Set<String> programArtifactTypes;
@@ -61,7 +78,8 @@ class ToolchainJsonlDecoder {
   int get transportBytes => _transportBytes;
   int get eventCount => _eventCount;
   int get retainedOutputBytes => _retainedBytes;
-  bool get outputTruncated => _outputTruncated || (_terminal?.outputTruncated ?? false);
+  bool get outputTruncated =>
+      _outputTruncated || (_terminal?.outputTruncated ?? false);
   bool get accepted => _eventCount > 0;
   ToolchainTerminalEvent? get terminal => _terminal;
   String get stdout => _stdout.toString();
@@ -77,7 +95,10 @@ class ToolchainJsonlDecoder {
         if (byte < 0 || byte > 255) _fail('Non-byte input');
         if (_terminal != null) _fail('Bytes after terminal');
         if (_transportBytes == ToolchainProtocolLimits.maxTransportBytes) {
-          _fail('Serialized transport limit exceeded', ToolchainErrorCode.outputLimit);
+          _fail(
+            'Serialized transport limit exceeded',
+            ToolchainErrorCode.outputLimit,
+          );
         }
         _transportBytes++;
         if (_lineLength == limits.eventLineBytes - 1 && byte != 10) {
@@ -85,7 +106,9 @@ class ToolchainJsonlDecoder {
         }
         if (byte == 10) {
           if (_lineLength == 0) _fail('Blank JSONL frame');
-          final event = _decodeLine(Uint8List.sublistView(_line, 0, _lineLength));
+          final event = _decodeLine(
+            Uint8List.sublistView(_line, 0, _lineLength),
+          );
           _lineLength = 0;
           events.add(event);
         } else {
@@ -116,11 +139,18 @@ class ToolchainJsonlDecoder {
     final object = value;
     if (toolchainJsonString(object['protocol']) != kToolchainProtocol ||
         toolchainJsonString(object['sessionId']) != sessionId ||
-        toolchainJsonInteger(object['seq'], 1, ToolchainProtocolLimits.maxEvents) != _eventCount + 1) {
+        toolchainJsonInteger(
+              object['seq'],
+              1,
+              ToolchainProtocolLimits.maxEvents,
+            ) !=
+            _eventCount + 1) {
       _fail('Protocol, session or sequence mismatch');
     }
     final wire = toolchainJsonString(object['event']);
-    final kind = ToolchainEventKind.values.where((kind) => kind.wire == wire).firstOrNull;
+    final kind = ToolchainEventKind.values
+        .where((kind) => kind.wire == wire)
+        .firstOrNull;
     if (kind == null) _fail('Unknown event');
     if ((_eventCount == 0) != (kind == ToolchainEventKind.accepted)) {
       _fail('Accepted must be first and unique');
@@ -129,75 +159,110 @@ class ToolchainJsonlDecoder {
     final seq = _eventCount + 1;
     late final ToolchainEvent event;
     switch (kind) {
-      case ToolchainEventKind.accepted: {
-        toolchainJsonObject(object, {...common, 'lease'});
-        final received = ToolchainLease.fromJson(object['lease']);
-        if (received != lease) _fail('Lease mismatch');
-        event = ToolchainAcceptedEvent(sessionId, seq, received);
-        break;
-      }
+      case ToolchainEventKind.accepted:
+        {
+          toolchainJsonObject(object, {...common, 'lease'});
+          final received = ToolchainLease.fromJson(object['lease']);
+          if (received != lease) _fail('Lease mismatch');
+          event = ToolchainAcceptedEvent(sessionId, seq, received);
+          break;
+        }
       case ToolchainEventKind.stdout:
-      case ToolchainEventKind.stderr: {
-        toolchainJsonObject(object, {...common, 'text'});
-        final text = _text(object['text']);
-        final retained = _retain(text);
-        (kind == ToolchainEventKind.stdout ? _stdout : _stderr).write(retained);
-        event = ToolchainTextEvent(sessionId, seq, kind, retained);
-        break;
-      }
-      case ToolchainEventKind.artifact: {
-        toolchainJsonObject(object, {...common, 'artifact'});
-        final artifact = ToolchainArtifact.fromJson(object['artifact']);
-        if (_artifacts.length == limits.artifactFiles ||
-            artifact.size > limits.artifactBytes - _artifactBytes) {
-          _fail('Artifact limits exceeded', ToolchainErrorCode.outputLimit);
+      case ToolchainEventKind.stderr:
+        {
+          toolchainJsonObject(object, {...common, 'text'});
+          final text = _text(object['text']);
+          final retained = _retain(text);
+          (kind == ToolchainEventKind.stdout ? _stdout : _stderr).write(
+            retained,
+          );
+          event = ToolchainTextEvent(sessionId, seq, kind, retained);
+          break;
         }
-        if ((artifact.abi != 'none' && artifact.abi != lease.abi) ||
-            (artifactTypes != null && !artifactTypes!.contains(artifact.type)) ||
-            _artifactIds.contains(artifact.id) ||
-            _artifactPaths.any((path) => path == artifact.path ||
-              path.startsWith('${artifact.path}/') || artifact.path.startsWith('$path/'))) {
-          _fail('Artifact identity, path, ABI or type mismatch');
+      case ToolchainEventKind.artifact:
+        {
+          toolchainJsonObject(object, {...common, 'artifact'});
+          final artifact = ToolchainArtifact.fromJson(object['artifact']);
+          if (_artifacts.length == limits.artifactFiles ||
+              artifact.size > limits.artifactBytes - _artifactBytes) {
+            _fail('Artifact limits exceeded', ToolchainErrorCode.outputLimit);
+          }
+          if ((artifact.abi != 'none' && artifact.abi != lease.abi) ||
+              (artifactTypes != null &&
+                  !artifactTypes!.contains(artifact.type)) ||
+              _artifactIds.contains(artifact.id) ||
+              _artifactPaths.any(
+                (path) =>
+                    path == artifact.path ||
+                    path.startsWith('${artifact.path}/') ||
+                    artifact.path.startsWith('$path/'),
+              )) {
+            _fail('Artifact identity, path, ABI or type mismatch');
+          }
+          _artifactIds.add(artifact.id);
+          _artifactPaths.add(artifact.path);
+          _artifacts.add(artifact);
+          _artifactBytes += artifact.size;
+          event = ToolchainArtifactEvent(sessionId, seq, artifact);
+          break;
         }
-        _artifactIds.add(artifact.id);
-        _artifactPaths.add(artifact.path);
-        _artifacts.add(artifact);
-        _artifactBytes += artifact.size;
-        event = ToolchainArtifactEvent(sessionId, seq, artifact);
-        break;
-      }
-      case ToolchainEventKind.previewReady: {
-        toolchainJsonObject(object, {...common, 'preview'});
-        if (_previewSeen) _fail('Duplicate preview-ready');
-        final preview = ToolchainPreviewDescriptor.fromJson(object['preview']);
-        _previewSeen = true;
-        event = ToolchainPreviewEvent(sessionId, seq, preview);
-        break;
-      }
+      case ToolchainEventKind.previewReady:
+        {
+          toolchainJsonObject(object, {...common, 'preview'});
+          if (_previewSeen) _fail('Duplicate preview-ready');
+          final preview = ToolchainPreviewDescriptor.fromJson(
+            object['preview'],
+          );
+          _previewSeen = true;
+          event = ToolchainPreviewEvent(sessionId, seq, preview);
+          break;
+        }
       case ToolchainEventKind.done:
-      case ToolchainEventKind.error: {
-        final isError = kind == ToolchainEventKind.error;
-        toolchainJsonObject(object, {
-          ...common, 'exitCode', 'outputTruncated', if (isError) 'code', if (isError) 'text',
-        });
-        final exitCode = toolchainJsonInteger(object['exitCode'], isError ? 1 : 0, 255);
-        final truncated = toolchainJsonBoolean(object['outputTruncated']);
-        final code = isError ? toolchainJsonString(object['code']) : null;
-        if (isError && !ToolchainErrorCode.all.contains(code)) _fail('Unknown error code');
-        final text = isError ? _retain(_text(object['text'])) : null;
-        if (text != null) _diagnostics.write(text);
-        if (!isError && exitCode == 0 && action == ToolchainAction.compile &&
-            !_artifacts.any((artifact) => !_nonProgramTypes.contains(artifact.type) &&
-              (artifact.isProgram || programArtifactTypes.contains(artifact.type)))) {
-          _fail('Successful compile has no program artifact');
+      case ToolchainEventKind.error:
+        {
+          final isError = kind == ToolchainEventKind.error;
+          toolchainJsonObject(object, {
+            ...common,
+            'exitCode',
+            'outputTruncated',
+            if (isError) 'code',
+            if (isError) 'text',
+          });
+          final exitCode = toolchainJsonInteger(
+            object['exitCode'],
+            isError ? 1 : 0,
+            255,
+          );
+          final truncated = toolchainJsonBoolean(object['outputTruncated']);
+          final code = isError ? toolchainJsonString(object['code']) : null;
+          if (isError && !ToolchainErrorCode.all.contains(code))
+            _fail('Unknown error code');
+          final text = isError ? _retain(_text(object['text'])) : null;
+          if (text != null) _diagnostics.write(text);
+          if (!isError &&
+              exitCode == 0 &&
+              action == ToolchainAction.compile &&
+              !_artifacts.any(
+                (artifact) =>
+                    !_nonProgramTypes.contains(artifact.type) &&
+                    (artifact.isProgram ||
+                        programArtifactTypes.contains(artifact.type)),
+              )) {
+            _fail('Successful compile has no program artifact');
+          }
+          final terminal = ToolchainTerminalEvent(
+            sessionId,
+            seq,
+            kind,
+            exitCode: exitCode,
+            outputTruncated: truncated,
+            code: code,
+            text: text,
+          );
+          _terminal = terminal;
+          event = terminal;
+          break;
         }
-        final terminal = ToolchainTerminalEvent(
-          sessionId, seq, kind, exitCode: exitCode, outputTruncated: truncated, code: code, text: text,
-        );
-        _terminal = terminal;
-        event = terminal;
-        break;
-      }
     }
     _eventCount++;
     return event;
@@ -215,7 +280,13 @@ class ToolchainJsonlDecoder {
     final retained = StringBuffer();
     var full = _outputTruncated;
     for (final rune in text.runes) {
-      final length = rune <= 0x7f ? 1 : rune <= 0x7ff ? 2 : rune <= 0xffff ? 3 : 4;
+      final length = rune <= 0x7f
+          ? 1
+          : rune <= 0x7ff
+          ? 2
+          : rune <= 0xffff
+          ? 3
+          : 4;
       if (full || length > limits.retainedOutputBytes - _retainedBytes) {
         full = true;
         _outputTruncated = true;
@@ -229,22 +300,37 @@ class ToolchainJsonlDecoder {
 
   /// Only natural completion uses this strict fence. Cancellation is accounted
   /// separately by the dispatcher after supervisor cleanup, never a fake frame.
-  void finish({required int processExitCode, required bool supervisorConfirmedStop}) {
+  void finish({
+    required int processExitCode,
+    required bool supervisorConfirmedStop,
+  }) {
     _ensureOpen();
     _finished = true;
-    if (!supervisorConfirmedStop || _lineLength != 0 || _terminal == null ||
-        processExitCode < 0 || processExitCode > 255 || processExitCode != _terminal!.exitCode) {
-      _fail('Missing terminal, partial frame, exit mismatch or unconfirmed cleanup');
+    if (!supervisorConfirmedStop ||
+        _lineLength != 0 ||
+        _terminal == null ||
+        processExitCode < 0 ||
+        processExitCode > 255 ||
+        processExitCode != _terminal!.exitCode) {
+      _fail(
+        'Missing terminal, partial frame, exit mismatch or unconfirmed cleanup',
+      );
     }
   }
 
   void _ensureOpen() {
     if (_finished || _failed) {
-      throw const ToolchainProtocolException(ToolchainErrorCode.protocolError, 'Decoder is closed');
+      throw const ToolchainProtocolException(
+        ToolchainErrorCode.protocolError,
+        'Decoder is closed',
+      );
     }
   }
 
-  Never _fail(String message, [String code = ToolchainErrorCode.protocolError]) {
+  Never _fail(
+    String message, [
+    String code = ToolchainErrorCode.protocolError,
+  ]) {
     _failed = true;
     throw ToolchainProtocolException(code, message);
   }
@@ -252,11 +338,22 @@ class ToolchainJsonlDecoder {
 
 /// Stop requests never constitute confirmation of process-tree or stream exit.
 enum ToolchainStopReason { cancelled, timedOut, protocolFailed }
-enum ToolchainDispatchStatus { completed, failed, cancelled, timedOut, protocolFailed }
+
+enum ToolchainDispatchStatus {
+  completed,
+  failed,
+  cancelled,
+  timedOut,
+  protocolFailed,
+}
 
 class ToolchainProcessExit {
-  const ToolchainProcessExit({required this.exitCode, required this.supervisorConfirmedStop});
+  const ToolchainProcessExit({
+    required this.exitCode,
+    required this.supervisorConfirmedStop,
+  });
   final int exitCode;
+
   /// True only after all owned execution, streams, descriptors and leases are
   /// cleaned by the injected Next supervisor; a driver terminal is insufficient.
   final bool supervisorConfirmedStop;
@@ -275,9 +372,15 @@ abstract interface class ToolchainProcess {
 }
 
 class ToolchainLaunchContext {
-  ToolchainLaunchContext._(this.sessionId, this.generation, this.deadline, this.lease);
+  ToolchainLaunchContext._(
+    this.sessionId,
+    this.generation,
+    this.deadline,
+    this.lease,
+  );
   final String sessionId;
   final int generation;
+
   /// Same monotonic-clock epoch as the dispatcher's clock. Includes start time.
   final Duration deadline;
   final ToolchainLease lease;
@@ -288,21 +391,32 @@ class ToolchainLaunchContext {
   ToolchainStopReason? get stopReason => _stopReason;
 }
 
-typedef ToolchainLauncher = Future<ToolchainProcess> Function(ToolchainLaunchContext context);
-typedef ToolchainTimerFactory = Timer Function(Duration delay, void Function() callback);
+typedef ToolchainLauncher =
+    Future<ToolchainProcess> Function(ToolchainLaunchContext context);
+typedef ToolchainTimerFactory =
+    Timer Function(Duration delay, void Function() callback);
 
 /// Describes only the injected owner's binding decision, not a network probe.
 enum ToolchainPreviewReadiness { unavailable, bindingMismatch, ownerValidated }
 
-typedef ToolchainPreviewBindingValidator = bool Function(
-  ToolchainLaunchContext context, ToolchainPreviewDescriptor descriptor,
-);
+typedef ToolchainPreviewBindingValidator =
+    bool Function(
+      ToolchainLaunchContext context,
+      ToolchainPreviewDescriptor descriptor,
+    );
 
 class ToolchainDispatchResult {
   const ToolchainDispatchResult({
-    required this.status, required this.confirmedStop, required this.cancelRequested,
-    required this.outputTruncated, required this.stdout, required this.stderr,
-    required this.diagnostics, required this.artifacts, this.exitCode, this.code,
+    required this.status,
+    required this.confirmedStop,
+    required this.cancelRequested,
+    required this.outputTruncated,
+    required this.stdout,
+    required this.stderr,
+    required this.diagnostics,
+    required this.artifacts,
+    this.exitCode,
+    this.code,
     this.previewReadiness,
   });
   final ToolchainDispatchStatus status;
@@ -325,6 +439,7 @@ class ToolchainOperation {
   final _result = Completer<ToolchainDispatchResult>();
   final _done = Completer<void>();
   Future<ToolchainDispatchResult> get result => _result.future;
+
   /// Cleanup fence, independent of the potentially earlier unconfirmed result.
   /// Pending forever is honest if a launcher never returns a cleanup receipt.
   Future<void> get done => _done.future;
@@ -335,10 +450,14 @@ class ToolchainOperation {
 /// One active generation per dispatcher. Next owns launch, process-tree stop,
 /// installed/project leases and platform I/O. This class never kills a Future.
 class ToolchainDispatcher {
-  ToolchainDispatcher({Duration Function()? clock, ToolchainTimerFactory? timerFactory}) {
+  ToolchainDispatcher({
+    Duration Function()? clock,
+    ToolchainTimerFactory? timerFactory,
+  }) {
     final stopwatch = Stopwatch()..start();
     _clock = clock ?? (() => stopwatch.elapsed);
-    _timerFactory = timerFactory ?? ((delay, callback) => Timer(delay, callback));
+    _timerFactory =
+        timerFactory ?? ((delay, callback) => Timer(delay, callback));
   }
   late final Duration Function() _clock;
   late final ToolchainTimerFactory _timerFactory;
@@ -360,25 +479,54 @@ class ToolchainDispatcher {
     ToolchainPreviewBindingValidator? validatePreviewBinding,
   }) {
     if (_active != null) {
-      throw const ToolchainProtocolException(ToolchainErrorCode.busy, 'Previous generation has not cleaned up');
+      throw const ToolchainProtocolException(
+        ToolchainErrorCode.busy,
+        'Previous generation has not cleaned up',
+      );
     }
     final budget = timeout ?? Duration(milliseconds: limits.timeoutMs);
-    if (budget.inMilliseconds < 1000 || budget > Duration(milliseconds: limits.timeoutMs)) {
-      throw ArgumentError.value(timeout, 'timeout', 'Outside effective timeout budget');
+    if (budget.inMilliseconds < 1000 ||
+        budget > Duration(milliseconds: limits.timeoutMs)) {
+      throw ArgumentError.value(
+        timeout,
+        'timeout',
+        'Outside effective timeout budget',
+      );
     }
     final decoder = ToolchainJsonlDecoder(
-      sessionId: sessionId, lease: lease, limits: limits, action: action,
-      artifactTypes: artifactTypes, programArtifactTypes: programArtifactTypes,
+      sessionId: sessionId,
+      lease: lease,
+      limits: limits,
+      action: action,
+      artifactTypes: artifactTypes,
+      programArtifactTypes: programArtifactTypes,
     );
-    final context = ToolchainLaunchContext._(sessionId, ++_generation, _clock() + budget, lease);
+    final context = ToolchainLaunchContext._(
+      sessionId,
+      ++_generation,
+      _clock() + budget,
+      lease,
+    );
     late final _ToolchainRun run;
-    final operation = ToolchainOperation._(context, () => run.requestStop(ToolchainStopReason.cancelled));
+    final operation = ToolchainOperation._(
+      context,
+      () => run.requestStop(ToolchainStopReason.cancelled),
+    );
     run = _ToolchainRun(
-      this, context, operation, decoder, launch, onEvent, validatePreviewBinding,
+      this,
+      context,
+      operation,
+      decoder,
+      launch,
+      onEvent,
+      validatePreviewBinding,
     );
     // All correlation/deadline/cancellation state exists before any async launch.
     _active = run;
-    run.timer = _timerFactory(budget, () => run.requestStop(ToolchainStopReason.timedOut));
+    run.timer = _timerFactory(
+      budget,
+      () => run.requestStop(ToolchainStopReason.timedOut),
+    );
     scheduleMicrotask(run.start);
     return operation;
   }
@@ -386,8 +534,13 @@ class ToolchainDispatcher {
 
 class _ToolchainRun {
   _ToolchainRun(
-    this.owner, this.context, this.operation, this.decoder, this.launch,
-    this.onEvent, this.validatePreviewBinding,
+    this.owner,
+    this.context,
+    this.operation,
+    this.decoder,
+    this.launch,
+    this.onEvent,
+    this.validatePreviewBinding,
   );
   final ToolchainDispatcher owner;
   final ToolchainLaunchContext context;
@@ -432,7 +585,10 @@ class _ToolchainRun {
     scheduleMicrotask(() => unawaited(_stop(process, context._stopReason!)));
   }
 
-  Future<void> _stop(ToolchainProcess process, ToolchainStopReason reason) async {
+  Future<void> _stop(
+    ToolchainProcess process,
+    ToolchainStopReason reason,
+  ) async {
     try {
       await process.requestStop(reason);
     } catch (_) {
@@ -446,7 +602,9 @@ class _ToolchainRun {
     }
     if (context._stopReason != null) {
       // No launch happened, so this caller owns no process or launch resources.
-      _complete(const ToolchainProcessExit(exitCode: 0, supervisorConfirmedStop: true));
+      _complete(
+        const ToolchainProcessExit(exitCode: 0, supervisorConfirmedStop: true),
+      );
       return;
     }
     ToolchainProcess process;
@@ -456,7 +614,9 @@ class _ToolchainRun {
       // The port must resolve to a process for every acquired execution resource,
       // including a late spawn. A thrown launch supplies no cleanup receipt.
       requestStop(ToolchainStopReason.protocolFailed);
-      _complete(const ToolchainProcessExit(exitCode: 2, supervisorConfirmedStop: false));
+      _complete(
+        const ToolchainProcessExit(exitCode: 2, supervisorConfirmedStop: false),
+      );
       return;
     }
     _process = process;
@@ -464,78 +624,100 @@ class _ToolchainRun {
       requestStop(ToolchainStopReason.timedOut);
     }
     // Register the returned handle even after cancel, then terminate and drain it.
-    final diagnostics = const Utf8Decoder(allowMalformed: true).startChunkedConversion(
-      StringConversionSink.fromStringSink(_DiagnosticSink(decoder)),
-    );
+    final diagnostics = const Utf8Decoder(allowMalformed: true)
+        .startChunkedConversion(
+          StringConversionSink.fromStringSink(_DiagnosticSink(decoder)),
+        );
     try {
-      process.stdout.listen((bytes) {
-        if (_current && context._stopReason == null && owner._clock() >= context.deadline) {
-          requestStop(ToolchainStopReason.timedOut);
-        }
-        if (!_current || context._stopReason != null) return; // late-frame fence
-        try {
-          var offset = 0;
-          while (offset < bytes.length && _current && context._stopReason == null) {
-            // Deliver one completed frame before decoding later frames in the
-            // same OS read, so callback cancellation fences their text too.
-            var end = offset;
-            while (end < bytes.length && end - offset < 4096) {
-              if (bytes[end++] == 10) break;
-            }
-            final events = decoder.add(bytes.sublist(offset, end));
-            offset = end;
-            for (final event in events) {
-              if (!_current || context._stopReason != null) break;
-              try {
-                if (event is ToolchainPreviewEvent) {
-                  final validate = validatePreviewBinding;
-                  if (validate == null) {
-                    _previewReadiness = ToolchainPreviewReadiness.unavailable;
-                    requestStop(ToolchainStopReason.protocolFailed,
-                      code: ToolchainErrorCode.toolchainUnavailable);
-                    break;
-                  }
-                  if (!validate(context, event.preview)) {
-                    _previewReadiness = ToolchainPreviewReadiness.bindingMismatch;
-                    requestStop(ToolchainStopReason.protocolFailed);
-                    break;
-                  }
-                  _previewReadiness = ToolchainPreviewReadiness.ownerValidated;
-                }
-                // A reentrant owner validator may itself request cancellation.
+      process.stdout.listen(
+        (bytes) {
+          if (_current &&
+              context._stopReason == null &&
+              owner._clock() >= context.deadline) {
+            requestStop(ToolchainStopReason.timedOut);
+          }
+          if (!_current || context._stopReason != null)
+            return; // late-frame fence
+          try {
+            var offset = 0;
+            while (offset < bytes.length &&
+                _current &&
+                context._stopReason == null) {
+              // Deliver one completed frame before decoding later frames in the
+              // same OS read, so callback cancellation fences their text too.
+              var end = offset;
+              while (end < bytes.length && end - offset < 4096) {
+                if (bytes[end++] == 10) break;
+              }
+              final events = decoder.add(bytes.sublist(offset, end));
+              offset = end;
+              for (final event in events) {
                 if (!_current || context._stopReason != null) break;
-                // Only owner-validated preview metadata reaches this callback.
-                // The owner, not this codec, proves listeners/URLs and opens UI.
-                onEvent?.call(event);
-              } catch (_) {
-                requestStop(ToolchainStopReason.protocolFailed);
+                try {
+                  if (event is ToolchainPreviewEvent) {
+                    final validate = validatePreviewBinding;
+                    if (validate == null) {
+                      _previewReadiness = ToolchainPreviewReadiness.unavailable;
+                      requestStop(
+                        ToolchainStopReason.protocolFailed,
+                        code: ToolchainErrorCode.toolchainUnavailable,
+                      );
+                      break;
+                    }
+                    if (!validate(context, event.preview)) {
+                      _previewReadiness =
+                          ToolchainPreviewReadiness.bindingMismatch;
+                      requestStop(ToolchainStopReason.protocolFailed);
+                      break;
+                    }
+                    _previewReadiness =
+                        ToolchainPreviewReadiness.ownerValidated;
+                  }
+                  // A reentrant owner validator may itself request cancellation.
+                  if (!_current || context._stopReason != null) break;
+                  // Only owner-validated preview metadata reaches this callback.
+                  // The owner, not this codec, proves listeners/URLs and opens UI.
+                  onEvent?.call(event);
+                } catch (_) {
+                  requestStop(ToolchainStopReason.protocolFailed);
+                }
               }
             }
+          } on ToolchainProtocolException catch (error) {
+            requestStop(ToolchainStopReason.protocolFailed, code: error.code);
+          } catch (_) {
+            requestStop(ToolchainStopReason.protocolFailed);
           }
-        } on ToolchainProtocolException catch (error) {
-          requestStop(ToolchainStopReason.protocolFailed, code: error.code);
-        } catch (_) {
+        },
+        onError: (Object error, StackTrace stack) {
           requestStop(ToolchainStopReason.protocolFailed);
-        }
-      }, onError: (Object error, StackTrace stack) {
-        requestStop(ToolchainStopReason.protocolFailed);
-      }, onDone: () { if (!_stdoutDone.isCompleted) _stdoutDone.complete(); });
-      process.stderr.listen((bytes) {
-        if (!_current) return;
-        try {
-          for (var offset = 0; offset < bytes.length; offset += 4096) {
-            final end = offset + 4096 < bytes.length ? offset + 4096 : bytes.length;
-            diagnostics.add(bytes.sublist(offset, end));
+        },
+        onDone: () {
+          if (!_stdoutDone.isCompleted) _stdoutDone.complete();
+        },
+      );
+      process.stderr.listen(
+        (bytes) {
+          if (!_current) return;
+          try {
+            for (var offset = 0; offset < bytes.length; offset += 4096) {
+              final end = offset + 4096 < bytes.length
+                  ? offset + 4096
+                  : bytes.length;
+              diagnostics.add(bytes.sublist(offset, end));
+            }
+          } catch (_) {
+            requestStop(ToolchainStopReason.protocolFailed);
           }
-        } catch (_) {
+        },
+        onError: (Object error, StackTrace stack) {
           requestStop(ToolchainStopReason.protocolFailed);
-        }
-      }, onError: (Object error, StackTrace stack) {
-        requestStop(ToolchainStopReason.protocolFailed);
-      }, onDone: () {
-        diagnostics.close();
-        if (!_stderrDone.isCompleted) _stderrDone.complete();
-      });
+        },
+        onDone: () {
+          diagnostics.close();
+          if (!_stderrDone.isCompleted) _stderrDone.complete();
+        },
+      );
       _sendStop();
       final exit = await process.done;
       await Future.wait([_stdoutDone.future, _stderrDone.future]);
@@ -544,7 +726,10 @@ class _ToolchainRun {
       }
       if (context._stopReason == null) {
         try {
-          decoder.finish(processExitCode: exit.exitCode, supervisorConfirmedStop: exit.supervisorConfirmedStop);
+          decoder.finish(
+            processExitCode: exit.exitCode,
+            supervisorConfirmedStop: exit.supervisorConfirmedStop,
+          );
         } on ToolchainProtocolException catch (error) {
           requestStop(ToolchainStopReason.protocolFailed, code: error.code);
         }
@@ -553,35 +738,55 @@ class _ToolchainRun {
     } catch (_) {
       requestStop(ToolchainStopReason.protocolFailed);
       // Neither a thrown done nor failed stream registration confirms cleanup.
-      _complete(const ToolchainProcessExit(exitCode: 2, supervisorConfirmedStop: false));
+      _complete(
+        const ToolchainProcessExit(exitCode: 2, supervisorConfirmedStop: false),
+      );
     }
   }
 
-  ToolchainDispatchResult _result({required bool confirmedStop, int? processExitCode}) {
+  ToolchainDispatchResult _result({
+    required bool confirmedStop,
+    int? processExitCode,
+  }) {
     final reason = context._stopReason;
     final terminal = decoder.terminal;
     final status = switch (reason) {
       ToolchainStopReason.cancelled => ToolchainDispatchStatus.cancelled,
       ToolchainStopReason.timedOut => ToolchainDispatchStatus.timedOut,
-      ToolchainStopReason.protocolFailed => ToolchainDispatchStatus.protocolFailed,
-      null => terminal?.code == ToolchainErrorCode.timeout ? ToolchainDispatchStatus.timedOut
-          : terminal?.code == ToolchainErrorCode.cancelled ? ToolchainDispatchStatus.cancelled
-          : terminal?.kind == ToolchainEventKind.done && terminal?.exitCode == 0
-          ? ToolchainDispatchStatus.completed : ToolchainDispatchStatus.failed,
+      ToolchainStopReason.protocolFailed =>
+        ToolchainDispatchStatus.protocolFailed,
+      null =>
+        terminal?.code == ToolchainErrorCode.timeout
+            ? ToolchainDispatchStatus.timedOut
+            : terminal?.code == ToolchainErrorCode.cancelled
+            ? ToolchainDispatchStatus.cancelled
+            : terminal?.kind == ToolchainEventKind.done &&
+                  terminal?.exitCode == 0
+            ? ToolchainDispatchStatus.completed
+            : ToolchainDispatchStatus.failed,
     };
     return ToolchainDispatchResult(
-      status: status, confirmedStop: confirmedStop, cancelRequested: context.cancelRequested,
+      status: status,
+      confirmedStop: confirmedStop,
+      cancelRequested: context.cancelRequested,
       // Local 130/124 are valid only after confirmed cleanup. Never a wire frame.
-      exitCode: reason == ToolchainStopReason.cancelled ? (confirmedStop ? 130 : null)
-          : reason == ToolchainStopReason.timedOut ? (confirmedStop ? 124 : null) : processExitCode,
+      exitCode: reason == ToolchainStopReason.cancelled
+          ? (confirmedStop ? 130 : null)
+          : reason == ToolchainStopReason.timedOut
+          ? (confirmedStop ? 124 : null)
+          : processExitCode,
       code: switch (reason) {
         ToolchainStopReason.cancelled => ToolchainErrorCode.cancelled,
         ToolchainStopReason.timedOut => ToolchainErrorCode.timeout,
-        ToolchainStopReason.protocolFailed => _failureCode ?? ToolchainErrorCode.protocolError,
+        ToolchainStopReason.protocolFailed =>
+          _failureCode ?? ToolchainErrorCode.protocolError,
         null => terminal?.code,
       },
-      outputTruncated: decoder.outputTruncated, stdout: decoder.stdout, stderr: decoder.stderr,
-      diagnostics: decoder.diagnostics, artifacts: decoder.artifacts,
+      outputTruncated: decoder.outputTruncated,
+      stdout: decoder.stdout,
+      stderr: decoder.stderr,
+      diagnostics: decoder.diagnostics,
+      artifacts: decoder.artifacts,
       previewReadiness: _previewReadiness,
     );
   }
@@ -591,9 +796,12 @@ class _ToolchainRun {
     timer?.cancel();
     _ackTimer?.cancel();
     if (!operation._result.isCompleted) {
-      operation._result.complete(_result(
-        confirmedStop: exit.supervisorConfirmedStop, processExitCode: exit.exitCode,
-      ));
+      operation._result.complete(
+        _result(
+          confirmedStop: exit.supervisorConfirmedStop,
+          processExitCode: exit.exitCode,
+        ),
+      );
     }
     if (exit.supervisorConfirmedStop) {
       context._active = false;
@@ -617,8 +825,12 @@ class _DiagnosticSink implements StringSink {
       write(object);
     }
   }
+
   @override
   void writeCharCode(int charCode) => write(String.fromCharCode(charCode));
   @override
-  void writeln([Object? object = '']) { write(object); write('\n'); }
+  void writeln([Object? object = '']) {
+    write(object);
+    write('\n');
+  }
 }

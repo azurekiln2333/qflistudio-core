@@ -46,7 +46,7 @@ final class StrictJsonMember {
 /// A JSON array preserving element order.
 final class StrictJsonArray extends StrictJsonValue {
   StrictJsonArray(Iterable<StrictJsonValue> items)
-      : items = List<StrictJsonValue>.unmodifiable(items);
+    : items = List<StrictJsonValue>.unmodifiable(items);
 
   final List<StrictJsonValue> items;
 }
@@ -61,10 +61,10 @@ final class StrictJsonString extends StrictJsonValue {
 /// A JSON number retaining its exact source spelling.
 final class StrictJsonNumber extends StrictJsonValue {
   StrictJsonNumber(this.lexeme)
-      : isIntegerToken = !_fractionOrExponent.hasMatch(lexeme),
-        integerValue = !_fractionOrExponent.hasMatch(lexeme)
-            ? BigInt.tryParse(lexeme)
-            : null;
+    : isIntegerToken = !_fractionOrExponent.hasMatch(lexeme),
+      integerValue = !_fractionOrExponent.hasMatch(lexeme)
+          ? BigInt.tryParse(lexeme)
+          : null;
 
   static final RegExp _fractionOrExponent = RegExp(r'[.eE]');
 

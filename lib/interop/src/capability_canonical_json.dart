@@ -63,7 +63,9 @@ void _writeValue(StringBuffer result, StrictJsonValue value) {
       _writeString(result, value.value);
     case StrictJsonNumber():
       if (!value.isIntegerToken || value.integerValue == null) {
-        throw const FormatException('Capability numbers must be integer tokens');
+        throw const FormatException(
+          'Capability numbers must be integer tokens',
+        );
       }
       result.write(value.lexeme);
     case StrictJsonBoolean():

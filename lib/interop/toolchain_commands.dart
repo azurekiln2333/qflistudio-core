@@ -2,8 +2,9 @@ import 'interop_capabilities.dart' show ToolchainCommand, ToolchainCommandKind;
 import 'toolchain_protocol.dart' show ToolchainLease;
 
 final RegExp _publicCommandPattern = RegExp(r'^[a-z][a-z0-9+._-]{0,47}$');
-final RegExp _nativeBasenamePattern =
-    RegExp(r'^lib[A-Za-z0-9][A-Za-z0-9+._-]{0,119}\.so$');
+final RegExp _nativeBasenamePattern = RegExp(
+  r'^lib[A-Za-z0-9][A-Za-z0-9+._-]{0,119}\.so$',
+);
 final RegExp _pathControlPattern = RegExp(r'[\x00-\x1f\x7f]');
 
 /// Selected-ABI inventory facts supplied from a Next-validated snapshot.
@@ -33,8 +34,7 @@ class ToolchainCommandSnapshot {
     required Map<String, ToolchainCommand> commands,
     required Iterable<ToolchainCommandNativeFile> nativeFiles,
   }) : commands = Map<String, ToolchainCommand>.unmodifiable(commands),
-       nativeFiles =
-           List<ToolchainCommandNativeFile>.unmodifiable(nativeFiles);
+       nativeFiles = List<ToolchainCommandNativeFile>.unmodifiable(nativeFiles);
 
   final ToolchainLease lease;
   final String nativeLibraryDirectory;
@@ -64,8 +64,7 @@ class ToolchainCommandResolution {
     this.lease,
     Iterable<String> conflictingPackages = const <String>[],
   }) : argv = List<String>.unmodifiable(argv),
-       conflictingPackages =
-           List<String>.unmodifiable(conflictingPackages);
+       conflictingPackages = List<String>.unmodifiable(conflictingPackages);
 
   final ToolchainCommandResolutionKind kind;
   final List<String> argv;
@@ -146,11 +145,12 @@ class ToolchainCommandRegistry {
     }
 
     if (_conflicts.contains(name)) {
-      final packages = _snapshots.values
-          .where((snapshot) => snapshot.commands.containsKey(name))
-          .map((snapshot) => snapshot.lease.packageName)
-          .toList()
-        ..sort();
+      final packages =
+          _snapshots.values
+              .where((snapshot) => snapshot.commands.containsKey(name))
+              .map((snapshot) => snapshot.lease.packageName)
+              .toList()
+            ..sort();
       return ToolchainCommandResolution._(
         kind: ToolchainCommandResolutionKind.conflict,
         argv: argv,
@@ -259,8 +259,7 @@ class ToolchainCommandRegistry {
         );
       }
       final matches = snapshot.nativeFiles.where(
-        (file) => file.file == command.file &&
-            file.abi == snapshot.lease.abi,
+        (file) => file.file == command.file && file.abi == snapshot.lease.abi,
       );
       if (matches.length != 1 || matches.single.kind != 'pie') {
         throw ToolchainCommandSnapshotException(
@@ -271,15 +270,21 @@ class ToolchainCommandRegistry {
   }
 
   static bool _isCanonicalAbsoluteDirectory(String path) {
-    if (!path.startsWith('/') || path == '/' || path.endsWith('/') ||
-        path.contains('\\') || path.contains(':') ||
+    if (!path.startsWith('/') ||
+        path == '/' ||
+        path.endsWith('/') ||
+        path.contains('\\') ||
+        path.contains(':') ||
         _pathControlPattern.hasMatch(path)) {
       return false;
     }
-    return path.split('/').skip(1).every(
-      (component) => component.isNotEmpty &&
-          component != '.' && component != '..',
-    );
+    return path
+        .split('/')
+        .skip(1)
+        .every(
+          (component) =>
+              component.isNotEmpty && component != '.' && component != '..',
+        );
   }
 }
 

@@ -32,7 +32,9 @@ final class InteropProjectSnapshotInput {
     if (!p.posix.isAbsolute(projectRoot) ||
         projectRoot.contains('\u0000') ||
         !_hasValidScalars(projectRoot)) {
-      throw const FormatException('Snapshot project root must be an absolute path');
+      throw const FormatException(
+        'Snapshot project root must be an absolute path',
+      );
     }
     final normalizedRoot = p.posix.normalize(projectRoot);
     _requireRelativePath(entry);
@@ -61,7 +63,9 @@ final class InteropProjectSnapshotInput {
       }
       for (final byte in overlay.bytes) {
         if (byte < 0 || byte > 255) {
-          throw const FormatException('Snapshot overlays must contain bytes 0..255');
+          throw const FormatException(
+            'Snapshot overlays must contain bytes 0..255',
+          );
         }
       }
       if (overlay.bytes.length != overlay.length) {
@@ -78,7 +82,9 @@ final class InteropProjectSnapshotInput {
       for (var index = 0; index < overlay.length; index++) {
         final byte = overlay.bytes[index];
         if (byte < 0 || byte > 255) {
-          throw const FormatException('Snapshot overlays must contain bytes 0..255');
+          throw const FormatException(
+            'Snapshot overlays must contain bytes 0..255',
+          );
         }
         copy[index] = byte;
       }

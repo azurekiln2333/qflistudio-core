@@ -70,8 +70,9 @@ const Set<String> _stdinPolicies = <String>{
 };
 final RegExp _typeToken = RegExp(r'^[a-z][a-z0-9-]{0,47}$');
 final RegExp _commandName = RegExp(r'^[a-z][a-z0-9+._-]{0,47}$');
-final RegExp _nativeBasename =
-    RegExp(r'^lib[A-Za-z0-9][A-Za-z0-9+._-]{0,119}\.so$');
+final RegExp _nativeBasename = RegExp(
+  r'^lib[A-Za-z0-9][A-Za-z0-9+._-]{0,119}\.so$',
+);
 final RegExp _acceptedExtension = RegExp(r'^\.[a-z0-9][a-z0-9+_-]*$');
 
 /// Strict, immutable view of one complete revision-1 capability document.
@@ -105,12 +106,15 @@ final class ToolchainCapabilities {
     // public profile can be constructed.
     final canonical = canonicalCapabilityJsonUtf8(root);
     if (canonical.length > _maxCanonicalBytes) {
-      throw const FormatException('Canonical capability document exceeds 16 KiB');
+      throw const FormatException(
+        'Canonical capability document exceeds 16 KiB',
+      );
     }
 
     _requireExactFields(root, _rootFields, 'capability document');
     final schema = _requiredInteger(root, 'schema', 'capability document');
-    if (schema != 1) throw const FormatException('Unsupported capability schema');
+    if (schema != 1)
+      throw const FormatException('Unsupported capability schema');
     final protocol = _requiredString(root, 'protocol', 'capability document');
     if (protocol != _expectedProtocol) {
       throw const FormatException('Unsupported capability protocol');
@@ -129,7 +133,9 @@ final class ToolchainCapabilities {
       unique: true,
     );
     if (!languages.contains(language)) {
-      throw const FormatException('languages must include the primary language');
+      throw const FormatException(
+        'languages must include the primary language',
+      );
     }
     for (var index = 1; index < languages.length; index++) {
       if (compareUnicodeScalars(languages[index - 1], languages[index]) >= 0) {
@@ -143,11 +149,10 @@ final class ToolchainCapabilities {
       'platforms',
       'capability document',
     );
-    _requireExactFields(
-      rawPlatforms,
-      const <String>{'android', 'ohos'},
-      'platforms',
-    );
+    _requireExactFields(rawPlatforms, const <String>{
+      'android',
+      'ohos',
+    }, 'platforms');
     final platforms = <String, ToolchainPlatformProfile>{};
     for (final platform in const <String>['android', 'ohos']) {
       final value = rawPlatforms[platform];
@@ -185,7 +190,11 @@ final class ToolchainCapabilities {
   ToolchainPlatformProfile profile(String platform) {
     final result = _platforms[platform];
     if (result == null) {
-      throw ArgumentError.value(platform, 'platform', 'must be android or ohos');
+      throw ArgumentError.value(
+        platform,
+        'platform',
+        'must be android or ohos',
+      );
     }
     return result;
   }
@@ -281,11 +290,15 @@ ToolchainPlatformProfile _decodePlatform(
   for (var index = 0; index < rawActions.items.length; index++) {
     final raw = rawActions.items[index];
     if (raw is! StrictJsonObject) {
-      throw FormatException('platforms.$platform.actions[$index] must be an object');
+      throw FormatException(
+        'platforms.$platform.actions[$index] must be an object',
+      );
     }
     final action = _decodeAction(raw, platform, index, rootLanguages, commands);
     if (!actionNames.add(action.action)) {
-      throw FormatException('Duplicate action ${action.action} in $platform profile');
+      throw FormatException(
+        'Duplicate action ${action.action} in $platform profile',
+      );
     }
     actions.add(action);
   }
@@ -317,7 +330,9 @@ ToolchainPlatformProfile _decodePlatform(
   } else {
     final requiredDelivery = platform == 'android' ? 'jsonl' : 'final';
     if (delivery != requiredDelivery) {
-      throw FormatException('$platform profile must use delivery $requiredDelivery');
+      throw FormatException(
+        '$platform profile must use delivery $requiredDelivery',
+      );
     }
   }
 
@@ -350,9 +365,15 @@ Map<String, ToolchainCommand> _decodeCommands(
     _requireExactFields(command, _commandFields, 'commands.${member.key}');
     final file = _requiredString(command, 'file', 'commands.${member.key}');
     if (!_nativeBasename.hasMatch(file)) {
-      throw FormatException('Invalid native command basename for ${member.key}');
+      throw FormatException(
+        'Invalid native command basename for ${member.key}',
+      );
     }
-    final kindValue = _requiredString(command, 'kind', 'commands.${member.key}');
+    final kindValue = _requiredString(
+      command,
+      'kind',
+      'commands.${member.key}',
+    );
     if (kindValue != 'pie') {
       throw FormatException('Unknown command kind for ${member.key}');
     }
@@ -381,11 +402,13 @@ ToolchainActionDescriptor _decodeAction(
     'inputs',
     'outputs',
   }) {
-    if (!value.containsKey(required)) throw FormatException('$path.$required is required');
+    if (!value.containsKey(required))
+      throw FormatException('$path.$required is required');
   }
 
   final action = _requiredString(value, 'action', path);
-  if (!_actions.contains(action)) throw FormatException('Unknown action $action');
+  if (!_actions.contains(action))
+    throw FormatException('Unknown action $action');
   final languages = _requiredStringArray(
     value,
     'languages',
@@ -516,7 +539,9 @@ ToolchainActionDescriptor _decodeAction(
 }
 
 void _validateCatalogLanguage(String language) {
-  if (!ToolchainProducts.all.any((product) => product.primaryLanguage == language)) {
+  if (!ToolchainProducts.all.any(
+    (product) => product.primaryLanguage == language,
+  )) {
     throw FormatException('Unknown catalog primary language $language');
   }
 }
@@ -527,14 +552,23 @@ void _validateTypeTokens(List<String> values, String path) {
   }
 }
 
-void _requireExactFields(StrictJsonObject value, Set<String> expected, String path) {
+void _requireExactFields(
+  StrictJsonObject value,
+  Set<String> expected,
+  String path,
+) {
   _requireAllowedFields(value, expected, path);
   for (final field in expected) {
-    if (!value.containsKey(field)) throw FormatException('$path.$field is required');
+    if (!value.containsKey(field))
+      throw FormatException('$path.$field is required');
   }
 }
 
-void _requireAllowedFields(StrictJsonObject value, Set<String> allowed, String path) {
+void _requireAllowedFields(
+  StrictJsonObject value,
+  Set<String> allowed,
+  String path,
+) {
   for (final member in value.members) {
     if (!allowed.contains(member.key)) {
       throw FormatException('Unknown field $path.${member.key}');
@@ -558,7 +592,8 @@ int _requiredInteger(StrictJsonObject object, String key, String path) {
 
 String _requiredString(StrictJsonObject object, String key, String path) {
   final value = object[key];
-  if (value is! StrictJsonString) throw FormatException('$path.$key must be a string');
+  if (value is! StrictJsonString)
+    throw FormatException('$path.$key must be a string');
   return value.value;
 }
 
@@ -569,19 +604,30 @@ String? _optionalString(StrictJsonObject object, String key, String path) {
 
 bool _requiredBoolean(StrictJsonObject object, String key, String path) {
   final value = object[key];
-  if (value is! StrictJsonBoolean) throw FormatException('$path.$key must be a boolean');
+  if (value is! StrictJsonBoolean)
+    throw FormatException('$path.$key must be a boolean');
   return value.value;
 }
 
-StrictJsonObject _requiredObject(StrictJsonObject object, String key, String path) {
+StrictJsonObject _requiredObject(
+  StrictJsonObject object,
+  String key,
+  String path,
+) {
   final value = object[key];
-  if (value is! StrictJsonObject) throw FormatException('$path.$key must be an object');
+  if (value is! StrictJsonObject)
+    throw FormatException('$path.$key must be an object');
   return value;
 }
 
-StrictJsonArray _requiredArray(StrictJsonObject object, String key, String path) {
+StrictJsonArray _requiredArray(
+  StrictJsonObject object,
+  String key,
+  String path,
+) {
   final value = object[key];
-  if (value is! StrictJsonArray) throw FormatException('$path.$key must be an array');
+  if (value is! StrictJsonArray)
+    throw FormatException('$path.$key must be an array');
   return value;
 }
 

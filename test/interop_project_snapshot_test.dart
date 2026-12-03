@@ -20,30 +20,31 @@ void main() {
       expect(snapshot.overlayBytes, 0);
     });
 
-    test('captures replacement and new-entry overlays as exact supplied bytes', () {
-      final replacement = utf8.encode('print("edited");\r\n');
-      final newEntry = utf8.encode('print("unsaved entry");\r\n');
-      final snapshot = InteropProjectSnapshotInput(
-        projectRoot: '/workspace/project',
-        entry: 'new/main.dart',
-        overlays: <String, List<int>>{
-          'lib/existing.dart': replacement,
-          'new/main.dart': newEntry,
-        },
-      );
+    test(
+      'captures replacement and new-entry overlays as exact supplied bytes',
+      () {
+        final replacement = utf8.encode('print("edited");\r\n');
+        final newEntry = utf8.encode('print("unsaved entry");\r\n');
+        final snapshot = InteropProjectSnapshotInput(
+          projectRoot: '/workspace/project',
+          entry: 'new/main.dart',
+          overlays: <String, List<int>>{
+            'lib/existing.dart': replacement,
+            'new/main.dart': newEntry,
+          },
+        );
 
-      expect(snapshot.overlays['lib/existing.dart'], replacement);
-      expect(snapshot.overlays[snapshot.entry], newEntry);
-      expect(snapshot.overlayBytes, replacement.length + newEntry.length);
-    });
+        expect(snapshot.overlays['lib/existing.dart'], replacement);
+        expect(snapshot.overlays[snapshot.entry], newEntry);
+        expect(snapshot.overlayBytes, replacement.length + newEntry.length);
+      },
+    );
 
     test('allows the selected entry to be captured from disk by Next', () {
       final snapshot = InteropProjectSnapshotInput(
         projectRoot: '/workspace/project',
         entry: 'disk-entry.dart',
-        overlays: const <String, List<int>>{
-          'other.dart': <int>[],
-        },
+        overlays: const <String, List<int>>{'other.dart': <int>[]},
       );
 
       expect(snapshot.entry, 'disk-entry.dart');
@@ -77,14 +78,21 @@ void main() {
     });
 
     test('returned map and lists cannot mutate the frozen snapshot', () {
-      final snapshot = _input(overlays: <String, List<int>>{
-        'main.dart': <int>[1, 2, 3],
-      });
+      final snapshot = _input(
+        overlays: <String, List<int>>{
+          'main.dart': <int>[1, 2, 3],
+        },
+      );
       final bytes = snapshot.overlays['main.dart']!;
 
-      expect(() => snapshot.overlays['later.dart'] = <int>[],
-          throwsUnsupportedError);
-      expect(() => snapshot.overlays.remove('main.dart'), throwsUnsupportedError);
+      expect(
+        () => snapshot.overlays['later.dart'] = <int>[],
+        throwsUnsupportedError,
+      );
+      expect(
+        () => snapshot.overlays.remove('main.dart'),
+        throwsUnsupportedError,
+      );
       expect(() => snapshot.overlays.clear(), throwsUnsupportedError);
       expect(() => bytes[0] = 9, throwsUnsupportedError);
       expect(() => bytes.add(9), throwsUnsupportedError);
@@ -107,8 +115,10 @@ void main() {
 
       expect(snapshot.projectRoot, '/workspace/项目');
       expect(snapshot.entry, '源码/😀.dart');
-      expect(utf8.decode(snapshot.overlays[snapshot.entry]!),
-          '第一行\r\nsecond 😀\r\n');
+      expect(
+        utf8.decode(snapshot.overlays[snapshot.entry]!),
+        '第一行\r\nsecond 😀\r\n',
+      );
       expect(snapshot.overlays['input/encoded.txt'], legacyEncoding);
     });
 
@@ -130,11 +140,14 @@ void main() {
       }
     });
 
-    test('keeps internal source roots separate from staged driver root bounds', () {
-      final root = '/${List<String>.filled(1400, '中').join('/')}';
-      expect(utf8.encode(root).length, greaterThan(4096));
-      expect(_input(projectRoot: root).projectRoot, root);
-    });
+    test(
+      'keeps internal source roots separate from staged driver root bounds',
+      () {
+        final root = '/${List<String>.filled(1400, '中').join('/')}';
+        expect(utf8.encode(root).length, greaterThan(4096));
+        expect(_input(projectRoot: root).projectRoot, root);
+      },
+    );
 
     test('rejects unsafe entry and overlay paths without repairing them', () {
       for (final path in <String>[
@@ -170,41 +183,59 @@ void main() {
       final exactly240 = '中' * 80;
       final over240 = '中' * 81;
       expect(_input(entry: exactly240).entry, exactly240);
-      expect(_input(overlays: <String, List<int>>{
-        exactly240: const <int>[],
-      }).overlays.keys, <String>[exactly240]);
+      expect(
+        _input(
+          overlays: <String, List<int>>{exactly240: const <int>[]},
+        ).overlays.keys,
+        <String>[exactly240],
+      );
       expect(() => _input(entry: over240), throwsFormatException);
-      expect(() => _input(overlays: <String, List<int>>{
-        over240: const <int>[],
-      }), throwsFormatException);
+      expect(
+        () => _input(overlays: <String, List<int>>{over240: const <int>[]}),
+        throwsFormatException,
+      );
     });
 
-    test('accepts 64 path components and rejects 65 for entry and overlays', () {
-      final atLimit = List<String>.filled(64, 'a').join('/');
-      final overLimit = '$atLimit/a';
-      expect(_input(entry: atLimit).entry, atLimit);
-      expect(_input(overlays: <String, List<int>>{
-        atLimit: const <int>[],
-      }).overlays.keys, <String>[atLimit]);
-      expect(() => _input(entry: overLimit), throwsFormatException);
-      expect(() => _input(overlays: <String, List<int>>{
-        overLimit: const <int>[],
-      }), throwsFormatException);
-    });
+    test(
+      'accepts 64 path components and rejects 65 for entry and overlays',
+      () {
+        final atLimit = List<String>.filled(64, 'a').join('/');
+        final overLimit = '$atLimit/a';
+        expect(_input(entry: atLimit).entry, atLimit);
+        expect(
+          _input(
+            overlays: <String, List<int>>{atLimit: const <int>[]},
+          ).overlays.keys,
+          <String>[atLimit],
+        );
+        expect(() => _input(entry: overLimit), throwsFormatException);
+        expect(
+          () => _input(overlays: <String, List<int>>{overLimit: const <int>[]}),
+          throwsFormatException,
+        );
+      },
+    );
 
     test('rejects out-of-range bytes without wrapping or truncation', () {
       for (final byte in <int>[-1, 256, 0x10000]) {
-        expect(() => _input(overlays: <String, List<int>>{
-          'main.dart': <int>[0, byte, 255],
-        }), throwsFormatException);
+        expect(
+          () => _input(
+            overlays: <String, List<int>>{
+              'main.dart': <int>[0, byte, 255],
+            },
+          ),
+          throwsFormatException,
+        );
       }
     });
 
     test('accepts 4096 overlay files and refuses 4097', () {
       final overlays = <String, List<int>>{
-        for (var index = 0;
-            index < InteropProjectSnapshotInput.maxProjectFiles;
-            index++)
+        for (
+          var index = 0;
+          index < InteropProjectSnapshotInput.maxProjectFiles;
+          index++
+        )
           'src/$index.dart': const <int>[],
       };
       final snapshot = _input(overlays: overlays);
@@ -217,11 +248,14 @@ void main() {
     test('accepts exactly 32MiB without dropping its last byte', () {
       final bytes = Uint8List(InteropProjectSnapshotInput.maxProjectBytes);
       bytes[bytes.length - 1] = 255;
-      final snapshot = _input(overlays: <String, List<int>>{
-        'large.bin': bytes,
-      });
+      final snapshot = _input(
+        overlays: <String, List<int>>{'large.bin': bytes},
+      );
 
-      expect(snapshot.overlayBytes, InteropProjectSnapshotInput.maxProjectBytes);
+      expect(
+        snapshot.overlayBytes,
+        InteropProjectSnapshotInput.maxProjectBytes,
+      );
       expect(snapshot.overlays['large.bin']!.length, bytes.length);
       expect(snapshot.overlays['large.bin']!.last, 255);
       bytes[bytes.length - 1] = 0;
@@ -229,20 +263,32 @@ void main() {
     });
 
     test('checks aggregate byte budget before reading or copying any list', () {
-      final bytes = _UnreadableBytes(InteropProjectSnapshotInput.maxProjectBytes);
-      expect(() => _input(overlays: <String, List<int>>{
-        'first.bin': bytes,
-        'over.bin': const <int>[1],
-      }), throwsFormatException);
+      final bytes = _UnreadableBytes(
+        InteropProjectSnapshotInput.maxProjectBytes,
+      );
+      expect(
+        () => _input(
+          overlays: <String, List<int>>{
+            'first.bin': bytes,
+            'over.bin': const <int>[1],
+          },
+        ),
+        throwsFormatException,
+      );
       expect(bytes.reads, 0);
     });
 
     test('validates every overlay path before reading or copying bytes', () {
       final first = _UnreadableBytes(1);
-      expect(() => _input(overlays: <String, List<int>>{
-        'first.bin': first,
-        '../outside.bin': const <int>[1],
-      }), throwsFormatException);
+      expect(
+        () => _input(
+          overlays: <String, List<int>>{
+            'first.bin': first,
+            '../outside.bin': const <int>[1],
+          },
+        ),
+        throwsFormatException,
+      );
       expect(first.reads, 0);
     });
 
@@ -250,17 +296,20 @@ void main() {
       final tooLarge = _UnreadableBytes(
         InteropProjectSnapshotInput.maxProjectBytes + 1,
       );
-      expect(() => _input(overlays: <String, List<int>>{
-        'large.bin': tooLarge,
-      }), throwsFormatException);
+      expect(
+        () => _input(overlays: <String, List<int>>{'large.bin': tooLarge}),
+        throwsFormatException,
+      );
       expect(tooLarge.reads, 0);
 
       final first = _UnreadableBytes(1);
       final tooMany = <String, List<int>>{
         'first.bin': first,
-        for (var index = 0;
-            index < InteropProjectSnapshotInput.maxProjectFiles;
-            index++)
+        for (
+          var index = 0;
+          index < InteropProjectSnapshotInput.maxProjectFiles;
+          index++
+        )
           'src/$index.dart': const <int>[],
       };
       expect(() => _input(overlays: tooMany), throwsFormatException);

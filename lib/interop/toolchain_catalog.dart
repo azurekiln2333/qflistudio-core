@@ -42,21 +42,18 @@ abstract final class ToolchainProducts {
     ),
   );
 
-  static final Map<String, ToolchainProduct> _byId = Map<String, ToolchainProduct>.unmodifiable(
-    <String, ToolchainProduct>{for (final product in all) product.id: product},
-  );
+  static final Map<String, ToolchainProduct> _byId =
+      Map<String, ToolchainProduct>.unmodifiable(<String, ToolchainProduct>{
+        for (final product in all) product.id: product,
+      });
   static final Map<String, ToolchainProduct> _byAndroidExtensionId =
-      Map<String, ToolchainProduct>.unmodifiable(
-        <String, ToolchainProduct>{
-          for (final product in all) product.androidExtensionId: product,
-        },
-      );
+      Map<String, ToolchainProduct>.unmodifiable(<String, ToolchainProduct>{
+        for (final product in all) product.androidExtensionId: product,
+      });
   static final Map<String, ToolchainProduct> _byReceiverBundle =
-      Map<String, ToolchainProduct>.unmodifiable(
-        <String, ToolchainProduct>{
-          for (final product in all) product.ohosBundleName: product,
-        },
-      );
+      Map<String, ToolchainProduct>.unmodifiable(<String, ToolchainProduct>{
+        for (final product in all) product.ohosBundleName: product,
+      });
 
   static ToolchainProduct? byId(String id) => _byId[id];
 
