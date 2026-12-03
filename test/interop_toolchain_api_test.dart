@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qfli_studio_core/editor/open_file.dart' show OpenFile;
 import 'package:qfli_studio_core/interop/interop_toolchain.dart';
 
 void main() {
@@ -46,7 +47,27 @@ void main() {
         ToolchainCommandSnapshot,
         ToolchainCommandResolution,
         ToolchainCommandResolutionKind,
-      ], hasLength(29));
+        InteropProjectSnapshotInput,
+        InteropSnapshotHandler,
+      ], hasLength(31));
+      expect(
+        captureInteropProjectSnapshot,
+        isA<
+          InteropProjectSnapshotInput Function({
+            required String projectRoot,
+            required String entry,
+            required Iterable<OpenFile> openFiles,
+          })
+        >(),
+      );
+      final InteropProjectSnapshotInput snapshot = captureInteropProjectSnapshot(
+        projectRoot: '/workspace/project',
+        entry: 'main.dart',
+        openFiles: const <OpenFile>[],
+      );
+      expect(snapshot.projectRoot, '/workspace/project');
+      expect(snapshot.entry, 'main.dart');
+      expect(snapshot.overlays, isEmpty);
     },
   );
 }
