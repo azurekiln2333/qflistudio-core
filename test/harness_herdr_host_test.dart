@@ -342,6 +342,7 @@ String _piRecord(String id, String? parentId, String role, String text) =>
 /// PTY factory that records the attach command and streams output.
 class _FakePtyFactory implements HarnessPtyFactory {
   final List<List<String>> starts = <List<String>>[];
+  final List<Map<String, String>?> environments = <Map<String, String>?>[];
   final StreamController<Uint8List> output =
       StreamController<Uint8List>.broadcast();
   final List<Uint8List> writes = <Uint8List>[];
@@ -357,6 +358,7 @@ class _FakePtyFactory implements HarnessPtyFactory {
     int rows = 24,
   }) async {
     starts.add(List<String>.unmodifiable(argv));
+    environments.add(environment);
     return _FakePty(this);
   }
 }
@@ -492,6 +494,158 @@ Future<List<HarnessSessionInfo>> _sessions(
 }
 
 void main() {
+  testT('providers retries discovery after Herdr is installed', () async {
+    final fake = _FakeHerdrCli();
+    final runner = _FixtureRunner(fake);
+    String? installed;
+    var lookups = 0;
+    final host = HerdrHost(
+      runner: runner,
+      locator: ({String? explicitPath}) async {
+        lookups++;
+        return installed;
+      },
+    );
+    addTearDown(runner.dispose);
+    addTearDown(host.dispose);
+
+    expect(await host.providers(), isEmpty);
+    expect(host.state.value, HarnessHostState.unsupported);
+    installed = '/new/herdr';
+    expect(await host.providers(), isNotEmpty);
+    expect(lookups, 2);
+    expect(fake.argv, <List<String>>[
+      <String>['--version'],
+      <String>['status'],
+    ]);
+    expect(host.version, '0.9.3');
+    expect(host.state.value, HarnessHostState.online);
+    expect(host.installHint, isNull);
+  });
+
+  testT('provider refresh coalesces only pending discovery', () async {
+    final lookup = Completer<String?>();
+    var lookups = 0;
+    final host = HerdrHost(
+      locator: ({String? explicitPath}) {
+        lookups++;
+        return lookup.future;
+      },
+    );
+    addTearDown(host.dispose);
+    final first = host.providers();
+    final second = host.providers();
+    expect(lookups, 1);
+    lookup.complete(null);
+    expect(await first, isEmpty);
+    expect(await second, isEmpty);
+    expect(await host.providers(), isEmpty);
+    expect(lookups, 2);
+  });
+
+  testT('disposal during discovery prevents version startup', () async {
+    final lookup = Completer<String?>();
+    final fake = _FakeHerdrCli();
+    final runner = _FixtureRunner(fake);
+    final host = HerdrHost(
+      runner: runner,
+      locator: ({String? explicitPath}) => lookup.future,
+    );
+    addTearDown(runner.dispose);
+    final pending = host.providers();
+    await host.dispose();
+    lookup.complete('/new/herdr');
+    expect(await pending, isEmpty);
+    expect(fake.argv, isEmpty);
+    expect(host.installHint, isNull);
+  });
+
+  testT('disposal during version prevents status startup', () async {
+    final started = Completer<void>();
+    final version = Completer<void>();
+    final fake = _FakeHerdrCli();
+    final runner = _FixtureRunner(fake)
+      ..beforeCall = (argv) async {
+        started.complete();
+        await version.future;
+      };
+    final host = HerdrHost(
+      runner: runner,
+      locator: ({String? explicitPath}) async => '/new/herdr',
+    );
+    addTearDown(runner.dispose);
+    final pending = host.providers();
+    await started.future;
+    await host.dispose();
+    version.complete();
+    expect(await pending, isEmpty);
+    expect(fake.argv, <List<String>>[<String>['--version']]);
+    expect(host.version, isNull);
+    expect(host.serverStatus, isNull);
+  });
+
+  testT('PTY attach refreshes automatic paths and saved overrides', () async {
+    var environment = <String, String>{'PATH': '/a', 'MARKER': 'first'};
+    String? saved;
+    final fake = _FakeHerdrCli();
+    final runner = _FixtureRunner(
+      fake,
+      readEnvironment: () async => environment,
+      readOverride: () async => saved,
+      isExecutable: (path) => <String>{
+        '/a/herdr',
+        '/b/herdr',
+        '/saved/herdr',
+      }.contains(path),
+    );
+    final pty = _FakePtyFactory();
+    final host = HerdrHost(
+      runner: runner,
+      locator: ({String? explicitPath}) async => '/a/herdr',
+      ptyFactory: pty,
+    );
+    addTearDown(runner.dispose);
+    addTearDown(host.dispose);
+    await host.refreshNow();
+    expect(fake.argv.take(2), <List<String>>[
+      <String>['--version'],
+      <String>['status'],
+    ]);
+    environment = <String, String>{'PATH': '/b', 'MARKER': 'second'};
+    await host.open('w37:p14');
+    expect(pty.starts.single, <String>[
+      '/b/herdr',
+      'agent',
+      'attach',
+      'w37:p14',
+    ]);
+    expect(pty.environments.single, environment);
+    saved = '/saved/herdr';
+    await host.open('w37:p15');
+    expect(pty.starts.last.first, '/saved/herdr');
+    expect(pty.environments.last, environment);
+  });
+
+  testT('providers refreshes current environment availability', () async {
+    var path = '/a';
+    final runner = _FixtureRunner(
+      _FakeHerdrCli(),
+      readEnvironment: () async => <String, String>{'PATH': path},
+      isExecutable: (candidate) => candidate == '/b/codex',
+    );
+    final host = HerdrHost(
+      runner: runner,
+      locator: ({String? explicitPath}) async => '/a/herdr',
+    );
+    addTearDown(runner.dispose);
+    addTearDown(host.dispose);
+    final first = await host.providers();
+    expect(first.singleWhere((item) => item.id == 'codex').available, isFalse);
+    path = '/b';
+    final second = await host.providers();
+    expect(second.singleWhere((item) => item.id == 'codex').available, isTrue);
+  });
+
   testT(
     'reports unsupported with an install hint when herdr is missing',
     () async {
@@ -1426,6 +1580,40 @@ void main() {
     // 工厂释放失败不能把主机的其它收尾（会话流、状态）挡住。
     await host.dispose();
   });
+}
+
+/// Keeps real invocation preparation but serves canned CLI command responses.
+class _FixtureRunner extends HerdrCliRunner {
+  _FixtureRunner(
+    this.fake, {
+    Future<Map<String, String>> Function()? readEnvironment,
+    Future<String?> Function()? readOverride,
+    HerdrPathProbe? isExecutable,
+  }) : super(
+         readOverride: readOverride ?? (() async => null),
+         readEnvironment: readEnvironment ?? (() async => <String, String>{}),
+         isExecutable: isExecutable ?? ((_) => false),
+         listDirectory: (_) => <String>[],
+         isWindows: false,
+         isMacOS: false,
+       );
+
+  final _FakeHerdrCli fake;
+  Future<void> Function(List<String> argv)? beforeCall;
+
+  @override
+  Future<HerdrProcessResult> call(
+    List<String> argv, {
+    String? workingDirectory,
+    required Duration timeout,
+  }) async {
+    await beforeCall?.call(argv);
+    return fake.run(
+      argv.sublist(1),
+      workingDirectory: workingDirectory,
+      timeout: timeout,
+    );
+  }
 }
 
 /// A runner whose binary cannot be started; the host must report `unsupported`.

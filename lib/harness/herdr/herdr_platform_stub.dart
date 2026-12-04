@@ -3,6 +3,7 @@
 // Signatures must match `herdr_platform_io.dart` exactly; both are selected by
 // `herdr_platform.dart`.
 
+import '../cli_tools/cli_tool_result.dart';
 import 'herdr_cli.dart';
 
 /// No `dart:io`, so nothing can be launched.
@@ -30,6 +31,17 @@ bool executableOnPath(
 /// A runner that reports the platform limitation on every call.
 class HerdrCliRunner {
   HerdrCliRunner({String? explicitPath, Map<String, String>? environment});
+
+  Future<CliToolInvocation> prepareInvocation(
+    List<String> argv, {
+    String? workingDirectory,
+  }) async => throw const HerdrException(
+    HerdrFailure.unavailable,
+    '此平台不支持 Herdr',
+  );
+
+  Future<Set<String>> availableExecutables(Iterable<String> names) async =>
+      const <String>{};
 
   Future<HerdrProcessResult> call(
     List<String> argv, {
