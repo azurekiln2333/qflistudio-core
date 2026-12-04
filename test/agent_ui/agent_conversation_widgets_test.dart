@@ -295,8 +295,12 @@ void main() {
     expect(find.text('Recorded file error.'), findsOneWidget);
     expect(find.text('Waiting for approval.'), findsOneWidget);
     expect(find.text('过程步骤 · 3 项'), findsOneWidget);
-    expect(find.textContaining('毫秒'), findsNothing);
-    expect(find.text('1.1 秒'), findsNothing);
+    expect(
+      find.textContaining('事件时长范围 400 毫秒–700 毫秒 · 1 项无时长'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('毫秒'), findsOneWidget);
+    expect(find.textContaining('700 毫秒'), findsOneWidget);
     expect(
       tester.getTopLeft(_tile('file-error')).dy,
       greaterThan(tester.getTopLeft(group).dy),
@@ -463,11 +467,19 @@ void main() {
     final events = [
       _process(
         'top-reason',
-      ).copyWith(parentId: null, summary: 'Checking the supplied input.'),
+      ).copyWith(
+        parentId: null,
+        summary: 'Checking the supplied input.',
+        durationMs: 500,
+      ),
       _process(
         'top-plan',
         kind: AgentEventKind.plan,
-      ).copyWith(parentId: null, summary: 'Prepared the recorded steps.'),
+      ).copyWith(
+        parentId: null,
+        summary: 'Prepared the recorded steps.',
+        durationMs: 500,
+      ),
     ];
     await tester.pumpWidget(_timelineHost(events));
     await tester.pumpAndSettle();
@@ -476,6 +488,7 @@ void main() {
     expect(find.text('Checking the supplied input.'), findsNothing);
     expect(find.text(events.first.text), findsNothing);
     expect(find.text(events.last.text), findsNothing);
+    expect(find.textContaining('事件时长 500 毫秒'), findsOneWidget);
 
     await tester.pumpWidget(
       _timelineHost([
@@ -487,8 +500,22 @@ void main() {
     expect(_groupToggle('top-reason'), findsOneWidget);
     expect(find.text('Prepared the recorded steps.'), findsNothing);
     expect(find.text('已完成'), findsNothing);
+    expect(find.textContaining('2 项状态未知'), findsOneWidget);
     expect(find.text(events.first.text), findsNothing);
     expect(find.text(events.last.text), findsNothing);
+
+    await tester.pumpWidget(
+      _timelineHost([
+        events.first.copyWith(summary: null, status: AgentEventStatus.unknown),
+        events.last.copyWith(summary: null, status: AgentEventStatus.running),
+      ]),
+    );
+    await tester.pumpAndSettle();
+    expect(_groupToggle('top-reason'), findsOneWidget);
+    expect(
+      find.textContaining('执行中 · 1 项状态未知'),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 

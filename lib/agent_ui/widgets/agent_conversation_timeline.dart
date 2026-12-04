@@ -472,6 +472,7 @@ class _AgentConversationTimelineState extends State<AgentConversationTimeline> {
         .whereType<String>()
         .firstWhere((value) => value.trim().isNotEmpty, orElse: () => '');
     final status = _groupStatus(events);
+    final duration = _groupDuration(events);
     final actions = <Widget>[
       if (widget.trailingBuilder case final builder?)
         for (final event in events)
@@ -536,10 +537,13 @@ class _AgentConversationTimelineState extends State<AgentConversationTimeline> {
                                   color: scheme.onSurfaceVariant,
                                 ),
                               ),
-                            if (tools.isNotEmpty || status != null)
+                            if (tools.isNotEmpty ||
+                                duration != null ||
+                                status != null)
                               Text(
                                 [
                                   if (tools.isNotEmpty) tools.join(' · '),
+                                  if (duration != null) duration,
                                   if (status != null) status,
                                 ].join(' · '),
                                 maxLines: 2,
@@ -598,14 +602,49 @@ class _AgentConversationTimelineState extends State<AgentConversationTimeline> {
   }
 
   String? _groupStatus(List<AgentConversationEvent> events) {
+    final unknownCount = events
+        .where((event) => event.status == AgentEventStatus.unknown)
+        .length;
     if (events.any((event) => event.status == AgentEventStatus.running)) {
-      return '执行中';
+      return unknownCount == 0
+          ? '执行中'
+          : '执行中 · $unknownCount 项状态未知';
     }
+    if (unknownCount > 0) return '$unknownCount 项状态未知';
     if (events.every((event) => event.status == AgentEventStatus.completed)) {
       return '已完成';
     }
     return null;
   }
+
+  String? _groupDuration(List<AgentConversationEvent> events) {
+    var minimumMs = 0;
+    var maximumMs = 0;
+    var knownCount = 0;
+    for (final event in events) {
+      final durationMs = event.durationMs;
+      if (durationMs == null || durationMs < 0) continue;
+      if (knownCount == 0) {
+        minimumMs = durationMs;
+        maximumMs = durationMs;
+      } else {
+        if (durationMs < minimumMs) minimumMs = durationMs;
+        if (durationMs > maximumMs) maximumMs = durationMs;
+      }
+      knownCount++;
+    }
+    final missingCount = events.length - knownCount;
+    if (knownCount == 0) return '$missingCount 项无时长';
+    final duration = minimumMs == maximumMs
+        ? '事件时长 ${_formatDuration(minimumMs)}'
+        : '事件时长范围 ${_formatDuration(minimumMs)}'
+              '–${_formatDuration(maximumMs)}';
+    return [duration, if (missingCount > 0) '$missingCount 项无时长'].join(' · ');
+  }
+
+  static String _formatDuration(int milliseconds) => milliseconds < 1000
+      ? '$milliseconds 毫秒'
+      : '${(milliseconds / 1000).toStringAsFixed(1)} 秒';
 
   Widget _centered(Widget child) => LayoutBuilder(
     builder: (context, constraints) {

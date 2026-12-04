@@ -505,15 +505,9 @@ class HubRequestCard extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final options = event.options;
-    return Container(
+    return Padding(
       key: ValueKey('hub-request-${event.requestId}'),
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: scheme.tertiaryContainer.withValues(alpha: 0.35),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: scheme.tertiary.withValues(alpha: 0.4)),
-      ),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 22),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
