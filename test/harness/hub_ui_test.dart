@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qfli_studio_core/agent_ui/models/agent_session_identity.dart';
 import 'package:qfli_studio_core/harness/cli_tools/cli_tool_result.dart';
 import 'package:qfli_studio_core/harness/cli_tools/cli_tool_spec.dart';
 import 'package:qfli_studio_core/harness/harness_host.dart';
@@ -71,6 +72,20 @@ class _SessionListHost extends FakeHarnessHost {
   Future<void> dispose() async {
     await updates.close();
     await super.dispose();
+  }
+}
+
+class _BoundStopHandle extends FakeSessionHandle
+    implements HarnessBoundSessionHandle {
+  _BoundStopHandle({required super.info, required this.sessionIdentity});
+
+  @override
+  final AgentSessionIdentity sessionIdentity;
+
+  @override
+  Future<void> stop() async {
+    stopCount++;
+    status.value = HarnessSessionStatus.idle;
   }
 }
 
@@ -745,6 +760,202 @@ void main() {
       await _settle(tester);
     },
   );
+
+  for (final binding in const [
+    (provider: 'claude', kind: 'claude-stream-json', source: 'protocol', exact: true, keep: true),
+    (provider: 'claude', kind: 'claude-log', source: 'protocol', exact: true, keep: true),
+    (provider: 'pi', kind: 'pi-session-path', source: 'protocol', exact: true, keep: true),
+    (provider: 'pi', kind: 'pi-session-id', source: 'protocol', exact: true, keep: true),
+    (provider: 'opencode', kind: 'acp-v1', source: 'protocol', exact: true, keep: true),
+    (provider: 'codex', kind: 'pty', source: 'protocol', exact: true, keep: false),
+    (provider: 'codex', kind: 'codex-app-server', source: 'herdr:codex', exact: true, keep: false),
+    (provider: 'codex', kind: 'codex-app-server', source: 'protocol', exact: false, keep: false),
+    (provider: 'pi', kind: 'codex-app-server', source: 'protocol', exact: true, keep: false),
+  ]) {
+    testWidgets(
+      'stop binding ${binding.provider}/${binding.kind}/${binding.source}/${binding.exact} preserves=${binding.keep}',
+      (tester) async {
+        final identity = AgentSessionIdentity(
+          hostId: 'bound-host',
+          providerId: binding.provider,
+          sessionId: 'exact-session',
+          sourceKind: binding.kind,
+          sourceRef: binding.provider == 'pi' || binding.provider == 'claude'
+              ? '/exact/saved-session'
+              : null,
+        );
+        final info = HarnessSessionInfo(
+          id: identity.key,
+          hostId: identity.hostId,
+          providerId: identity.providerId,
+          title: 'Bound conversation',
+          status: HarnessSessionStatus.working,
+          capabilities: const {
+            HarnessCapability.transcript,
+            HarnessCapability.prompt,
+            HarnessCapability.stop,
+          },
+          sourceRef: identity.sourceRef ?? identity.sessionId,
+          source: HarnessSessionSource(
+            agent: identity.providerId,
+            kind: identity.sourceKind!,
+            source: binding.source,
+            value: binding.exact ? identity.sessionId : 'different-session',
+          ),
+        );
+        final handle = _BoundStopHandle(info: info, sessionIdentity: identity);
+        final host = FakeHarnessHost(
+          id: identity.hostId,
+          label: 'Bound host',
+          kind: HarnessHostKind.local,
+          initialSessions: [info],
+          openHandler: (_) async => handle,
+        );
+        final hub = HarnessHub(hosts: [host], desktop: true);
+        addTearDown(hub.dispose);
+        await hub.openSession(info);
+        var closed = 0;
+        await tester.pumpWidget(
+          _wrap(
+            HubSessionView(hub: hub, session: info, onClose: () => closed++),
+          ),
+        );
+        await _settle(tester);
+        final input = find.byKey(const ValueKey('hub-composer-input'));
+        await tester.enterText(input, 'preserved draft');
+        await tester.tap(find.byKey(const ValueKey('hub-session-stop')));
+        await _settle(tester);
+        expect(find.textContaining('对话会保留。'), binding.keep ? findsOneWidget : findsNothing);
+        await tester.tap(find.byKey(const ValueKey('hub-stop-confirm')));
+        await _settle(tester);
+        expect(handle.stopCount, 1);
+        expect(closed, binding.keep ? 0 : 1);
+        expect(handle.detachCount, binding.keep ? 0 : 1);
+        if (binding.keep) {
+          expect(hub.activeHandle, same(handle));
+          expect(tester.widget<HubChatView>(find.byType(HubChatView)).handle, same(handle));
+          expect(tester.widget<TextField>(input).controller!.text, 'preserved draft');
+        } else {
+          expect(hub.activeHandle, isNull);
+        }
+        await tester.pumpWidget(_wrap(const SizedBox()));
+        await _settle(tester);
+      },
+    );
+  }
+
+  for (final stopKey in <String>['hub-session-stop', 'hub-composer-stop']) {
+    testWidgets(
+      'Codex $stopKey interrupts without replacing the original view or draft',
+      (tester) async {
+        final fixture = _CodexControlsFixture();
+        addTearDown(fixture.host.dispose);
+        await fixture.host.refreshLogSessions();
+        final row = (await fixture.host.watchSessions().first).single;
+        final hub = HarnessHub(hosts: [fixture.host], desktop: true);
+        addTearDown(hub.dispose);
+        var closed = 0;
+        await tester.pumpWidget(
+          _wrap(
+            HubSessionView(
+              hub: hub,
+              session: row,
+              independent: true,
+              onClose: () => closed++,
+            ),
+          ),
+        );
+        await _settle(tester);
+        final originalState = tester.state(find.byType(HubChatView));
+        final original = tester.widget<HubChatView>(find.byType(HubChatView)).handle;
+        final identity = (original as HarnessBoundSessionHandle).sessionIdentity;
+        final runtime = fixture.runtime;
+        final input = find.byKey(const ValueKey('hub-composer-input'));
+        await tester.enterText(input, 'first turn');
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('hub-composer-send')));
+        await _settle(tester);
+        await tester.enterText(input, 'next turn draft');
+        fixture.approval(1, fileChange: false);
+        await _settle(tester);
+        expect(find.byType(HubRequestCard), findsOneWidget);
+
+        await tester.tap(find.byKey(ValueKey(stopKey)));
+        await _settle(tester);
+        expect(find.textContaining('当前轮次。对话会保留。'), findsOneWidget);
+        expect(
+          tester.widget<FilledButton>(
+            find.byKey(const ValueKey('hub-stop-confirm')),
+          ).child,
+          isA<Text>().having((text) => text.data, 'text', '中断当前轮次'),
+        );
+        await tester.tap(find.byKey(const ValueKey('hub-stop-cancel')));
+        await _settle(tester);
+        expect(closed, 0);
+        expect(runtime.calls.where((call) => call.method == 'turn/interrupt'), isEmpty);
+        expect(tester.widget<TextField>(input).controller!.text, 'next turn draft');
+        expect(find.byType(HubRequestCard), findsOneWidget);
+        expect(tester.state(find.byType(HubChatView)), same(originalState));
+
+        await tester.tap(find.byKey(ValueKey(stopKey)));
+        await _settle(tester);
+        await tester.tap(find.byKey(const ValueKey('hub-stop-confirm')));
+        await _settle(tester);
+        expect(closed, 0);
+        expect(find.byType(HubChatView), findsOneWidget);
+        expect(tester.state(find.byType(HubChatView)), same(originalState));
+        expect(
+          tester.widget<HubChatView>(find.byType(HubChatView)).handle,
+          same(original),
+        );
+        expect((original as HarnessBoundSessionHandle).sessionIdentity, identity);
+        expect(runtime.closeCount, 0);
+        expect(tester.widget<TextField>(input).controller!.text, 'next turn draft');
+        final interrupt = runtime.calls.singleWhere(
+          (call) => call.method == 'turn/interrupt',
+        );
+        expect(interrupt.params, <String, Object?>{
+          'threadId': _controlsThreadId,
+          'turnId': _controlsTurnId,
+        });
+        fixture.completeTurn('interrupted');
+        await _settle(tester);
+        expect(original.status.value, HarnessSessionStatus.idle);
+        expect(find.byType(HubRequestCard), findsNothing);
+        expect(tester.widget<TextField>(input).enabled, isTrue);
+        await tester.tap(find.byKey(const ValueKey('hub-composer-send')));
+        await _settle(tester);
+        final prompts = runtime.calls.where((call) => call.method == 'turn/start').toList();
+        expect(prompts, hasLength(2));
+        expect(prompts.last.params, <String, Object?>{
+          'threadId': _controlsThreadId,
+          'input': <Object?>[
+            <String, Object?>{
+              'type': 'text',
+              'text': 'next turn draft',
+              'text_elements': <Object?>[],
+            },
+          ],
+        });
+        expect(
+          fixture.factory.transports.expand((transport) => transport.calls).where(
+            (call) => call.method == 'thread/resume',
+          ),
+          hasLength(1),
+        );
+        expect(
+          fixture.factory.transports.expand((transport) => transport.calls).any(
+            (call) => call.method == 'thread/start',
+          ),
+          isFalse,
+        );
+        expect(tester.widget<HubChatView>(find.byType(HubChatView)).handle, same(original));
+        expect(closed, 0);
+        await tester.pumpWidget(_wrap(const SizedBox()));
+        await _settle(tester);
+      },
+    );
+  }
 
   for (final resolvedId in <Object>[1, '1']) {
     testWidgets(
