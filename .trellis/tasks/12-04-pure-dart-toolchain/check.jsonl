@@ -1,0 +1,4 @@
+{"file":".trellis/spec/backend/toolchain-interop.md","reason":"Validate frozen contracts and byte identity"}
+{"file":".trellis/spec/backend/core-consumers.md","reason":"Preserve existing package boundary"}
+{"file":".trellis/spec/guides/cloud-only-verification.md","reason":"Source review local; execution only hosted"}
+{"file":".trellis/spec/guides/cross-layer-thinking-guide.md","reason":"Audit source pin, generated package, dependency resolution and CI provenance"}
