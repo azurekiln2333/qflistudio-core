@@ -342,12 +342,12 @@ Catalog check compares `lib/interop/src/toolchain_products.g.dart` and `interop/
 
 ## Acceptance boundary
 
-The hosted receipt supplied for this handoff is narrower than whole-Core acceptance:
+The accepted hosted receipt covers the whole Core and consumer gates at merge `97cad7ed134f6f9f3f1dae00a1a4a51586b4a524`; platform execution and release evidence remain separate:
 
 | Evidence | Recorded state | Scope |
 | --- | --- | --- |
 | Node behavior `interop-contract` | **SUCCESS** at accepted merge `97cad7ed134f6f9f3f1dae00a1a4a51586b4a524`, run `47254204593`, job `144777261819` (28 generation/sync + 152 receiver tests). | Hosted generation/provenance checks and production receiver behavior executed through the Node/TypeScript harness. |
-| Genuine SDK `interop-arkts` | **SUCCESS** at accepted merge `97cad7ed134f6f9f3f1dae00a1a4a51586b4a524`, run `47254204593`, job `144777261962`. | `tool/interop/compile_receiver_arkts.sh` compiled the staged production `.ets` sources with tools `26.0.0.821`, SDK `26.0.0.105` / API 26 and Node `v24.14.1`; the unsigned fixture HAP SHA-256 is recorded above. |
+| Genuine SDK `interop-arkts` | **SUCCESS** at accepted merge `97cad7ed134f6f9f3f1dae00a1a4a51586b4a524`, run `47254204593`, job `144777261962`. | `tool/interop/compile_receiver_arkts.sh` compiled the staged production `.ets` sources with tools `26.0.0.821`, SDK `26.0.0.105` / API 26 and Node `v24.14.1`; unsigned fixture HAP SHA-256 `50d4e511ee9823d731327ab1c30a9e5ed87b6e8e779103ee82ea08af84575231`. |
 | Whole Core and consumers | **Accepted hosted merge green.** Core run `47254204593` was 9/9 success; consumer run `47254204633` was 2/2 success. | Merge SHA verification was completed for the Core contract, ArkTS and both consumer checkouts. This does not authorize a dependency-pin advance or device/release acceptance. |
 | Platform execution and release | Separate evidence required. | Actual caller/receiver identity, URI grants, runtime/input cleanup, preview ownership, device execution, signing, packaging, and release promotion. |
 
