@@ -26,7 +26,9 @@ dependencies. Keep one authored parser in Core.
    `src/toolchain_products.g.dart`. Do not edit or relocate these source files.
 2. Generate an ordinary unpublished `qfli_toolchain` package with SDK ^3.11.5,
    crypto ^3.0.6 and a public `qfli_toolchain.dart` barrel exporting the four
-   public modules. Preserve source bytes and relative imports.
+   public modules. Expose the existing `StrictJsonNull` type so an external
+   driver can distinguish explicit JSON null from absence after a closed-key
+   check. Preserve source bytes and relative imports.
 3. A required full lowercase 40-hex Core revision identifies exporter, embedded
    templates and source blobs together. Verify executing exporter identity;
    read source from Git objects, never dirty source files. Reject revisions
@@ -46,6 +48,9 @@ dependencies. Keep one authored parser in Core.
   source bytes, dirty-source isolation, metadata/digest, no-repair check, refusal
   before mutation and safe ownership of the output directory.
 - Standalone dependency evidence excludes Flutter, plugins, vendor and root Core.
+  Through the public barrel, exercise a Note direct-preview fixture using
+  Next amendment 5 §10. Cover the five explicitly null front fields, missing
+  and mistyped values, integer tokens, and accepted then correlated bad_request.
   Reuse existing assertions via explicit test-import transformation only.
   Record actual Dart SDK, Core SHA and generated manifest digest. Check package
   inventory before and after fixture pub/test/compile commands.

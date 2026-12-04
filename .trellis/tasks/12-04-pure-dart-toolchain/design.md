@@ -8,6 +8,9 @@ may be embedded constants in that one script, so its blob pins every template.
 The exact executing script must equal R's regular Git blob. Seven production
 files are read from R and retain their `lib/interop/` layout. The new barrel at
 `lib/qfli_toolchain.dart` exports the four public modules using relative paths.
+It selectively exports `StrictJsonNull` from the pinned strict JSON module.
+Consumers use `toolchainJsonObject` for closed-key presence, a type check for
+explicit null, and `ToolchainRequestEnvelope.validateSemantics` for argv.
 No package-specific import rewriting is applied to production source.
 
 The package contains those seven sources, pubspec, barrel and provenance only.
