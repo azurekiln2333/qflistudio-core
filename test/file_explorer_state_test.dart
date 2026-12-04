@@ -250,11 +250,16 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
     await fixture.mount(tester);
+    final collapsedSecondRoot = find.descendant(
+      of: find.byKey(ValueKey('file-row-${fixture.second.path}')),
+      matching: find.byIcon(Icons.keyboard_arrow_right),
+    );
     await _waitForIo(
       tester,
       () =>
           fixture.entry(fixture.first, 'first.json').evaluate().isNotEmpty &&
-          fixture.rootFinder(fixture.second).evaluate().isNotEmpty,
+          fixture.rootFinder(fixture.second).evaluate().isNotEmpty &&
+          collapsedSecondRoot.evaluate().isNotEmpty,
     );
     expect(fixture.rootFinder(fixture.second), findsOneWidget);
     expect(fixture.entry(fixture.second, 'other'), findsNothing);
