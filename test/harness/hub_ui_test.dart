@@ -9,13 +9,20 @@
 // [_settle] 推进固定帧数，足够走完对话框这类有限动画。
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qfli_studio_core/harness/cli_tools/cli_tool_result.dart';
+import 'package:qfli_studio_core/harness/cli_tools/cli_tool_spec.dart';
 import 'package:qfli_studio_core/harness/harness_host.dart';
 import 'package:qfli_studio_core/harness/hub/harness_hub.dart';
+import 'package:qfli_studio_core/harness/local/harness_provider.dart';
+import 'package:qfli_studio_core/harness/local/local_harness_host.dart';
+import 'package:qfli_studio_core/harness/local/provider_registry.dart';
 import 'package:qfli_studio_core/harness/ui/hub_agents_surface.dart';
 import 'package:qfli_studio_core/harness/ui/hub_chat_view.dart';
 import 'package:qfli_studio_core/harness/ui/hub_host_switcher.dart';
@@ -27,6 +34,8 @@ import 'package:qfli_studio_core/i18n/studio_localizations.dart';
 import 'package:xterm/xterm.dart';
 
 import '../support/fake_harness_host.dart';
+import 'local/support/fake_pty.dart';
+import 'protocol/protocol_adapter_fakes.dart';
 
 Widget _wrap(Widget child, {Locale? locale}) => MaterialApp(
   theme: ThemeData(useMaterial3: true),
@@ -63,6 +72,122 @@ class _SessionListHost extends FakeHarnessHost {
     await updates.close();
     await super.dispose();
   }
+}
+
+const _controlsThreadId = 'saved:thread/1';
+const _controlsTurnId = 'saved:turn/1';
+
+class _CodexControlsResolver extends AdapterFakeResolver {
+  @override
+  Future<CliToolInvocation> resolveInvocation(
+    CliToolSpec tool, {
+    required List<String> arguments,
+    required String workingDirectory,
+    String? overridePath,
+  }) async => CliToolInvocation(
+    id: tool.id,
+    executable: '/fresh/${tool.id.id}',
+    arguments: List<String>.unmodifiable(arguments),
+    workingDirectory: workingDirectory,
+    environment: const <String, String>{'PATH': '/fresh'},
+    runInShell: false,
+    support: CliInvocationSupport.supported,
+  );
+}
+
+class _CodexControlsFixture {
+  _CodexControlsFixture() {
+    factory = AdapterFakeFactory((_) {
+      final transport = AdapterFakeTransport();
+      transport.onRequest = (method, params) {
+        final thread = <String, Object?>{
+          'id': _controlsThreadId,
+          'cwd': Directory.current.path,
+          'name': 'Saved Codex thread',
+        };
+        return switch (method) {
+          'initialize' => <String, Object?>{'userAgent': 'codex/0.173.0'},
+          'thread/list' => <String, Object?>{'data': <Object?>[thread]},
+          'thread/read' || 'thread/resume' => <String, Object?>{'thread': thread},
+          'thread/items/list' => <String, Object?>{'data': <Object?>[]},
+          'turn/start' => <String, Object?>{
+            'turn': <String, Object?>{
+              'id': _controlsTurnId,
+              'status': 'inProgress',
+            },
+          },
+          'turn/interrupt' => <String, Object?>{},
+          _ => throw StateError('Unexpected Codex control method $method'),
+        };
+      };
+      return transport;
+    });
+    host = LocalHarnessHost(
+      registry: ProviderRegistry(
+        configPathResolver: () async => '/fake/providers.json',
+        configReader: (_) async => jsonEncode(<String, Object?>{
+          'providers': <Object?>[
+            for (final spec in kBuiltInHarnessProviders)
+              <String, Object?>{
+                'id': spec.id,
+                'executable': spec.id,
+                'enabled': spec.id == 'codex',
+              },
+          ],
+        }),
+      ),
+      launcher: FakePtyLauncher(allocatesTerminal: false),
+      supported: true,
+      protocolResolver: _CodexControlsResolver()..version = 'codex 0.173.0',
+      protocolOverridePath: (_) => '/fresh/codex',
+      protocolTransportFactory: factory,
+      protocolWorkingDirectory: Directory.current.path,
+    );
+  }
+
+  late final LocalHarnessHost host;
+  late final AdapterFakeFactory factory;
+  AdapterFakeTransport get runtime => factory.transports.singleWhere(
+    (transport) => transport.calls.any((call) => call.method == 'thread/resume'),
+  );
+  List<Map> get responses => runtime.sent
+      .whereType<Map>()
+      .where((frame) => frame.containsKey('result'))
+      .toList(growable: false);
+
+  void completeTurn(String status) => runtime.emit(<String, Object?>{
+    'method': 'turn/completed',
+    'params': <String, Object?>{
+      'threadId': _controlsThreadId,
+      'turn': <String, Object?>{'id': _controlsTurnId, 'status': status},
+    },
+  });
+
+  void approval(Object id, {required bool fileChange}) => runtime.emit(
+    <String, Object?>{
+      'id': id,
+      'method': fileChange
+          ? 'item/fileChange/requestApproval'
+          : 'item/commandExecution/requestApproval',
+      'params': <String, Object?>{
+        'kind': 'command',
+        'threadId': _controlsThreadId,
+        'turnId': _controlsTurnId,
+        'itemId': fileChange ? 'file' : 'command',
+        'startedAtMs': 100,
+        if (fileChange) 'reason': 'Write file',
+        if (!fileChange) 'command': 'git status',
+      },
+    },
+  );
+
+  void resolve(Object id) => runtime.emit(<String, Object?>{
+    'method': 'serverRequest/resolved',
+    'params': <String, Object?>{
+      'threadId': _controlsThreadId,
+      'requestId': id,
+    },
+  });
 }
 
 /// 推进固定帧数，代替会一直转圈的 `pumpAndSettle()`。
@@ -289,6 +414,7 @@ void main() {
     final handle =
         await hub.openSession(hub.sessionsOf('local').first)
             as FakeSessionHandle;
+    handle.status.value = HarnessSessionStatus.idle;
     await tester.pumpWidget(
       _wrap(HubSessionView(hub: hub, session: handle.info)),
     );
@@ -497,6 +623,7 @@ void main() {
             as FakeSessionHandle;
     // 卡住这次发送，让输入卡片进入“发送中”，才会出现停止按钮。
     handle.sendGate = Completer<void>();
+    handle.status.value = HarnessSessionStatus.idle;
     await tester.pumpWidget(
       _wrap(HubSessionView(hub: hub, session: handle.info)),
     );
@@ -524,6 +651,165 @@ void main() {
     await _settle(tester);
     hub.dispose();
   });
+
+  testWidgets(
+    'Codex history keeps editable input and exact-turn stop after acknowledgment',
+    (tester) async {
+      final fixture = _CodexControlsFixture();
+      addTearDown(fixture.host.dispose);
+      await fixture.host.refreshLogSessions();
+      final row = (await fixture.host.watchSessions().first).single;
+      expect(row.providerId, 'codex');
+      expect(row.capabilities, contains(HarnessCapability.prompt));
+      final hub = HarnessHub(hosts: [fixture.host], desktop: true);
+      addTearDown(hub.dispose);
+      await tester.pumpWidget(
+        _wrap(HubSessionView(hub: hub, session: row, independent: true)),
+      );
+      await _settle(tester);
+      final runtime = fixture.runtime;
+      expect(
+        runtime.calls
+            .where((call) => call.method == 'thread/resume')
+            .single
+            .params,
+        <String, Object?>{
+          'threadId': _controlsThreadId,
+          'excludeTurns': true,
+        },
+      );
+      final input = find.byKey(const ValueKey('hub-composer-input'));
+      expect(tester.widget<TextField>(input).enabled, isTrue);
+      await tester.enterText(input, 'continue saved thread');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('hub-composer-send')));
+      await _settle(tester);
+      expect(runtime.calls.last.method, 'turn/start');
+      expect(find.byKey(const ValueKey('hub-composer-stop')), findsOneWidget);
+      expect(tester.widget<TextField>(input).controller!.text, isEmpty);
+      await tester.enterText(input, 'draft during active turn');
+      await tester.pump();
+
+      // A completed item is not the completion of the acknowledged turn.
+      runtime.emit(<String, Object?>{
+        'method': 'item/completed',
+        'params': <String, Object?>{
+          'threadId': _controlsThreadId,
+          'turnId': _controlsTurnId,
+          'item': <String, Object?>{
+            'id': 'answer',
+            'type': 'agentMessage',
+            'text': 'partial answer',
+          },
+        },
+      });
+      await _settle(tester);
+      expect(find.byKey(const ValueKey('hub-composer-stop')), findsOneWidget);
+      expect(tester.widget<TextField>(input).enabled, isTrue);
+      expect(
+        tester.widget<TextField>(input).controller!.text,
+        'draft during active turn',
+      );
+      await tester.tap(find.byKey(const ValueKey('hub-composer-stop')));
+      await _settle(tester);
+      expect(find.byKey(const ValueKey('hub-stop-dialog')), findsOneWidget);
+      expect(
+        runtime.calls.any((call) => call.method == 'turn/interrupt'),
+        isFalse,
+      );
+      await tester.tap(find.byKey(const ValueKey('hub-stop-cancel')));
+      await _settle(tester);
+
+      fixture.completeTurn('completed');
+      await _settle(tester);
+      expect(find.byKey(const ValueKey('hub-composer-stop')), findsNothing);
+      expect(find.byKey(const ValueKey('hub-composer-send')), findsOneWidget);
+      expect(
+        tester.widget<TextField>(input).controller!.text,
+        'draft during active turn',
+      );
+      await tester.tap(find.byKey(const ValueKey('hub-composer-send')));
+      await _settle(tester);
+      await tester.tap(find.byKey(const ValueKey('hub-composer-stop')));
+      await _settle(tester);
+      await tester.tap(find.byKey(const ValueKey('hub-stop-confirm')));
+      await _settle(tester);
+      final interrupt = runtime.calls.singleWhere(
+        (call) => call.method == 'turn/interrupt',
+      );
+      expect(interrupt.params, <String, Object?>{
+        'threadId': _controlsThreadId,
+        'turnId': _controlsTurnId,
+      });
+      await tester.pumpWidget(_wrap(const SizedBox()));
+      await _settle(tester);
+    },
+  );
+
+  for (final resolvedId in <Object>[1, '1']) {
+    testWidgets(
+      'Codex resolved $resolvedId (${resolvedId.runtimeType}) retires only its exact controls',
+      (tester) async {
+        final fixture = _CodexControlsFixture();
+        addTearDown(fixture.host.dispose);
+        await fixture.host.refreshLogSessions();
+        final row = (await fixture.host.watchSessions().first).single;
+        final handle = await fixture.host.openView(row.id);
+        addTearDown(handle.detach);
+        await tester.pumpWidget(_wrap(HubChatView(handle: handle)));
+        await _settle(tester);
+        fixture.approval(1, fileChange: false);
+        fixture.approval('1', fileChange: true);
+        await _settle(tester);
+        final controls = find.byWidgetPredicate(
+          (widget) =>
+              widget is FilledButton &&
+              widget.child is Text &&
+              (widget.child! as Text).data == 'accept',
+        );
+        expect(controls, findsNWidgets(2));
+        final stale = tester
+            .widget<FilledButton>(controls.at(resolvedId is int ? 0 : 1))
+            .onPressed!;
+        final request = await handle.transcript!.firstWhere(
+          (event) =>
+              event.conversationEvent?.toolName ==
+              (resolvedId is int ? 'commandExecution' : 'fileChange'),
+        );
+        fixture.resolve(resolvedId);
+        // A retained pre-resolution callback must not answer stale controls.
+        await tester.pump();
+        stale();
+        await _settle(tester);
+        expect(controls, findsOneWidget);
+        expect(find.byType(MaterialBanner), findsNothing);
+        expect(fixture.responses, isEmpty);
+        await expectLater(
+          handle.reply(
+            HarnessReply(requestId: request.requestId!, choice: 'accept'),
+          ),
+          throwsStateError,
+        );
+        expect(fixture.responses, isEmpty);
+        final page = await (handle as HarnessPagedTranscriptHandle)
+            .readTranscriptPage();
+        // The reader's protocol page is empty; the live replacement remains
+        // in the view and cannot be resurrected by refreshing history.
+        expect(page.events, isEmpty);
+        fixture.resolve(resolvedId);
+        await _settle(tester);
+        expect(controls, findsOneWidget);
+        await tester.ensureVisible(controls);
+        await tester.tap(controls);
+        await _settle(tester);
+        final response = fixture.responses.single;
+        expect(response['id'], resolvedId is int ? '1' : 1);
+        expect(response['result'], <String, Object?>{'decision': 'accept'});
+        await tester.pumpWidget(_wrap(const SizedBox()));
+        await _settle(tester);
+      },
+    );
+  }
 
   testWidgets('chat view rebinds when the handle changes', (tester) async {
     final hub = buildHub();

@@ -138,6 +138,299 @@ void main() {
     );
 
     test(
+      'Codex activity survives item completion until its exact turn completes',
+      () async {
+        final factory = _codexFactory();
+        final host = LocalHarnessHost(
+          registry: _providers('codex'),
+          launcher: FakePtyLauncher(),
+          supported: true,
+          protocolResolver: _Resolver('codex'),
+          protocolTransportFactory: factory,
+        );
+        addTearDown(host.dispose);
+        await host.refreshLogSessions();
+        final row = (await host.watchSessions().first).single;
+        final handle = await host.openView(row.id);
+        await handle.sendPrompt('continue exact thread');
+        expect(handle.status.value, HarnessSessionStatus.working);
+        final transport = factory.transports.last;
+        transport.emit(<String, Object?>{
+          'method': 'item/completed',
+          'params': <String, Object?>{
+            'threadId': 'opaque:thread/1',
+            'turnId': 'turn-live',
+            'item': <String, Object?>{
+              'id': 'tool',
+              'type': 'commandExecution',
+              'command': 'git status',
+              'status': 'completed',
+            },
+          },
+        });
+        await pumpEventQueue();
+        expect(handle.status.value, HarnessSessionStatus.working);
+        await handle.stop();
+        expect(transport.calls.last.method, 'turn/interrupt');
+        expect(transport.calls.last.params, <String, Object?>{
+          'threadId': 'opaque:thread/1',
+          'turnId': 'turn-live',
+        });
+        transport.emit(<String, Object?>{
+          'method': 'turn/completed',
+          'params': <String, Object?>{
+            'threadId': 'opaque:thread/1',
+            'turn': <String, Object?>{
+              'id': 'turn-live',
+              'status': 'interrupted',
+            },
+          },
+        });
+        await pumpEventQueue();
+        expect(handle.status.value, HarnessSessionStatus.idle);
+        await handle.detach();
+      },
+    );
+
+    test(
+      'Codex resolved controls retire across independent leases without a wire reply',
+      () async {
+        final factory = _codexFactory();
+        final host = LocalHarnessHost(
+          registry: _providers('codex'),
+          launcher: FakePtyLauncher(),
+          supported: true,
+          protocolResolver: _Resolver('codex'),
+          protocolTransportFactory: factory,
+        );
+        addTearDown(host.dispose);
+        await host.refreshLogSessions();
+        final row = (await host.watchSessions().first).single;
+        final first = await host.openView(row.id);
+        final second = await host.openView(row.id);
+        final events = <TranscriptEvent>[];
+        final secondEvents = <TranscriptEvent>[];
+        final subscription = first.transcript!.listen(events.add);
+        final secondSubscription = second.transcript!.listen(secondEvents.add);
+        await pumpEventQueue();
+        events.clear();
+        secondEvents.clear();
+        final transport = factory.transports.last;
+        transport.emit(<String, Object?>{
+          'method': 'turn/started',
+          'params': <String, Object?>{
+            'threadId': 'opaque:thread/1',
+            'turn': <String, Object?>{
+              'id': 'turn-live',
+              'status': 'inProgress',
+            },
+          },
+        });
+        await pumpEventQueue();
+        events.clear();
+        secondEvents.clear();
+        for (final id in <Object>[1, '1']) {
+          transport.emit(<String, Object?>{
+            'id': id,
+            'method': id is int
+                ? 'item/commandExecution/requestApproval'
+                : 'item/fileChange/requestApproval',
+            'params': <String, Object?>{
+              'threadId': 'opaque:thread/1',
+              'turnId': 'turn-live',
+              'itemId': id is int ? 'command' : 'file',
+              'startedAtMs': 100,
+              'command': 'git status',
+              'reason': 'Write file',
+            },
+          });
+        }
+        await pumpEventQueue();
+        expect(events, hasLength(2));
+        final number = events.first;
+        final string = events.last;
+        expect(number.requestId, isNot(string.requestId));
+        expect(first.status.value, HarnessSessionStatus.blocked);
+        for (final id in <Object>[1, '1']) {
+          final request = id is int ? number : string;
+          transport.emit(<String, Object?>{
+            'method': 'serverRequest/resolved',
+            'params': <String, Object?>{
+              'threadId': 'opaque:thread/1',
+              'requestId': id,
+            },
+          });
+          await pumpEventQueue();
+          expect(events.last.id, request.id);
+          expect(events.last.requestId, isNull);
+          expect(events.last.options, isEmpty);
+          expect(
+            events.last.conversationEvent!.status,
+            AgentEventStatus.completed,
+          );
+          expect(secondEvents.last.id, request.id);
+          expect(secondEvents.last.requestId, isNull);
+          for (final view in <HarnessSessionHandle>[first, second]) {
+            await expectLater(
+              view.reply(
+                HarnessReply(requestId: request.requestId!, choice: 'accept'),
+              ),
+              throwsStateError,
+            );
+          }
+          expect(
+            first.status.value,
+            id is int
+                ? HarnessSessionStatus.blocked
+                : HarnessSessionStatus.working,
+          );
+        }
+        expect(
+          transport.sent
+              .whereType<Map>()
+              .where((frame) => frame.containsKey('result')),
+          isEmpty,
+        );
+        await subscription.cancel();
+        await secondSubscription.cancel();
+        await first.detach();
+        await second.detach();
+      },
+    );
+
+    for (final kind in <String>['command', 'file', 'question']) {
+      test(
+        'Codex $kind replies retire both typed requests across independent leases',
+        () async {
+          final factory = _codexFactory();
+          final host = LocalHarnessHost(
+            registry: _providers('codex'),
+            launcher: FakePtyLauncher(),
+            supported: true,
+            protocolResolver: _Resolver('codex'),
+            protocolTransportFactory: factory,
+          );
+          addTearDown(host.dispose);
+          await host.refreshLogSessions();
+          final row = (await host.watchSessions().first).single;
+          final first = await host.openView(row.id);
+          final second = await host.openView(row.id);
+          final events = <TranscriptEvent>[];
+          final secondEvents = <TranscriptEvent>[];
+          final subscription = first.transcript!.listen(events.add);
+          final secondSubscription = second.transcript!.listen(secondEvents.add);
+          await pumpEventQueue();
+          events.clear();
+          secondEvents.clear();
+          final transport = factory.transports.last;
+          for (final id in <Object>[1, '1']) {
+            final suffix = id is int ? 'number' : 'string';
+            transport.emit(<String, Object?>{
+              'id': id,
+              'method': switch (kind) {
+                'question' => 'item/tool/requestUserInput',
+                'file' => 'item/fileChange/requestApproval',
+                _ => 'item/commandExecution/requestApproval',
+              },
+              'params': <String, Object?>{
+                'threadId': 'opaque:thread/1',
+                'turnId': 'turn-live',
+                'itemId': '$kind-$suffix',
+                'startedAtMs': 100,
+                if (kind == 'command') 'command': 'git status',
+                if (kind == 'file') 'reason': 'Write file',
+                if (kind == 'question')
+                  'questions': <Object?>[
+                    <String, Object?>{
+                      'id': 'question-$suffix',
+                      'header': 'Choice',
+                      'question': 'Which change?',
+                      'isSecret': false,
+                      'isOther': false,
+                      'options': <Object?>[
+                        <String, Object?>{
+                          'label': 'Keep',
+                          'description': 'Keep current',
+                        },
+                      ],
+                    },
+                  ],
+              },
+            });
+          }
+          await pumpEventQueue();
+          expect(events, hasLength(2));
+          final requests = List<TranscriptEvent>.of(events);
+          final choice = kind == 'question' ? 'Keep' : 'accept';
+          for (final index in <int>[0, 1]) {
+            final id = index == 0 ? 1 : '1';
+            final request = requests[index];
+            final reply = HarnessReply(
+              requestId: request.requestId!,
+              choice: choice,
+            );
+            await first.reply(reply);
+            await pumpEventQueue();
+            final resolved = secondEvents.last;
+            expect(resolved.id, request.id);
+            expect(resolved.requestId, isNull);
+            expect(resolved.options, isEmpty);
+            expect(
+              resolved.conversationEvent!.status,
+              AgentEventStatus.completed,
+            );
+            final count = secondEvents.length;
+            transport.emit(<String, Object?>{
+              'method': 'serverRequest/resolved',
+              'params': <String, Object?>{
+                'threadId': 'opaque:thread/1',
+                'requestId': id,
+              },
+            });
+            await pumpEventQueue();
+            expect(secondEvents, hasLength(count));
+            final retained = await second.transcript!.firstWhere(
+              (event) => event.id == request.id,
+            );
+            expect(retained.requestId, isNull);
+            expect(retained.options, isEmpty);
+            await expectLater(second.reply(reply), throwsStateError);
+            await expectLater(first.reply(reply), throwsStateError);
+            final responses = transport.sent
+                .whereType<Map>()
+                .where((frame) => frame.containsKey('result'))
+                .toList(growable: false);
+            expect(responses, hasLength(index + 1));
+            expect(responses.last['id'], id);
+            expect(responses.last['id'].runtimeType, id.runtimeType);
+            final questionId = index == 0 ? 'question-number' : 'question-string';
+            expect(
+              responses.last['result'],
+              kind == 'question'
+                  ? <String, Object?>{
+                      'answers': <String, Object?>{
+                        questionId: <String, Object?>{'answers': <String>['Keep']},
+                      },
+                    }
+                  : <String, Object?>{'decision': 'accept'},
+            );
+            if (index == 0) {
+              final untouched = await second.transcript!.firstWhere(
+                (event) => event.id == requests[1].id,
+              );
+              expect(untouched.requestId, requests[1].requestId);
+              expect(untouched.options, isNotEmpty);
+            }
+          }
+          await subscription.cancel();
+          await secondSubscription.cancel();
+          await first.detach();
+          await second.detach();
+        },
+      );
+    }
+
+    test(
       'default registry uses the current stored override and resolved runtime environment',
       () async {
         final store = JsonCliToolStore(backend: LocalMemoryBackend());
@@ -958,8 +1251,9 @@ AdapterFakeFactory _codexFactory() => AdapterFakeFactory((_) {
         ],
       },
       'turn/start' => <String, Object?>{
-        'turn': <String, Object?>{'id': 'turn-live'},
+        'turn': <String, Object?>{'id': 'turn-live', 'status': 'inProgress'},
       },
+      'turn/interrupt' => <String, Object?>{},
       _ => throw StateError('Unexpected Codex method $method'),
     };
   };
