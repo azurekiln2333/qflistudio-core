@@ -612,12 +612,7 @@ void main() {
     ]);
     environment = <String, String>{'PATH': '/b', 'MARKER': 'second'};
     await host.open('w37:p14');
-    expect(pty.starts.single, <String>[
-      '/b/herdr',
-      'agent',
-      'attach',
-      'pi-ui',
-    ]);
+    expect(pty.starts.single, <String>['/b/herdr', 'agent', 'attach', 'pi-ui']);
     expect(pty.environments.single, environment);
     saved = '/saved/herdr';
     await host.open('w37:p15');
