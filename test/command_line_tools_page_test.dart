@@ -343,9 +343,7 @@ void main() {
   ) async {
     final saved = _savedResult(CliToolId.herdr);
     store.snapshot = CliToolSettingsSnapshot(
-      overrides: const <CliToolId, String>{
-        CliToolId.pi: r'D:\custom\pi.exe',
-      },
+      overrides: const <CliToolId, String>{CliToolId.pi: r'D:\custom\pi.exe'},
       results: <CliToolId, CliToolResult>{
         ..._savedSnapshot().results,
         CliToolId.herdr: saved,
