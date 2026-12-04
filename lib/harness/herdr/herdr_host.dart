@@ -182,9 +182,16 @@ class HerdrHost implements HarnessHost, HarnessSessionViewHost {
   @override
   Future<List<HarnessProviderInfo>> providers() async {
     final cli = await _ensureInitialized();
-    if (cli == null) return const <HarnessProviderInfo>[];
+    if (cli == null || _disposed) return const <HarnessProviderInfo>[];
     final cached = _providers;
-    if (cached != null) return cached;
+    final runner = _runner;
+    if (cached != null && runner == null) return cached;
+    final available = await runner?.availableExecutables(
+      HerdrCli.agentKinds.map(
+        (kind) => HerdrProviderSpec.forKind(kind).executable,
+      ),
+    );
+    if (_disposed) return const <HarnessProviderInfo>[];
     // Only agent kinds: HerdrHost lists the panes Herdr reports as agents, so a
     // bare shell pane would be invisible in the list and a "new terminal" entry
     // would create a session nobody can see. `shell` is therefore not offered.
@@ -198,7 +205,10 @@ class HerdrHost implements HarnessHost, HarnessSessionViewHost {
             // Herdr resolves `agent start --kind`, so a missing binary here only
             // means "this PATH has not got it"; for a kind Herdr knows but we do
             // not, the executable name is a guess and must not hide the entry.
-            available: spec.verified ? executableOnPath(spec.executable) : true,
+            available:
+                !spec.verified ||
+                (available?.contains(spec.executable) ??
+                    executableOnPath(spec.executable)),
             executable: spec.executable,
             builtIn: true,
           );
@@ -491,13 +501,21 @@ class HerdrHost implements HarnessHost, HarnessSessionViewHost {
   // -------------------------------------------------------------------------
 
   Future<HerdrCli?> _ensureInitialized() {
+    if (_disposed) return Future<HerdrCli?>.value(null);
     final cli = _cli;
     if (cli != null) return Future<HerdrCli?>.value(cli);
-    return _initializing ??= _initialize();
+    final pending = _initializing;
+    if (pending != null) return pending;
+    late final Future<HerdrCli?> initializing;
+    initializing = _initialize().whenComplete(() {
+      if (identical(_initializing, initializing)) _initializing = null;
+    });
+    return _initializing = initializing;
   }
 
   Future<HerdrCli?> _initialize() async {
     final executable = await _locator(explicitPath: _executablePath);
+    if (_disposed) return null;
     if (executable == null) {
       final explicit = _executablePath?.trim() ?? '';
       if (explicit.isNotEmpty) {
@@ -515,17 +533,28 @@ class HerdrHost implements HarnessHost, HarnessSessionViewHost {
         title: kIsWeb ? '此平台不支持 Herdr' : '未安装 Herdr',
         message: kIsWeb
             ? '网页版拿不到本机的 Herdr 进程，请用桌面版客户端。'
-            : '没有找到 herdr。安装后重启 Studio 即可在这里管理 Herdr 工作区、面板和 agent；'
+            : '没有找到 herdr。安装后刷新即可管理 Herdr 工作区、面板和 agent。'
                   '不安装也能用 Studio 自带的会话管理。',
       );
       _state.value = HarnessHostState.unsupported;
       return null;
     }
-    final runner = _runner;
-    final cli = _cli = HerdrCli(executable: executable, runner: runner!.call);
+    final runner = _runner!;
+    final cli = HerdrCli(
+      executable: executable,
+      runner: (argv, {workingDirectory, required timeout}) => runner.call(
+        <String>[executable, ...argv],
+        workingDirectory: workingDirectory,
+        timeout: timeout,
+      ),
+    );
     try {
-      _version = await cli.version();
+      final version = await cli.version();
+      if (_disposed) return null;
       final status = await cli.serverStatus();
+      if (_disposed) return null;
+      _cli = cli;
+      _version = version;
       _serverStatus = status;
       if (!status.serverRunning) {
         _lastError = 'Herdr 服务未运行。请在电脑上打开一次 Herdr，或在终端运行 herdr server。';
@@ -537,10 +566,14 @@ class HerdrHost implements HarnessHost, HarnessSessionViewHost {
         );
         return cli;
       }
+      _lastError = null;
       _installHint = null;
       _state.value = HarnessHostState.online;
       return cli;
     } on HerdrException catch (error) {
+      if (_disposed) return null;
+      _version = null;
+      _serverStatus = null;
       _lastError = error.message;
       _installHint = HerdrInstallHint(
         title: 'Herdr 无法使用',
@@ -550,7 +583,7 @@ class HerdrHost implements HarnessHost, HarnessSessionViewHost {
       _state.value = error.failure == HerdrFailure.unavailable
           ? HarnessHostState.unsupported
           : HarnessHostState.offline;
-      return cli;
+      return null;
     }
   }
 
@@ -750,16 +783,25 @@ class HerdrHost implements HarnessHost, HarnessSessionViewHost {
     final factory = _ptyFactory;
     if (factory != null && !independent) {
       try {
+        final argv = <String>[
+          cli.executable,
+          'agent',
+          'attach',
+          agent.target,
+          if (attachTakeover) '--takeover',
+        ];
+        final invocation = await _runner?.prepareInvocation(
+          argv,
+          workingDirectory: agent.cwd,
+        );
+        if (_disposed) throw StateError('Herdr host disposed');
         return await HerdrPtyTerminal.start(
           factory: factory,
-          argv: <String>[
-            cli.executable,
-            'agent',
-            'attach',
-            agent.target,
-            if (attachTakeover) '--takeover',
-          ],
-          workingDirectory: agent.cwd,
+          argv: invocation == null
+              ? argv
+              : <String>[invocation.executable, ...invocation.arguments],
+          workingDirectory: invocation?.workingDirectory ?? agent.cwd,
+          environment: invocation?.environment,
         );
       } on HarnessPtyException catch (error) {
         // A PTY failure must not make the session unopenable: the snapshot

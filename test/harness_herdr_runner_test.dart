@@ -191,10 +191,49 @@ void main() {
     },
   );
 
-  test('falls back to the discovered install path, not bare PATH', () async {
-    final overrides = <String?>[];
+  test('rediscovers common installation directories outside PATH', () async {
+    const installed = r'C:\Program Files\herdr-new\herdr.exe';
     final runner = HerdrCliRunner(
-      resolver: _RecordingResolver(onInvocation: overrides.add),
+      readOverride: () async => null,
+      environment: const <String, String>{
+        'PATH': r'C:\other',
+        'ProgramFiles': r'C:\Program Files',
+      },
+      isWindows: true,
+      isMacOS: false,
+      isExecutable: (path) => path == installed,
+      listDirectory: (path) => path == r'C:\Program Files'
+          ? <String>[r'C:\Program Files\herdr-new']
+          : <String>[],
+    );
+    addTearDown(runner.dispose);
+
+    final invocation = await runner.prepareInvocation(const <String>[
+      r'C:\old\herdr.exe',
+      'agent',
+      'list',
+    ]);
+
+    expect(invocation.executable, installed);
+    expect(invocation.arguments, <String>['agent', 'list']);
+    expect(invocation.environment['PATH'], r'C:\other');
+  });
+
+  test('PATH changes replace a still-existing automatic binary', () async {
+    var current = <String, String>{'PATH': '/a', 'MARKER': 'first'};
+    var reads = 0;
+    final starts = <String>[];
+    final environments = <Map<String, String>>[];
+    final runner = HerdrCliRunner(
+      readOverride: () async => null,
+      readEnvironment: () async {
+        reads++;
+        return current;
+      },
+      isWindows: false,
+      isMacOS: false,
+      isExecutable: (path) => <String>{'/a/herdr', '/b/herdr'}.contains(path),
+      listDirectory: (_) => <String>[],
       supervisor: ProcessSupervisor(
         isWindows: false,
         processStarter:
@@ -207,26 +246,95 @@ void main() {
               bool runInShell = false,
               ProcessStartMode mode = ProcessStartMode.normal,
             }) async {
-              final process = _FakeProcess(exitCode: 0);
-              process.complete();
-              return process as Process;
+              starts.add(executable);
+              environments.add(environment!);
+              expect(argv, <String>['--version']);
+              expect(includeParentEnvironment, isFalse);
+              expect(runInShell, isFalse);
+              return _FakeProcess(exitCode: 0)..complete();
             },
       ),
-      readOverride: () async => null,
-      environment: const <String, String>{'PATH': '/usr/local/bin'},
     );
-
-    // 发现阶段在 %ProgramFiles% 找到的路径，解析器的 PATH 搜索看不到。
-    await runner.call(const <String>[
-      r'C:\Program Files\herdr-windows-x86_64\herdr.exe',
-      'agent',
-      'list',
-    ], timeout: const Duration(seconds: 2));
-
-    expect(overrides, <String?>[
-      r'C:\Program Files\herdr-windows-x86_64\herdr.exe',
+    addTearDown(runner.dispose);
+    for (final environment in <Map<String, String>>[
+      current,
+      <String, String>{'PATH': '/b', 'MARKER': 'second'},
+    ]) {
+      current = environment;
+      final result = await runner.call(const <String>[
+        '/a/herdr',
+        '--version',
+      ], timeout: const Duration(seconds: 2));
+      expect(result.succeeded, isTrue);
+    }
+    expect(reads, 2);
+    expect(starts, <String>['/a/herdr', '/b/herdr']);
+    expect(environments, <Map<String, String>>[
+      <String, String>{'PATH': '/a', 'MARKER': 'first'},
+      <String, String>{'PATH': '/b', 'MARKER': 'second'},
     ]);
+  });
+
+  test('explicit paths remain authoritative without fallback', () async {
+    String? saved;
+    final runner = HerdrCliRunner(
+      explicitPath: '/host/herdr',
+      readOverride: () async => saved,
+      environment: const <String, String>{
+        'PATH': '/automatic',
+        'QFLI_HERDR_PATH': '/environment/herdr',
+      },
+      isWindows: false,
+      isMacOS: false,
+      isExecutable: (path) => path != '/missing/herdr',
+      listDirectory: (_) => <String>[],
+    );
+    addTearDown(runner.dispose);
+    final first = await runner.prepareInvocation(<String>[
+      '/old/herdr',
+      'status',
+    ]);
+    expect(first.executable, '/host/herdr');
+    saved = '/saved/herdr';
+    final second = await runner.prepareInvocation(<String>[
+      '/old/herdr',
+      'status',
+    ]);
+    expect(second.executable, saved);
+    saved = '/missing/herdr';
+    await expectLater(
+      runner.prepareInvocation(<String>['/old/herdr', 'status']),
+      throwsA(
+        isA<CliToolResolutionException>().having(
+          (error) => error.status,
+          'status',
+          CliDiscoveryStatus.invalidOverride,
+        ),
+      ),
+    );
+  });
+
+  test('disposal while reading the environment prevents a launch', () async {
+    final reading = Completer<void>();
+    final environment = Completer<Map<String, String>>();
+    var resolutions = 0;
+    final runner = HerdrCliRunner(
+      resolver: _RecordingResolver(onInvocation: (_) => resolutions++),
+      readOverride: () async => null,
+      readEnvironment: () {
+        reading.complete();
+        return environment.future;
+      },
+    );
+    final pending = runner.call(<String>[
+      'herdr',
+      '--version',
+    ], timeout: const Duration(seconds: 1));
+    await reading.future;
     await runner.dispose();
+    environment.complete(<String, String>{'PATH': '/new'});
+    expect((await pending).spawnError, 'disposed');
+    expect(resolutions, 0);
   });
 
   test(
