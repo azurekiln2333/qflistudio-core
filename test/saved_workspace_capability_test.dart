@@ -229,10 +229,7 @@ void main() {
     ))!;
     await fixture.mount(tester);
     expect(fixture.primary.isCloud, isTrue);
-    expect(
-      tester.widget<IconButton>(_workspaceAction()).onPressed,
-      isNotNull,
-    );
+    expect(tester.widget<IconButton>(_workspaceAction()).onPressed, isNotNull);
     await tester.tap(find.byTooltip('工作区项目'));
     await _until(
       tester,
