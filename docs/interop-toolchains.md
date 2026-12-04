@@ -2,6 +2,8 @@
 
 **Status: accepted hosted Core merge `97cad7ed134f6f9f3f1dae00a1a4a51586b4a524`; device, signing and release evidence remain separate.**
 
+The [archived accepted merge receipt](../.trellis/tasks/archive/2026-12/12-03-cross-app-toolchains/research/accepted-merge-receipt.md) records the reviewed source, actual merge, hosted runs, source manifests and compiler evidence.
+
 This guide describes Core source interfaces, not an accepted dependency pin, device execution, signing, or release approval.
 
 ## Contract authority and source receipts

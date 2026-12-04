@@ -200,9 +200,14 @@ keep the barrel out of consumer imports, restore the catalog pair together.
 | Field | Value |
 | --- | --- |
 | Contract commit / design blob | `67b384e0be946af43796852ceb920f15ee0b5c42` / `40c81bc0e2da3c9339ecaab8c0069627d92c637a` |
-| Core research commit | `03fc46d09481cb5003e9447cc251a56507ab5046` producer; `b8c1de9dd40f3c1bf68f251aae3ace90e34f89f5` preparation control |
-| p2 / p5 head and run | `552f57d416fb63e03f598b2da5f467275d46752f`; Core `47254204593` / check `144777262008` SUCCESS |
-| p3 / p4 head and run | `552f57d416fb63e03f598b2da5f467275d46752f`; ArkTS `144777261962` SUCCESS; consumer `47254204633` / `144777261710`, `144777262098` SUCCESS |
-| p8 head and run | `552f57d416fb63e03f598b2da5f467275d46752f`; contract `144777261819` SUCCESS, canonical manifest digest `075d71ab737c731414a804c094583484210efeb0ddd045df2e9f045a68c497de` |
+| Historical Core research commit | `dd5b62c60427d42f3314f73f8fc22ef5e17cec1c`; amendment-2 research, superseded by current amendment-5 authority |
+| Source contributions | `03fc46d09481cb5003e9447cc251a56507ab5046` producer; `b8c1de9dd40f3c1bf68f251aae3ace90e34f89f5` preparation control |
+| Reviewed PR source head | `552f57d416fb63e03f598b2da5f467275d46752f` |
+| PR source gates | Core `47248193691` 9/9 SUCCESS; consumer `47248193725` 2/2 SUCCESS, attempt 1; executed synthetic checkout `44b58bde23f5c178ab6721c34b85dee37555af61` |
 | Accepted merge SHA | `97cad7ed134f6f9f3f1dae00a1a4a51586b4a524` |
+| Actual merge Core gates | At the accepted merge, Core `47254204593` 9/9 SUCCESS, attempt 1; check `144777262008`, contract `144777261819`, genuine ArkTS `144777261962` SUCCESS |
+| Actual merge consumer gates | At the accepted merge, consumer `47254204633` 2/2 SUCCESS, attempt 1; official `144777261710` and OHOS `144777262098` SUCCESS |
+| Actual merge synchronization | `sourceRevision=97cad7ed134f6f9f3f1dae00a1a4a51586b4a524`; canonical manifest SHA-256 `075d71ab737c731414a804c094583484210efeb0ddd045df2e9f045a68c497de`; compiler staging digest remains separate |
 | Receipts | Amendment 5 is current authority; producer digest is 64 lowercase hex bytes with no LF; only `CORE-SOURCE.sha256` is LF-terminated. HTTP/Want transport, device identity, grants, runtime cleanup, signing and release remain separate gates. |
+
+The full immutable acceptance evidence is in [the accepted merge receipt](research/accepted-merge-receipt.md).

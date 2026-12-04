@@ -121,3 +121,42 @@ Rollout and timeline merged with all nine hosted jobs green on each exact merge.
 ### Next Steps
 
 - Review and validate Core S3 and Next-owned CLI, then retire remaining feature refs and recycle worktrees.
+
+
+## Session 5: Accept and retire Core cross-app toolchains
+<!-- trellis-session: v=2 fp=d13a27fd40534663 -->
+
+**Date**: 2026-12-04
+**Task**: Accept and retire Core cross-app toolchains
+**Branch**: `main`
+
+### Summary
+
+Accepted S3 hosted merge, delivered immutable consumer API receipts, corrected explorer fixture settlement through PR 6, archived S3 and preserved its detached worktree in ARecyclerBin.
+
+### Main Changes
+
+- Recorded source-to-merge mapping, producer no-LF byte contract and distinct canonical/staging manifests.
+- Retired merged S3 and explorer-fix branches; preserved all 1583 worktree files including 19 ignored files with matching SHA-256 values.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `97cad7ed134f6f9f3f1dae00a1a4a51586b4a524` | Merge pull request #5: Integrate cross-app toolchain contracts |
+| `0fff0893c8faee2d2a6f72d5c703d5d9acdbe74a` | docs(interop): record accepted toolchain merge |
+| `92c6dcb9760120360007a45548573e0df5a40acf` | Merge pull request #6 from azurekiln2333/fix/explorer-root-restore |
+| `1d1e3153ed6b11d2d42ae117e88cccb144c8ac40` | docs(interop): clarify accepted hosted scope |
+
+### Testing
+
+- [OK] Accepted merge 97cad7ed: main Core 47254204593 9/9 and consumer 47254204633 2/2 SUCCESS, including genuine API26 ArkTS.
+- [OK] Maintenance head 1d1e315: Core 47284758668 has 9/9 successful jobs; consumer 47284758539 has 2/2 successful jobs. Final archival commit must pass its own main workflows.
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- Language owners independently review consumer adoption; device identity, grants, runtime cleanup, API24 compilation, signing and release remain separately evidenced.

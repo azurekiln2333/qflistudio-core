@@ -84,6 +84,13 @@ directory links are supported. Scope tree finders to the explorer: a dialog's
 editable text can otherwise falsely satisfy a newly-created entry check. Drain
 queued fake-time history continuations by pumping while allowing real IO to run;
 do not await those continuations inside `tester.runAsync`.
+Each explorer root restores independently. After remounting, wait for the exact
+root row (`ValueKey('file-row-${root.path}')`) to show its saved collapsed arrow
+before asserting that its descendants are hidden; finding another restored root
+or the target root's label does not establish that restoration has finished.
+Reopen that root and assert its previously expanded descendant is still visible.
+`file_explorer_state_test.dart` covers both the collapsed row and preserved
+descendant expansion without changing production restoration.
 `editor_run_test.dart` additionally exercises secondary-root tap/long-press,
 switching back to the primary root, owner capture across asynchronous saves and
 tab switches, unrelated save failures and HTML preview factory dispatch.
