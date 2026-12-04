@@ -30,15 +30,22 @@ bool executableOnPath(
 
 /// A runner that reports the platform limitation on every call.
 class HerdrCliRunner {
-  HerdrCliRunner({String? explicitPath, Map<String, String>? environment});
+  HerdrCliRunner({
+    String? explicitPath,
+    Map<String, String>? environment,
+    Future<String?> Function()? readOverride,
+    Future<Map<String, String>> Function()? readEnvironment,
+    HerdrPathProbe? isExecutable,
+    HerdrDirectoryLister? listDirectory,
+    bool? isWindows,
+    bool? isMacOS,
+  });
 
   Future<CliToolInvocation> prepareInvocation(
     List<String> argv, {
     String? workingDirectory,
-  }) async => throw const HerdrException(
-    HerdrFailure.unavailable,
-    '此平台不支持 Herdr',
-  );
+  }) async =>
+      throw const HerdrException(HerdrFailure.unavailable, '此平台不支持 Herdr');
 
   Future<Set<String>> availableExecutables(Iterable<String> names) async =>
       const <String>{};

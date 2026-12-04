@@ -261,10 +261,10 @@ void main() {
       <String, String>{'PATH': '/b', 'MARKER': 'second'},
     ]) {
       current = environment;
-      final result = await runner.call(
-        const <String>['/a/herdr', '--version'],
-        timeout: const Duration(seconds: 2),
-      );
+      final result = await runner.call(const <String>[
+        '/a/herdr',
+        '--version',
+      ], timeout: const Duration(seconds: 2));
       expect(result.succeeded, isTrue);
     }
     expect(reads, 2);
@@ -326,10 +326,10 @@ void main() {
         return environment.future;
       },
     );
-    final pending = runner.call(
-      <String>['herdr', '--version'],
-      timeout: const Duration(seconds: 1),
-    );
+    final pending = runner.call(<String>[
+      'herdr',
+      '--version',
+    ], timeout: const Duration(seconds: 1));
     await reading.future;
     await runner.dispose();
     environment.complete(<String, String>{'PATH': '/new'});

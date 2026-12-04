@@ -579,7 +579,9 @@ void main() {
     await host.dispose();
     version.complete();
     expect(await pending, isEmpty);
-    expect(fake.argv, <List<String>>[<String>['--version']]);
+    expect(fake.argv, <List<String>>[
+      <String>['--version'],
+    ]);
     expect(host.version, isNull);
     expect(host.serverStatus, isNull);
   });
@@ -592,11 +594,8 @@ void main() {
       fake,
       readEnvironment: () async => environment,
       readOverride: () async => saved,
-      isExecutable: (path) => <String>{
-        '/a/herdr',
-        '/b/herdr',
-        '/saved/herdr',
-      }.contains(path),
+      isExecutable: (path) =>
+          <String>{'/a/herdr', '/b/herdr', '/saved/herdr'}.contains(path),
     );
     final pty = _FakePtyFactory();
     final host = HerdrHost(
