@@ -7,8 +7,11 @@ import 'package:qfli_studio_core/pages/content_tools_pages.dart';
 import 'package:qfli_studio_core/pages/offline_tool_pages.dart';
 import 'package:qfli_studio_core/pages/quick_tools_page.dart';
 import 'package:qfli_studio_core/pages/tools_grid.dart';
+import 'package:qfli_studio_core/services/local_store_backend.dart';
 import 'package:qfli_studio_core/services/studio_profile.dart';
+import 'package:qfli_studio_core/tools/tool_state_store.dart';
 import 'package:qfli_studio_core/widgets/tool_widgets.dart';
+import 'package:qfli_studio_core/widgets/tools_browser.dart';
 
 const _sharedPages = <(String, Type)>[
   ('字符/Unicode', UnicodeToolPage),
@@ -460,6 +463,188 @@ void main() {
     await tester.pump();
     expect(randomValue(), isNot(before));
     expect(find.text('2ed6657d-e927-568b-95e1-2665a8aea6a2'), findsOneWidget);
+  });
+
+  testWidgets('common JSON override replaces its stable slot exactly once', (
+    tester,
+  ) async {
+    final state = ToolStateStore(backend: LocalMemoryBackend());
+    addTearDown(state.dispose);
+    await _mount(
+      tester,
+      size: const Size(1100, 4000),
+      home: Scaffold(
+        body: ToolsGrid(
+          state: state,
+          commonToolOverrides: {
+            CommonToolIds.json: ToolDefinition(
+              icon: Icons.data_object,
+              title: 'Product JSON',
+              description: 'Validated by the product worker',
+              builder: (_) => const Center(child: Text('PRODUCT_JSON_PAGE')),
+            ),
+          },
+        ),
+      ),
+    );
+
+    expect(find.byType(ToolCard), findsNWidgets(9));
+    expect(_card('JSON 格式化'), findsNothing);
+    final browser = tester.widget<ToolsBrowser>(find.byType(ToolsBrowser));
+    final commonEntries = browser.sections
+        .singleWhere((section) => section.title == '通用')
+        .entries;
+    expect(
+      commonEntries.where((entry) => entry.id == CommonToolIds.json),
+      hasLength(1),
+    );
+    expect(commonEntries.map((entry) => entry.id), [
+      'builtin:字符/Unicode',
+      'builtin:Base64',
+      'builtin:URL 编解码',
+      'builtin:正则测试',
+      CommonToolIds.json,
+      'builtin:哈希摘要',
+      'builtin:时间戳',
+      'builtin:UUID 生成',
+      'builtin:颜色转换',
+    ]);
+    await _open(tester, 'Product JSON');
+    expect(find.text('PRODUCT_JSON_PAGE'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'JSON override keeps persisted favorites and recent IDs on reload',
+    (tester) async {
+      final backend = LocalMemoryBackend();
+      final original = ToolStateStore(backend: backend);
+      await original.load();
+      await original.toggleFavorite(CommonToolIds.json);
+      await original.recordRecent(CommonToolIds.json);
+      await original.settled();
+      original.dispose();
+      final reloaded = ToolStateStore(backend: backend);
+      addTearDown(reloaded.dispose);
+      var replacementTaps = 0;
+      await _mount(
+        tester,
+        size: const Size(1100, 4000),
+        home: Scaffold(
+          body: ToolsGrid(
+            state: reloaded,
+            commonToolOverrides: {
+              CommonToolIds.json: ToolDefinition(
+                id: CommonToolIds.json,
+                icon: Icons.data_object,
+                title: 'Product JSON',
+                description: 'Product formatter',
+                onTap: () => replacementTaps++,
+              ),
+            },
+          ),
+        ),
+      );
+      expect(reloaded.favorites, {CommonToolIds.json});
+      expect(reloaded.recent, [CommonToolIds.json]);
+      expect(_card('JSON 格式化'), findsNothing);
+      // Recent and common sections refer to the same replaced entry.
+      expect(_card('Product JSON'), findsNWidgets(2));
+      expect(
+        tester
+            .widgetList<ToolCard>(_card('Product JSON'))
+            .every((card) => card.isFavorite == true),
+        isTrue,
+      );
+      await tester.tap(_card('Product JSON').first);
+      await tester.pump();
+      await reloaded.settled();
+      expect(replacementTaps, 1);
+      expect(reloaded.recent, [CommonToolIds.json]);
+      expect(backend.payload, contains(CommonToolIds.json));
+      expect(backend.payload, isNot(contains('builtin:Product JSON')));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  for (final explicitId in [false, true]) {
+    testWidgets(
+      'rejects product duplication of an override (explicit $explicitId)',
+      (tester) async {
+        await _mount(
+          tester,
+          home: Scaffold(
+            body: ToolsGrid(
+              sections: [
+                ToolSection(
+                  title: 'Product',
+                  icon: Icons.code,
+                  tools: [
+                    ToolDefinition(
+                      id: explicitId ? CommonToolIds.json : null,
+                      icon: Icons.data_object,
+                      title: explicitId ? 'Product JSON' : 'JSON 格式化',
+                      description: 'Duplicated slot',
+                      onTap: () {},
+                    ),
+                  ],
+                ),
+              ],
+              commonToolOverrides: {
+                CommonToolIds.json: ToolDefinition(
+                  icon: Icons.data_object,
+                  title: 'Replacement JSON',
+                  description: 'Product formatter',
+                  onTap: () {},
+                ),
+              },
+            ),
+          ),
+        );
+        expect(tester.takeException(), isA<ArgumentError>());
+      },
+    );
+  }
+
+  testWidgets('common override rejects unknown and contradictory IDs', (
+    tester,
+  ) async {
+    await _mount(
+      tester,
+      home: Scaffold(
+        body: ToolsGrid(
+          commonToolOverrides: {
+            'unknown-slot': ToolDefinition(
+              icon: Icons.code,
+              title: 'Unknown',
+              description: 'Unknown slot',
+              builder: (_) => const SizedBox.shrink(),
+            ),
+          },
+        ),
+      ),
+    );
+    expect(tester.takeException(), isA<ArgumentError>());
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ToolsGrid(
+            commonToolOverrides: {
+              CommonToolIds.json: ToolDefinition(
+                icon: Icons.code,
+                title: 'Wrong identity',
+                description: 'Contradictory slot',
+                id: 'different-slot',
+                builder: (_) => const SizedBox.shrink(),
+              ),
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isA<ArgumentError>());
   });
 
   testWidgets(

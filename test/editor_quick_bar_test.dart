@@ -29,6 +29,25 @@ import 'support/fake_agent.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('default quick-bar action list has no formatter cancellation entry', () {
+    expect(
+      _quickBarSource().build().map((action) => action.id),
+      isNot(contains('cancel_format')),
+    );
+  });
+
+  test('a supplied cancellation callback adds an enabled adjacent action', () {
+    var cancelled = 0;
+    final actions = _quickBarSource(onCancelFormat: () => cancelled++).build();
+    final formatIndex = actions.indexWhere((action) => action.id == 'format');
+    final cancel = actions[formatIndex + 1];
+    expect(cancel.id, 'cancel_format');
+    expect(cancel.icon, Icons.cancel_outlined);
+    expect(cancel.onPressed, isNotNull);
+    cancel.onPressed!();
+    expect(cancelled, 1);
+  });
+
   late Directory directory;
   late Project project;
   late ProjectStore store;
@@ -481,6 +500,23 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 }
+
+EditorQuickBarSource _quickBarSource({VoidCallback? onCancelFormat}) =>
+    EditorQuickBarSource(
+      offlineOnly: true,
+      hasDocument: true,
+      readOnly: false,
+      brokenProject: false,
+      undoInMenu: true,
+      minimapVisible: false,
+      terminalVisible: false,
+      contentPanelOpen: false,
+      aiPanelOpen: false,
+      isCloudProject: false,
+      contentToolAvailable: false,
+      canCloseEditor: false,
+      onCancelFormat: onCancelFormat,
+    );
 
 /// 按住一个槽位，看快捷栏自己的 Material 有没有画出涟漪。
 ///

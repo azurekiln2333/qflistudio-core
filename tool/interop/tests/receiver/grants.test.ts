@@ -1,0 +1,277 @@
+import { test } from 'node:test';
+import { strict as assert } from 'node:assert';
+import { createHash } from 'node:crypto';
+import {
+  ARTIFACT_GRANT_TTL_MS, ReceiverArtifact, ReceiverRuntimeBinding, ReceiverClock,
+  ReceiverGrantPorts, ReceiverGrantRecord, ReceiverPayloadGrants,
+  ReceiverArtifactAbi, ReceiverArtifactRunMode,
+} from '../../../../interop/ohos/receiver/v1/index';
+import { parseStrictJson } from '../../../../interop/ohos/receiver/v1/strict_json';
+
+const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
+const binding: ReceiverRuntimeBinding = {
+  receiver: { bundle: 'com.azurekiln.qfli.json', uid: 2, token: 3, version: '42' },
+  caller: { bundle: 'com.azurekiln.qflistudio', uid: 10, token: 11 },
+  expectedReceiverBundle: 'com.azurekiln.qfli.json',
+  sessionId: 'a'.repeat(32), sessionToken: 'b'.repeat(64), generation: 1,
+};
+const bytes = Buffer.from('{"x":1}\n', 'utf8');
+const artifact: ReceiverArtifact = {
+  path: 'out/document.json', bytes,
+  descriptor: { id: 'document', path: 'out/document.json', type: 'formatted-document',
+    size: bytes.length, sha256: sha256(bytes), abi: ReceiverArtifactAbi.none, runMode: ReceiverArtifactRunMode.none },
+};
+
+function artifactWithId(id: string, path = artifact.path): ReceiverArtifact {
+  return { ...artifact, path, descriptor: { ...artifact.descriptor, id, path } };
+}
+
+function decodedId(source: string): string {
+  const value = parseStrictJson(source);
+  assert.equal(typeof value, 'string');
+  return value as string;
+}
+
+class Clock {
+  nowMs = 10;
+  epochId: string | null = 'boot-a';
+  readonly callbacks = new Set<() => void>();
+  readonly port: ReceiverClock = {
+    now: () => this.nowMs,
+    epoch: () => this.epochId,
+    schedule: (_delay, callback) => { this.callbacks.add(callback); return () => { this.callbacks.delete(callback); }; },
+  };
+}
+
+function grantFixture(recovered: readonly ReceiverGrantRecord[] = []) {
+  const clock = new Clock();
+  const calls: string[] = [];
+  const persisted: ReceiverGrantRecord[] = [];
+  let createCount = 0;
+  const ports: ReceiverGrantPorts = {
+    create: async (_binding, files, createdAt, expiresAt) => {
+      calls.push(`create:${createdAt}:${expiresAt}`);
+      assert.equal(expiresAt - createdAt, 900000);
+      return { id: `grant-${++createCount}`, uri: 'file://receiver/grants/' + createCount, size: bytes.length, sha256: sha256(files[0].bytes) };
+    },
+    persist: async record => { calls.push('persist'); persisted.push(record); },
+    recover: async () => { calls.push('recover'); return recovered; },
+    revoke: async record => { calls.push(`revoke:${record.id}`); },
+    deleteOwnedData: async record => { calls.push(`delete:${record.id}`); },
+  };
+  return { clock, calls, ports, persisted, grants: new ReceiverPayloadGrants(ports, clock.port, sha256) };
+}
+
+test('grant TTL is exactly 900000 ms; before/at/after expiry with no renewal', async () => {
+  assert.equal(ARTIFACT_GRANT_TTL_MS, 900000);
+  const f = grantFixture();
+  const record = await f.grants.publish(binding, [artifact]);
+  assert.equal(record.createdAtMs, 10);
+  assert.equal(record.expiresAtMs, 900010);
+  f.clock.nowMs = 900009;
+  await f.grants.sweep();
+  assert.equal(f.calls.some(call => call.startsWith('revoke:')), false);
+  assert.equal(f.persisted.length, 1);
+  assert.equal(f.persisted[0].expiresAtMs, 900010);
+  f.clock.nowMs = 900010;
+  await f.grants.sweep();
+  assert.deepEqual(f.calls.filter(call => call.startsWith('revoke:') || call.startsWith('delete:')), ['revoke:grant-1', 'delete:grant-1']);
+  f.clock.nowMs = 900011;
+  await f.grants.sweep(); await f.grants.sweep();
+  assert.equal(f.calls.filter(call => call.startsWith('revoke:')).length, 1);
+  assert.equal(f.calls.filter(call => call.startsWith('delete:')).length, 1);
+});
+
+test('same epoch restart preserves original expiry rather than issuing another 15 minutes', async () => {
+  const initial = grantFixture();
+  const record = await initial.grants.publish(binding, [artifact]);
+  const restarted = grantFixture([record]);
+  restarted.clock.nowMs = record.expiresAtMs - 1;
+  await restarted.grants.sweep();
+  assert.equal(restarted.persisted.length, 0);
+  assert.equal(restarted.calls.some(call => call.startsWith('create:')), false);
+  assert.equal(restarted.calls.some(call => call.startsWith('revoke:')), false);
+  restarted.clock.nowMs++;
+  await restarted.grants.sweep();
+  assert.equal(restarted.calls.includes('revoke:grant-1'), true);
+  assert.equal(restarted.calls.includes('delete:grant-1'), true);
+});
+
+for (const epoch of [null, 'different-boot']) test(`lost/replaced epoch expires fail-closed: ${epoch}`, async () => {
+  const initial = grantFixture();
+  const record = await initial.grants.publish(binding, [artifact]);
+  const restarted = grantFixture([record]); restarted.clock.epochId = epoch;
+  await restarted.grants.sweep(); await restarted.grants.sweep();
+  assert.deepEqual(restarted.calls.filter(call => call.startsWith('revoke:') || call.startsWith('delete:')), ['revoke:grant-1', 'delete:grant-1']);
+  assert.equal(restarted.persisted.length, 0);
+});
+
+test('missing original deadline expires; time moving backwards expires instead of renewing', async () => {
+  const initial = grantFixture();
+  const record = await initial.grants.publish(binding, [artifact]);
+  const corrupt = grantFixture([{ ...record, expiresAtMs: 0 }]);
+  await corrupt.grants.sweep();
+  assert.equal(corrupt.calls.includes('delete:grant-1'), true);
+  initial.clock.nowMs = record.createdAtMs - 1;
+  await initial.grants.sweep();
+  assert.equal(initial.calls.includes('delete:grant-1'), true);
+});
+
+test('input stage lifetime is absent from grant policy and retained output has no renew/release API', async () => {
+  const f = grantFixture();
+  await f.grants.publish(binding, [artifact]);
+  assert.deepEqual(Object.getOwnPropertyNames(ReceiverPayloadGrants.prototype).filter(name => name === 'renew' || name === 'release'), []);
+  assert.equal(f.calls.some(call => call === 'runtime' || call === 'input.release'), false);
+});
+
+test('persist rejection waits for owned cleanup and retains Error failures', async () => {
+  const failures: unknown[] = [new Error('persist_failed'), 'persist_failed', null, undefined, 7, { message: 'persist_failed' }];
+  for (const failure of failures) {
+    const f = grantFixture();
+    let finishDelete!: () => void;
+    const deletion = new Promise<void>(resolve => { finishDelete = resolve; });
+    let enteredDelete!: () => void;
+    const deleting = new Promise<void>(resolve => { enteredDelete = resolve; });
+    const ports: ReceiverGrantPorts = {
+      ...f.ports,
+      persist: async () => { f.calls.push('persist'); throw failure; },
+      deleteOwnedData: async record => {
+        f.calls.push(`delete:${record.id}`);
+        enteredDelete();
+        await deletion;
+      },
+    };
+    const grants = new ReceiverPayloadGrants(ports, f.clock.port, sha256);
+    let settled = false;
+    const publication = grants.publish(binding, [artifact]);
+    publication.then(() => { settled = true; }, () => { settled = true; });
+    const rejected = assert.rejects(publication, error => {
+      if (failure instanceof Error) assert.equal(error, failure);
+      else assert.equal(error instanceof Error && error.message === 'grant_publish_failed', true);
+      return true;
+    });
+    await deleting;
+    assert.equal(settled, false);
+    assert.deepEqual(f.calls, ['recover', 'create:10:900010', 'persist', 'revoke:grant-1', 'delete:grant-1']);
+    finishDelete();
+    await rejected;
+    await grants.sweep();
+    assert.equal(f.calls.filter(call => call === 'revoke:grant-1').length, 1);
+    assert.equal(f.calls.filter(call => call === 'delete:grant-1').length, 1);
+    assert.equal(f.clock.callbacks.size, 0);
+  }
+});
+
+test('digest/size/path/count violations fail before creating or persisting a URI', async () => {
+  for (const files of [
+    [{ ...artifact, path: '../escape' }],
+    [{ ...artifact, descriptor: { ...artifact.descriptor, sha256: '0'.repeat(64) } }],
+    [{ ...artifact, descriptor: { ...artifact.descriptor, size: bytes.length + 1 } }],
+    [artifact, artifact],
+    Array.from({ length: 65 }, () => artifact),
+  ]) {
+    const f = grantFixture();
+    await assert.rejects(f.grants.publish(binding, files));
+    assert.equal(f.calls.some(call => call.startsWith('create:')), false);
+    assert.equal(f.persisted.length, 0);
+  }
+});
+
+test('A45 accepts all visible ASCII ID characters and exact 64-character boundaries', async () => {
+  const ids = [
+    ...Array.from({ length: 94 }, (_, index) => String.fromCharCode(0x21 + index)),
+    '../x', '$(command);|&<>*?[]{}', '%2f', 'MiXeD',
+    '!'.repeat(64), '~'.repeat(64), '"'.repeat(64), '\\'.repeat(64),
+  ];
+  for (const id of ids) {
+    const f = grantFixture();
+    const record = await f.grants.publish(binding, [artifactWithId(id)]);
+    assert.equal(record.files[0].id, id);
+    assert.equal(record.files[0].path, artifact.path);
+    assert.equal(f.persisted[0].files[0].id, id);
+  }
+});
+
+test('A45 checks decoded identity and length rather than JSON escape spelling', async () => {
+  const spellings = new Map<string, string>([
+    ['"!"', '!'], ['"\\u0021"', '!'],
+    ['"/"', '/'], ['"\\/"', '/'], ['"\\u002f"', '/'],
+    ['"' + '\\u0021'.repeat(64) + '"', '!'.repeat(64)],
+    ['"' + '\\u0022'.repeat(64) + '"', '"'.repeat(64)],
+    ['"' + '\\u005c'.repeat(64) + '"', '\\'.repeat(64)],
+  ]);
+  for (const [source, expected] of spellings) {
+    const f = grantFixture();
+    const record = await f.grants.publish(binding, [artifactWithId(decodedId(source))]);
+    assert.equal(record.files[0].id, expected);
+  }
+});
+
+test('A45 rejects empty, whitespace, controls, non-ASCII and 65-character IDs before grant creation', async () => {
+  const ids = [
+    '', ' ', ' id', 'id ', 'i d',
+    ...Array.from({ length: 32 }, (_, index) => String.fromCharCode(index)),
+    ...Array.from({ length: 32 }, (_, index) => 'id' + String.fromCharCode(index)),
+    '\x7f', '\x80', 'é', '中', '😀',
+    '!'.repeat(65), '"'.repeat(65), '\\'.repeat(65),
+    decodedId('"' + '\\u0021'.repeat(65) + '"'),
+  ];
+  for (const id of ids) {
+    const f = grantFixture();
+    await assert.rejects(f.grants.publish(binding, [artifactWithId(id)]), /payload_integrity/);
+    assert.equal(f.calls.some(call => call.startsWith('create:')), false, JSON.stringify(id));
+    assert.equal(f.persisted.length, 0, JSON.stringify(id));
+  }
+});
+
+test('A45 opaque IDs do not relax independent artifact paths or type grammar', async () => {
+  for (const id of ['../x', '/', '\\', ':', 'a\\b', 'a:b']) {
+    const accepted = grantFixture();
+    assert.equal((await accepted.grants.publish(binding, [artifactWithId(id)])).files[0].id, id);
+    const rejected = grantFixture();
+    await assert.rejects(rejected.grants.publish(binding, [artifactWithId(id, id)]), /payload_integrity/);
+    assert.equal(rejected.calls.some(call => call.startsWith('create:')), false);
+  }
+  for (const type of ['Formatted-Document', '../document']) {
+    const f = grantFixture();
+    await assert.rejects(f.grants.publish(binding, [
+      { ...artifact, descriptor: { ...artifact.descriptor, id: '/', type } },
+    ]), /payload_integrity/);
+    assert.equal(f.persisted.length, 0);
+  }
+});
+
+test('A45 duplicate decoded IDs reject despite distinct paths and escape spelling', async () => {
+  for (const [first, second] of [
+    ['"!"', '"\\u0021"'], ['"/"', '"\\/"'], ['"/"', '"\\u002f"'],
+    ['"\\""', '"\\u0022"'], ['"\\\\"', '"\\u005c"'],
+  ]) {
+    const f = grantFixture();
+    await assert.rejects(f.grants.publish(binding, [
+      artifactWithId(decodedId(first)),
+      artifactWithId(decodedId(second), 'out/other.json'),
+    ]), /payload_integrity/);
+    assert.equal(f.calls.some(call => call.startsWith('create:')), false);
+    assert.equal(f.persisted.length, 0);
+  }
+  const f = grantFixture();
+  const ids = ['A', 'a', '/', '%2f'];
+  const record = await f.grants.publish(binding, ids.map((id, index) => artifactWithId(id, 'out/' + index + '.json')));
+  assert.deepEqual(record.files.map(file => file.id), ids);
+});
+
+test('revocation failure never deletes first; repeat sweep retries owned cleanup idempotently', async () => {
+  const f = grantFixture();
+  let fail = true;
+  let revokes = 0;
+  const ports: ReceiverGrantPorts = { ...f.ports, revoke: async () => { revokes++; if (fail) throw new Error('temporary'); } };
+  const grants = new ReceiverPayloadGrants(ports, f.clock.port, sha256);
+  const record = await grants.publish(binding, [artifact]);
+  f.clock.nowMs = record.expiresAtMs;
+  await assert.rejects(grants.sweep());
+  assert.equal(f.calls.includes('delete:grant-1'), false);
+  fail = false;
+  await grants.sweep(); await grants.sweep();
+  assert.equal(revokes, 2);
+  assert.equal(f.calls.filter(call => call === 'delete:grant-1').length, 1);
+});

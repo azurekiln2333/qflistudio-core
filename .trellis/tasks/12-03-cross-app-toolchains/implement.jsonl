@@ -1,0 +1,6 @@
+{"reason":"Preserve portable consumer package boundaries","file":".trellis/spec/backend/core-consumers.md"}
+{"reason":"Preserve legacy interop and hosted fixture portability","file":".trellis/spec/backend/interop-fixtures.md"}
+{"reason":"Run validation only on hosted runners","file":".trellis/spec/guides/cloud-only-verification.md"}
+{"reason":"Reuse unsaved document snapshot and stale-result patterns","file":".trellis/spec/frontend/offline-editor-analysis.md"}
+{"reason":"Reviewed amendment-three boundaries override historical research; read owner-specific research sections on demand","file":".trellis/tasks/12-03-cross-app-toolchains/design.md"}
+{"reason":"Executable hosted verification ownership","file":".trellis/tasks/12-03-cross-app-toolchains/research/hosted-validation-plan.md"}

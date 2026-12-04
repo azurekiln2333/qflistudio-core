@@ -44,16 +44,34 @@ void main() {
   );
 
   Future<void> settle(VibeCodingController controller, VibePhase phase) async {
-    for (var i = 0; i < 500 && controller.phase != phase; i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 2));
+    final finished = Completer<void>();
+    void observe() {
+      if (finished.isCompleted) return;
+      if (controller.phase == VibePhase.succeeded ||
+          controller.phase == VibePhase.failed ||
+          controller.phase == VibePhase.cancelled) {
+        finished.complete();
+      }
     }
-    expect(
-      controller.phase,
-      phase,
-      reason:
-          '${controller.lastError} | '
-          '${controller.messages.map((m) => '${m.tool?.toolName}:${m.tool?.status}:${m.tool?.result}').join(', ')}',
-    );
+
+    String diagnostics() =>
+        '${controller.lastError} | '
+        '${controller.messages.map((m) => '${m.tool?.toolName}:${m.tool?.status}:${m.tool?.result}').join(', ')}';
+
+    controller.addListener(observe);
+    try {
+      observe();
+      await finished.future.timeout(
+        const Duration(seconds: 10),
+        onTimeout: () => fail(
+          'Timed out waiting for $phase; actual: ${controller.phase} | '
+          '${diagnostics()}',
+        ),
+      );
+    } finally {
+      controller.removeListener(observe);
+    }
+    expect(controller.phase, phase, reason: diagnostics());
   }
 
   test('a rejected approval leaves no file and tells the model why', () async {
@@ -260,10 +278,7 @@ void main() {
 
     controller.configureModel(modelId: 'demo-model', reasoningEffort: 'high');
     controller.send('指定模型');
-    settle(controller, VibePhase.succeeded);
-    for (var i = 0; i < 500 && controller.phase != VibePhase.succeeded; i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 2));
-    }
+    await settle(controller, VibePhase.succeeded);
     expect(relay.chatBodies.last['model'], 'demo-model');
     expect(relay.chatBodies.last['reasoning_effort'], 'high');
   });
