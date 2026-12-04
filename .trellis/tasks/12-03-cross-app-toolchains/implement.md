@@ -199,10 +199,10 @@ keep the barrel out of consumer imports, restore the catalog pair together.
 
 | Field | Value |
 | --- | --- |
-| Contract commit / design blob | `2ceb001003b4185b01544242116bb7fb0d07e1e4` / `8117175f49c174d190b340e29d4851a4bc8dba34` |
-| Core research commit | `dd5b62c` |
-| p2 / p5 head and run | |
-| p3 / p4 head and run | |
-| p8 head and run | |
-| Accepted merge SHA | |
-| Receipts | amendment 3 resolves escaping and queryModes; HTTP draft remains unfrozen |
+| Contract commit / design blob | `67b384e0be946af43796852ceb920f15ee0b5c42` / `40c81bc0e2da3c9339ecaab8c0069627d92c637a` |
+| Core research commit | `03fc46d09481cb5003e9447cc251a56507ab5046` producer; `b8c1de9dd40f3c1bf68f251aae3ace90e34f89f5` preparation control |
+| p2 / p5 head and run | `552f57d416fb63e03f598b2da5f467275d46752f`; Core `47254204593` / check `144777262008` SUCCESS |
+| p3 / p4 head and run | `552f57d416fb63e03f598b2da5f467275d46752f`; ArkTS `144777261962` SUCCESS; consumer `47254204633` / `144777261710`, `144777262098` SUCCESS |
+| p8 head and run | `552f57d416fb63e03f598b2da5f467275d46752f`; contract `144777261819` SUCCESS, canonical manifest digest `075d71ab737c731414a804c094583484210efeb0ddd045df2e9f045a68c497de` |
+| Accepted merge SHA | `97cad7ed134f6f9f3f1dae00a1a4a51586b4a524` |
+| Receipts | Amendment 5 is current authority; producer digest is 64 lowercase hex bytes with no LF; only `CORE-SOURCE.sha256` is LF-terminated. HTTP/Want transport, device identity, grants, runtime cleanup, signing and release remain separate gates. |

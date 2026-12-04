@@ -1,6 +1,6 @@
 # Cross-app toolchain source API
 
-**Status: committed source APIs. Node behavior receipt available; full Core and genuine ArkTS acceptance pending.**
+**Status: accepted hosted Core merge `97cad7ed134f6f9f3f1dae00a1a4a51586b4a524`; device, signing and release evidence remain separate.**
 
 This guide describes Core source interfaces, not an accepted dependency pin, device execution, signing, or release approval.
 
@@ -32,7 +32,7 @@ Amendments 1–4 remain in force, including the amendment-3 canonical vectors an
 | `6bd2bda` | Immutable Android editor-buffer snapshot input. |
 | `0ee1433c33398ac20a8e130f0b26532d1e6fa672` | Optional Android `EditorPage` callback and host-owned UI boundary. |
 | `8a83f4f229e46b1716c3eca0a392a0b7b17049d6` | Synchronous capture of writable selected-project editor buffers. |
-| `0f2bc08` | Genuine ArkTS compilation wiring; acceptance pending. |
+| `0f2bc08` | Historical genuine ArkTS compilation wiring receipt; superseded by the accepted merge receipt below. |
 | `e1a872f` | Existing source handoff receipt, not green acceptance. |
 | `03fc46d09481cb5003e9447cc251a56507ab5046` | Shared capability-producer CLI using the production Dart codec. |
 
@@ -117,7 +117,7 @@ Before any output is created or rewritten, the CLI preflights every input/output
 
 `ToolchainLease` is an immutable value whose factory takes named arguments, with value equality, `hashCode`, and `toJson()`. Its fields are `packageName`, `longVersionCode`, `abi`, and `manifestSha256`. The version is a canonical positive decimal **string**, bounded to signed int64. ABI is `arm64-v8a` or `x86_64`; the digest is lowercase SHA-256.
 
-Amendment 5 requires `packageName` to fullmatch `[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+` after JSON decoding, at 3..223 ASCII bytes. Escape spelling does not count toward the limit. Preserve case and decoded identity; no trimming, normalization, keyword restriction or per-segment limit. Malformed request leases fail structural validation before acceptance. A lexically valid name does not establish catalog membership or installed identity; Next checks those before launch. A different echoed first lease remains a Core correlation failure. OHOS bundles and the release record's separate 200-character limit are unchanged. A46 hosted acceptance remains pending until recorded for the implementation revision.
+Amendment 5 requires `packageName` to fullmatch `[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+` after JSON decoding, at 3..223 ASCII bytes. Escape spelling does not count toward the limit. Preserve case and decoded identity; no trimming, normalization, keyword restriction or per-segment limit. Malformed request leases fail structural validation before acceptance. A lexically valid name does not establish catalog membership or installed identity; Next checks those before launch. A different echoed first lease remains a Core correlation failure. OHOS bundles and the release record's separate 200-character limit are unchanged. A46 hosted acceptance is recorded for accepted merge `97cad7ed134f6f9f3f1dae00a1a4a51586b4a524` in Core run `47254204593`, check job `144777262008`.
 
 The lease describes installed-package identity. It does not authenticate the package, verify files, or grant access to a project snapshot. Next owns installed-state rechecks, executable paths, preparation, and lease cleanup.
 
@@ -346,9 +346,9 @@ The hosted receipt supplied for this handoff is narrower than whole-Core accepta
 
 | Evidence | Recorded state | Scope |
 | --- | --- | --- |
-| Node behavior `interop-contract` | First **SUCCESS** at `b13acbf`, run `47087608065`, job `144187766624`. | Hosted generation/provenance checks and production receiver behavior executed through the Node/TypeScript harness. This is not genuine SDK ArkTS compilation or a green receipt for another source revision. |
-| Genuine SDK `interop-arkts` | Wired in source `0f2bc08`; acceptance pending. | `tool/interop/compile_receiver_arkts.sh` stages unchanged production `.ets` bytes into the pinned SDK compile fixture. Workflow wiring and Node success do not establish compiler success. |
-| Whole Core | **Not green; acceptance pending.** | Required Core and consumer checks must pass at the exact candidate, followed by merge-SHA verification. No accepted implementation SHA or dependency-pin advance is established here. |
+| Node behavior `interop-contract` | **SUCCESS** at accepted merge `97cad7ed134f6f9f3f1dae00a1a4a51586b4a524`, run `47254204593`, job `144777261819` (28 generation/sync + 152 receiver tests). | Hosted generation/provenance checks and production receiver behavior executed through the Node/TypeScript harness. |
+| Genuine SDK `interop-arkts` | **SUCCESS** at accepted merge `97cad7ed134f6f9f3f1dae00a1a4a51586b4a524`, run `47254204593`, job `144777261962`. | `tool/interop/compile_receiver_arkts.sh` compiled the staged production `.ets` sources with tools `26.0.0.821`, SDK `26.0.0.105` / API 26 and Node `v24.14.1`; the unsigned fixture HAP SHA-256 is recorded above. |
+| Whole Core and consumers | **Accepted hosted merge green.** Core run `47254204593` was 9/9 success; consumer run `47254204633` was 2/2 success. | Merge SHA verification was completed for the Core contract, ArkTS and both consumer checkouts. This does not authorize a dependency-pin advance or device/release acceptance. |
 | Platform execution and release | Separate evidence required. | Actual caller/receiver identity, URI grants, runtime/input cleanup, preview ownership, device execution, signing, packaging, and release promotion. |
 
 Source receipts identify interfaces and bytes. Hosted job receipts prove only their named check at their recorded revision. An accepted merge/pin, device acceptance, and release approval remain separate decisions.
