@@ -63,6 +63,11 @@ The Android driver protocol is `qfli-toolchain/1`. It is separate from the exist
 
 ### Standalone Dart drivers
 
+Accepted distribution commit `78ce55729e0c09fc64262703ebf6e666d54e9b84`
+passed all three main workflows. Use this SHA for `CORE_REF`. The [distribution
+receipt](../.trellis/tasks/archive/2026-12/12-04-pure-dart-toolchain/accepted-merge-receipt.md)
+records the generated manifest digest, SDK identity and portable consumer run.
+
 Use `package:qfli_toolchain/qfli_toolchain.dart` in a separate Dart process.
 It exports `toolchain_protocol`, `interop_jsonl`, `interop_capabilities` and
 `toolchain_catalog`. A driver can decode an incoming request with

@@ -160,3 +160,37 @@ Accepted S3 hosted merge, delivered immutable consumer API receipts, corrected e
 ### Next Steps
 
 - Language owners independently review consumer adoption; device identity, grants, runtime cleanup, API24 compilation, signing and release remain separately evidenced.
+
+
+## Session 6: Deliver the standalone Dart toolchain package
+<!-- trellis-session: v=2 fp=4c333b0a5103cb55 -->
+
+**Date**: 2026-12-04
+**Task**: Deliver the standalone Dart toolchain package
+**Branch**: `main`
+
+### Summary
+
+Delivered the immutable seven-file Dart package and explicit-null public API to Note. Core, consumer and standalone checks passed on the actual PR 7 merge.
+
+### Main Changes
+
+- Export a normal Dart package from pinned Git blobs and verify its public API in a sibling consumer.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `78ce55729e0c09fc64262703ebf6e666d54e9b84` | Merge pull request #7 from azurekiln2333/feat/pure-dart-toolchain |
+
+### Testing
+
+- [OK] Main runs 47349729105, 47349728985 and 47349729113 passed all 12 jobs. The standalone run passed 74 tests and its compiled Note option fixture.
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- Note owns product driver adoption and OS lifecycle evidence.
