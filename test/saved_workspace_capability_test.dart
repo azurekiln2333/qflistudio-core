@@ -84,6 +84,7 @@ void main() {
         await _until(
           tester,
           () => find.byType(AlertDialog).evaluate().isNotEmpty,
+          operation: 'named workspace dialog',
         );
         final name = find.byKey(const ValueKey('workspace-name-field'));
         expect(name.hitTestable(), findsOneWidget);
@@ -92,7 +93,11 @@ void main() {
           find.byKey(ValueKey('workspace-project-${fixture.secondary.id}')),
         );
         await tester.tap(find.widgetWithText(FilledButton, '保存'));
-        await _until(tester, () => fixture.changed?.saved != null);
+        await _until(
+          tester,
+          () => fixture.changed?.saved != null,
+          operation: 'named workspace save',
+        );
 
         final saved = fixture.workspaces.workspaces.single;
         expect(saved.name, 'Child local workspace');
@@ -120,7 +125,11 @@ void main() {
     final fixture = (await tester.runAsync(_ExplorerFixture.create))!;
     await fixture.mount(tester);
     await tester.tap(find.byTooltip('工作区项目'));
-    await _until(tester, () => find.byType(AlertDialog).evaluate().isNotEmpty);
+    await _until(
+      tester,
+      () => find.byType(AlertDialog).evaluate().isNotEmpty,
+      operation: 'legacy membership dialog',
+    );
     expect(find.byKey(const ValueKey('workspace-name-field')), findsNothing);
     await tester.tap(
       find.byKey(ValueKey('workspace-project-${fixture.secondary.id}')),
@@ -132,12 +141,17 @@ void main() {
           .byKey(ValueKey('workspace-root-${fixture.secondary.path}'))
           .evaluate()
           .isNotEmpty,
+      operation: 'legacy workspace membership update',
     );
     List<String>? persistedRoots;
     ProjectHistory.load(fixture.primary.path).then((history) {
       persistedRoots = history.workspaceRoots;
     });
-    await _until(tester, () => persistedRoots != null);
+    await _until(
+      tester,
+      () => persistedRoots != null,
+      operation: 'persisted legacy workspace roots',
+    );
     expect(persistedRoots, contains(fixture.secondary.path));
     expect(fixture.workspaces.workspaces, isEmpty);
     expect(fixture.changed, isNull);
@@ -183,6 +197,7 @@ void main() {
       await _until(
         tester,
         () => find.byType(AlertDialog).evaluate().isNotEmpty,
+        operation: 'explicit workspace settings dialog',
       );
       expect(find.text('工作区设置').hitTestable(), findsOneWidget);
       await tester.enterText(
@@ -193,6 +208,7 @@ void main() {
       await _until(
         tester,
         () => fixture.changed?.saved?.name == 'Retained explicit workspace',
+        operation: 'explicit workspace metadata save',
       );
       expect(fixture.workspaces.workspaces.single.id, originalId);
       expect(
@@ -221,6 +237,7 @@ void main() {
     await _until(
       tester,
       () => find.text('仅本地项目可保存工作区，请先打开本地项目').evaluate().isNotEmpty,
+      operation: 'cloud primary rejection',
     );
     expect(find.byType(AlertDialog), findsNothing);
     expect(find.byKey(const ValueKey('workspace-name-field')), findsNothing);
@@ -340,6 +357,7 @@ class _ExplorerFixture {
           .byKey(ValueKey('workspace-root-${primary.path}'))
           .evaluate()
           .isNotEmpty,
+      operation: 'primary workspace root',
     );
   }
 
@@ -354,14 +372,41 @@ class _ExplorerFixture {
 
   Future<void> dispose(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox.shrink());
+    final pendingIo = <String>{};
+    Future<T> track<T>(String operation, Future<T> future) {
+      pendingIo.add(operation);
+      return future.whenComplete(() {
+        pendingIo.remove(operation);
+      });
+    }
+
     var drained = false;
-    Future.wait([
-      ProjectHistory.load(primary.path),
-      ProjectHistory.load(secondary.path),
-      workspaces.settle(),
-      store.refresh(),
-    ]).then((_) => drained = true);
-    await _until(tester, () => drained);
+    final drain = Future.wait([
+      track('ProjectHistory.load(primary)', ProjectHistory.load(primary.path)),
+      track(
+        'ProjectHistory.load(secondary)',
+        ProjectHistory.load(secondary.path),
+      ),
+      track('WorkspaceStore.settle', workspaces.settle()),
+      track('ProjectStore.refresh', store.refresh()),
+    ]);
+    // Observe rejection immediately, then rethrow from drain after pumping.
+    final observedDrain = drain.then<void>(
+      (_) {
+        drained = true;
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        drained = true;
+      },
+    );
+    await _until(
+      tester,
+      () => drained,
+      operation: 'fixture I/O drain',
+      pendingIo: () => pendingIo,
+    );
+    await observedDrain;
+    await drain;
     editor.dispose();
     settings.dispose();
     store.dispose();
@@ -370,12 +415,25 @@ class _ExplorerFixture {
   }
 }
 
-Future<void> _until(WidgetTester tester, bool Function() ready) async {
-  for (var attempt = 0; attempt < 100 && !ready(); attempt++) {
+Future<void> _until(
+  WidgetTester tester,
+  bool Function() ready, {
+  required String operation,
+  Iterable<String> Function()? pendingIo,
+}) async {
+  final stopwatch = Stopwatch()..start();
+  while (stopwatch.elapsed < const Duration(seconds: 5) && !ready()) {
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 5)),
     );
     await tester.pump(const Duration(milliseconds: 20));
   }
-  expect(ready(), isTrue, reason: 'Workspace capability UI did not settle');
+  final pending = pendingIo?.call();
+  expect(
+    ready(),
+    isTrue,
+    reason:
+        'Timed out after 5 seconds waiting for $operation'
+        '${pending == null ? '' : '; pending I/O: ${pending.join(', ')}'}',
+  );
 }
