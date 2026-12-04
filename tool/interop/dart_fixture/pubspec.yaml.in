@@ -1,0 +1,13 @@
+name: qfli_toolchain_consumer
+publish_to: none
+
+environment:
+  sdk: ^3.11.5
+
+dependencies:
+  qfli_toolchain:
+    path: ../qfli_toolchain
+
+dev_dependencies:
+  crypto: ^3.0.6
+  test: ^1.26.0

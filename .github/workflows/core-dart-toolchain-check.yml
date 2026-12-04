@@ -1,0 +1,60 @@
+name: core-dart-toolchain-check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: core-dart-toolchain-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  portable-consumer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      PYTHONUNBUFFERED: '1'
+      FLUTTER_REF: ae9b586f34a8443573f82ef57c3bf914a908cbf7
+      DART_SDK_REF: fa8c1270c374c1346931583a17c3b7f278d3822d
+      PR_SOURCE: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Provision the standalone driver's pinned Dart SDK
+        uses: subosito/flutter-action@395322a6cded4e9ed503aebd4cc1965625f8e59a
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: false
+      - name: Resolve, analyze, test and run a compiled standalone consumer
+        run: |
+          set -euo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          sdk_root="$(cd "$(dirname "$(command -v flutter)")/.." && pwd -P)"
+          dart_sdk="$sdk_root/bin/cache/dart-sdk"
+          evidence="$RUNNER_TEMP/dart-toolchain-evidence"
+          mkdir -p "$evidence"
+          flutter --version --machine > "$evidence/framework.json"
+          jq -e --arg ref "$FLUTTER_REF" \
+            '.frameworkRevision == $ref and .dartSdkVersion == "3.14.0"' "$evidence/framework.json"
+          actual_revision="$(tr -d '\r\n' < "$dart_sdk/revision")"
+          test "$actual_revision" = "$DART_SDK_REF"
+          printf '%s\n' "$actual_revision" > "$evidence/dart-sdk-revision.txt"
+          "$dart_sdk/bin/dart" --version | tee "$evidence/dart-version.txt"
+          python3 -B tool/interop/verify_dart_toolchain.py --dart "$dart_sdk/bin/dart"
+      - name: Preserve standalone consumer provenance
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: dart-toolchain-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/dart-toolchain-evidence/
+          if-no-files-found: warn
+          retention-days: 14
