@@ -616,7 +616,7 @@ void main() {
       '/b/herdr',
       'agent',
       'attach',
-      'w37:p14',
+      'pi-ui',
     ]);
     expect(pty.environments.single, environment);
     saved = '/saved/herdr';
