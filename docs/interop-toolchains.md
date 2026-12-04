@@ -61,6 +61,58 @@ The Android driver protocol is `qfli-toolchain/1`. It is separate from the exist
 
 `services/studio_profile.dart` re-exports the code-formatting types. `lib/interop/src/` contains internal implementation details, not consumer entry points.
 
+### Standalone Dart drivers
+
+Use `package:qfli_toolchain/qfli_toolchain.dart` in a separate Dart process.
+It exports `toolchain_protocol`, `interop_jsonl`, `interop_capabilities` and
+`toolchain_catalog`. A driver can decode an incoming request with
+`ToolchainRequestEnvelope.decode` and validate its semantics after acceptance.
+The caller uses `ToolchainJsonlDecoder` to check the returning event sequence
+and lease. Communicate across the process boundary using serialized bytes.
+The package requires Dart `^3.11.5` and declares `crypto: ^3.0.6`.
+
+The barrel also exports `StrictJsonNull`. A driver checking a closed options
+object can use `toolchainJsonObject` to require its keys, then test each value
+with `is StrictJsonNull`. A missing member yields Dart `null`. In Note direct
+preview, `frontConfigPath`, `frontHost`, `frontPort`, `frontHealthPath` and
+`frontToken` must each contain explicit JSON null. `toolchainJsonInteger`
+retains the lexical integer check. Generic argv validation is available through
+`ToolchainRequestEnvelope.validateSemantics`.
+
+On a GitHub-hosted runner, check out Core at the full accepted **distribution**
+SHA and run the exporter from that checkout. Use an empty package directory
+beside the driver. The following example assumes `driver/` is the consumer
+package root and `qfli_toolchain/` is its sibling.
+
+```sh
+python3 -B "$CORE_ROOT/tool/interop/sync_dart_toolchain.py" --sync \
+  --core-root "$CORE_ROOT" --core-ref "$CORE_REF" \
+  --package-root "$DRIVER_PARENT/qfli_toolchain"
+python3 -B "$CORE_ROOT/tool/interop/sync_dart_toolchain.py" --check \
+  --core-root "$CORE_ROOT" --core-ref "$CORE_REF" \
+  --package-root "$DRIVER_PARENT/qfli_toolchain"
+```
+
+Declare a normal dependency in `driver/pubspec.yaml` and run pub from `driver/`.
+
+```yaml
+dependencies:
+  qfli_toolchain:
+    path: ../qfli_toolchain
+```
+
+`CORE-DART-SOURCE-MANIFEST.json` identifies the selected commit, exporter blob,
+seven committed Dart files, generated pubspec and barrel. Each file has a
+length and SHA-256. `CORE-DART-SOURCE.sha256` contains the manifest digest
+followed by LF. Retain this digest with the Core and driver commits. Run
+`--check` again after driver validation to detect changes to the package.
+
+The `core-dart-toolchain-check` workflow exercises the standalone package on the
+checked-out revision. The driver owner validates its actual process entry point,
+response events and produced artifacts. An isolated renderer's private-frame
+tests cover its renderer protocol. The accepted S3 commit `97cad7ed` identifies
+the source of the seven copied files and predates the distribution tool.
+
 ## Capability codec and catalog
 
 `ToolchainCapabilities.decode(List<int>)` validates the whole document before exposing a profile. The codec rejects malformed UTF-8, BOM, duplicate decoded keys, invalid surrogate pairs, NUL, fractional/exponent numbers, unknown fields and invalid cross-field values. It emits amendment-3 canonical UTF-8 and SHA-256, with a 16 KiB canonical-byte limit and no Unicode normalization. `canonicalUtf8` returns a defensive copy.

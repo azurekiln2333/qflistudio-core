@@ -1,0 +1,4 @@
+{"file":".trellis/spec/backend/toolchain-interop.md","reason":"Preserve frozen parser/capability semantics"}
+{"file":".trellis/spec/backend/core-consumers.md","reason":"Keep root Flutter consumers unchanged"}
+{"file":".trellis/spec/guides/cloud-only-verification.md","reason":"All validation hosted, no local product commands"}
+{"file":".trellis/spec/guides/code-reuse-thinking-guide.md","reason":"One authored parser with deterministic exact-source distribution"}

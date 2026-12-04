@@ -1,0 +1,91 @@
+import 'dart:convert';
+
+import 'package:qfli_toolchain/qfli_toolchain.dart';
+
+import 'note_options.dart';
+
+void main() {
+  // Exercise the same complete capability vector used by the root producer.
+  const canonical =
+      '{"language":"cpp","languages":["cpp"],"platforms":{'
+      '"android":{"actions":[],"commands":{},"delivery":"none",'
+      '"nestedPath":false,"presentation":"caller"},'
+      '"ohos":{"actions":[],"commands":{},"delivery":"none",'
+      '"nestedPath":false,"presentation":"receiver"}},'
+      '"protocol":"qfli-toolchain/1","revision":1,"schema":1}';
+  const digest =
+      'd60132b4ff80b71f4962ae28e61095deb91a82a5078e9229638329ad3322325b';
+  final capabilities = ToolchainCapabilities.decode(
+    utf8.encode(' $canonical\n'),
+  );
+  if (utf8.decode(capabilities.canonicalUtf8) != canonical ||
+      capabilities.sha256 != digest) {
+    throw StateError('Capability codec disagrees with the producer vector');
+  }
+
+  final product = ToolchainProducts.byId('qflistudio-cpp')!;
+  if (product.primaryLanguage != capabilities.language ||
+      product.androidExtensionId != 'com.azurekiln.qfli.cpp.toolchain') {
+    throw StateError('Unexpected public catalog identity');
+  }
+
+  const session = '0123456789abcdef0123456789abcdef';
+  final lease = ToolchainLease(
+    packageName: product.androidExtensionId,
+    longVersionCode: '1',
+    abi: 'arm64-v8a',
+    manifestSha256: digest,
+  );
+  final request = ToolchainRequestEnvelope.decode(
+    utf8.encode(jsonEncode({
+      'protocol': kToolchainProtocol,
+      'sessionId': session,
+      'lease': lease.toJson(),
+      'action': 'run',
+      'language': product.primaryLanguage,
+      'projectRoot': '/owned/project',
+      'entry': 'main.cpp',
+      'assetsRoot': '/owned/assets',
+      'outputDir': '/owned/output',
+      'timeoutMs': 1000,
+      'stdinPresent': false,
+      'argv': [],
+    })),
+    compiledAbi: 'arm64-v8a',
+  );
+  final limits = ToolchainProtocolLimits();
+  final decoder = ToolchainJsonlDecoder(
+    sessionId: session,
+    lease: lease,
+    limits: limits,
+  );
+  final header = {'protocol': kToolchainProtocol, 'sessionId': request.sessionId};
+  final accepted = jsonEncode({
+    ...header,
+    'seq': 1,
+    'event': 'accepted',
+    'lease': request.lease.toJson(),
+  });
+  final first = decoder.add(utf8.encode('$accepted\n')).single;
+  if (first is! ToolchainAcceptedEvent || first.lease != lease) {
+    throw StateError('First event did not echo the requested lease');
+  }
+  request.validateSemantics(limits: limits, stdinLength: 0);
+  final done = jsonEncode({
+    ...header,
+    'seq': 2,
+    'event': 'done',
+    'exitCode': 0,
+    'outputTruncated': false,
+  });
+  decoder.add(utf8.encode('$done\n'));
+  decoder.finish(processExitCode: 0, supervisorConfirmedStop: true);
+  verifyDirectNoteOptions();
+  print(jsonEncode({
+    'session': session,
+    'packageName': lease.packageName,
+    'sha256': capabilities.sha256,
+    'events': decoder.eventCount,
+    'directNoteOptions': 'passed',
+  }));
+}

@@ -1,0 +1,136 @@
+import 'dart:convert';
+
+import 'package:qfli_toolchain/qfli_toolchain.dart';
+
+const _frontKeys = {
+  'frontConfigPath', 'frontHost', 'frontPort', 'frontHealthPath', 'frontToken',
+};
+const _session = '0123456789abcdef0123456789abcdef';
+const _token = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+final _lease = ToolchainLease(
+  packageName: 'com.azurekiln.qfli.note.toolchain',
+  longVersionCode: '1',
+  abi: 'arm64-v8a',
+  manifestSha256: _token,
+);
+
+Map<String, Object?> _options() => {
+  'schema': 1,
+  'bridgeHost': '127.0.0.1',
+  'bridgePort': 38127,
+  'bridgeHealthPath': '/__qfli/health',
+  'bridgeToken': _token,
+  'bridgeBasePath': '/$_token/',
+  'frontMode': 'none',
+  for (final key in _frontKeys) key: null,
+  'startupTimeoutMs': 10000,
+};
+
+String _request(Map<String, Object?> options, {Object? argv = const []}) =>
+    jsonEncode({
+      'protocol': kToolchainProtocol,
+      'sessionId': _session,
+      'lease': _lease.toJson(),
+      'action': 'preview',
+      'language': 'markdown',
+      'projectRoot': '/owned/project',
+      'entry': 'guide.md',
+      'assetsRoot': '/owned/assets',
+      'outputDir': '/owned/output',
+      'timeoutMs': 30000,
+      'stdinPresent': false,
+      'argv': argv,
+      'options': options,
+    });
+
+// A standalone consumer reads the original parsed envelope exactly once.
+// Selected bridge values below belong to this test session (Next A5 §10).
+void _checkSessionOptions(ToolchainRequestEnvelope request) {
+  final options = toolchainJsonObject(request.object['options'], const {
+    'schema', 'bridgeHost', 'bridgePort', 'bridgeHealthPath', 'bridgeToken',
+    'bridgeBasePath', 'frontMode', ..._frontKeys, 'startupTimeoutMs',
+  });
+  if (toolchainJsonString(request.object['action']) != 'preview' ||
+      toolchainJsonString(request.object['language']) != 'markdown' ||
+      toolchainJsonBoolean(request.object['stdinPresent']) ||
+      toolchainJsonInteger(options['schema'], 1, 1) != 1 ||
+      toolchainJsonString(options['bridgeHost']) != '127.0.0.1' ||
+      toolchainJsonInteger(options['bridgePort'], 1, 65535) != 38127 ||
+      toolchainJsonString(options['bridgeHealthPath']) != '/__qfli/health' ||
+      toolchainJsonString(options['bridgeToken']) != _token ||
+      toolchainJsonString(options['bridgeBasePath']) != '/$_token/' ||
+      toolchainJsonString(options['frontMode']) != 'none' ||
+      toolchainJsonInteger(options['startupTimeoutMs'], 1, 9007199254740991) != 10000 ||
+      _frontKeys.any((key) => options[key] is! StrictJsonNull)) {
+    throw const FormatException('Unexpected direct preview option');
+  }
+}
+
+void _exercise(String source, {required bool valid}) {
+  final request = ToolchainRequestEnvelope.decode(utf8.encode(source), compiledAbi: 'arm64-v8a');
+  final limits = ToolchainProtocolLimits();
+  final decoder = ToolchainJsonlDecoder(sessionId: _session, lease: _lease, limits: limits);
+  ToolchainEvent emit(int seq, String event, Map<String, Object?> fields) {
+    final line = jsonEncode({
+      'protocol': kToolchainProtocol, 'sessionId': request.sessionId,
+      'seq': seq, 'event': event, ...fields,
+    });
+    return decoder.add(utf8.encode('$line\n')).single;
+  }
+
+  final accepted = emit(1, 'accepted', {'lease': request.lease.toJson()});
+  if (accepted is! ToolchainAcceptedEvent || accepted.lease != _lease ||
+      accepted.seq != 1 || accepted.sessionId != _session) {
+    throw StateError('Note option validation requires a correlated first event');
+  }
+
+  try {
+    request.validateSemantics(limits: limits, stdinLength: 0);
+    _checkSessionOptions(request);
+    if (!valid) throw StateError('Malformed Note options were accepted');
+    // The product driver would now proceed with rendering.
+    return;
+  } on ToolchainProtocolException catch (error) {
+    if (valid ||
+        (error.code != ToolchainErrorCode.badRequest &&
+            error.code != ToolchainErrorCode.protocolError)) {
+      rethrow;
+    }
+  } on FormatException {
+    if (valid) rethrow;
+  }
+
+  // Consumer policy maps semantic rejection after acceptance to bad_request.
+  final error = emit(2, 'error', {
+    'code': ToolchainErrorCode.badRequest, 'text': 'Invalid preview request',
+    'exitCode': 1, 'outputTruncated': false,
+  });
+  if (error is! ToolchainTerminalEvent || error.kind != ToolchainEventKind.error ||
+      error.code != ToolchainErrorCode.badRequest || error.exitCode != 1 ||
+      error.sessionId != accepted.sessionId || error.seq != accepted.seq + 1) {
+    throw StateError('Invalid Note request lacks a correlated bad_request');
+  }
+  decoder.finish(processExitCode: 1, supervisorConfirmedStop: true);
+}
+
+void verifyDirectNoteOptions() {
+  final valid = _request(_options());
+  _exercise(valid, valid: true);
+  for (final key in _frontKeys) {
+    _exercise(_request(_options()..remove(key)), valid: false);
+    for (final other in [false, 'null']) {
+      _exercise(_request({..._options(), key: other}), valid: false);
+    }
+  }
+  _exercise(_request({..._options(), 'extra': null}), valid: false);
+  _exercise(_request(_options(), argv: [false]), valid: false);
+  for (final (key, value, invalidTokens) in [
+    ('schema', '1', ['1.0', '1e0']),
+    ('bridgePort', '38127', ['38127.0', '38127e0']),
+    ('startupTimeoutMs', '10000', ['10000.0', '1e4']),
+  ]) {
+    for (final token in invalidTokens) {
+      _exercise(valid.replaceFirst('"$key":$value', '"$key":$token'), valid: false);
+    }
+  }
+}

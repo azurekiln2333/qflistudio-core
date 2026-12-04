@@ -19,12 +19,24 @@ Source/API review and hosted checks do not establish device or release acceptanc
 - `ProductCodeFormatter.start(CodeFormatRequest)` returns an immediate operation
   over a captured `CodeDocumentSnapshot`; only successful `done` proves cleanup.
 - `sync_ohos_receiver.py --sync|--check --core-ref <full-SHA>` reads exact Git blobs.
+- `sync_dart_toolchain.py --core-ref <full-SHA> --package-root <dir> --sync|--check`
+  exports `qfli_toolchain` for a standalone Dart process. The executing script
+  must be byte-identical to the script blob at the specified commit.
 - `ReceiverPreparationControl` exposes the original `deadlineMs`,
   `stopReason()` and `onStop(listener) -> unsubscribe`. The same admission-owned
   control accompanies identity, stage creation, archive copy, materialization
   and finite-input preparation.
 
 ## Contracts
+
+The standalone Dart package uses seven allowlisted Git blobs under `lib/interop`.
+Preserve each blob's bytes and relative imports. The public barrel exports the
+four protocol, JSONL, capability and catalog libraries and selectively exports
+`StrictJsonNull`. Drivers can distinguish a JSON null value from an absent key
+without a second parse. Pub resolution takes place in the separate consumer
+directory, with a path dependency on the generated package. Record the exact
+distribution commit and digest of `CORE-DART-SOURCE-MANIFEST.json` with the
+consumer commit. Keep the application's existing Flutter imports in its process.
 
 Capabilities reject duplicate decoded keys, invalid UTF-8/scalars, NUL and
 fractional/exponent integer fields. Canonical object keys sort by Unicode scalar
@@ -90,6 +102,10 @@ ambiguous external names. Core does not verify installed packages or launch alia
 | Artifact publication before runtime handle return | Reject publication |
 | Preview without binding validator | Unavailable readiness |
 | Unexpected synchronized receiver file | Refuse sync; never delete it |
+| Exporter absent at pin or executing bytes differ | Fail before package writes |
+| Missing or changed standalone package file | Report drift on read-only `--check` |
+| Unexpected package file, directory or link | Preserve the entry and refuse sync |
+| Note direct front key absent or its value is false or a string | Standalone driver fixture returns correlated `bad_request` after `accepted` |
 
 ## Good, base and bad cases
 
@@ -100,6 +116,13 @@ ambiguous external names. Core does not verify installed packages or launch alia
   or reinterpret a returned cancellation future as process-tree termination.
 
 ## Required tests
+
+Exercise the standalone distribution on a GitHub-hosted runner using a sibling
+consumer's actual pub resolution. Analyze the package library and consumer,
+reuse the three protocol/JSONL/capability test suites with only test import
+changes, and run a compiled public-barrel executable. Recheck the package after
+compilation. A private renderer-frame or Flutter-root test alone does not cover
+this boundary.
 
 Cover A46 package 3/222/223/224/256-byte edges, decoded escape equivalence,
 case distinction, malformed values and first-event lease mismatch. Cover exact
