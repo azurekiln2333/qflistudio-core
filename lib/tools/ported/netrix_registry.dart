@@ -1169,7 +1169,7 @@ Future<ToolResult> _runJwt(Map<String, String> values) async {
   final JwtDecodeResult result = decodeJwt(values['token'] ?? '');
   return ToolResult(
     title: 'JWT 已解码',
-    summary: result.hasSignature ? '已解码 Header 和 Payload。签名未校验。' : '签名段为空。',
+    summary: result.hasSignature ? '已解码 Header 和 Payload。签名未校验。' : '此 JWT 没有签名段。',
     summaryKey: result.hasSignature
         ? 'jwtDecodedSignatureUnchecked'
         : 'jwtNoSignatureSegment',
