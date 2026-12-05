@@ -28,6 +28,7 @@ import '../protocol/protocol_adapter_fakes.dart';
 import 'support/fake_pty.dart';
 
 const _claudeId = '12345678-1234-4234-8234-123456789012';
+const _acpSessionId = 'ses_exact_acp_1';
 
 void main() {
   group('local production protocol wiring', () {
@@ -830,6 +831,173 @@ void main() {
     );
 
     test(
+      'default ACP route resumes a listed session live-only when the peer advertises no load or history',
+      () async {
+        final resolver = _Resolver('opencode');
+        final factory = AdapterFakeFactory((_) => _resumeOnlyAcpTransport());
+        final launcher = FakePtyLauncher();
+        final host = LocalHarnessHost(
+          registry: _providers('opencode'),
+          launcher: launcher,
+          supported: true,
+          protocolResolver: resolver,
+          protocolTransportFactory: factory,
+        );
+        addTearDown(host.dispose);
+        await host.refreshLogSessions();
+        expect(host.protocolErrors, isEmpty);
+        expect(factory.transports, hasLength(2));
+        final bootstrapTransport = factory.transports.first;
+        final listTransport = factory.transports.last;
+        expect(bootstrapTransport.calls.map((call) => call.method), <String>[
+          'initialize',
+        ]);
+        expect(listTransport.calls.map((call) => call.method), <String>[
+          'initialize',
+          'session/list',
+        ]);
+        final row = (await host.watchSessions().first).single;
+        expect(row.id, _acpIdentity(_acpSessionId).key);
+        expect(row.capabilities, contains(HarnessCapability.prompt));
+        expect(row.capabilities, contains(HarnessCapability.stop));
+
+        final handle =
+            await host.open(row.id) as ProtocolTranscriptSessionHandle;
+        // The resume negotiated no replay method, so the view keeps the exact
+        // identity and offers no history without inventing session/new.
+        expect(handle.sessionIdentity, _acpIdentity(_acpSessionId));
+        expect(handle.info.id, row.id);
+        expect(
+          handle.info.capabilities,
+          isNot(contains(HarnessCapability.transcript)),
+        );
+        expect(handle.info.capabilities, contains(HarnessCapability.prompt));
+        expect(handle.info.capabilities, contains(HarnessCapability.stop));
+        expect(handle.historyUnsupportedError, isA<UnsupportedError>());
+        await expectLater(handle.readTranscriptPage(), throwsUnsupportedError);
+        expect(handle.terminal, isNull);
+
+        final resumeTransport = factory.transports.last;
+        expect(resumeTransport, isNot(same(listTransport)));
+        expect(
+          resumeTransport.calls.map((call) => call.method),
+          <String>['initialize', 'session/resume'],
+        );
+        expect(resumeTransport.calls.last.params, <String, Object?>{
+          'sessionId': _acpSessionId,
+          'cwd': Directory.current.path,
+          'mcpServers': const <Object?>[],
+        });
+        final created = <Object?>[
+          ...listTransport.calls.where((call) => call.method == 'session/new'),
+          ...resumeTransport.calls.where((call) => call.method == 'session/new'),
+        ];
+        expect(created, isEmpty);
+
+        final events = <TranscriptEvent>[];
+        final subscription = handle.transcript!.listen(events.add);
+        await handle.sendPrompt('continue the live session');
+        final prompt = resumeTransport.calls.last;
+        expect(prompt.method, 'session/prompt');
+        expect(prompt.params, <String, Object?>{
+          'sessionId': _acpSessionId,
+          'prompt': <Object?>[
+            <String, Object?>{
+              'type': 'text',
+              'text': 'continue the live session',
+            },
+          ],
+        });
+        resumeTransport.emit(<String, Object?>{
+          'jsonrpc': '2.0',
+          'method': 'session/update',
+          'params': <String, Object?>{
+            'sessionId': _acpSessionId,
+            'update': <String, Object?>{
+              'sessionUpdate': 'agent_message_chunk',
+              'messageId': 'live-answer',
+              'content': <String, Object?>{
+                'type': 'text',
+                'text': 'live-only answer',
+              },
+            },
+          },
+        });
+        await pumpEventQueue();
+        expect(events.map((event) => event.text), <String>[
+          'live-only answer',
+        ]);
+        await handle.stop();
+        final cancel = resumeTransport.sent.last as Map;
+        expect(cancel['method'], 'session/cancel');
+        expect((cancel['params'] as Map)['sessionId'], _acpSessionId);
+        expect(launcher.launches, isEmpty);
+        await subscription.cancel();
+        await handle.detach();
+      },
+    );
+
+    test(
+      'ACP resume that replayed history keeps the transcript capability',
+      () async {
+        final resolver = _Resolver('opencode');
+        final factory = AdapterFakeFactory((_) => _acpTransport(canLoad: true));
+        final host = LocalHarnessHost(
+          registry: _providers('opencode'),
+          launcher: FakePtyLauncher(),
+          supported: true,
+          protocolResolver: resolver,
+          protocolTransportFactory: factory,
+        );
+        addTearDown(host.dispose);
+        await host.refreshLogSessions();
+        final row = (await host.watchSessions().first).single;
+        final handle =
+            await host.open(row.id) as ProtocolTranscriptSessionHandle;
+        expect(handle.historyUnsupportedError, isNull);
+        expect(
+          handle.info.capabilities,
+          contains(HarnessCapability.transcript),
+        );
+        final page = await handle.readTranscriptPage();
+        expect(page.events, isEmpty);
+        await handle.detach();
+      },
+    );
+
+    test(
+      'ACP live-only resume keeps transport failures as errors',
+      () async {
+        final resolver = _Resolver('opencode');
+        final factory = AdapterFakeFactory((_) => _resumeOnlyAcpTransport());
+        final host = LocalHarnessHost(
+          registry: _providers('opencode'),
+          launcher: FakePtyLauncher(),
+          supported: true,
+          protocolResolver: resolver,
+          protocolTransportFactory: factory,
+        );
+        addTearDown(host.dispose);
+        await host.refreshLogSessions();
+        final row = (await host.watchSessions().first).single;
+        final handle =
+            await host.open(row.id) as ProtocolTranscriptSessionHandle;
+        final transport = factory.transports.last;
+        final errors = <Object>[];
+        final subscription = handle.transcript!.listen(
+          (_) {},
+          onError: errors.add,
+        );
+        transport.fail(StateError('transport closed'));
+        await pumpEventQueue();
+        expect(errors, isNotEmpty);
+        expect(errors.last, isNot(isA<UnsupportedError>()));
+        await subscription.cancel();
+        await handle.detach();
+      },
+    );
+
+    test(
       'saved overrides are current inputs, never cached launch results',
       () async {
         final store = _Store();
@@ -1224,6 +1392,65 @@ ProtocolEvent _historyEvent(int number) => ProtocolEvent(
     text: 'history $number',
   ),
 );
+
+/// The exact identity the ACP adapter derives from a listed session ID.
+AgentSessionIdentity _acpIdentity(String sessionId) => AgentSessionIdentity(
+  hostId: 'local',
+  providerId: 'opencode',
+  sessionId: sessionId,
+  sourceKind: 'acp-v1',
+);
+
+/// An ACP peer that negotiated neither `loadSession` nor a history method.
+/// It still lists and resumes the exact session ID.
+AdapterFakeTransport _resumeOnlyAcpTransport() => _acpTransport(canLoad: false);
+
+/// Test ACP prompts through the production long-lived request capability.
+class _AcpTurnTransport extends AdapterFakeTransport
+    implements ProtocolTurnRequestTransport {
+  @override
+  Future<Object?> requestTurn(String method, {Object? params}) =>
+      request(method, params: params);
+}
+
+AdapterFakeTransport _acpTransport({required bool canLoad}) {
+  final transport = _AcpTurnTransport();
+  transport.onRequest = (method, params) => switch (method) {
+    'initialize' => <String, Object?>{
+      'protocolVersion': 1,
+      'agentCapabilities': <String, Object?>{
+        'loadSession': canLoad,
+        'sessionCapabilities': <String, Object?>{
+          'list': <String, Object?>{},
+          'resume': <String, Object?>{
+            'mcp': <String, Object?>{
+              'http': false,
+              'sse': false,
+            },
+          },
+        },
+      },
+      'authMethods': <Object?>[],
+    },
+    'session/list' => <String, Object?>{
+      'sessions': <Object?>[
+        <String, Object?>{
+          'sessionId': _acpSessionId,
+          'cwd': Directory.current.path,
+          'title': 'listed ACP session',
+        },
+      ],
+    },
+    'session/resume' => (params is Map &&
+                params['sessionId'] == _acpSessionId)
+            ? <String, Object?> {}
+            : throw StateError('ACP resumed an unlisted session ID'),
+    'session/load' when canLoad => <String, Object?>{},
+    'session/prompt' => <String, Object?>{'stopReason': 'end_turn'},
+    _ => throw StateError('Unexpected ACP method $method'),
+  };
+  return transport;
+}
 
 ProviderRegistry _providers(
   String providerId, {
