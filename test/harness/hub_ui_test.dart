@@ -122,8 +122,11 @@ class _CodexControlsFixture {
         };
         return switch (method) {
           'initialize' => <String, Object?>{'userAgent': 'codex/0.173.0'},
-          'thread/list' => <String, Object?>{'data': <Object?>[thread]},
-          'thread/read' || 'thread/resume' => <String, Object?>{'thread': thread},
+          'thread/list' => <String, Object?>{
+            'data': <Object?>[thread],
+          },
+          'thread/read' ||
+          'thread/resume' => <String, Object?>{'thread': thread},
           'thread/items/list' => <String, Object?>{'data': <Object?>[]},
           'turn/start' => <String, Object?>{
             'turn': <String, Object?>{
@@ -163,7 +166,8 @@ class _CodexControlsFixture {
   late final LocalHarnessHost host;
   late final AdapterFakeFactory factory;
   AdapterFakeTransport get runtime => factory.transports.singleWhere(
-    (transport) => transport.calls.any((call) => call.method == 'thread/resume'),
+    (transport) =>
+        transport.calls.any((call) => call.method == 'thread/resume'),
   );
   List<Map> get responses => runtime.sent
       .whereType<Map>()
@@ -178,30 +182,26 @@ class _CodexControlsFixture {
     },
   });
 
-  void approval(Object id, {required bool fileChange}) => runtime.emit(
-    <String, Object?>{
-      'id': id,
-      'method': fileChange
-          ? 'item/fileChange/requestApproval'
-          : 'item/commandExecution/requestApproval',
-      'params': <String, Object?>{
-        'kind': 'command',
-        'threadId': _controlsThreadId,
-        'turnId': _controlsTurnId,
-        'itemId': fileChange ? 'file' : 'command',
-        'startedAtMs': 100,
-        if (fileChange) 'reason': 'Write file',
-        if (!fileChange) 'command': 'git status',
-      },
-    },
-  );
+  void approval(Object id, {required bool fileChange}) =>
+      runtime.emit(<String, Object?>{
+        'id': id,
+        'method': fileChange
+            ? 'item/fileChange/requestApproval'
+            : 'item/commandExecution/requestApproval',
+        'params': <String, Object?>{
+          'kind': 'command',
+          'threadId': _controlsThreadId,
+          'turnId': _controlsTurnId,
+          'itemId': fileChange ? 'file' : 'command',
+          'startedAtMs': 100,
+          if (fileChange) 'reason': 'Write file',
+          if (!fileChange) 'command': 'git status',
+        },
+      });
 
   void resolve(Object id) => runtime.emit(<String, Object?>{
     'method': 'serverRequest/resolved',
-    'params': <String, Object?>{
-      'threadId': _controlsThreadId,
-      'requestId': id,
-    },
+    'params': <String, Object?>{'threadId': _controlsThreadId, 'requestId': id},
   });
 }
 
@@ -688,10 +688,7 @@ void main() {
             .where((call) => call.method == 'thread/resume')
             .single
             .params,
-        <String, Object?>{
-          'threadId': _controlsThreadId,
-          'excludeTurns': true,
-        },
+        <String, Object?>{'threadId': _controlsThreadId, 'excludeTurns': true},
       );
       final input = find.byKey(const ValueKey('hub-composer-input'));
       expect(tester.widget<TextField>(input).enabled, isTrue);
@@ -762,15 +759,69 @@ void main() {
   );
 
   for (final binding in const [
-    (provider: 'claude', kind: 'claude-stream-json', source: 'protocol', exact: true, keep: true),
-    (provider: 'claude', kind: 'claude-log', source: 'protocol', exact: true, keep: true),
-    (provider: 'pi', kind: 'pi-session-path', source: 'protocol', exact: true, keep: true),
-    (provider: 'pi', kind: 'pi-session-id', source: 'protocol', exact: true, keep: true),
-    (provider: 'opencode', kind: 'acp-v1', source: 'protocol', exact: true, keep: true),
-    (provider: 'codex', kind: 'pty', source: 'protocol', exact: true, keep: false),
-    (provider: 'codex', kind: 'codex-app-server', source: 'herdr:codex', exact: true, keep: false),
-    (provider: 'codex', kind: 'codex-app-server', source: 'protocol', exact: false, keep: false),
-    (provider: 'pi', kind: 'codex-app-server', source: 'protocol', exact: true, keep: false),
+    (
+      provider: 'claude',
+      kind: 'claude-stream-json',
+      source: 'protocol',
+      exact: true,
+      keep: true,
+    ),
+    (
+      provider: 'claude',
+      kind: 'claude-log',
+      source: 'protocol',
+      exact: true,
+      keep: true,
+    ),
+    (
+      provider: 'pi',
+      kind: 'pi-session-path',
+      source: 'protocol',
+      exact: true,
+      keep: true,
+    ),
+    (
+      provider: 'pi',
+      kind: 'pi-session-id',
+      source: 'protocol',
+      exact: true,
+      keep: true,
+    ),
+    (
+      provider: 'opencode',
+      kind: 'acp-v1',
+      source: 'protocol',
+      exact: true,
+      keep: true,
+    ),
+    (
+      provider: 'codex',
+      kind: 'pty',
+      source: 'protocol',
+      exact: true,
+      keep: false,
+    ),
+    (
+      provider: 'codex',
+      kind: 'codex-app-server',
+      source: 'herdr:codex',
+      exact: true,
+      keep: false,
+    ),
+    (
+      provider: 'codex',
+      kind: 'codex-app-server',
+      source: 'protocol',
+      exact: false,
+      keep: false,
+    ),
+    (
+      provider: 'pi',
+      kind: 'codex-app-server',
+      source: 'protocol',
+      exact: true,
+      keep: false,
+    ),
   ]) {
     testWidgets(
       'stop binding ${binding.provider}/${binding.kind}/${binding.source}/${binding.exact} preserves=${binding.keep}',
@@ -825,7 +876,10 @@ void main() {
         await tester.enterText(input, 'preserved draft');
         await tester.tap(find.byKey(const ValueKey('hub-session-stop')));
         await _settle(tester);
-        expect(find.textContaining('对话会保留。'), binding.keep ? findsOneWidget : findsNothing);
+        expect(
+          find.textContaining('对话会保留。'),
+          binding.keep ? findsOneWidget : findsNothing,
+        );
         await tester.tap(find.byKey(const ValueKey('hub-stop-confirm')));
         await _settle(tester);
         expect(handle.stopCount, 1);
@@ -833,8 +887,14 @@ void main() {
         expect(handle.detachCount, binding.keep ? 0 : 1);
         if (binding.keep) {
           expect(hub.activeHandle, same(handle));
-          expect(tester.widget<HubChatView>(find.byType(HubChatView)).handle, same(handle));
-          expect(tester.widget<TextField>(input).controller!.text, 'preserved draft');
+          expect(
+            tester.widget<HubChatView>(find.byType(HubChatView)).handle,
+            same(handle),
+          );
+          expect(
+            tester.widget<TextField>(input).controller!.text,
+            'preserved draft',
+          );
         } else {
           expect(hub.activeHandle, isNull);
         }
@@ -867,8 +927,11 @@ void main() {
         );
         await _settle(tester);
         final originalState = tester.state(find.byType(HubChatView));
-        final original = tester.widget<HubChatView>(find.byType(HubChatView)).handle;
-        final identity = (original as HarnessBoundSessionHandle).sessionIdentity;
+        final original = tester
+            .widget<HubChatView>(find.byType(HubChatView))
+            .handle;
+        final identity =
+            (original as HarnessBoundSessionHandle).sessionIdentity;
         final runtime = fixture.runtime;
         final input = find.byKey(const ValueKey('hub-composer-input'));
         await tester.enterText(input, 'first turn');
@@ -884,16 +947,24 @@ void main() {
         await _settle(tester);
         expect(find.textContaining('当前轮次。对话会保留。'), findsOneWidget);
         expect(
-          tester.widget<FilledButton>(
-            find.byKey(const ValueKey('hub-stop-confirm')),
-          ).child,
+          tester
+              .widget<FilledButton>(
+                find.byKey(const ValueKey('hub-stop-confirm')),
+              )
+              .child,
           isA<Text>().having((text) => text.data, 'text', '中断当前轮次'),
         );
         await tester.tap(find.byKey(const ValueKey('hub-stop-cancel')));
         await _settle(tester);
         expect(closed, 0);
-        expect(runtime.calls.where((call) => call.method == 'turn/interrupt'), isEmpty);
-        expect(tester.widget<TextField>(input).controller!.text, 'next turn draft');
+        expect(
+          runtime.calls.where((call) => call.method == 'turn/interrupt'),
+          isEmpty,
+        );
+        expect(
+          tester.widget<TextField>(input).controller!.text,
+          'next turn draft',
+        );
         expect(find.byType(HubRequestCard), findsOneWidget);
         expect(tester.state(find.byType(HubChatView)), same(originalState));
 
@@ -908,9 +979,15 @@ void main() {
           tester.widget<HubChatView>(find.byType(HubChatView)).handle,
           same(original),
         );
-        expect((original as HarnessBoundSessionHandle).sessionIdentity, identity);
+        expect(
+          (original as HarnessBoundSessionHandle).sessionIdentity,
+          identity,
+        );
         expect(runtime.closeCount, 0);
-        expect(tester.widget<TextField>(input).controller!.text, 'next turn draft');
+        expect(
+          tester.widget<TextField>(input).controller!.text,
+          'next turn draft',
+        );
         final interrupt = runtime.calls.singleWhere(
           (call) => call.method == 'turn/interrupt',
         );
@@ -925,7 +1002,9 @@ void main() {
         expect(tester.widget<TextField>(input).enabled, isTrue);
         await tester.tap(find.byKey(const ValueKey('hub-composer-send')));
         await _settle(tester);
-        final prompts = runtime.calls.where((call) => call.method == 'turn/start').toList();
+        final prompts = runtime.calls
+            .where((call) => call.method == 'turn/start')
+            .toList();
         expect(prompts, hasLength(2));
         expect(prompts.last.params, <String, Object?>{
           'threadId': _controlsThreadId,
@@ -938,18 +1017,21 @@ void main() {
           ],
         });
         expect(
-          fixture.factory.transports.expand((transport) => transport.calls).where(
-            (call) => call.method == 'thread/resume',
-          ),
+          fixture.factory.transports
+              .expand((transport) => transport.calls)
+              .where((call) => call.method == 'thread/resume'),
           hasLength(1),
         );
         expect(
-          fixture.factory.transports.expand((transport) => transport.calls).any(
-            (call) => call.method == 'thread/start',
-          ),
+          fixture.factory.transports
+              .expand((transport) => transport.calls)
+              .any((call) => call.method == 'thread/start'),
           isFalse,
         );
-        expect(tester.widget<HubChatView>(find.byType(HubChatView)).handle, same(original));
+        expect(
+          tester.widget<HubChatView>(find.byType(HubChatView)).handle,
+          same(original),
+        );
         expect(closed, 0);
         await tester.pumpWidget(_wrap(const SizedBox()));
         await _settle(tester);

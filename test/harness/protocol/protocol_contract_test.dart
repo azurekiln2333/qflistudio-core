@@ -1196,57 +1196,54 @@ void main() {
       expect(harness.supervisor.activeCount, 0);
     });
 
-    test(
-      'transport close and owned-child exit end a waiting turn',
-      () async {
-        final closingHarness = _TransportHarness();
-        final closing = await closingHarness.start(
-          requestTimeout: const Duration(seconds: 1),
-        );
-        final closingMessages = closing.messages.listen((_) {}, onError: (_) {});
-        final turn = closing as ProtocolTurnRequestTransport;
-        final prompt = turn.requestTurn('session/prompt');
-        final promptFailure = expectLater(prompt, throwsStateError);
-        await closingHarness.process.waitForFrames(1);
-        await closing.close();
-        await promptFailure;
-        await closingMessages.cancel();
-        expect(closingHarness.treeCalls, 1);
-        expect(closingHarness.supervisor.activeCount, 0);
+    test('transport close and owned-child exit end a waiting turn', () async {
+      final closingHarness = _TransportHarness();
+      final closing = await closingHarness.start(
+        requestTimeout: const Duration(seconds: 1),
+      );
+      final closingMessages = closing.messages.listen((_) {}, onError: (_) {});
+      final turn = closing as ProtocolTurnRequestTransport;
+      final prompt = turn.requestTurn('session/prompt');
+      final promptFailure = expectLater(prompt, throwsStateError);
+      await closingHarness.process.waitForFrames(1);
+      await closing.close();
+      await promptFailure;
+      await closingMessages.cancel();
+      expect(closingHarness.treeCalls, 1);
+      expect(closingHarness.supervisor.activeCount, 0);
 
-        final exitHarness = _TransportHarness();
-        final exiting = await exitHarness.start(
-          requestTimeout: const Duration(seconds: 1),
-        );
-        final exitErrors = <Object>[];
-        final exitMessages = exiting.messages.listen(
-          (_) {},
-          onError: exitErrors.add,
-        );
-        final pending = (exiting as ProtocolTurnRequestTransport).requestTurn(
-          'session/prompt',
-        );
-        final exitFailure = expectLater(
-          pending,
-          throwsA(isA<ProtocolProcessExitException>()),
-        );
-        await exitHarness.process.waitForFrames(1);
-        exitHarness.process.complete();
-        await exitFailure;
-        expect(await exiting.exitCode, 0);
-        expect(
-          exitErrors,
-          contains(
-            isA<ProtocolProcessExitException>().having(
-              (error) => error.exitCode,
-              'exitCode',
-              0,
-            ),
+      final exitHarness = _TransportHarness();
+      final exiting = await exitHarness.start(
+        requestTimeout: const Duration(seconds: 1),
+      );
+      final exitErrors = <Object>[];
+      final exitMessages = exiting.messages.listen(
+        (_) {},
+        onError: exitErrors.add,
+      );
+      final pending = (exiting as ProtocolTurnRequestTransport).requestTurn(
+        'session/prompt',
+      );
+      final exitFailure = expectLater(
+        pending,
+        throwsA(isA<ProtocolProcessExitException>()),
+      );
+      await exitHarness.process.waitForFrames(1);
+      exitHarness.process.complete();
+      await exitFailure;
+      expect(await exiting.exitCode, 0);
+      expect(
+        exitErrors,
+        contains(
+          isA<ProtocolProcessExitException>().having(
+            (error) => error.exitCode,
+            'exitCode',
+            0,
           ),
-        );
-        await exitMessages.cancel();
-      },
-    );
+        ),
+      );
+      await exitMessages.cancel();
+    });
 
     test(
       'unsafe shim starts no process and outgoing oversized frame writes nothing',

@@ -1519,8 +1519,14 @@ void main() {
           'params': <String, Object?>{'threadId': 'thread-1', 'requestId': '1'},
         });
         await pumpEventQueue();
-        expect(events.last.conversationEvent.id, fileEvent.conversationEvent.id);
-        expect(events.last.conversationEvent.status, AgentEventStatus.completed);
+        expect(
+          events.last.conversationEvent.id,
+          fileEvent.conversationEvent.id,
+        );
+        expect(
+          events.last.conversationEvent.status,
+          AgentEventStatus.completed,
+        );
         expect(events.last.conversationEvent.toolName, 'fileChange');
         expect(events.last.transcriptEvent!.requestId, isNull);
         final count = events.length;
@@ -1574,10 +1580,7 @@ void main() {
           'method': 'turn/completed',
           'params': <String, Object?>{
             'threadId': 'thread-1',
-            'turn': <String, Object?>{
-              'id': 'turn-1',
-              'status': 'interrupted',
-            },
+            'turn': <String, Object?>{'id': 'turn-1', 'status': 'interrupted'},
           },
         });
         await pumpEventQueue();
@@ -1585,7 +1588,10 @@ void main() {
         expect(events[1].conversationEvent.id, request.conversationEvent.id);
         expect(events[1].conversationEvent.status, AgentEventStatus.completed);
         expect(events[1].transcriptEvent!.requestId, isNull);
-        expect(events.last.conversationEvent.status, AgentEventStatus.cancelled);
+        expect(
+          events.last.conversationEvent.status,
+          AgentEventStatus.cancelled,
+        );
         await session.respond(
           ProtocolPermissionDecision(
             requestId: request.permissionRequest!.requestId,
@@ -1634,7 +1640,10 @@ void main() {
           },
         });
         expect(events.last.conversationEvent.id, started.id);
-        expect(events.last.conversationEvent.status, AgentEventStatus.cancelled);
+        expect(
+          events.last.conversationEvent.status,
+          AgentEventStatus.cancelled,
+        );
         await subscription.cancel();
       },
     );

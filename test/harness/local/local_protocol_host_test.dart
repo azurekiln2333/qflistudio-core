@@ -287,9 +287,9 @@ void main() {
           );
         }
         expect(
-          transport.sent
-              .whereType<Map>()
-              .where((frame) => frame.containsKey('result')),
+          transport.sent.whereType<Map>().where(
+            (frame) => frame.containsKey('result'),
+          ),
           isEmpty,
         );
         await subscription.cancel();
@@ -319,7 +319,9 @@ void main() {
           final events = <TranscriptEvent>[];
           final secondEvents = <TranscriptEvent>[];
           final subscription = first.transcript!.listen(events.add);
-          final secondSubscription = second.transcript!.listen(secondEvents.add);
+          final secondSubscription = second.transcript!.listen(
+            secondEvents.add,
+          );
           await pumpEventQueue();
           events.clear();
           secondEvents.clear();
@@ -404,13 +406,17 @@ void main() {
             expect(responses, hasLength(index + 1));
             expect(responses.last['id'], id);
             expect(responses.last['id'].runtimeType, id.runtimeType);
-            final questionId = index == 0 ? 'question-number' : 'question-string';
+            final questionId = index == 0
+                ? 'question-number'
+                : 'question-string';
             expect(
               responses.last['result'],
               kind == 'question'
                   ? <String, Object?>{
                       'answers': <String, Object?>{
-                        questionId: <String, Object?>{'answers': <String>['Keep']},
+                        questionId: <String, Object?>{
+                          'answers': <String>['Keep'],
+                        },
                       },
                     }
                   : <String, Object?>{'decision': 'accept'},
@@ -737,7 +743,10 @@ void main() {
           <String, Object?>{
             'type': 'control_request',
             'request_id': 'qfli-init-1',
-            'request': <String, Object?>{'subtype': 'initialize', 'hooks': null},
+            'request': <String, Object?>{
+              'subtype': 'initialize',
+              'hooks': null,
+            },
           },
         ]);
 
@@ -879,10 +888,10 @@ void main() {
 
         final resumeTransport = factory.transports.last;
         expect(resumeTransport, isNot(same(listTransport)));
-        expect(
-          resumeTransport.calls.map((call) => call.method),
-          <String>['initialize', 'session/resume'],
-        );
+        expect(resumeTransport.calls.map((call) => call.method), <String>[
+          'initialize',
+          'session/resume',
+        ]);
         expect(resumeTransport.calls.last.params, <String, Object?>{
           'sessionId': _acpSessionId,
           'cwd': Directory.current.path,
@@ -890,7 +899,9 @@ void main() {
         });
         final created = <Object?>[
           ...listTransport.calls.where((call) => call.method == 'session/new'),
-          ...resumeTransport.calls.where((call) => call.method == 'session/new'),
+          ...resumeTransport.calls.where(
+            (call) => call.method == 'session/new',
+          ),
         ];
         expect(created, isEmpty);
 
@@ -924,9 +935,7 @@ void main() {
           },
         });
         await pumpEventQueue();
-        expect(events.map((event) => event.text), <String>[
-          'live-only answer',
-        ]);
+        expect(events.map((event) => event.text), <String>['live-only answer']);
         await handle.stop();
         final cancel = resumeTransport.sent.last as Map;
         expect(cancel['method'], 'session/cancel');
@@ -965,37 +974,33 @@ void main() {
       },
     );
 
-    test(
-      'ACP live-only resume keeps transport failures as errors',
-      () async {
-        final resolver = _Resolver('opencode');
-        final factory = AdapterFakeFactory((_) => _resumeOnlyAcpTransport());
-        final host = LocalHarnessHost(
-          registry: _providers('opencode'),
-          launcher: FakePtyLauncher(),
-          supported: true,
-          protocolResolver: resolver,
-          protocolTransportFactory: factory,
-        );
-        addTearDown(host.dispose);
-        await host.refreshLogSessions();
-        final row = (await host.watchSessions().first).single;
-        final handle =
-            await host.open(row.id) as ProtocolTranscriptSessionHandle;
-        final transport = factory.transports.last;
-        final errors = <Object>[];
-        final subscription = handle.transcript!.listen(
-          (_) {},
-          onError: errors.add,
-        );
-        transport.fail(StateError('transport closed'));
-        await pumpEventQueue();
-        expect(errors, isNotEmpty);
-        expect(errors.last, isNot(isA<UnsupportedError>()));
-        await subscription.cancel();
-        await handle.detach();
-      },
-    );
+    test('ACP live-only resume keeps transport failures as errors', () async {
+      final resolver = _Resolver('opencode');
+      final factory = AdapterFakeFactory((_) => _resumeOnlyAcpTransport());
+      final host = LocalHarnessHost(
+        registry: _providers('opencode'),
+        launcher: FakePtyLauncher(),
+        supported: true,
+        protocolResolver: resolver,
+        protocolTransportFactory: factory,
+      );
+      addTearDown(host.dispose);
+      await host.refreshLogSessions();
+      final row = (await host.watchSessions().first).single;
+      final handle = await host.open(row.id) as ProtocolTranscriptSessionHandle;
+      final transport = factory.transports.last;
+      final errors = <Object>[];
+      final subscription = handle.transcript!.listen(
+        (_) {},
+        onError: errors.add,
+      );
+      transport.fail(StateError('transport closed'));
+      await pumpEventQueue();
+      expect(errors, isNotEmpty);
+      expect(errors.last, isNot(isA<UnsupportedError>()));
+      await subscription.cancel();
+      await handle.detach();
+    });
 
     test(
       'saved overrides are current inputs, never cached launch results',
@@ -1423,10 +1428,7 @@ AdapterFakeTransport _acpTransport({required bool canLoad}) {
         'sessionCapabilities': <String, Object?>{
           'list': <String, Object?>{},
           'resume': <String, Object?>{
-            'mcp': <String, Object?>{
-              'http': false,
-              'sse': false,
-            },
+            'mcp': <String, Object?>{'http': false, 'sse': false},
           },
         },
       },
@@ -1441,10 +1443,10 @@ AdapterFakeTransport _acpTransport({required bool canLoad}) {
         },
       ],
     },
-    'session/resume' => (params is Map &&
-                params['sessionId'] == _acpSessionId)
-            ? <String, Object?> {}
-            : throw StateError('ACP resumed an unlisted session ID'),
+    'session/resume' =>
+      (params is Map && params['sessionId'] == _acpSessionId)
+          ? <String, Object?>{}
+          : throw StateError('ACP resumed an unlisted session ID'),
     'session/load' when canLoad => <String, Object?>{},
     'session/prompt' => <String, Object?>{'stopReason': 'end_turn'},
     _ => throw StateError('Unexpected ACP method $method'),
@@ -1563,7 +1565,8 @@ class _Resolver implements CliToolResolver {
 /// is true. Startup permissions arrive synchronously before that reply.
 AdapterFakeFactory _claudeFactory({
   bool verifiedControls = true,
-  List<Map<String, Object?>> startupPermissions = const <Map<String, Object?>>[],
+  List<Map<String, Object?>> startupPermissions =
+      const <Map<String, Object?>>[],
 }) => AdapterFakeFactory((_) {
   final transport = AdapterFakeTransport();
   transport.onSend = (frame) {

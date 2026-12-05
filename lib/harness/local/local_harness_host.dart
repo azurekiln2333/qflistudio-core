@@ -227,8 +227,7 @@ Set<HarnessCapability> _protocolHarnessCapabilities(
   bool resumable = true,
   _ProtocolHistoryScope history = _ProtocolHistoryScope.available,
 }) => <HarnessCapability>{
-  if (history == _ProtocolHistoryScope.available)
-    HarnessCapability.transcript,
+  if (history == _ProtocolHistoryScope.available) HarnessCapability.transcript,
   if (resumable && capabilities.supports(ProtocolCapability.sendPrompt))
     HarnessCapability.prompt,
   if (resumable && capabilities.supports(ProtocolCapability.interrupt))

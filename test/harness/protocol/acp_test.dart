@@ -701,9 +701,7 @@ void main() {
     test(
       'turn outlives the short initialize bound while replies and cancel stay exact',
       () async {
-        final h = _Harness(
-          initializeTimeout: const Duration(milliseconds: 40),
-        );
+        final h = _Harness(initializeTimeout: const Duration(milliseconds: 40));
         addTearDown(h.adapter.dispose);
         await h.adapter.initialize();
         final session = await h.adapter.openSession(_ref());
@@ -725,10 +723,11 @@ void main() {
         h.transport.emit(_permission('approval-during-turn'));
         await Future<void>.delayed(const Duration(milliseconds: 120));
         expect(settled, isFalse);
-        expect(
-          h.transport.calls.map((call) => call.method),
-          <String>['initialize', 'session/load', 'session/prompt'],
-        );
+        expect(h.transport.calls.map((call) => call.method), <String>[
+          'initialize',
+          'session/load',
+          'session/prompt',
+        ]);
         expect(h.transport.calls.last.params, <String, Object?>{
           'sessionId': 'saved-session',
           'prompt': <Object?>[
@@ -751,9 +750,7 @@ void main() {
     test(
       'transport close ends a waiting turn without a fabricated result',
       () async {
-        final h = _Harness(
-          initializeTimeout: const Duration(milliseconds: 40),
-        );
+        final h = _Harness(initializeTimeout: const Duration(milliseconds: 40));
         addTearDown(h.adapter.dispose);
         await h.adapter.initialize();
         final session = await h.adapter.openSession(_ref());
@@ -773,51 +770,46 @@ void main() {
       },
     );
 
-    test(
-      'short RPC keeps the initialize bound while a turn waits',
-      () async {
-        final h = _Harness(
-          initializeTimeout: const Duration(milliseconds: 20),
-        );
-        addTearDown(h.adapter.dispose);
-        await h.adapter.initialize();
-        final session = await h.adapter.openSession(_ref());
-        final turn = Completer<Object?>();
-        final started = Completer<void>();
-        h.promptResponse = turn;
-        h.promptStarted = started;
-        final prompt = session.sendPrompt('waiting turn');
-        await started.future;
-        final turnTransport = h.turnFake!;
-        h.hangSessionList = true;
-        await expectLater(
-          h.adapter.listSessions(cwd: '/work'),
-          throwsA(
-            isA<TimeoutException>().having(
-              (error) => error.duration,
-              'duration',
-              const Duration(milliseconds: 20),
-            ),
+    test('short RPC keeps the initialize bound while a turn waits', () async {
+      final h = _Harness(initializeTimeout: const Duration(milliseconds: 20));
+      addTearDown(h.adapter.dispose);
+      await h.adapter.initialize();
+      final session = await h.adapter.openSession(_ref());
+      final turn = Completer<Object?>();
+      final started = Completer<void>();
+      h.promptResponse = turn;
+      h.promptStarted = started;
+      final prompt = session.sendPrompt('waiting turn');
+      await started.future;
+      final turnTransport = h.turnFake!;
+      h.hangSessionList = true;
+      await expectLater(
+        h.adapter.listSessions(cwd: '/work'),
+        throwsA(
+          isA<TimeoutException>().having(
+            (error) => error.duration,
+            'duration',
+            const Duration(milliseconds: 20),
           ),
-        );
-        expect(h.transport.calls.last.method, 'session/list');
-        expect(h.transport.closeCount, 1);
-        var settled = false;
-        unawaited(
-          prompt.then<void>(
-            (_) => settled = true,
-            onError: (Object _) => settled = true,
-          ),
-        );
-        await Future<void>.delayed(const Duration(milliseconds: 60));
-        expect(settled, isFalse);
-        expect(turnTransport.turnMethods, <String>['session/prompt']);
-        turn.complete(<String, Object?>{'stopReason': 'end_turn'});
-        await prompt;
-        h.hangSessionList = false;
-        await session.release();
-      },
-    );
+        ),
+      );
+      expect(h.transport.calls.last.method, 'session/list');
+      expect(h.transport.closeCount, 1);
+      var settled = false;
+      unawaited(
+        prompt.then<void>(
+          (_) => settled = true,
+          onError: (Object _) => settled = true,
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      expect(settled, isFalse);
+      expect(turnTransport.turnMethods, <String>['session/prompt']);
+      turn.complete(<String, Object?>{'stopReason': 'end_turn'});
+      await prompt;
+      h.hangSessionList = false;
+      await session.release();
+    });
 
     test(
       'transport without the turn capability fails the prompt explicitly',

@@ -470,7 +470,9 @@ class _HubChatViewState extends State<HubChatView> {
               HarnessCapability.prompt,
             ),
             hintText:
-                widget.handle.info.capabilities.contains(HarnessCapability.prompt)
+                widget.handle.info.capabilities.contains(
+                  HarnessCapability.prompt,
+                )
                 ? '给这个会话发一条消息…'
                 : '此会话只读',
           ),

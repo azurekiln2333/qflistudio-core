@@ -31,10 +31,10 @@ void main() {
       final subscription = lease.events.listen(received.add);
       await _tick();
 
-      expect(
-        received.map((event) => event.conversationEvent.id),
-        <String>['perm-startup-permission', 'init'],
-      );
+      expect(received.map((event) => event.conversationEvent.id), <String>[
+        'perm-startup-permission',
+        'init',
+      ]);
       expect(received.first.permissionRequest?.requestId, 'startup-permission');
       expect(received.first.permissionRequest?.decisions, <String>[
         'allow',
@@ -53,35 +53,39 @@ void main() {
       await pool.dispose();
     });
 
-    test('delayed first listener replays held order before live events', () async {
-      final runtime = _RecordingSession(_identity('session'));
-      final adapter = _FakeAdapter(() async => runtime);
-      final pool = SharedProtocolSessionPool();
-      final lease = await _acquire(pool, adapter);
+    test(
+      'delayed first listener replays held order before live events',
+      () async {
+        final runtime = _RecordingSession(_identity('session'));
+        final adapter = _FakeAdapter(() async => runtime);
+        final pool = SharedProtocolSessionPool();
+        final lease = await _acquire(pool, adapter);
 
-      runtime.emit(_event('a', 'first'));
-      runtime.emit(_event('b', 'second'));
-      final pending = Completer<void>();
-      // Hold the first listener deliberately; nothing must reach it early.
-      final received = <ProtocolEvent>[];
-      final subscription = lease.events.listen((event) {
-        received.add(event);
-        pending.complete();
-      });
-      expect(received, isEmpty);
-      runtime.emit(_event('c', 'third'));
-      await pending.future;
-      await _tick();
+        runtime.emit(_event('a', 'first'));
+        runtime.emit(_event('b', 'second'));
+        final pending = Completer<void>();
+        // Hold the first listener deliberately; nothing must reach it early.
+        final received = <ProtocolEvent>[];
+        final subscription = lease.events.listen((event) {
+          received.add(event);
+          pending.complete();
+        });
+        expect(received, isEmpty);
+        runtime.emit(_event('c', 'third'));
+        await pending.future;
+        await _tick();
 
-      expect(
-        received.map((event) => event.conversationEvent.id),
-        <String>['a', 'b', 'c'],
-      );
+        expect(received.map((event) => event.conversationEvent.id), <String>[
+          'a',
+          'b',
+          'c',
+        ]);
 
-      await subscription.cancel();
-      await lease.release();
-      await pool.dispose();
-    });
+        await subscription.cancel();
+        await lease.release();
+        await pool.dispose();
+      },
+    );
 
     test('independent leases each buffer their own startup window', () async {
       final runtime = _RecordingSession(_identity('session'));
@@ -101,14 +105,14 @@ void main() {
       final secondSubscription = second.events.listen(secondEvents.add);
       await _tick();
 
-      expect(
-        firstEvents.map((event) => event.conversationEvent.id),
-        <String>['boot', 'drained'],
-      );
-      expect(
-        secondEvents.map((event) => event.conversationEvent.id),
-        <String>['boot', 'drained'],
-      );
+      expect(firstEvents.map((event) => event.conversationEvent.id), <String>[
+        'boot',
+        'drained',
+      ]);
+      expect(secondEvents.map((event) => event.conversationEvent.id), <String>[
+        'boot',
+        'drained',
+      ]);
       expect(identical(first, second), isFalse);
 
       await firstSubscription.cancel();
@@ -119,86 +123,94 @@ void main() {
       expect(runtime.releaseCalls, 1);
     });
 
-    test('releasing this lease before its first listen clears its window', () async {
-      final runtime = _RecordingSession(_identity('session'));
-      final adapter = _FakeAdapter(() async => runtime);
-      final pool = SharedProtocolSessionPool();
-      final lease = await _acquire(pool, adapter);
-      runtime.emit(_permission('dropped'));
+    test(
+      'releasing this lease before its first listen clears its window',
+      () async {
+        final runtime = _RecordingSession(_identity('session'));
+        final adapter = _FakeAdapter(() async => runtime);
+        final pool = SharedProtocolSessionPool();
+        final lease = await _acquire(pool, adapter);
+        runtime.emit(_permission('dropped'));
 
-      await lease.release();
-      // The shared runtime and its lease chain are untouched.
-      expect(runtime.releaseCalls, 0);
-      expect(pool.runtimeCount, 1);
-      expect(pool.activeLeaseCount, 0);
+        await lease.release();
+        // The shared runtime and its lease chain are untouched.
+        expect(runtime.releaseCalls, 0);
+        expect(pool.runtimeCount, 1);
+        expect(pool.activeLeaseCount, 0);
 
-      final reopened = await _acquire(pool, adapter);
-      runtime.emit(_permission('next'));
-      final received = <ProtocolEvent>[];
-      final subscription = reopened.events.listen(received.add);
-      await _tick();
-      expect(
-        received.map((event) => event.permissionRequest?.requestId),
-        <String>['next'],
-      );
+        final reopened = await _acquire(pool, adapter);
+        runtime.emit(_permission('next'));
+        final received = <ProtocolEvent>[];
+        final subscription = reopened.events.listen(received.add);
+        await _tick();
+        expect(
+          received.map((event) => event.permissionRequest?.requestId),
+          <String>['next'],
+        );
 
-      await subscription.cancel();
-      await reopened.release();
-      await pool.dispose();
-    });
+        await subscription.cancel();
+        await reopened.release();
+        await pool.dispose();
+      },
+    );
 
-    test('startup error reaches the first listener as the same error', () async {
-      final runtime = _RecordingSession(_identity('session'));
-      final adapter = _FakeAdapter(() async => runtime);
-      final pool = SharedProtocolSessionPool();
-      final lease = await _acquire(pool, adapter);
+    test(
+      'startup error reaches the first listener as the same error',
+      () async {
+        final runtime = _RecordingSession(_identity('session'));
+        final adapter = _FakeAdapter(() async => runtime);
+        final pool = SharedProtocolSessionPool();
+        final lease = await _acquire(pool, adapter);
 
-      final failure = StateError('startup failed');
-      runtime.fail(failure);
+        final failure = StateError('startup failed');
+        runtime.fail(failure);
 
-      final received = <ProtocolEvent>[];
-      final errors = <Object>[];
-      final subscription = lease.events.listen(
-        received.add,
-        onError: errors.add,
-      );
-      await _tick();
+        final received = <ProtocolEvent>[];
+        final errors = <Object>[];
+        final subscription = lease.events.listen(
+          received.add,
+          onError: errors.add,
+        );
+        await _tick();
 
-      expect(received, isEmpty);
-      expect(errors.single, same(failure));
+        expect(received, isEmpty);
+        expect(errors.single, same(failure));
 
-      await subscription.cancel();
-      await lease.release();
-      await pool.dispose();
-    });
+        await subscription.cancel();
+        await lease.release();
+        await pool.dispose();
+      },
+    );
 
-    test('startup completion reaches the first listener after held events', () async {
-      final runtime = _RecordingSession(_identity('session'));
-      final adapter = _FakeAdapter(() async => runtime);
-      final pool = SharedProtocolSessionPool();
-      final lease = await _acquire(pool, adapter);
+    test(
+      'startup completion reaches the first listener after held events',
+      () async {
+        final runtime = _RecordingSession(_identity('session'));
+        final adapter = _FakeAdapter(() async => runtime);
+        final pool = SharedProtocolSessionPool();
+        final lease = await _acquire(pool, adapter);
 
-      runtime.emit(_event('last', 'final event'));
-      await runtime.closeEvents();
+        runtime.emit(_event('last', 'final event'));
+        await runtime.closeEvents();
 
-      final received = <ProtocolEvent>[];
-      var done = false;
-      final subscription = lease.events.listen(
-        received.add,
-        onDone: () => done = true,
-      );
-      await _tick();
+        final received = <ProtocolEvent>[];
+        var done = false;
+        final subscription = lease.events.listen(
+          received.add,
+          onDone: () => done = true,
+        );
+        await _tick();
 
-      expect(
-        received.map((event) => event.conversationEvent.id),
-        <String>['last'],
-      );
-      expect(done, isTrue);
+        expect(received.map((event) => event.conversationEvent.id), <String>[
+          'last',
+        ]);
+        expect(done, isTrue);
 
-      await subscription.cancel();
-      await lease.release();
-      await pool.dispose();
-    });
+        await subscription.cancel();
+        await lease.release();
+        await pool.dispose();
+      },
+    );
 
     test('overflow is explicit instead of dropping a startup event', () async {
       final runtime = _RecordingSession(_identity('session'));
