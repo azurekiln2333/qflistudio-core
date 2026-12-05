@@ -40,7 +40,7 @@ void main() {
   });
 
   setUp(() {
-    store = _MemoryCliToolStore();
+    store = _MemoryCliToolStore()..snapshot = _savedSnapshot();
     resolver = _FakeCliToolResolver();
     controller = _RecordingCliToolController(resolver: resolver, store: store);
     settings = SettingsStore();
@@ -51,11 +51,25 @@ void main() {
     controller.dispose();
   });
 
-  testWidgets('settings route owns a default controller without probing', (
+  testWidgets('settings route renders persisted results without probing', (
     tester,
   ) async {
+    final persisted = CliToolController(
+      resolver: LocalCliToolResolver(),
+      store: JsonCliToolStore(),
+    );
+    addTearDown(persisted.dispose);
+    for (final tool in kCliToolCatalog) {
+      await persisted.store.saveResult(_savedResult(tool.id));
+    }
     await tester.pumpWidget(
-      MaterialApp(home: SettingsPage(settings: settings, showAi: false)),
+      MaterialApp(
+        home: SettingsPage(
+          settings: settings,
+          cliTools: persisted,
+          showAi: false,
+        ),
+      ),
     );
     await tester.pumpAndSettle();
     final entry = find.byKey(const ValueKey('settings-command-line-tools'));
@@ -73,7 +87,7 @@ void main() {
     expect(page.controller.resolver, isA<LocalCliToolResolver>());
     expect(page.controller.store, isA<JsonCliToolStore>());
     expect(page.controller.isLoaded, isTrue);
-    expect(page.controller.results, isEmpty);
+    expect(page.controller.results, hasLength(13));
     expect(page.controller.overrides, isEmpty);
 
     await tester.pageBack();
@@ -259,7 +273,7 @@ void main() {
     },
   );
 
-  testWidgets('page waits for storage without starting discovery', (
+  testWidgets('page waits for storage before automatic discovery', (
     tester,
   ) async {
     final pending = Completer<CliToolSettingsSnapshot>();
@@ -284,7 +298,159 @@ void main() {
     expect(find.byKey(const ValueKey('cli-tools-loading')), findsNothing);
     expect(controller.isLoaded, isTrue);
     expect(store.loadCalls, 1);
+    expect(resolver.resolveCalls, orderedEquals(kCliToolOrder));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('empty storage detects all tools once without session launch', (
+    tester,
+  ) async {
+    store.snapshot = CliToolSettingsSnapshot.empty;
+    final pending = Completer<CliToolResult>();
+    resolver.pendingResult = pending;
+    await tester.pumpWidget(
+      MaterialApp(home: CommandLineToolsPage(controller: controller)),
+    );
+    await tester.pump();
+    expect(resolver.resolveCalls, <CliToolId>[CliToolId.herdr]);
+    final recheckAll = find.byKey(const ValueKey('cli-tools-recheck-all'));
+    expect(tester.widget<FilledButton>(recheckAll).onPressed, isNull);
+    await tester.pumpWidget(
+      MaterialApp(home: CommandLineToolsPage(controller: controller)),
+    );
+    expect(resolver.resolveCalls, <CliToolId>[CliToolId.herdr]);
+
+    pending.complete(_savedResult(CliToolId.herdr));
+    await tester.pumpAndSettle();
+    expect(resolver.resolveCalls, orderedEquals(kCliToolOrder));
+    expect(controller.results, hasLength(13));
+    expect(store.savedResults, hasLength(13));
+    expect(resolver.resolveInvocationCalls, 0);
+    expect(tester.widget<FilledButton>(recheckAll).onPressed, isNotNull);
+    expect(find.text('路径：C:\\saved\\herdr.exe'), findsOneWidget);
+    expect(find.text('版本：herdr 1.2.3'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      MaterialApp(home: CommandLineToolsPage(controller: controller)),
+    );
+    await tester.pumpAndSettle();
+    expect(resolver.resolveCalls, orderedEquals(kCliToolOrder));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('partial storage probes only missing detection records', (
+    tester,
+  ) async {
+    final saved = _savedResult(CliToolId.herdr);
+    store.snapshot = CliToolSettingsSnapshot(
+      overrides: const <CliToolId, String>{CliToolId.pi: r'D:\custom\pi.exe'},
+      results: <CliToolId, CliToolResult>{
+        ..._savedSnapshot().results,
+        CliToolId.herdr: saved,
+      }..remove(CliToolId.pi),
+    );
+    await controller.load();
+    await tester.pumpWidget(
+      MaterialApp(home: CommandLineToolsPage(controller: controller)),
+    );
+    await tester.pumpAndSettle();
+    expect(resolver.resolveCalls, <CliToolId>[CliToolId.pi]);
+    expect(resolver.overridePaths, <String?>[r'D:\custom\pi.exe']);
+    expect(controller.resultFor(CliToolId.herdr), same(saved));
+    expect(store.savedResults.keys, <CliToolId>[CliToolId.pi]);
+    expect(controller.loadCalls, 1);
+    expect(resolver.resolveInvocationCalls, 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('automatic queue skips a still-pending manual check', (
+    tester,
+  ) async {
+    store.snapshot = CliToolSettingsSnapshot.empty;
+    final pending = Completer<CliToolResult>();
+    resolver.pendingResult = pending;
+    await tester.pumpWidget(
+      MaterialApp(home: CommandLineToolsPage(controller: controller)),
+    );
+    await tester.pump();
+    final codex = Completer<CliToolResult>();
+    resolver.pendingResult = codex;
+    final manual = controller.redetect(CliToolId.codex);
+    expect(resolver.resolveCalls, <CliToolId>[
+      CliToolId.herdr,
+      CliToolId.codex,
+    ]);
+    pending.complete(_savedResult(CliToolId.herdr));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 20));
+    expect(resolver.resolveCalls, orderedEquals(kCliToolOrder));
+    expect(controller.isChecking(CliToolId.codex), isTrue);
+    expect(controller.resultFor(CliToolId.codex), isNull);
+    expect(store.savedResults.containsKey(CliToolId.codex), isFalse);
+    final result = _savedResult(CliToolId.codex);
+    codex.complete(result);
+    await manual;
+    await tester.pumpAndSettle();
+    expect(controller.resultFor(CliToolId.codex), same(result));
+    expect(store.savedResults[CliToolId.codex], same(result));
+    expect(resolver.resolveCalls, orderedEquals(kCliToolOrder));
+    expect(resolver.resolveInvocationCalls, 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('closing before storage completes starts no automatic check', (
+    tester,
+  ) async {
+    final pending = Completer<CliToolSettingsSnapshot>();
+    store.pendingLoad = pending;
+    await tester.pumpWidget(
+      MaterialApp(home: CommandLineToolsPage(controller: controller)),
+    );
+    await tester.pumpWidget(const SizedBox());
+    pending.complete(CliToolSettingsSnapshot.empty);
+    await tester.pumpAndSettle();
     expect(resolver.resolveCalls, isEmpty);
+    expect(controller.hasAttachedListeners, isFalse);
+    expect(controller.wasDisposed, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('closing during automatic detection stops the remaining queue', (
+    tester,
+  ) async {
+    store.snapshot = CliToolSettingsSnapshot.empty;
+    final pending = Completer<CliToolResult>();
+    resolver.pendingResult = pending;
+    await tester.pumpWidget(
+      MaterialApp(home: CommandLineToolsPage(controller: controller)),
+    );
+    await tester.pump();
+    expect(resolver.resolveCalls, <CliToolId>[CliToolId.herdr]);
+    await tester.pumpWidget(const SizedBox());
+    pending.complete(_savedResult(CliToolId.herdr));
+    await tester.pumpAndSettle();
+    expect(resolver.resolveCalls, <CliToolId>[CliToolId.herdr]);
+    expect(store.savedResults.keys, <CliToolId>[CliToolId.herdr]);
+    expect(controller.hasAttachedListeners, isFalse);
+    expect(controller.wasDisposed, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('page observes an already pending shared storage load', (
+    tester,
+  ) async {
+    final pending = Completer<CliToolSettingsSnapshot>();
+    store.pendingLoad = pending;
+    final loading = controller.load();
+    await tester.pumpWidget(
+      MaterialApp(home: CommandLineToolsPage(controller: controller)),
+    );
+    expect(resolver.resolveCalls, isEmpty);
+    pending.complete(CliToolSettingsSnapshot.empty);
+    await loading;
+    await tester.pumpAndSettle();
+    expect(store.loadCalls, 1);
+    expect(resolver.resolveCalls, orderedEquals(kCliToolOrder));
     expect(tester.takeException(), isNull);
   });
 
@@ -302,6 +468,7 @@ void main() {
     store.snapshot = CliToolSettingsSnapshot(
       overrides: const <CliToolId, String>{},
       results: <CliToolId, CliToolResult>{
+        ..._savedSnapshot().results,
         for (var index = 0; index < entries.length; index++)
           kCliToolCatalog[index].id: CliToolResult(
             id: kCliToolCatalog[index].id,
@@ -348,7 +515,7 @@ void main() {
       MaterialApp(home: CommandLineToolsPage(controller: controller)),
     );
     await tester.pumpAndSettle();
-    expect(find.text('最近检测：从未检测'), findsWidgets);
+    expect(find.text('版本：herdr 1.2.3'), findsOneWidget);
     expect(resolver.resolveCalls, isEmpty);
     await tester.tap(find.byKey(const ValueKey('cli-tools-recheck-all')));
     await tester.pumpAndSettle();
@@ -399,7 +566,13 @@ void main() {
       expect(resolver.overridePaths, <String?>[r'D:\missing\herdr.exe', null]);
       expect(tester.widget<TextField>(field).controller!.text, isEmpty);
       expect(find.text('路径：C:\\resolved\\herdr.exe'), findsOneWidget);
-      expect(find.text('来源：系统路径'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('cli-tool-herdr')),
+          matching: find.text('来源：系统路径'),
+        ),
+        findsOneWidget,
+      );
       expect(resolver.resolveInvocationCalls, 0);
       expect(tester.takeException(), isNull);
     },
@@ -408,9 +581,11 @@ void main() {
   testWidgets('blank save does not clear a stored override or run discovery', (
     tester,
   ) async {
-    store.snapshot = const CliToolSettingsSnapshot(
-      overrides: <CliToolId, String>{CliToolId.herdr: r'C:\manual\herdr.exe'},
-      results: <CliToolId, CliToolResult>{},
+    store.snapshot = CliToolSettingsSnapshot(
+      overrides: const <CliToolId, String>{
+        CliToolId.herdr: r'C:\manual\herdr.exe',
+      },
+      results: _savedSnapshot().results,
     );
     await tester.pumpWidget(
       MaterialApp(home: CommandLineToolsPage(controller: controller)),
@@ -466,6 +641,7 @@ void main() {
       store.snapshot = CliToolSettingsSnapshot(
         overrides: const <CliToolId, String>{},
         results: <CliToolId, CliToolResult>{
+          ..._savedSnapshot().results,
           CliToolId.herdr: _savedResult(CliToolId.herdr),
         },
       );
@@ -507,7 +683,13 @@ void main() {
         240,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('状态：可用'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('cli-tool-herdr')),
+          matching: find.text('状态：可用'),
+        ),
+        findsOneWidget,
+      );
       expect(tester.widget<TextButton>(recheck).onPressed, isNotNull);
       expect(resolver.resolveInvocationCalls, 0);
       expect(tester.takeException(), isNull);
@@ -777,6 +959,7 @@ void main() {
   testWidgets(
     'unsupported platform keeps rows and never invokes a version probe',
     (tester) async {
+      store.snapshot = CliToolSettingsSnapshot.empty;
       final probe = _ForbiddenVersionProbe();
       final unsupportedController = CliToolController(
         resolver: LocalCliToolResolver(isDesktop: false, versionProbe: probe),
@@ -821,9 +1004,11 @@ void main() {
     );
     await tester.pumpAndSettle();
     final replacementStore = _MemoryCliToolStore()
-      ..snapshot = const CliToolSettingsSnapshot(
-        overrides: <CliToolId, String>{CliToolId.herdr: r'E:\other\herdr.exe'},
-        results: <CliToolId, CliToolResult>{},
+      ..snapshot = CliToolSettingsSnapshot(
+        overrides: const <CliToolId, String>{
+          CliToolId.herdr: r'E:\other\herdr.exe',
+        },
+        results: _savedSnapshot().results,
       );
     final replacement = _RecordingCliToolController(
       resolver: resolver,
@@ -854,6 +1039,13 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 }
+
+CliToolSettingsSnapshot _savedSnapshot() => CliToolSettingsSnapshot(
+  overrides: const <CliToolId, String>{},
+  results: <CliToolId, CliToolResult>{
+    for (final tool in kCliToolCatalog) tool.id: _savedResult(tool.id),
+  },
+);
 
 CliToolResult _savedResult(CliToolId id) => CliToolResult(
   id: id,
