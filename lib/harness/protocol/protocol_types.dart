@@ -445,6 +445,16 @@ abstract interface class ProtocolTransportRequestIds {
   RpcRequestIdMap get requestIds;
 }
 
+/// Optional capability for a call whose reply the protocol itself terminates.
+///
+/// The transport keeps the request pending with no local deadline and settles it
+/// only on the matching response, a matching error, `close()` or owned-child
+/// exit. Transports that do not implement this capability report it explicitly
+/// instead of silently applying the short request bound to a live turn.
+abstract interface class ProtocolTurnRequestTransport {
+  Future<Object?> requestTurn(String method, {Object? params});
+}
+
 abstract interface class ProtocolTransportFactory {
   Future<ProtocolTransport> start({required CliToolInvocation invocation});
 }
