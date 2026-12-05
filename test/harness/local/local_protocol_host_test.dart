@@ -630,6 +630,163 @@ void main() {
     );
 
     test(
+      'Claude startup permissions survive host open with exact typed replies',
+      () async {
+        final directory = Directory.systemTemp.createTempSync(
+          'protocol_claude_startup_host_',
+        );
+        addTearDown(() => directory.deleteSync(recursive: true));
+        final file = File('${directory.path}/$_claudeId.jsonl');
+        file.writeAsStringSync(
+          jsonEncode(<String, Object?>{
+                'type': 'user',
+                'sessionId': _claudeId,
+                'cwd': Directory.current.path,
+                'message': <String, Object?>{
+                  'role': 'user',
+                  'content': 'inventory text is not protocol history',
+                },
+              }) +
+              '\n',
+        );
+        const input = <String, Object?>{
+          'file_path': '/tmp/startup.txt',
+          'content': 'startup content',
+        };
+        final resolver = _Resolver('claude')..version = '2.1.332';
+        final factory = _claudeFactory(
+          startupPermissions: <Map<String, Object?>>[
+            for (final id in <Object>[1, '1'])
+              <String, Object?>{
+                'type': 'control_request',
+                'session_id': _claudeId,
+                'request_id': id,
+                'request': <String, Object?>{
+                  'subtype': 'can_use_tool',
+                  'tool_name': 'Write',
+                  'tool_use_id': id is int
+                      ? 'toolu_startup_number'
+                      : 'toolu_startup_string',
+                  'input': input,
+                },
+              },
+          ],
+        );
+        final pool = SharedProtocolSessionPool(maxBufferedEventsPerLease: 512);
+        addTearDown(pool.dispose);
+        final launcher = FakePtyLauncher();
+        final host = LocalHarnessHost(
+          registry: _providers('claude', logRoot: directory.path),
+          launcher: launcher,
+          supported: true,
+          protocolResolver: resolver,
+          protocolTransportFactory: factory,
+          protocolRegistry: _claudeRegistry(resolver, factory),
+          protocolSessionPool: pool,
+        );
+        addTearDown(host.dispose);
+        await host.refreshLogSessions();
+        final row = (await host.watchSessions().first).single;
+        expect(factory.transports, isEmpty);
+
+        // The fake emits both permissions inside initialize, before the real
+        // pool lease or transcript has its first events listener. Normal open
+        // must replay them after applying the unavailable-history snapshot.
+        final handle =
+            await host.open(row.id) as ProtocolTranscriptSessionHandle;
+        addTearDown(handle.detach);
+        expect(handle.sessionIdentity.sessionId, _claudeId);
+        expect(handle.sessionIdentity.sourceRef, file.path);
+        expect(handle.historyUnsupportedError, isA<UnsupportedError>());
+        expect(handle.info.capabilities, contains(HarnessCapability.approve));
+        expect(handle.status.value, HarnessSessionStatus.blocked);
+        expect(handle.terminal, isNull);
+        expect(pool.runtimeCount, 1);
+        expect(pool.activeLeaseCount, 1);
+        expect(factory.transports, hasLength(1));
+        expect(
+          resolver.invocations.single.arguments,
+          contains('--resume=$_claudeId'),
+        );
+        expect(
+          resolver.invocations.single.arguments,
+          contains('--permission-prompt-tool=stdio'),
+        );
+
+        final events = <TranscriptEvent>[];
+        final subscription = handle.transcript!.listen(events.add);
+        addTearDown(subscription.cancel);
+        await pumpEventQueue();
+        expect(events, hasLength(2));
+        expect(events.map((event) => event.text), <String>['Write', 'Write']);
+        expect(
+          events.map((event) => event.conversationEvent!.toolCallId),
+          <String>['toolu_startup_number', 'toolu_startup_string'],
+        );
+        for (final event in events) {
+          expect(event.role, TranscriptRole.system);
+          expect(event.conversationEvent!.kind, AgentEventKind.approval);
+          expect(event.requestId, isNotNull);
+          expect(event.options, <String>['allow', 'deny']);
+          expect(event.id, 'claude-$_claudeId-permission-${event.requestId}');
+        }
+        expect(events.first.requestId, isNot(events.last.requestId));
+        final transport = factory.transports.single;
+        expect(transport.sent, <Object>[
+          <String, Object?>{
+            'type': 'control_request',
+            'request_id': 'qfli-init-1',
+            'request': <String, Object?>{'subtype': 'initialize', 'hooks': null},
+          },
+        ]);
+
+        await handle.reply(
+          HarnessReply(requestId: events.first.requestId!, choice: 'allow'),
+        );
+        await handle.reply(
+          HarnessReply(
+            requestId: events.last.requestId!,
+            choice: 'deny',
+            text: 'Do not write during startup.',
+          ),
+        );
+        expect(transport.sent.skip(1), <Object>[
+          <String, Object?>{
+            'type': 'control_response',
+            'response': <String, Object?>{
+              'subtype': 'success',
+              'request_id': 1,
+              'response': <String, Object?>{
+                'behavior': 'allow',
+                'updatedInput': input,
+              },
+            },
+          },
+          <String, Object?>{
+            'type': 'control_response',
+            'response': <String, Object?>{
+              'subtype': 'success',
+              'request_id': '1',
+              'response': <String, Object?>{
+                'behavior': 'deny',
+                'message': 'Do not write during startup.',
+              },
+            },
+          },
+        ]);
+        expect(
+          ((transport.sent[1] as Map)['response'] as Map)['request_id'],
+          isA<int>(),
+        );
+        expect(
+          ((transport.sent[2] as Map)['response'] as Map)['request_id'],
+          isA<String>(),
+        );
+        expect(launcher.launches, isEmpty);
+      },
+    );
+
+    test(
       'default ACP route uses reviewed OpenCode arguments and negotiation',
       () async {
         final resolver = _Resolver('opencode');
@@ -1176,32 +1333,37 @@ class _Resolver implements CliToolResolver {
 
 /// Claude's pinned stream-json control envelope. An `initialize`
 /// control_request gets the verified fixture reply only when [verifiedControls]
-/// is true. Every emitted frame carries the negotiated session ID.
-AdapterFakeFactory _claudeFactory({bool verifiedControls = true}) =>
-    AdapterFakeFactory((_) {
-      final transport = AdapterFakeTransport();
-      transport.onSend = (frame) {
-        final value = frame as Map;
-        if (value['type'] != 'control_request') return;
-        final request = value['request'];
-        if (request is! Map || request['subtype'] != 'initialize') {
-          throw StateError('Unexpected Claude control request $request');
-        }
-        transport.emit(<String, Object?>{
-          'type': 'control_response',
-          'session_id': value['session_id'] ?? _claudeId,
-          'response': <String, Object?>{
-            'subtype': 'success',
-            'request_id': value['request_id'],
-            'response': <String, Object?>{
-              'commands': <Object?>[],
-              if (verifiedControls) 'output_style': 'default',
-            },
-          },
-        });
-      };
-      return transport;
+/// is true. Startup permissions arrive synchronously before that reply.
+AdapterFakeFactory _claudeFactory({
+  bool verifiedControls = true,
+  List<Map<String, Object?>> startupPermissions = const <Map<String, Object?>>[],
+}) => AdapterFakeFactory((_) {
+  final transport = AdapterFakeTransport();
+  transport.onSend = (frame) {
+    final value = frame as Map;
+    if (value['type'] != 'control_request') return;
+    final request = value['request'];
+    if (request is! Map || request['subtype'] != 'initialize') {
+      throw StateError('Unexpected Claude control request $request');
+    }
+    for (final permission in startupPermissions) {
+      transport.emit(permission);
+    }
+    transport.emit(<String, Object?>{
+      'type': 'control_response',
+      'session_id': value['session_id'] ?? _claudeId,
+      'response': <String, Object?>{
+        'subtype': 'success',
+        'request_id': value['request_id'],
+        'response': <String, Object?>{
+          'commands': <Object?>[],
+          if (verifiedControls) 'output_style': 'default',
+        },
+      },
     });
+  };
+  return transport;
+});
 
 /// The production registry route binds the same Claude adapter shape, with a
 /// fixed launch probe so the host never starts a version child.
