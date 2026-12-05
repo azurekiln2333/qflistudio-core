@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfli_studio_core/agent_ui/models/agent_conversation_event.dart';
 import 'package:qfli_studio_core/agent_ui/models/agent_session_identity.dart';
+import 'package:qfli_studio_core/harness/harness_host.dart';
 import 'package:qfli_studio_core/harness/protocol/protocol_session_pool.dart';
 import 'package:qfli_studio_core/harness/protocol/protocol_types.dart';
 
