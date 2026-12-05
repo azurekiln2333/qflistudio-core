@@ -235,16 +235,55 @@ class _HubSessionViewState extends State<HubSessionView> {
     }
   }
 
-  /// 结束会话前必须确认。按钮文案说明后果，默认动作是取消。
+  bool _stopsCurrentTurn(HarnessSessionHandle handle) {
+    if (handle is! HarnessBoundSessionHandle) return false;
+    final identity = (handle as HarnessBoundSessionHandle).sessionIdentity;
+    final info = handle.info;
+    final source = info.source;
+    if (source == null ||
+        source.source != 'protocol' ||
+        source.agent != identity.providerId ||
+        source.kind != identity.sourceKind ||
+        source.value != identity.sessionId ||
+        info.id != identity.key ||
+        info.hostId != identity.hostId ||
+        info.providerId != identity.providerId ||
+        info.sourceRef != (identity.sourceRef ?? identity.sessionId) ||
+        info.id != widget.session.id ||
+        info.hostId != widget.session.hostId ||
+        info.providerId != widget.session.providerId ||
+        !info.capabilities.contains(HarnessCapability.prompt) ||
+        !info.capabilities.contains(HarnessCapability.stop)) {
+      return false;
+    }
+    // Only the verified interrupt-backed bindings retain a resumable view.
+    // Provider names alone cannot distinguish them from their PTY sessions.
+    return switch ((identity.providerId, identity.sourceKind)) {
+      ('codex', 'codex-app-server') ||
+      ('claude', 'claude-stream-json') ||
+      ('claude', 'claude-log') ||
+      ('pi', 'pi-session-path') ||
+      ('pi', 'pi-session-id') ||
+      (_, 'acp-v1') => true,
+      _ => false,
+    };
+  }
+
+  /// Confirm the bound stop operation before interrupting or terminating.
   Future<void> _confirmStop() async {
     final handle = _handle;
     if (handle == null || _busy) return;
+    final interruptOnly = _stopsCurrentTurn(handle);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         key: const ValueKey('hub-stop-dialog'),
-        title: const Text('结束会话'),
-        content: Text('「${handle.info.title}」会在这台电脑上结束，正在运行的任务会被终止。'),
+        title: Text(interruptOnly ? '中断当前轮次' : '结束会话'),
+        content: Text(
+          interruptOnly
+              ? '将中断「${handle.info.title}」的当前轮次。对话会保留。'
+              : '「${handle.info.title}」会在这台电脑上结束，正在运行的任务会被终止。',
+        ),
         actions: [
           TextButton(
             key: const ValueKey('hub-stop-cancel'),
@@ -258,17 +297,18 @@ class _HubSessionViewState extends State<HubSessionView> {
               foregroundColor: Theme.of(context).colorScheme.onError,
             ),
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('结束会话'),
+            child: Text(interruptOnly ? '中断当前轮次' : '结束会话'),
           ),
         ],
       ),
     );
     if (confirmed != true || !mounted || !identical(_handle, handle)) return;
+    if (interruptOnly && !_stopsCurrentTurn(handle)) return;
     setState(() => _busy = true);
     try {
       await handle.stop();
       if (!mounted || !identical(_handle, handle)) return;
-      await _close();
+      if (!interruptOnly) await _close();
     } on Object catch (error) {
       if (!mounted || !identical(_handle, handle)) return;
       setState(() => _error = error);

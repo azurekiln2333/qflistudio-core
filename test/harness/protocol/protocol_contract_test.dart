@@ -574,9 +574,22 @@ void main() {
         expect(identical(first, second), isFalse);
         final firstEvents = <ProtocolEvent>[];
         final secondEvents = <ProtocolEvent>[];
-        final firstSubscription = first.events.listen(firstEvents.add);
-        final secondSubscription = second.events.listen(secondEvents.add);
+        final firstDelivered = Completer<void>();
+        final secondDelivered = Completer<void>();
+        final firstSubscription = first.events.listen((event) {
+          firstEvents.add(event);
+          if (!firstDelivered.isCompleted) firstDelivered.complete();
+        });
+        final secondSubscription = second.events.listen((event) {
+          secondEvents.add(event);
+          if (!secondDelivered.isCompleted) secondDelivered.complete();
+        });
         runtime.emit(_event('one', 'first'));
+        // Releasing a lease before its startup flush intentionally drops it.
+        await Future.wait<void>([
+          firstDelivered.future,
+          secondDelivered.future,
+        ]).timeout(const Duration(seconds: 5));
         await first.release();
         runtime.emit(_event('two', 'second'));
         expect(firstEvents, hasLength(1));
@@ -1117,6 +1130,135 @@ void main() {
     });
 
     test(
+      'short requests keep their bound while an explicit turn waits without a deadline',
+      () async {
+        final harness = _TransportHarness();
+        final transport = await harness.start(
+          requestTimeout: const Duration(milliseconds: 20),
+        );
+        final records = <Object?>[];
+        final subscription = transport.messages.listen(records.add);
+        // Even the ACP prompt method stays bounded through the normal API.
+        await expectLater(
+          transport.request('session/prompt'),
+          throwsA(
+            isA<TimeoutException>().having(
+              (error) => error.duration,
+              'duration',
+              const Duration(milliseconds: 20),
+            ),
+          ),
+        );
+        expect(harness.process.frames, hasLength(1));
+        final turnTransport = transport as ProtocolTurnRequestTransport;
+        final prompt = turnTransport.requestTurn('session/prompt');
+        var settled = false;
+        unawaited(
+          prompt.then<void>(
+            (_) => settled = true,
+            onError: (Object _) => settled = true,
+          ),
+        );
+        await harness.process.waitForFrames(2);
+        await Future<void>.delayed(_unboundedProbe);
+        expect(settled, isFalse);
+        harness.process.emitStdout(
+          '{"id":"2","result":"wrong ID type"}\n'
+          '{"id":2,"method":"session/request_permission","params":{}}\n'
+          '{"id":1,"result":"late short reply"}\n',
+        );
+        await _tick();
+        expect(settled, isFalse);
+        harness.process.emitStdout(
+          '{"id":2,"result":{"stopReason":"end_turn"}}\n',
+        );
+        expect(await prompt, <String, Object?>{'stopReason': 'end_turn'});
+        expect(records, hasLength(4));
+        await subscription.cancel();
+        await transport.close();
+        expect(harness.supervisor.activeCount, 0);
+      },
+    );
+
+    test('matching provider error rejects an explicit turn', () async {
+      final harness = _TransportHarness();
+      final transport = await harness.start();
+      final subscription = transport.messages.listen((_) {});
+      final prompt = (transport as ProtocolTurnRequestTransport).requestTurn(
+        'session/prompt',
+      );
+      final failure = expectLater(
+        prompt,
+        throwsA(
+          isA<ProtocolRpcException>()
+              .having((error) => error.code, 'code', -32000)
+              .having(
+                (error) => error.message,
+                'message',
+                'Provider rejected the protocol request.',
+              ),
+        ),
+      );
+      await harness.process.waitForFrames(1);
+      harness.process.emitStdout(
+        '{"id":1,"error":{"code":-32000,"message":"private detail"}}\n',
+      );
+      await failure;
+      await subscription.cancel();
+      await transport.close();
+      expect(harness.supervisor.activeCount, 0);
+    });
+
+    test('transport close and owned-child exit end a waiting turn', () async {
+      final closingHarness = _TransportHarness();
+      final closing = await closingHarness.start(
+        requestTimeout: const Duration(seconds: 1),
+      );
+      final closingMessages = closing.messages.listen((_) {}, onError: (_) {});
+      final turn = closing as ProtocolTurnRequestTransport;
+      final prompt = turn.requestTurn('session/prompt');
+      final promptFailure = expectLater(prompt, throwsStateError);
+      await closingHarness.process.waitForFrames(1);
+      await closing.close();
+      await promptFailure;
+      await closingMessages.cancel();
+      expect(closingHarness.treeCalls, 1);
+      expect(closingHarness.supervisor.activeCount, 0);
+
+      final exitHarness = _TransportHarness();
+      final exiting = await exitHarness.start(
+        requestTimeout: const Duration(seconds: 1),
+      );
+      final exitErrors = <Object>[];
+      final exitMessages = exiting.messages.listen(
+        (_) {},
+        onError: exitErrors.add,
+      );
+      final pending = (exiting as ProtocolTurnRequestTransport).requestTurn(
+        'session/prompt',
+      );
+      final exitFailure = expectLater(
+        pending,
+        throwsA(isA<ProtocolProcessExitException>()),
+      );
+      await exitHarness.process.waitForFrames(1);
+      exitHarness.process.complete();
+      await exitFailure;
+      expect(await exiting.exitCode, 0);
+      expect(
+        exitErrors,
+        contains(
+          isA<ProtocolProcessExitException>().having(
+            (error) => error.exitCode,
+            'exitCode',
+            0,
+          ),
+        ),
+      );
+      await exitMessages.cancel();
+    });
+
+    test(
       'unsafe shim starts no process and outgoing oversized frame writes nothing',
       () async {
         final harness = _TransportHarness();
@@ -1144,6 +1286,9 @@ void main() {
 }
 
 Future<void> _tick() => Future<void>.delayed(Duration.zero);
+
+/// Comfortably longer than the short request bound used by the probe below.
+const Duration _unboundedProbe = Duration(milliseconds: 120);
 
 AgentSessionIdentity _identity(String id) =>
     AgentSessionIdentity(hostId: 'local', providerId: 'fixture', sessionId: id);
@@ -1365,10 +1510,12 @@ class _TransportHarness {
   Future<ProtocolTransport> start({
     int maxFrameBytes = 1024,
     int maxBufferedMessages = 256,
+    Duration requestTimeout = const Duration(seconds: 30),
   }) => SupervisedProtocolTransportFactory(
     supervisor: supervisor,
     maxFrameBytes: maxFrameBytes,
     maxBufferedMessages: maxBufferedMessages,
+    requestTimeout: requestTimeout,
   ).start(invocation: _invocation());
 }
 
@@ -1434,9 +1581,9 @@ class _FakeProcess implements Process {
       if (line.isNotEmpty) jsonDecode(line),
   ];
   Future<void> waitForFrames(int count) async {
-    for (var index = 0; index < 100; index++) {
+    for (var index = 0; index < 500; index++) {
       if (frames.length >= count) return;
-      await _tick();
+      await Future<void>.delayed(const Duration(milliseconds: 1));
     }
     throw StateError('Fake process did not receive the expected input frames.');
   }
