@@ -68,11 +68,11 @@ void main() {
         final received = <ProtocolEvent>[];
         final subscription = lease.events.listen((event) {
           received.add(event);
-          pending.complete();
+          if (!pending.isCompleted) pending.complete();
         });
         expect(received, isEmpty);
         runtime.emit(_event('c', 'third'));
-        await pending.future;
+        await pending.future.timeout(const Duration(seconds: 5));
         await _tick();
 
         expect(received.map((event) => event.conversationEvent.id), <String>[
@@ -92,18 +92,29 @@ void main() {
       final adapter = _FakeAdapter(() async => runtime);
       final pool = SharedProtocolSessionPool();
       final first = await _acquire(pool, adapter);
+      // Each lease buffers only events emitted after its acquisition.
+      final second = await _acquire(pool, adapter);
       runtime.emit(_event('boot', 'shared startup'));
 
       final firstEvents = <ProtocolEvent>[];
-      final firstSubscription = first.events.listen(firstEvents.add);
-      await _tick();
+      final firstStartup = Completer<void>();
+      final firstSubscription = first.events.listen((event) {
+        firstEvents.add(event);
+        if (!firstStartup.isCompleted) firstStartup.complete();
+      });
+      await firstStartup.future.timeout(const Duration(seconds: 5));
       runtime.emit(_event('drained', 'after first listener'));
 
       // The second lease subscribes later and must still see both events.
-      final second = await _acquire(pool, adapter);
       final secondEvents = <ProtocolEvent>[];
-      final secondSubscription = second.events.listen(secondEvents.add);
-      await _tick();
+      final secondStartup = Completer<void>();
+      final secondSubscription = second.events.listen((event) {
+        secondEvents.add(event);
+        if (secondEvents.length == 2 && !secondStartup.isCompleted) {
+          secondStartup.complete();
+        }
+      });
+      await secondStartup.future.timeout(const Duration(seconds: 5));
 
       expect(firstEvents.map((event) => event.conversationEvent.id), <String>[
         'boot',

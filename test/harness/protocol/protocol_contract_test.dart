@@ -574,9 +574,22 @@ void main() {
         expect(identical(first, second), isFalse);
         final firstEvents = <ProtocolEvent>[];
         final secondEvents = <ProtocolEvent>[];
-        final firstSubscription = first.events.listen(firstEvents.add);
-        final secondSubscription = second.events.listen(secondEvents.add);
+        final firstDelivered = Completer<void>();
+        final secondDelivered = Completer<void>();
+        final firstSubscription = first.events.listen((event) {
+          firstEvents.add(event);
+          if (!firstDelivered.isCompleted) firstDelivered.complete();
+        });
+        final secondSubscription = second.events.listen((event) {
+          secondEvents.add(event);
+          if (!secondDelivered.isCompleted) secondDelivered.complete();
+        });
         runtime.emit(_event('one', 'first'));
+        // Releasing a lease before its startup flush intentionally drops it.
+        await Future.wait<void>([
+          firstDelivered.future,
+          secondDelivered.future,
+        ]).timeout(const Duration(seconds: 5));
         await first.release();
         runtime.emit(_event('two', 'second'));
         expect(firstEvents, hasLength(1));
