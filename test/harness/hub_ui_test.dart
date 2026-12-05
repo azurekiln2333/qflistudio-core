@@ -165,6 +165,49 @@ class _CodexControlsFixture {
 
   late final LocalHarnessHost host;
   late final AdapterFakeFactory factory;
+
+  Future<HarnessSessionInfo> loadSession(WidgetTester tester) async {
+    await awaitOperation(
+      tester,
+      host.refreshLogSessions(),
+      description: 'refresh Codex sessions',
+    );
+    final snapshot = await awaitOperation(
+      tester,
+      host.watchSessions().first,
+      description: 'read the initial Codex session snapshot',
+    );
+    return snapshot.single;
+  }
+
+  Future<T> awaitOperation<T>(
+    WidgetTester tester,
+    Future<T> operation, {
+    required String description,
+  }) async {
+    var completed = false;
+    unawaited(
+      operation.then<void>(
+        (_) => completed = true,
+        onError: (Object error, StackTrace stack) => completed = true,
+      ),
+    );
+    // Stream completion and cancellation can cross root and fake test zones.
+    // Advance both without awaiting a fake-zone continuation in runAsync.
+    for (var turn = 0; turn < 20 && !completed; turn++) {
+      await tester.runAsync(() async {
+        await Future<void>.delayed(Duration.zero);
+      });
+      await tester.pump();
+    }
+    expect(
+      completed,
+      isTrue,
+      reason: 'Did not $description after 20 scheduler turns.',
+    );
+    return operation;
+  }
+
   AdapterFakeTransport get runtime => factory.transports.singleWhere(
     (transport) =>
         transport.calls.any((call) => call.method == 'thread/resume'),
@@ -672,8 +715,7 @@ void main() {
     (tester) async {
       final fixture = _CodexControlsFixture();
       addTearDown(fixture.host.dispose);
-      await fixture.host.refreshLogSessions();
-      final row = (await fixture.host.watchSessions().first).single;
+      final row = await fixture.loadSession(tester);
       expect(row.providerId, 'codex');
       expect(row.capabilities, contains(HarnessCapability.prompt));
       final hub = HarnessHub(hosts: [fixture.host], desktop: true);
@@ -910,8 +952,7 @@ void main() {
       (tester) async {
         final fixture = _CodexControlsFixture();
         addTearDown(fixture.host.dispose);
-        await fixture.host.refreshLogSessions();
-        final row = (await fixture.host.watchSessions().first).single;
+        final row = await fixture.loadSession(tester);
         final hub = HarnessHub(hosts: [fixture.host], desktop: true);
         addTearDown(hub.dispose);
         var closed = 0;
@@ -1045,9 +1086,12 @@ void main() {
       (tester) async {
         final fixture = _CodexControlsFixture();
         addTearDown(fixture.host.dispose);
-        await fixture.host.refreshLogSessions();
-        final row = (await fixture.host.watchSessions().first).single;
-        final handle = await fixture.host.openView(row.id);
+        final row = await fixture.loadSession(tester);
+        final handle = await fixture.awaitOperation(
+          tester,
+          fixture.host.openView(row.id),
+          description: 'open the Codex session view',
+        );
         addTearDown(handle.detach);
         await tester.pumpWidget(_wrap(HubChatView(handle: handle)));
         await _settle(tester);
@@ -1064,10 +1108,14 @@ void main() {
         final stale = tester
             .widget<FilledButton>(controls.at(resolvedId is int ? 0 : 1))
             .onPressed!;
-        final request = await handle.transcript!.firstWhere(
-          (event) =>
-              event.conversationEvent?.toolName ==
-              (resolvedId is int ? 'commandExecution' : 'fileChange'),
+        final request = await fixture.awaitOperation(
+          tester,
+          handle.transcript!.firstWhere(
+            (event) =>
+                event.conversationEvent?.toolName ==
+                (resolvedId is int ? 'commandExecution' : 'fileChange'),
+          ),
+          description: 'replay the pending Codex approval request',
         );
         fixture.resolve(resolvedId);
         // A retained pre-resolution callback must not answer stale controls.
