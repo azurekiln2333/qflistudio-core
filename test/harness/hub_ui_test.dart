@@ -797,6 +797,12 @@ void main() {
       });
       await tester.pumpWidget(_wrap(const SizedBox()));
       await _settle(tester);
+      hub.dispose();
+      await fixture.awaitOperation(
+        tester,
+        fixture.host.dispose(),
+        description: 'dispose the Codex fixture host',
+      );
     },
   );
 
@@ -1076,6 +1082,12 @@ void main() {
         expect(closed, 0);
         await tester.pumpWidget(_wrap(const SizedBox()));
         await _settle(tester);
+        hub.dispose();
+        await fixture.awaitOperation(
+          tester,
+          fixture.host.dispose(),
+          description: 'dispose the Codex fixture host',
+        );
       },
     );
   }
@@ -1148,6 +1160,11 @@ void main() {
         expect(response['result'], <String, Object?>{'decision': 'accept'});
         await tester.pumpWidget(_wrap(const SizedBox()));
         await _settle(tester);
+        await fixture.awaitOperation(
+          tester,
+          fixture.host.dispose(),
+          description: 'dispose the Codex fixture host',
+        );
       },
     );
   }
