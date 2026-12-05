@@ -465,17 +465,12 @@ void main() {
     tester,
   ) async {
     final events = [
-      _process(
-        'top-reason',
-      ).copyWith(
+      _process('top-reason').copyWith(
         parentId: null,
         summary: 'Checking the supplied input.',
         durationMs: 500,
       ),
-      _process(
-        'top-plan',
-        kind: AgentEventKind.plan,
-      ).copyWith(
+      _process('top-plan', kind: AgentEventKind.plan).copyWith(
         parentId: null,
         summary: 'Prepared the recorded steps.',
         durationMs: 500,
@@ -512,10 +507,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(_groupToggle('top-reason'), findsOneWidget);
-    expect(
-      find.textContaining('执行中 · 1 项状态未知'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('执行中 · 1 项状态未知'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

@@ -606,9 +606,7 @@ class _AgentConversationTimelineState extends State<AgentConversationTimeline> {
         .where((event) => event.status == AgentEventStatus.unknown)
         .length;
     if (events.any((event) => event.status == AgentEventStatus.running)) {
-      return unknownCount == 0
-          ? '执行中'
-          : '执行中 · $unknownCount 项状态未知';
+      return unknownCount == 0 ? '执行中' : '执行中 · $unknownCount 项状态未知';
     }
     if (unknownCount > 0) return '$unknownCount 项状态未知';
     if (events.every((event) => event.status == AgentEventStatus.completed)) {

@@ -334,7 +334,10 @@ void main() {
       find.descendant(of: request, matching: find.byType(Container)),
       findsNothing,
     );
-    expect(find.text('要执行 rm -rf build 吗？'), findsOneWidget);
+    expect(
+      find.descendant(of: request, matching: find.text('要执行 rm -rf build 吗？')),
+      findsOneWidget,
+    );
 
     await tester.tap(find.text('允许'));
     await _settle(tester);
