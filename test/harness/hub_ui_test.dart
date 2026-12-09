@@ -808,7 +808,12 @@ void main() {
         'draft during active turn',
       );
       await tester.tap(find.byKey(const ValueKey('hub-composer-send')));
-      await _settle(tester);
+      await _waitFor(
+        tester,
+        () => runtime.calls.where((call) => call.method == 'turn/start').length >= 2 &&
+            find.byKey(const ValueKey('hub-composer-stop')).evaluate().isNotEmpty,
+        description: 'start the second Codex turn',
+      );
       await tester.tap(find.byKey(const ValueKey('hub-composer-stop')));
       await _settle(tester);
       await tester.tap(find.byKey(const ValueKey('hub-stop-confirm')));
@@ -1050,7 +1055,11 @@ void main() {
         await tester.tap(find.byKey(ValueKey(stopKey)));
         await _settle(tester);
         await tester.tap(find.byKey(const ValueKey('hub-stop-confirm')));
-        await _settle(tester);
+        await _waitFor(
+          tester,
+          () => runtime.calls.any((call) => call.method == 'turn/interrupt'),
+          description: 'interrupt the Codex turn',
+        );
         expect(closed, 0);
         expect(find.byType(HubChatView), findsOneWidget);
         expect(tester.state(find.byType(HubChatView)), same(originalState));
