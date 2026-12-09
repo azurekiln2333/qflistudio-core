@@ -169,12 +169,12 @@ class _CodexControlsFixture {
   Future<HarnessSessionInfo> loadSession(WidgetTester tester) async {
     await awaitOperation(
       tester,
-      host.refreshLogSessions(),
+      () => host.refreshLogSessions(),
       description: 'refresh Codex sessions',
     );
     final snapshot = await awaitOperation(
       tester,
-      host.watchSessions().first,
+      () => host.watchSessions().first,
       description: 'read the initial Codex session snapshot',
     );
     return snapshot.single;
@@ -182,30 +182,14 @@ class _CodexControlsFixture {
 
   Future<T> awaitOperation<T>(
     WidgetTester tester,
-    Future<T> operation, {
+    Future<T> Function() operation, {
     required String description,
   }) async {
-    var completed = false;
-    unawaited(
-      operation.then<void>(
-        (_) => completed = true,
-        onError: (Object error, StackTrace stack) => completed = true,
-      ),
-    );
-    // Stream completion and cancellation can cross root and fake test zones.
-    // Advance both without awaiting a fake-zone continuation in runAsync.
-    for (var turn = 0; turn < 20 && !completed; turn++) {
-      await tester.runAsync(() async {
-        await Future<void>.delayed(Duration.zero);
-      });
-      await tester.pump();
-    }
-    expect(
-      completed,
-      isTrue,
-      reason: 'Did not $description after 20 scheduler turns.',
-    );
-    return operation;
+    // Start the operation inside the real async zone. Starting it before
+    // runAsync leaves stream cancellation and protocol leases in FakeAsync,
+    // where later widget tests can inherit an unfinished operation.
+    final result = await tester.runAsync(operation);
+    return result as T;
   }
 
   AdapterFakeTransport get runtime => factory.transports.singleWhere(
@@ -797,11 +781,13 @@ void main() {
       });
       await tester.pumpWidget(_wrap(const SizedBox()));
       await _settle(tester);
-      hub.dispose();
       await fixture.awaitOperation(
         tester,
-        fixture.host.dispose(),
-        description: 'dispose the Codex fixture host',
+        () async {
+          await hub.shutdown();
+          await fixture.host.dispose();
+        },
+        description: 'dispose the Codex hub and fixture host',
       );
     },
   );
@@ -1082,11 +1068,13 @@ void main() {
         expect(closed, 0);
         await tester.pumpWidget(_wrap(const SizedBox()));
         await _settle(tester);
-        hub.dispose();
         await fixture.awaitOperation(
           tester,
-          fixture.host.dispose(),
-          description: 'dispose the Codex fixture host',
+          () async {
+            await hub.shutdown();
+            await fixture.host.dispose();
+          },
+          description: 'dispose the Codex hub and fixture host',
         );
       },
     );
@@ -1101,7 +1089,7 @@ void main() {
         final row = await fixture.loadSession(tester);
         final handle = await fixture.awaitOperation(
           tester,
-          fixture.host.openView(row.id),
+          () => fixture.host.openView(row.id),
           description: 'open the Codex session view',
         );
         addTearDown(handle.detach);
@@ -1122,7 +1110,7 @@ void main() {
             .onPressed!;
         final request = await fixture.awaitOperation(
           tester,
-          handle.transcript!.firstWhere(
+          () => handle.transcript!.firstWhere(
             (event) =>
                 event.conversationEvent?.toolName ==
                 (resolvedId is int ? 'commandExecution' : 'fileChange'),
@@ -1162,7 +1150,7 @@ void main() {
         await _settle(tester);
         await fixture.awaitOperation(
           tester,
-          fixture.host.dispose(),
+          () => fixture.host.dispose(),
           description: 'dispose the Codex fixture host',
         );
       },
