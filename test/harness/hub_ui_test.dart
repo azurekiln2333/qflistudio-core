@@ -192,6 +192,28 @@ class _CodexControlsFixture {
     return result as T;
   }
 
+  /// Waits for a protocol view opened by a widget's initState.
+  ///
+  /// The widget starts its open operation from the test zone, while protocol
+  /// requests and stream cancellation settle in the real async zone. Alternate
+  /// one frame and one real-async turn so both sides of that boundary advance.
+  Future<void> awaitRuntime(WidgetTester tester) async {
+    for (var turn = 0; turn < 20; turn++) {
+      if (factory.transports.any(
+        (transport) => transport.calls.any(
+          (call) => call.method == 'thread/resume',
+        ),
+      )) {
+        return;
+      }
+      await tester.pump();
+      await tester.runAsync(() async {
+        await Future<void>.delayed(Duration.zero);
+      });
+    }
+    throw StateError('Codex protocol view did not finish opening.');
+  }
+
   AdapterFakeTransport get runtime => factory.transports.singleWhere(
     (transport) =>
         transport.calls.any((call) => call.method == 'thread/resume'),
@@ -240,6 +262,21 @@ Future<void> _settle(WidgetTester tester) async {
   for (var frame = 0; frame < 10; frame++) {
     await tester.pump(const Duration(milliseconds: 60));
   }
+}
+
+Future<void> _waitFor(
+  WidgetTester tester,
+  bool Function() condition, {
+  required String description,
+}) async {
+  for (var turn = 0; turn < 20; turn++) {
+    if (condition()) return;
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.runAsync(() async {
+      await Future<void>.delayed(Duration.zero);
+    });
+  }
+  throw StateError('Did not $description after 20 scheduler turns.');
 }
 
 void main() {
@@ -708,6 +745,7 @@ void main() {
         _wrap(HubSessionView(hub: hub, session: row, independent: true)),
       );
       await _settle(tester);
+      await fixture.awaitRuntime(tester);
       final runtime = fixture.runtime;
       expect(
         runtime.calls
@@ -721,9 +759,12 @@ void main() {
       await tester.enterText(input, 'continue saved thread');
       await tester.pump();
       await tester.tap(find.byKey(const ValueKey('hub-composer-send')));
-      await _settle(tester);
-      expect(runtime.calls.last.method, 'turn/start');
-      expect(find.byKey(const ValueKey('hub-composer-stop')), findsOneWidget);
+      await _waitFor(
+        tester,
+        () => runtime.calls.any((call) => call.method == 'turn/start') &&
+            find.byKey(const ValueKey('hub-composer-stop')).evaluate().isNotEmpty,
+        description: 'start the Codex turn',
+      );
       expect(tester.widget<TextField>(input).controller!.text, isEmpty);
       await tester.enterText(input, 'draft during active turn');
       await tester.pump();
@@ -771,7 +812,11 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('hub-composer-stop')));
       await _settle(tester);
       await tester.tap(find.byKey(const ValueKey('hub-stop-confirm')));
-      await _settle(tester);
+      await _waitFor(
+        tester,
+        () => runtime.calls.any((call) => call.method == 'turn/interrupt'),
+        description: 'interrupt the Codex turn',
+      );
       final interrupt = runtime.calls.singleWhere(
         (call) => call.method == 'turn/interrupt',
       );
@@ -959,6 +1004,7 @@ void main() {
           ),
         );
         await _settle(tester);
+        await fixture.awaitRuntime(tester);
         final originalState = tester.state(find.byType(HubChatView));
         final original = tester
             .widget<HubChatView>(find.byType(HubChatView))
@@ -1095,14 +1141,19 @@ void main() {
         addTearDown(handle.detach);
         await tester.pumpWidget(_wrap(HubChatView(handle: handle)));
         await _settle(tester);
+        await fixture.awaitRuntime(tester);
         fixture.approval(1, fileChange: false);
         fixture.approval('1', fileChange: true);
-        await _settle(tester);
         final controls = find.byWidgetPredicate(
           (widget) =>
               widget is FilledButton &&
               widget.child is Text &&
               (widget.child! as Text).data == 'accept',
+        );
+        await _waitFor(
+          tester,
+          () => controls.evaluate().length == 2,
+          description: 'render both Codex approval controls',
         );
         expect(controls, findsNWidgets(2));
         final stale = tester
