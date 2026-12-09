@@ -761,8 +761,12 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('hub-composer-send')));
       await _waitFor(
         tester,
-        () => runtime.calls.any((call) => call.method == 'turn/start') &&
-            find.byKey(const ValueKey('hub-composer-stop')).evaluate().isNotEmpty,
+        () =>
+            runtime.calls.any((call) => call.method == 'turn/start') &&
+            find
+                .byKey(const ValueKey('hub-composer-stop'))
+                .evaluate()
+                .isNotEmpty,
         description: 'start the Codex turn',
       );
       expect(tester.widget<TextField>(input).controller!.text, isEmpty);
@@ -810,8 +814,15 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('hub-composer-send')));
       await _waitFor(
         tester,
-        () => runtime.calls.where((call) => call.method == 'turn/start').length >= 2 &&
-            find.byKey(const ValueKey('hub-composer-stop')).evaluate().isNotEmpty,
+        () =>
+            runtime.calls
+                .where((call) => call.method == 'turn/start')
+                .length >=
+            2 &&
+            find
+                .byKey(const ValueKey('hub-composer-stop'))
+                .evaluate()
+                .isNotEmpty,
         description: 'start the second Codex turn',
       );
       await tester.tap(find.byKey(const ValueKey('hub-composer-stop')));
@@ -908,7 +919,8 @@ void main() {
     ),
   ]) {
     testWidgets(
-      'stop binding ${binding.provider}/${binding.kind}/${binding.source}/${binding.exact} preserves=${binding.keep}',
+      'stop binding ${binding.provider}/${binding.kind}/${binding.source}/'
+      '${binding.exact} preserves=${binding.keep}',
       (tester) async {
         final identity = AgentSessionIdentity(
           hostId: 'bound-host',
@@ -1137,7 +1149,8 @@ void main() {
 
   for (final resolvedId in <Object>[1, '1']) {
     testWidgets(
-      'Codex resolved $resolvedId (${resolvedId.runtimeType}) retires only its exact controls',
+      'Codex resolved $resolvedId (${resolvedId.runtimeType}) '
+      'retires only its exact controls',
       (tester) async {
         final fixture = _CodexControlsFixture();
         addTearDown(fixture.host.dispose);
