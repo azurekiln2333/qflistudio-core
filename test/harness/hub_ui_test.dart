@@ -180,36 +180,63 @@ class _CodexControlsFixture {
     return snapshot.single;
   }
 
+  /// Runs one host or protocol operation to completion in the widget zone.
+  ///
+  /// These operations are started from the widget zone: a widget's `initState`
+  /// open, a refresh issued by the test body. Their continuations — protocol
+  /// request frames, lease release, stream cancellation — are microtasks of
+  /// that same zone. Waiting inside `tester.runAsync` parks the widget zone, so
+  /// those continuations never run while the real zone waits for them: the
+  /// await never returns, the case burns its ten-minute limit, and the next
+  /// case starts with the binding still inside a test (`!inTest`). Pumping
+  /// bounded frames instead keeps the zone that owns the work advancing.
   Future<T> awaitOperation<T>(
     WidgetTester tester,
     Future<T> Function() operation, {
     required String description,
   }) async {
-    // Start the operation inside the real async zone. Starting it before
-    // runAsync leaves stream cancellation and protocol leases in FakeAsync,
-    // where later widget tests can inherit an unfinished operation.
-    final result = await tester.runAsync(operation);
-    return result as T;
+    Object? outcome;
+    Object? failure;
+    StackTrace? failureStack;
+    var completed = false;
+    Future<void> settle() async {
+      try {
+        outcome = await operation();
+      } on Object catch (error, stack) {
+        failure = error;
+        failureStack = stack;
+      } finally {
+        completed = true;
+      }
+    }
+
+    unawaited(settle());
+    for (var turn = 0; turn < 300 && !completed; turn++) {
+      await tester.pump(const Duration(milliseconds: 10));
+    }
+    if (!completed) {
+      throw StateError('Did not $description after 300 widget turns.');
+    }
+    if (failure != null) {
+      Error.throwWithStackTrace(failure!, failureStack ?? StackTrace.current);
+    }
+    return outcome as T;
   }
 
   /// Waits for a protocol view opened by a widget's initState.
   ///
-  /// The widget starts its open operation from the test zone, while protocol
-  /// requests and stream cancellation settle in the real async zone. Alternate
-  /// one frame and one real-async turn so both sides of that boundary advance.
+  /// The open runs in the widget zone, so pumping frames advances both the
+  /// widget's future and the protocol frames it awaits. Do not hand this wait
+  /// to `runAsync`: that parks the zone the operation belongs to.
   Future<void> awaitRuntime(WidgetTester tester) async {
     for (var turn = 0; turn < 20; turn++) {
       if (factory.transports.any(
-        (transport) => transport.calls.any(
-          (call) => call.method == 'thread/resume',
-        ),
+        (transport) =>
+            transport.calls.any((call) => call.method == 'thread/resume'),
       )) {
         return;
       }
-      await tester.pump();
-      await tester.runAsync(() async {
-        await Future<void>.delayed(Duration.zero);
-      });
+      await tester.pump(const Duration(milliseconds: 10));
     }
     throw StateError('Codex protocol view did not finish opening.');
   }
@@ -271,12 +298,9 @@ Future<void> _waitFor(
 }) async {
   for (var turn = 0; turn < 20; turn++) {
     if (condition()) return;
-    await tester.pump(const Duration(milliseconds: 60));
-    await tester.runAsync(() async {
-      await Future<void>.delayed(Duration.zero);
-    });
+    await tester.pump(const Duration(milliseconds: 10));
   }
-  throw StateError('Did not $description after 20 scheduler turns.');
+  throw StateError('Did not $description after 20 widget turns.');
 }
 
 void main() {
@@ -815,10 +839,8 @@ void main() {
       await _waitFor(
         tester,
         () =>
-            runtime.calls
-                .where((call) => call.method == 'turn/start')
-                .length >=
-            2 &&
+            runtime.calls.where((call) => call.method == 'turn/start').length >=
+                2 &&
             find
                 .byKey(const ValueKey('hub-composer-stop'))
                 .evaluate()
@@ -842,14 +864,10 @@ void main() {
       });
       await tester.pumpWidget(_wrap(const SizedBox()));
       await _settle(tester);
-      await fixture.awaitOperation(
-        tester,
-        () async {
-          await hub.shutdown();
-          await fixture.host.dispose();
-        },
-        description: 'dispose the Codex hub and fixture host',
-      );
+      await fixture.awaitOperation(tester, () async {
+        await hub.shutdown();
+        await fixture.host.dispose();
+      }, description: 'dispose the Codex hub and fixture host');
     },
   );
 
@@ -1135,99 +1153,92 @@ void main() {
         expect(closed, 0);
         await tester.pumpWidget(_wrap(const SizedBox()));
         await _settle(tester);
-        await fixture.awaitOperation(
-          tester,
-          () async {
-            await hub.shutdown();
-            await fixture.host.dispose();
-          },
-          description: 'dispose the Codex hub and fixture host',
-        );
+        await fixture.awaitOperation(tester, () async {
+          await hub.shutdown();
+          await fixture.host.dispose();
+        }, description: 'dispose the Codex hub and fixture host');
       },
     );
   }
 
   for (final resolvedId in <Object>[1, '1']) {
-    testWidgets(
-      'Codex resolved $resolvedId (${resolvedId.runtimeType}) '
-      'retires only its exact controls',
-      (tester) async {
-        final fixture = _CodexControlsFixture();
-        addTearDown(fixture.host.dispose);
-        final row = await fixture.loadSession(tester);
-        final handle = await fixture.awaitOperation(
-          tester,
-          () => fixture.host.openView(row.id),
-          description: 'open the Codex session view',
-        );
-        addTearDown(handle.detach);
-        await tester.pumpWidget(_wrap(HubChatView(handle: handle)));
-        await _settle(tester);
-        await fixture.awaitRuntime(tester);
-        fixture.approval(1, fileChange: false);
-        fixture.approval('1', fileChange: true);
-        final controls = find.byWidgetPredicate(
-          (widget) =>
-              widget is FilledButton &&
-              widget.child is Text &&
-              (widget.child! as Text).data == 'accept',
-        );
-        await _waitFor(
-          tester,
-          () => controls.evaluate().length == 2,
-          description: 'render both Codex approval controls',
-        );
-        expect(controls, findsNWidgets(2));
-        final stale = tester
-            .widget<FilledButton>(controls.at(resolvedId is int ? 0 : 1))
-            .onPressed!;
-        final request = await fixture.awaitOperation(
-          tester,
-          () => handle.transcript!.firstWhere(
-            (event) =>
-                event.conversationEvent?.toolName ==
-                (resolvedId is int ? 'commandExecution' : 'fileChange'),
-          ),
-          description: 'replay the pending Codex approval request',
-        );
-        fixture.resolve(resolvedId);
-        // A retained pre-resolution callback must not answer stale controls.
-        await tester.pump();
-        stale();
-        await _settle(tester);
-        expect(controls, findsOneWidget);
-        expect(find.byType(MaterialBanner), findsNothing);
-        expect(fixture.responses, isEmpty);
-        await expectLater(
-          handle.reply(
-            HarnessReply(requestId: request.requestId!, choice: 'accept'),
-          ),
-          throwsStateError,
-        );
-        expect(fixture.responses, isEmpty);
-        final page = await (handle as HarnessPagedTranscriptHandle)
-            .readTranscriptPage();
-        // The reader's protocol page is empty; the live replacement remains
-        // in the view and cannot be resurrected by refreshing history.
-        expect(page.events, isEmpty);
-        fixture.resolve(resolvedId);
-        await _settle(tester);
-        expect(controls, findsOneWidget);
-        await tester.ensureVisible(controls);
-        await tester.tap(controls);
-        await _settle(tester);
-        final response = fixture.responses.single;
-        expect(response['id'], resolvedId is int ? '1' : 1);
-        expect(response['result'], <String, Object?>{'decision': 'accept'});
-        await tester.pumpWidget(_wrap(const SizedBox()));
-        await _settle(tester);
-        await fixture.awaitOperation(
-          tester,
-          () => fixture.host.dispose(),
-          description: 'dispose the Codex fixture host',
-        );
-      },
-    );
+    testWidgets('Codex resolved $resolvedId (${resolvedId.runtimeType}) '
+        'retires only its exact controls', (tester) async {
+      final fixture = _CodexControlsFixture();
+      addTearDown(fixture.host.dispose);
+      final row = await fixture.loadSession(tester);
+      final handle = await fixture.awaitOperation(
+        tester,
+        () => fixture.host.openView(row.id),
+        description: 'open the Codex session view',
+      );
+      addTearDown(handle.detach);
+      await tester.pumpWidget(_wrap(HubChatView(handle: handle)));
+      await _settle(tester);
+      await fixture.awaitRuntime(tester);
+      fixture.approval(1, fileChange: false);
+      fixture.approval('1', fileChange: true);
+      final controls = find.byWidgetPredicate(
+        (widget) =>
+            widget is FilledButton &&
+            widget.child is Text &&
+            (widget.child! as Text).data == 'accept',
+      );
+      await _waitFor(
+        tester,
+        () => controls.evaluate().length == 2,
+        description: 'render both Codex approval controls',
+      );
+      expect(controls, findsNWidgets(2));
+      final stale = tester
+          .widget<FilledButton>(controls.at(resolvedId is int ? 0 : 1))
+          .onPressed!;
+      final request = await fixture.awaitOperation(
+        tester,
+        () => handle.transcript!.firstWhere(
+          (event) =>
+              event.conversationEvent?.toolName ==
+              (resolvedId is int ? 'commandExecution' : 'fileChange'),
+        ),
+        description: 'replay the pending Codex approval request',
+      );
+      fixture.resolve(resolvedId);
+      // A retained pre-resolution callback must not answer stale controls.
+      await tester.pump();
+      stale();
+      await _settle(tester);
+      expect(controls, findsOneWidget);
+      expect(find.byType(MaterialBanner), findsNothing);
+      expect(fixture.responses, isEmpty);
+      await expectLater(
+        handle.reply(
+          HarnessReply(requestId: request.requestId!, choice: 'accept'),
+        ),
+        throwsStateError,
+      );
+      expect(fixture.responses, isEmpty);
+      final page = await (handle as HarnessPagedTranscriptHandle)
+          .readTranscriptPage();
+      // The reader's protocol page is empty; the live replacement remains
+      // in the view and cannot be resurrected by refreshing history.
+      expect(page.events, isEmpty);
+      fixture.resolve(resolvedId);
+      await _settle(tester);
+      expect(controls, findsOneWidget);
+      await tester.ensureVisible(controls);
+      await tester.tap(controls);
+      await _settle(tester);
+      final response = fixture.responses.single;
+      expect(response['id'], resolvedId is int ? '1' : 1);
+      expect(response['result'], <String, Object?>{'decision': 'accept'});
+      await tester.pumpWidget(_wrap(const SizedBox()));
+      await _settle(tester);
+      await fixture.awaitOperation(
+        tester,
+        () => fixture.host.dispose(),
+        description: 'dispose the Codex fixture host',
+      );
+    });
   }
 
   testWidgets('chat view rebinds when the handle changes', (tester) async {
