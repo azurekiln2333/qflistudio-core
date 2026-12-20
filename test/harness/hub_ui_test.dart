@@ -172,24 +172,45 @@ class _CodexControlsFixture {
       () => host.refreshLogSessions(),
       description: 'refresh Codex sessions',
     );
+    // Read the snapshot through an explicit subscription instead of `.first`.
+    // `watchSessions` is a `Stream.multi` whose `onCancel` forwards to the
+    // host's broadcast subscription, so `.first` completes the value but then
+    // hands the case a cancel future that only settles on a later zone turn.
+    // Subscribing, taking the value, and awaiting the cancel inside this one
+    // bounded operation keeps the snapshot, the cancellation and the lease
+    // release on the same zone the host publishes from.
     final snapshot = await awaitOperation(
       tester,
-      () => host.watchSessions().first,
+      () async {
+        final first = Completer<List<HarnessSessionInfo>>();
+        final subscription = host.watchSessions().listen(
+          (sessions) {
+            if (!first.isCompleted) first.complete(sessions);
+          },
+          onError: (Object error, StackTrace stack) {
+            if (!first.isCompleted) first.completeError(error, stack);
+          },
+        );
+        try {
+          return await first.future;
+        } finally {
+          await subscription.cancel();
+        }
+      },
       description: 'read the initial Codex session snapshot',
     );
     return snapshot.single;
   }
 
-  /// Runs one host or protocol operation to completion in the widget zone.
+  /// Runs one host or protocol operation to completion without parking a zone.
   ///
-  /// These operations are started from the widget zone: a widget's `initState`
-  /// open, a refresh issued by the test body. Their continuations — protocol
-  /// request frames, lease release, stream cancellation — are microtasks of
-  /// that same zone. Waiting inside `tester.runAsync` parks the widget zone, so
-  /// those continuations never run while the real zone waits for them: the
-  /// await never returns, the case burns its ten-minute limit, and the next
-  /// case starts with the binding still inside a test (`!inTest`). Pumping
-  /// bounded frames instead keeps the zone that owns the work advancing.
+  /// The work belongs to the widget zone: a widget's `initState` open, a host
+  /// refresh, lease release and stream cancellation. Awaiting it inside
+  /// `tester.runAsync` parks that same zone, so its microtasks never run while
+  /// the real zone waits for them: the await never returns, the case burns its
+  /// ten-minute limit, and the next case starts with the binding still inside a
+  /// test (`!inTest`). Alternate one pumped frame and one real-zone turn so
+  /// both sides keep advancing, and fail with the caller's description.
   Future<T> awaitOperation<T>(
     WidgetTester tester,
     Future<T> Function() operation, {
@@ -211,11 +232,15 @@ class _CodexControlsFixture {
     }
 
     unawaited(settle());
-    for (var turn = 0; turn < 300 && !completed; turn++) {
+    for (var turn = 0; turn < 20 && !completed; turn++) {
       await tester.pump(const Duration(milliseconds: 10));
+      if (completed) break;
+      await tester.runAsync(() async {
+        await Future<void>.delayed(Duration.zero);
+      });
     }
     if (!completed) {
-      throw StateError('Did not $description after 300 widget turns.');
+      throw StateError('Did not $description after 20 scheduler turns.');
     }
     if (failure != null) {
       Error.throwWithStackTrace(failure!, failureStack ?? StackTrace.current);
@@ -225,9 +250,8 @@ class _CodexControlsFixture {
 
   /// Waits for a protocol view opened by a widget's initState.
   ///
-  /// The open runs in the widget zone, so pumping frames advances both the
-  /// widget's future and the protocol frames it awaits. Do not hand this wait
-  /// to `runAsync`: that parks the zone the operation belongs to.
+  /// The open belongs to the widget zone, so it must never be awaited inside
+  /// `runAsync`. Alternate one frame and one real-zone turn instead.
   Future<void> awaitRuntime(WidgetTester tester) async {
     for (var turn = 0; turn < 20; turn++) {
       if (factory.transports.any(
@@ -237,6 +261,9 @@ class _CodexControlsFixture {
         return;
       }
       await tester.pump(const Duration(milliseconds: 10));
+      await tester.runAsync(() async {
+        await Future<void>.delayed(Duration.zero);
+      });
     }
     throw StateError('Codex protocol view did not finish opening.');
   }
@@ -299,8 +326,11 @@ Future<void> _waitFor(
   for (var turn = 0; turn < 20; turn++) {
     if (condition()) return;
     await tester.pump(const Duration(milliseconds: 10));
+    await tester.runAsync(() async {
+      await Future<void>.delayed(Duration.zero);
+    });
   }
-  throw StateError('Did not $description after 20 widget turns.');
+  throw StateError('Did not $description after 20 scheduler turns.');
 }
 
 void main() {
