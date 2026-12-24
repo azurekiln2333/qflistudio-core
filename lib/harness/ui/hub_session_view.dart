@@ -293,8 +293,8 @@ class _HubSessionViewState extends State<HubSessionView> {
           FilledButton(
             key: const ValueKey('hub-stop-confirm'),
             style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-              foregroundColor: Theme.of(context).colorScheme.onError,
+              backgroundColor: Theme.of(dialogContext).colorScheme.error,
+              foregroundColor: Theme.of(dialogContext).colorScheme.onError,
             ),
             onPressed: () => Navigator.of(dialogContext).pop(true),
             child: Text(interruptOnly ? '中断当前轮次' : '结束会话'),
