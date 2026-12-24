@@ -511,6 +511,77 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('groups report event duration ranges and missing timings', (
+    tester,
+  ) async {
+    final events = [
+      _process('timing-reason').copyWith(durationMs: 400),
+      _process('timing-call', kind: AgentEventKind.toolCall)
+          .copyWith(durationMs: 700),
+      _process('timing-rest', kind: AgentEventKind.toolResult),
+    ];
+    await tester.pumpWidget(_timelineHost(events));
+    await tester.pumpAndSettle();
+    expect(_groupToggle('timing-reason'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: _groupToggle('timing-reason'),
+        matching: find.text(
+          '事件时长范围 400 毫秒–700 毫秒 · 1 项无时长 · 已完成',
+        ),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.pumpWidget(
+      _timelineHost([
+        for (final event in events)
+          event.copyWith(durationMs: null, status: AgentEventStatus.unknown),
+      ]),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: _groupToggle('timing-reason'),
+        matching: find.text('3 项无时长 · 3 项状态未知'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('已完成'), findsNothing);
+
+    await tester.pumpWidget(
+      _timelineHost([
+        events.first.copyWith(status: AgentEventStatus.running),
+        events.last.copyWith(status: AgentEventStatus.completed),
+      ]),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: _groupToggle('timing-reason'),
+        matching: find.textContaining('执行中'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('状态未知'), findsNothing);
+
+    await tester.pumpWidget(
+      _timelineHost([
+        events.first.copyWith(durationMs: 1500),
+        events.last.copyWith(durationMs: 2400),
+      ]),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: _groupToggle('timing-reason'),
+        matching: find.text('事件时长范围 1.5 秒–2.4 秒 · 1 项无时长 · 已完成'),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('answers decisions errors and file facts split process groups', (
     tester,
   ) async {
