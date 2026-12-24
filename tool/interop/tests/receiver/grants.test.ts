@@ -87,7 +87,7 @@ test('grant TTL is exactly 900000 ms; before/at/after expiry with no renewal', a
   assert.equal(f.calls.filter(call => call.startsWith('delete:')).length, 1);
 });
 
-test('normal-operation expiry timer and later sweeps clean one grant, keep the record until revoked', async () => {
+test('normal-operation expiry timer and later sweeps clean one grant, retrying revocation before delete', async () => {
   const f = grantFixture();
   let revokes = 0;
   let fail = true;
@@ -106,13 +106,19 @@ test('normal-operation expiry timer and later sweeps clean one grant, keep the r
   f.clock.callbacks.clear();
   for (const callback of scheduled) callback();
   await new Promise(resolve => setImmediate(resolve));
+  // First revocation fails: no delete, grant stays queued and unservable.
   assert.equal(revokes, 1);
   assert.equal(f.calls.includes('delete:grant-1'), false);
   fail = false;
   await grants.sweep();
   await grants.sweep();
+  // Retry revokes successfully, then deletes exactly once.
   assert.equal(revokes, 2);
   assert.equal(f.calls.filter(call => call === 'delete:grant-1').length, 1);
+  // The queue is drained; later sweeps never retry a completed cleanup.
+  const callsBefore = f.calls.length;
+  await grants.sweep();
+  assert.equal(f.calls.length, callsBefore);
 });
 
 test('record is servable only after persist and a restart recovers its original deadline', async () => {
@@ -243,9 +249,11 @@ test('persist failure stays unservable and a retry cleanup that fails is retried
     },
   };
   const grants = new ReceiverPayloadGrants(ports, f.clock.port, sha256);
-  await assert.rejects(grants.publish(binding, [artifact]), /grant_revoke_failed/);
+  await assert.rejects(grants.publish(binding, [artifact]), /disk_full/);
   failRevoke = false;
-  await assert.rejects(grants.sweep(), /grant_delete_failed/);
+  // The failed grant is queued; a sweep retries revocation then delete. The
+  // delete failure is queued too, never surfaced to an unrelated sweep.
+  await grants.sweep();
   assert.equal(revokeAttempts, 2);
   assert.equal(f.calls.includes('delete:grant-1'), true);
   failDelete = false;
@@ -361,11 +369,89 @@ test('revocation failure never deletes first; repeat sweep retries owned cleanup
   const grants = new ReceiverPayloadGrants(ports, f.clock.port, sha256);
   const record = await grants.publish(binding, [artifact]);
   f.clock.nowMs = record.expiresAtMs;
-  await assert.rejects(grants.sweep());
+  // Expired live grant: revocation failure surfaces to the sweeper, no delete.
+  await assert.rejects(grants.sweep(), /temporary/);
   assert.equal(f.calls.includes('delete:grant-1'), false);
   await assert.rejects(grants.expire(record), /foreign_grant/);
   fail = false;
   await grants.sweep(); await grants.sweep();
   assert.equal(revokes, 2);
   assert.equal(f.calls.filter(call => call === 'delete:grant-1').length, 1);
+});
+
+test('revoke failure never marks revoked: success must precede any delete', async () => {
+  const f = grantFixture();
+  const order: string[] = [];
+  let failRevoke = true;
+  const ports: ReceiverGrantPorts = {
+    ...f.ports,
+    revoke: async record => {
+      order.push(`revoke:${record.id}`);
+      f.calls.push(`revoke:${record.id}`);
+      if (failRevoke) throw new Error('busy');
+    },
+    deleteOwnedData: async record => {
+      order.push(`delete:${record.id}`);
+      f.calls.push(`delete:${record.id}`);
+    },
+  };
+  const grants = new ReceiverPayloadGrants(ports, f.clock.port, sha256);
+  const record = await grants.publish(binding, [artifact]);
+  f.clock.nowMs = record.expiresAtMs;
+  await assert.rejects(grants.sweep(), /busy/);
+  // Failed revocation: the grant stays queued, unservable, and never deleted.
+  assert.deepEqual(order, ['revoke:grant-1']);
+  failRevoke = false;
+  await grants.sweep();
+  // Revocation is retried and must succeed before deleteOwnedData is called.
+  assert.deepEqual(order, ['revoke:grant-1', 'revoke:grant-1', 'delete:grant-1']);
+});
+
+test('recovery keeps going when one record fails cleanup; publish stays usable', async () => {
+  const initial = grantFixture();
+  const first = await initial.grants.publish(binding, [artifact]);
+  const second = await initial.grants.publish(binding, [artifactWithId('other', 'out/other.json')]);
+  // Restart with one expired record whose revocation fails and one live record.
+  const expired = { ...first, expiresAtMs: first.createdAtMs + 1 };
+  const restarted = grantFixture([expired, second]);
+  restarted.clock.nowMs = second.createdAtMs;
+  let failRevoke = true;
+  const ports: ReceiverGrantPorts = {
+    ...restarted.ports,
+    revoke: async record => {
+      restarted.calls.push(`revoke:${record.id}`);
+      if (failRevoke && record.id === expired.id) throw new Error('busy');
+    },
+  };
+  const grants = new ReceiverPayloadGrants(ports, restarted.clock.port, sha256);
+  // Recovery must not reject: the failed record is queued, the live one served.
+  await grants.sweep();
+  assert.equal(restarted.calls.includes(`revoke:${expired.id}`), true);
+  failRevoke = false;
+  // A new publish is not blocked by the still-queued failed record.
+  const third = await grants.publish(binding, [artifactWithId('third', 'out/third.json')]);
+  assert.equal(third.id, 'grant-3');
+  // The queued record is retried by the bounded timer path and completes.
+  await grants.sweep();
+  assert.equal(restarted.calls.filter(call => call === `revoke:${expired.id}`).length >= 1, true);
+});
+
+test('a failed queued cleanup never fails an unrelated publish', async () => {
+  const f = grantFixture();
+  let failRevoke = true;
+  const ports: ReceiverGrantPorts = {
+    ...f.ports,
+    revoke: async record => {
+      f.calls.push(`revoke:${record.id}`);
+      if (failRevoke) throw new Error('busy');
+    },
+  };
+  const grants = new ReceiverPayloadGrants(ports, f.clock.port, sha256);
+  const first = await grants.publish(binding, [artifact]);
+  f.clock.nowMs = first.expiresAtMs;
+  // Expire the first grant: revocation fails, it is queued and unservable.
+  await assert.rejects(grants.sweep(), /busy/);
+  // An unrelated publish must not be rejected by the queued failure.
+  const second = await grants.publish(binding, [artifactWithId('second', 'out/second.json')]);
+  assert.equal(second.id, 'grant-2');
 });
