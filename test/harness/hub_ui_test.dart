@@ -515,6 +515,36 @@ void main() {
     expect(handle.stopCount, 1);
   });
 
+  testWidgets(
+    'an open stop dialog rebuilds after the view is replaced without a deactivated lookup',
+    (tester) async {
+      final hub = buildHub();
+      addTearDown(hub.dispose);
+      await awaitSessions(tester);
+      final handle = await hub.openSession(hub.sessionsOf('local').first);
+      await tester.pumpWidget(
+        _wrap(HubSessionView(hub: hub, session: handle.info)),
+      );
+      await _settle(tester);
+
+      await tester.tap(find.byKey(const ValueKey('hub-session-stop')));
+      await _settle(tester);
+      expect(find.byKey(const ValueKey('hub-stop-dialog')), findsOneWidget);
+
+      // Replacing the view while the dialog route is still open rebuilds the
+      // dialog after the State that opened it was deactivated. Its theme must
+      // come from the dialog's own BuildContext, never the deactivated one.
+      await tester.pumpWidget(_wrap(const SizedBox()));
+      await _settle(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const ValueKey('hub-stop-dialog')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('hub-stop-cancel')));
+      await _settle(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const ValueKey('hub-stop-dialog')), findsNothing);
+    },
+  );
+
   testWidgets('closing the view detaches and keeps the session running', (
     tester,
   ) async {
