@@ -37,7 +37,14 @@ class InteropReceiverHostImpl implements InteropReceiverHost {
     if (this.disposed) return;
     this.ready = true;
     const session = this.registry.session;
-    if (session !== null && !session.preparing && !session.dispatched && session.preparation === null && session.stopReason === null) this.begin(session);
+    if (session !== null && !session.preparing && !session.dispatched && session.preparation === null && session.stopReason === null) {
+      if (this.live(session)) this.begin(session);
+      return;
+    }
+    // Recheck the original deadline before anything queued may start.
+    if (session !== null && !session.dispatched && session.stopReason === null && this.now() >= session.deadlineMs) {
+      this.live(session);
+    }
   }
 
   async dispose(): Promise<void> {
@@ -138,17 +145,23 @@ class InteropReceiverHostImpl implements InteropReceiverHost {
     session.cancelTimer = this.ports.clock.schedule(Math.max(0, session.deadlineMs - this.now()), () => {
       this.stop(session, ReceiverStopReason.timeout).catch(() => { /* no fabricated stop */ });
     });
-    if (this.now() >= session.deadlineMs) {
-      this.stop(session, ReceiverStopReason.timeout).catch(() => { /* no fabricated stop */ });
+    if (!this.ready) {
+      // The whole readiness wait consumes the original admission deadline. The
+      // timer armed at admission must not free the slot before onReady runs.
+      if (this.now() >= session.deadlineMs) {
+        this.stop(session, ReceiverStopReason.timeout).catch(() => { /* no fabricated stop */ });
+        return ReceiverDecision.queued;
+      }
       return ReceiverDecision.queued;
     }
-    if (!this.ready) return ReceiverDecision.queued;
     this.begin(session);
     return ReceiverDecision.started;
   }
 
   private begin(session: ReceiverSession): void {
-    if (session.preparing || session.preparation !== null || session.dispatched || !this.live(session)) return;
+    if (!this.registry.owns(session) || session.preparing || session.preparation !== null ||
+        session.dispatched || session.stopReason !== null || this.disposed) return;
+    if (!this.live(session)) return;
     // Identity ports can synchronously re-enter onReady before prepare returns
     // its Promise. Reserve preparation before invoking any adapter callback.
     session.preparing = true;
