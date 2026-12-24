@@ -185,7 +185,7 @@ class NetrixLocalizations {
       'category_local': '本机网络',
       'genericError': '操作失败，请检查输入后重试。',
       'jwtDecodedSignatureUnchecked': '已解码 Header 和 Payload。签名未校验。',
-      'jwtNoSignatureSegment': '签名段为空。',
+      'jwtNoSignatureSegment': '此 JWT 没有签名段。',
       'tlsInspectionMode': '证书读取模式：接受校验失败的证书。',
       'portReferenceMatch': '本地端口表：{port} → {service}',
       'portReferenceMissing': '本地参考表没有收录此端口',
@@ -291,7 +291,7 @@ class NetrixLocalizations {
       'genericError': 'The operation failed. Check the input and try again.',
       'jwtDecodedSignatureUnchecked':
           'Header and payload decoded. Signature not verified.',
-      'jwtNoSignatureSegment': 'The signature segment is empty.',
+      'jwtNoSignatureSegment': 'This JWT has no signature segment.',
       'tlsInspectionMode':
           'Inspection mode accepts certificates that fail validation.',
       'portReferenceMatch': 'Local port table: {port} → {service}',
@@ -605,7 +605,7 @@ class NetrixLocalizations {
       'category_local': '本機網路',
       'genericError': '操作失敗，請檢查輸入後再試。',
       'jwtDecodedSignatureUnchecked': '已解碼 Header 和 Payload。簽章未驗證。',
-      'jwtNoSignatureSegment': '簽章區段為空。',
+      'jwtNoSignatureSegment': '此 JWT 沒有簽章區段。',
       'tlsInspectionMode': '憑證讀取模式：接受驗證失敗的憑證。',
       'portReferenceMatch': '本機連接埠表：{port} → {service}',
       'portReferenceMissing': '本機參考表未收錄此連接埠',

@@ -296,17 +296,30 @@ class HerdrCliRunner {
     CliToolResolver? resolver,
     Future<String?> Function()? readOverride,
     Map<String, String>? environment,
+    Future<Map<String, String>> Function()? readEnvironment,
+    HerdrPathProbe? isExecutable,
+    HerdrDirectoryLister? listDirectory,
+    bool? isWindows,
+    bool? isMacOS,
     this.explicitPath,
   }) : _supervisor = supervisor ?? ProcessSupervisor(),
-       _resolver =
-           resolver ??
-           LocalCliToolResolver(legacyProviders: JsonLegacyProviderSource()),
+       _resolver = resolver,
        _readOverride = readOverride ?? _readHerdrOverride,
-       _environment = environment;
+       _environment = environment,
+       _readEnvironment = readEnvironment ?? _readCurrentEnvironment,
+       _isExecutable = isExecutable ?? _defaultIsExecutable,
+       _listDirectory = listDirectory ?? _defaultListDirectory,
+       _isWindows = isWindows ?? Platform.isWindows,
+       _isMacOS = isMacOS ?? Platform.isMacOS;
 
   final ProcessSupervisor _supervisor;
-  final CliToolResolver _resolver;
+  final CliToolResolver? _resolver;
   final Future<String?> Function() _readOverride;
+  final Future<Map<String, String>> Function() _readEnvironment;
+  final HerdrPathProbe _isExecutable;
+  final HerdrDirectoryLister _listDirectory;
+  final bool _isWindows;
+  final bool _isMacOS;
 
   /// 显式环境快照；null 表示每次启动重新读注册表。
   ///
@@ -315,6 +328,78 @@ class HerdrCliRunner {
   final Map<String, String>? _environment;
   final String? explicitPath;
   bool _disposed = false;
+
+  /// Prepares both command and PTY launches from one fresh environment.
+  /// The first argv element is historical discovery, never an override.
+  Future<CliToolInvocation> prepareInvocation(
+    List<String> argv, {
+    String? workingDirectory,
+  }) async {
+    if (argv.isEmpty) {
+      throw ArgumentError.value(argv, 'argv', 'must not be empty');
+    }
+    if (_disposed) throw StateError('Herdr runner disposed');
+    final override = await _readOverride();
+    if (_disposed) throw StateError('Herdr runner disposed');
+    final environment = Map<String, String>.unmodifiable(
+      _environment ?? await _readEnvironment(),
+    );
+    if (_disposed) throw StateError('Herdr runner disposed');
+    final launchPath = await _launchPath(
+      savedOverride: override,
+      environment: environment,
+    );
+    if (_disposed) throw StateError('Herdr runner disposed');
+    final resolver =
+        _resolver ??
+        LocalCliToolResolver(
+          environmentSource: _SnapshotEnvironmentSource(
+            environment,
+            isWindows: _isWindows,
+          ),
+          legacyProviders: JsonLegacyProviderSource(),
+          fileSystem: CliFileSystem(fileExists: _isExecutable),
+          isWindows: _isWindows,
+          homeDirectory: _home(environment, _isWindows),
+        );
+    final invocation = await resolver.resolveInvocation(
+      cliToolSpecFor(CliToolId.herdr)!,
+      arguments: argv.sublist(1),
+      workingDirectory: workingDirectory ?? Directory.current.path,
+      overridePath: launchPath,
+    );
+    if (_disposed) throw StateError('Herdr runner disposed');
+    // Arbitrary prompt text must never pass through a shell, including PTYs.
+    if (invocation.support != CliInvocationSupport.supported ||
+        invocation.runInShell ||
+        invocation.executable.toLowerCase().endsWith('cmd.exe')) {
+      throw const HerdrException(
+        HerdrFailure.unavailable,
+        'Herdr 必须使用可直接执行的程序。',
+        herdrCode: 'unsupported_shell_shim',
+      );
+    }
+    return invocation;
+  }
+
+  /// Provider refresh uses the same current environment as command launches.
+  Future<Set<String>> availableExecutables(Iterable<String> names) async {
+    if (_disposed) return const <String>{};
+    final environment = _environment ?? await _readEnvironment();
+    if (_disposed) return const <String>{};
+    return <String>{
+      for (final name in names)
+        if (executableOnPath(
+          name,
+          environment: environment,
+          isExecutable: _isExecutable,
+          listDirectory: _listDirectory,
+          isWindows: _isWindows,
+          isMacOS: _isMacOS,
+        ))
+          name,
+    };
+  }
 
   Future<HerdrProcessResult> call(
     List<String> argv, {
@@ -334,28 +419,11 @@ class HerdrCliRunner {
     final stdoutDone = Completer<void>();
     final stderrDone = Completer<void>();
     try {
-      final override = await _readOverride();
-      final environment = _environment ?? await _readCurrentEnvironment();
-      final invocation = await _resolver.resolveInvocation(
-        cliToolSpecFor(CliToolId.herdr)!,
-        arguments: argv.sublist(1),
-        workingDirectory: workingDirectory ?? Directory.current.path,
-        overridePath: _launchPath(
-          savedOverride: override,
-          environment: environment,
-          discovered: argv.first,
-        ),
+      final invocation = await prepareInvocation(
+        argv,
+        workingDirectory: workingDirectory,
       );
-      // Herdr arguments may contain arbitrary user text. Only direct binaries
-      // can preserve those argv elements without passing them through a shell.
-      if (invocation.support != CliInvocationSupport.supported ||
-          invocation.runInShell ||
-          invocation.executable.toLowerCase().endsWith('cmd.exe')) {
-        return const HerdrProcessResult(
-          exitCode: -1,
-          spawnError: 'unsupported_shell_shim',
-        );
-      }
+      if (_disposed) throw StateError('Herdr runner disposed');
       // 在注册后、子进程启动前订阅：`herdr` 可能极快写完全部输出并退出，
       // start() 返回后再订阅会丢掉它。
       final process = await _supervisor.start(
@@ -412,6 +480,10 @@ class HerdrCliRunner {
         stderr: stderr.decode(),
         timedOut: timedOut,
       );
+    } on HerdrException catch (error) {
+      await stdoutSubscription?.cancel();
+      await stderrSubscription?.cancel();
+      return HerdrProcessResult(exitCode: -1, spawnError: error.herdrCode);
     } on CliToolResolutionException catch (error) {
       await stdoutSubscription?.cancel();
       await stderrSubscription?.cancel();
@@ -450,18 +522,11 @@ class HerdrCliRunner {
     if (!completer.isCompleted) completer.complete();
   }
 
-  /// 选定一次启动要用的路径，与发现顺序保持一致。
-  ///
-  /// 优先顺序：保存的覆盖路径 → 主机指定的路径 → `QFLI_HERDR_PATH` →
-  /// 发现阶段实际找到的路径。最后一项是必需的：`locateHerdrExecutable`
-  /// 会搜索 `%ProgramFiles%\herdr-*`、scoop、`~/.cargo/bin` 等常见安装位置，
-  /// 而解析器的 PATH 搜索不会。不从发现结果回落，就会出现“发现成功、
-  /// 启动 ENOENT”。
-  String? _launchPath({
+  /// Retain explicit choices; redo automatic PATH/common-directory discovery.
+  Future<String?> _launchPath({
     required String? savedOverride,
     required Map<String, String> environment,
-    required String discovered,
-  }) {
+  }) async {
     final saved = _trimmed(savedOverride);
     if (saved != null) return saved;
     final explicit = _trimmed(explicitPath);
@@ -470,21 +535,21 @@ class HerdrCliRunner {
       _fromEnvironmentVariable(environment, herdrPathEnvironmentVariable),
     );
     if (fromEnv != null) return fromEnv;
-    // 只在发现结果确实是路径时使用：解析器把覆盖路径严格当路径解释，
-    // 给一个裸名字会得到 invalidOverride，而那里应该走 PATH 搜索。
-    return _looksLikePath(discovered) ? discovered.trim() : null;
+    // An injected resolver owns its automatic search and filesystem.
+    if (_resolver != null) return null;
+    return locateHerdrExecutable(
+      environment: environment,
+      isExecutable: _isExecutable,
+      listDirectory: _listDirectory,
+      isWindows: _isWindows,
+      isMacOS: _isMacOS,
+    );
   }
 
   static String? _trimmed(String? value) {
     if (value == null) return null;
     final trimmed = value.trim();
     return trimmed.isEmpty ? null : trimmed;
-  }
-
-  static bool _looksLikePath(String value) {
-    if (value.isEmpty) return false;
-    if (value.contains('/') || value.contains(r'\')) return true;
-    return RegExp(r'^[a-zA-Z]:').hasMatch(value);
   }
 
   static String? _fromEnvironmentVariable(
@@ -511,6 +576,21 @@ class HerdrCliRunner {
         message.contains('cannot find the file') ||
         message.contains('not found');
   }
+}
+
+class _SnapshotEnvironmentSource implements CliEnvironmentSource {
+  _SnapshotEnvironmentSource(
+    Map<String, String> environment, {
+    required bool isWindows,
+  }) : snapshot = CliRuntimeEnvironment.inherited(
+         environment,
+         isWindows: isWindows,
+       );
+
+  final CliRuntimeEnvironment snapshot;
+
+  @override
+  Future<CliRuntimeEnvironment> read() async => snapshot;
 }
 
 /// Byte buffer with a hard cap, so a chatty child cannot exhaust memory.

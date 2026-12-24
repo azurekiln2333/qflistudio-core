@@ -45,12 +45,14 @@ class HerdrPtyTerminal implements HerdrTerminal {
     required HarnessPtyFactory factory,
     required List<String> argv,
     String? workingDirectory,
+    Map<String, String>? environment,
     int columns = 100,
     int rows = 30,
   }) async {
     final pty = await factory.start(
       argv: argv,
       workingDirectory: workingDirectory,
+      environment: environment,
       columns: columns,
       rows: rows,
     );

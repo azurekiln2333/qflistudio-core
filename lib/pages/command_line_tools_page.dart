@@ -12,7 +12,7 @@ import '../harness/cli_tools/cli_tool_store.dart'
 class CommandLineToolsPage extends StatefulWidget {
   const CommandLineToolsPage({super.key, required this.controller});
 
-  /// Shared, caller-owned controller. Opening the page only loads storage.
+  /// Shared, caller-owned controller. Missing results are detected after load.
   final CliToolController controller;
 
   @override
@@ -26,6 +26,8 @@ class _CommandLineToolsPageState extends State<CommandLineToolsPage> {
   final Set<CliToolId> _dirtyTools = <CliToolId>{};
   bool _checkingAll = false;
   bool _loadingSavedState = false;
+  bool _automaticDetectionStarted = false;
+  int _controllerGeneration = 0;
   String? _loadError;
   // Persistence errors stay on the controller so successful writes clear them.
   String? _actionError;
@@ -59,6 +61,8 @@ class _CommandLineToolsPageState extends State<CommandLineToolsPage> {
     super.didUpdateWidget(oldWidget);
     if (identical(oldWidget.controller, widget.controller)) return;
     oldWidget.controller.removeListener(_syncSavedOverrides);
+    _controllerGeneration++;
+    _automaticDetectionStarted = false;
     _dirtyTools.clear();
     _busyTools.clear();
     _checkingAll = false;
@@ -84,7 +88,10 @@ class _CommandLineToolsPageState extends State<CommandLineToolsPage> {
 
   Future<void> _loadSavedState() async {
     final controller = widget.controller;
-    if (controller.isLoaded) return;
+    if (controller.isLoaded) {
+      _scheduleAutomaticDetection();
+      return;
+    }
     _loadingSavedState = true;
     try {
       await controller.load();
@@ -106,6 +113,51 @@ class _CommandLineToolsPageState extends State<CommandLineToolsPage> {
       final saved = widget.controller.overrideFor(tool.id) ?? '';
       final field = _overrideFields[tool.id]!;
       if (field.text != saved) field.text = saved;
+    }
+    _scheduleAutomaticDetection();
+  }
+
+  void _scheduleAutomaticDetection() {
+    final controller = widget.controller;
+    if (_automaticDetectionStarted ||
+        !controller.isLoaded ||
+        controller.isLoading) {
+      return;
+    }
+    _automaticDetectionStarted = true;
+    final generation = _controllerGeneration;
+    // Controller notifications can arrive while a parent is building.
+    scheduleMicrotask(() {
+      unawaited(_detectMissing(controller, generation));
+    });
+  }
+
+  Future<void> _detectMissing(
+    CliToolController controller,
+    int generation,
+  ) async {
+    bool isCurrent() =>
+        mounted &&
+        generation == _controllerGeneration &&
+        identical(controller, widget.controller);
+    if (!isCurrent() || _checkingAll) return;
+    setState(() => _checkingAll = true);
+    try {
+      for (final tool in kCliToolCatalog) {
+        if (!isCurrent()) return;
+        // A manual or shared-controller check can finish while this queue waits.
+        if (controller.resultFor(tool.id) != null ||
+            controller.isChecking(tool.id)) {
+          continue;
+        }
+        await controller.redetect(tool.id);
+      }
+    } on Object catch (error) {
+      if (isCurrent() && error is! CliToolPersistenceException) {
+        setState(() => _actionError = error.toString());
+      }
+    } finally {
+      if (isCurrent()) setState(() => _checkingAll = false);
     }
   }
 
@@ -195,7 +247,7 @@ class _CommandLineToolsPageState extends State<CommandLineToolsPage> {
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
         children: [
           const Text(
-            '打开本页只读取已保存状态。保存、清除路径或重新检测时检查版本。\n'
+            '打开本页后自动检测没有记录的工具。保存、清除路径或重新检测时检查版本。\n'
             '检测状态只表示路径和版本，不表示登录或协议状态。',
           ),
           if (_loading) ...[
