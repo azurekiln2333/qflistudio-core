@@ -516,7 +516,7 @@ void main() {
   });
 
   testWidgets(
-    'an open stop dialog rebuilds after the view is replaced without a deactivated lookup',
+    'stop dialog rebuilds after the view is replaced without lookup errors',
     (tester) async {
       final hub = buildHub();
       addTearDown(hub.dispose);
