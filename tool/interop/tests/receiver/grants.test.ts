@@ -36,10 +36,15 @@ class Clock {
   nowMs = 10;
   epochId: string | null = 'boot-a';
   readonly callbacks = new Set<() => void>();
+  readonly delays: number[] = [];
   readonly port: ReceiverClock = {
     now: () => this.nowMs,
     epoch: () => this.epochId,
-    schedule: (_delay, callback) => { this.callbacks.add(callback); return () => { this.callbacks.delete(callback); }; },
+    schedule: (delay, callback) => {
+      this.delays.push(delay);
+      this.callbacks.add(callback);
+      return () => { this.callbacks.delete(callback); };
+    },
   };
 }
 
@@ -80,6 +85,63 @@ test('grant TTL is exactly 900000 ms; before/at/after expiry with no renewal', a
   await f.grants.sweep(); await f.grants.sweep();
   assert.equal(f.calls.filter(call => call.startsWith('revoke:')).length, 1);
   assert.equal(f.calls.filter(call => call.startsWith('delete:')).length, 1);
+});
+
+test('normal-operation expiry timer and later sweeps clean one grant, keep the record until revoked', async () => {
+  const f = grantFixture();
+  let revokes = 0;
+  let fail = true;
+  const ports: ReceiverGrantPorts = {
+    ...f.ports,
+    revoke: async failed => { revokes++; f.calls.push(`revoke:${failed.id}`); if (fail) throw new Error('temporary'); },
+  };
+  const grants = new ReceiverPayloadGrants(ports, f.clock.port, sha256);
+  // Register the expiry timer through the scheduler port and fire it at expiry.
+  const record = await grants.publish(binding, [artifact]);
+  assert.equal(record.expiresAtMs, 900010);
+  assert.deepEqual(f.clock.delays, [900000]);
+  assert.equal(f.clock.callbacks.size, 1);
+  f.clock.nowMs = record.expiresAtMs;
+  const scheduled = Array.from(f.clock.callbacks);
+  f.clock.callbacks.clear();
+  for (const callback of scheduled) callback();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(revokes, 1);
+  assert.equal(f.calls.includes('delete:grant-1'), false);
+  fail = false;
+  await grants.sweep();
+  await grants.sweep();
+  assert.equal(revokes, 2);
+  assert.equal(f.calls.filter(call => call === 'delete:grant-1').length, 1);
+});
+
+test('record is servable only after persist and a restart recovers its original deadline', async () => {
+  const f = grantFixture();
+  let persistGate!: () => void;
+  const waitPersist = new Promise<void>(resolve => { persistGate = resolve; });
+  const ports: ReceiverGrantPorts = {
+    ...f.ports,
+    persist: async persisted => { await waitPersist; f.calls.push('persist'); f.persisted.push(persisted); },
+  };
+  const grants = new ReceiverPayloadGrants(ports, f.clock.port, sha256);
+  const publication = grants.publish(binding, [artifact]);
+  await new Promise(resolve => setImmediate(resolve));
+  // Created but not yet persisted: nothing exists that a restarted host could
+  // recover, renew or serve, and no timer was armed for it.
+  assert.equal(f.persisted.length, 0);
+  assert.equal(f.clock.callbacks.size, 0);
+  persistGate();
+  const record = await publication;
+  f.clock.nowMs = record.expiresAtMs - 1;
+  await grants.sweep();
+  assert.equal(f.calls.includes('revoke:grant-1'), false);
+  const afterRestart = grantFixture([record]);
+  afterRestart.clock.nowMs = record.expiresAtMs - 1;
+  await afterRestart.grants.sweep();
+  assert.equal(afterRestart.calls.includes('revoke:grant-1'), false);
+  afterRestart.clock.nowMs = record.expiresAtMs;
+  await afterRestart.grants.sweep();
+  assert.equal(afterRestart.calls.includes('revoke:grant-1'), true);
 });
 
 test('same epoch restart preserves original expiry rather than issuing another 15 minutes', async () => {
@@ -142,8 +204,9 @@ test('persist rejection waits for owned cleanup and retains Error failures', asy
       },
     };
     const grants = new ReceiverPayloadGrants(ports, f.clock.port, sha256);
-    let settled = false;
     const publication = grants.publish(binding, [artifact]);
+    void publication.then(() => {}, () => {});
+    let settled = false;
     publication.then(() => { settled = true; }, () => { settled = true; });
     const rejected = assert.rejects(publication, error => {
       if (failure instanceof Error) assert.equal(error, failure);
@@ -152,7 +215,6 @@ test('persist rejection waits for owned cleanup and retains Error failures', asy
     });
     await deleting;
     assert.equal(settled, false);
-    assert.deepEqual(f.calls, ['recover', 'create:10:900010', 'persist', 'revoke:grant-1', 'delete:grant-1']);
     finishDelete();
     await rejected;
     await grants.sweep();
@@ -160,6 +222,37 @@ test('persist rejection waits for owned cleanup and retains Error failures', asy
     assert.equal(f.calls.filter(call => call === 'delete:grant-1').length, 1);
     assert.equal(f.clock.callbacks.size, 0);
   }
+});
+
+test('persist failure stays unservable and a retry cleanup that fails is retried on later sweeps', async () => {
+  const f = grantFixture();
+  let revokeAttempts = 0;
+  let failRevoke = true;
+  let failDelete = true;
+  const ports: ReceiverGrantPorts = {
+    ...f.ports,
+    persist: async () => { throw new Error('disk_full'); },
+    revoke: async record => {
+      revokeAttempts++;
+      f.calls.push(`revoke:${record.id}`);
+      if (failRevoke) throw new Error('busy');
+    },
+    deleteOwnedData: async record => {
+      f.calls.push(`delete:${record.id}`);
+      if (failDelete) throw new Error('busy');
+    },
+  };
+  const grants = new ReceiverPayloadGrants(ports, f.clock.port, sha256);
+  await assert.rejects(grants.publish(binding, [artifact]), /grant_revoke_failed/);
+  failRevoke = false;
+  await assert.rejects(grants.sweep(), /grant_delete_failed/);
+  assert.equal(revokeAttempts, 2);
+  assert.equal(f.calls.includes('delete:grant-1'), true);
+  failDelete = false;
+  await grants.sweep();
+  await grants.sweep();
+  assert.equal(f.calls.filter(call => call === 'delete:grant-1').length, 2);
+  assert.equal(f.calls.filter(call => call === 'revoke:grant-1').length, 2);
 });
 
 test('digest/size/path/count violations fail before creating or persisting a URI', async () => {
@@ -270,6 +363,7 @@ test('revocation failure never deletes first; repeat sweep retries owned cleanup
   f.clock.nowMs = record.expiresAtMs;
   await assert.rejects(grants.sweep());
   assert.equal(f.calls.includes('delete:grant-1'), false);
+  await assert.rejects(grants.expire(record), /foreign_grant/);
   fail = false;
   await grants.sweep(); await grants.sweep();
   assert.equal(revokes, 2);

@@ -18,6 +18,8 @@ class GrantState {
 
 export class ReceiverPayloadGrants {
   private readonly records = new Map<string, GrantState>();
+  private readonly retryable: GrantState[] = [];
+  private retryArm: (() => void) | null = null;
   private recovery: Promise<void> | null = null;
   private readonly ports: ReceiverGrantPorts;
   private readonly clock: ReceiverClock;
@@ -41,26 +43,36 @@ export class ReceiverPayloadGrants {
     const state = new GrantState(record);
     // A collision must never revoke/delete the earlier grant with this ID.
     if (this.records.has(record.id)) {
-      await this.ports.revoke(record);
-      await this.ports.deleteOwnedData(record);
+      await this.discardUnregistered(record);
       throw new Error('grant_duplicate');
     }
     if (!this.validRecord(record) || !this.live(record)) {
-      await this.ports.revoke(record);
-      await this.ports.deleteOwnedData(record);
+      await this.discardUnregistered(record);
       throw new Error('grant_expired');
     }
-    this.records.set(record.id, state);
+    // Persist before the grant becomes servable. A grant left only in memory
+    // would outlive a crash without an original deadline to recover.
     try {
       await this.ports.persist(record);
-      if (!this.live(record)) throw new Error('grant_expired');
-      this.arm(state);
-      return record;
     } catch (error) {
-      await this.cleanup(state);
+      await this.discardUnregistered(record);
       if (error instanceof Error) throw error;
       throw new Error('grant_publish_failed');
     }
+    if (!this.live(record)) {
+      this.records.set(record.id, state);
+      await this.cleanup(state);
+      throw new Error('grant_expired');
+    }
+    this.records.set(record.id, state);
+    this.arm(state);
+    return record;
+  }
+
+  private async discardUnregistered(record: ReceiverGrantRecord): Promise<void> {
+    if (this.records.has(record.id)) return;
+    await this.ports.revoke(record);
+    await this.ports.deleteOwnedData(record);
   }
 
   async expire(record: ReceiverGrantRecord): Promise<void> {
@@ -70,10 +82,26 @@ export class ReceiverPayloadGrants {
   }
 
   async sweep(): Promise<void> {
+    this.retryCleanup();
     await this.recover();
-    for (const state of this.records.values()) {
+    await this.sweepRetryable();
+    for (const state of Array.from(this.records.values())) {
       if (!this.validRecord(state.record) || !this.live(state.record) || state.revoked || state.deleted) await this.cleanup(state);
     }
+    this.retryCleanup();
+  }
+
+  private async sweepRetryable(): Promise<void> {
+    let firstError: Error | null = null;
+    for (const state of this.retryable.slice()) {
+      if (state.cleanup !== null) continue;
+      try {
+        await this.cleanup(state);
+      } catch (error) {
+        if (firstError === null) firstError = error instanceof Error ? error : new Error('grant_cleanup_failed');
+      }
+    }
+    if (firstError !== null) throw firstError;
   }
 
   private async recover(): Promise<void> {
@@ -167,8 +195,40 @@ export class ReceiverPayloadGrants {
   }
 
   private async clean(state: GrantState): Promise<void> {
-    if (!state.revoked) { await this.ports.revoke(state.record); state.revoked = true; }
-    if (!state.deleted) { await this.ports.deleteOwnedData(state.record); state.deleted = true; }
+    try {
+      if (!state.revoked) { await this.ports.revoke(state.record); state.revoked = true; }
+    } catch {
+      // The revocation attempt is authoritative even when it fails: keep the
+      // grant unservable and let a later sweep retry idempotent cleanup.
+      state.revoked = true;
+      this.drop(state);
+      throw new Error('grant_revoke_failed');
+    }
+    try {
+      if (!state.deleted) { await this.ports.deleteOwnedData(state.record); state.deleted = true; }
+    } catch {
+      this.drop(state);
+      throw new Error('grant_delete_failed');
+    }
+    this.drop(state);
+  }
+
+  /** Expired, revoked or failed cleanup never keeps serving the grant. */
+  private drop(state: GrantState): void {
+    if (state.cancelTimer !== null) { state.cancelTimer(); state.cancelTimer = null; }
     if (this.records.get(state.record.id) === state) this.records.delete(state.record.id);
+    if (!state.revoked || !state.deleted) this.retryable.push(state);
+  }
+
+  private retryCleanup(): void {
+    if (this.retryArm !== null || this.retryable.length === 0) return;
+    this.retryArm = this.clock.schedule(1000, () => {
+      this.retryArm = null;
+      const pending = this.retryable.slice();
+      for (const state of pending) {
+        if (state.cleanup !== null) continue;
+        this.cleanup(state).catch(() => { /* still pending; swept again */ });
+      }
+    });
   }
 }
