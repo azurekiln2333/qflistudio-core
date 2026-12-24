@@ -177,31 +177,27 @@ class _CodexControlsFixture {
     // snapshot on the zone the host publishes from. The cancel future settles
     // on a later host turn, so start it without awaiting it inside the
     // operation; awaiting would hold the operation open past its turn budget.
-    final snapshot = await awaitOperation(
-      tester,
-      () async {
-        final first = Completer<List<HarnessSessionInfo>>();
-        final subscription = host.watchSessions().listen(
-          (sessions) {
-            if (!first.isCompleted) first.complete(sessions);
-          },
-          onError: (Object error, StackTrace stack) {
-            if (!first.isCompleted) first.completeError(error, stack);
-          },
-        );
-        try {
-          return await first.future;
-        } finally {
-          // `watchSessions` hands back a `Stream.multi`, and its `cancel()`
-          // takes its own zone turn to forward to the host subscription.
-          // Awaiting it inside the operation would keep `completed` false
-          // until that turn runs; the host only needs the value we already
-          // hold, so start the cancel and let it settle on its own.
-          unawaited(subscription.cancel());
-        }
-      },
-      description: 'read the initial Codex session snapshot',
-    );
+    final snapshot = await awaitOperation(tester, () async {
+      final first = Completer<List<HarnessSessionInfo>>();
+      final subscription = host.watchSessions().listen(
+        (sessions) {
+          if (!first.isCompleted) first.complete(sessions);
+        },
+        onError: (Object error, StackTrace stack) {
+          if (!first.isCompleted) first.completeError(error, stack);
+        },
+      );
+      try {
+        return await first.future;
+      } finally {
+        // `watchSessions` hands back a `Stream.multi`, and its `cancel()`
+        // takes its own zone turn to forward to the host subscription.
+        // Awaiting it inside the operation would keep `completed` false
+        // until that turn runs; the host only needs the value we already
+        // hold, so start the cancel and let it settle on its own.
+        unawaited(subscription.cancel());
+      }
+    }, description: 'read the initial Codex session snapshot');
     return snapshot.single;
   }
 
