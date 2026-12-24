@@ -113,6 +113,7 @@ class ProtocolTranscriptSessionHandle
   final List<TranscriptEvent> _history = <TranscriptEvent>[];
   final Map<String, int> _indexes = <String, int>{};
   final Set<String> _liveIds = <String>{};
+  final Set<String> _activeTurns = <String>{};
   final Set<MultiStreamController<TranscriptEvent>> _listeners =
       <MultiStreamController<TranscriptEvent>>{};
 
@@ -306,6 +307,7 @@ class ProtocolTranscriptSessionHandle
     _pendingRequests.clear();
     _requestByEvent.clear();
     _answeredRequests.clear();
+    _activeTurns.clear();
     _status.dispose();
     return _releaseFuture = _release();
   }
@@ -329,11 +331,11 @@ class ProtocolTranscriptSessionHandle
   void _onLiveEvent(ProtocolEvent event) {
     if (_released) return;
     _liveIds.add(event.conversationEvent.id);
+    _rememberRequest(event);
     _setStatus(event.conversationEvent);
     if (event.questionRequest != null) {
       _status.value = HarnessSessionStatus.blocked;
     }
-    _rememberRequest(event);
     final transcript = _toTranscript(event);
     final index = _indexes[transcript.id];
     if (index == null) {
@@ -478,18 +480,40 @@ class ProtocolTranscriptSessionHandle
   }
 
   void _setStatus(AgentConversationEvent event) {
-    final next = switch (event.kind) {
-      AgentEventKind.approval => HarnessSessionStatus.blocked,
-      _ when event.status == AgentEventStatus.running =>
-        HarnessSessionStatus.working,
-      _ when event.status == AgentEventStatus.error =>
-        HarnessSessionStatus.exited,
-      _ when event.status == AgentEventStatus.cancelled =>
-        HarnessSessionStatus.idle,
-      _ when event.status == AgentEventStatus.completed =>
-        HarnessSessionStatus.done,
-      _ => _status.value,
-    };
+    final turnId = event.turnId;
+    if (_reference.providerId == 'codex' &&
+        turnId != null &&
+        event.kind == AgentEventKind.system &&
+        event.toolCallId == null) {
+      if (event.status == AgentEventStatus.running) {
+        _activeTurns.add(turnId);
+      } else if (event.status == AgentEventStatus.completed ||
+          event.status == AgentEventStatus.error ||
+          event.status == AgentEventStatus.cancelled) {
+        _activeTurns.remove(turnId);
+      }
+    }
+    // Codex item completion or approval resolution does not complete its
+    // turn. Only the provider's turn lifecycle releases that active state.
+    final next = _activeTurns.isNotEmpty
+        ? (_pendingRequests.isEmpty
+              ? HarnessSessionStatus.working
+              : HarnessSessionStatus.blocked)
+        : switch (event.kind) {
+            AgentEventKind.approval
+                when _reference.providerId != 'codex' ||
+                    event.status == AgentEventStatus.running =>
+              HarnessSessionStatus.blocked,
+            _ when event.status == AgentEventStatus.running =>
+              HarnessSessionStatus.working,
+            _ when event.status == AgentEventStatus.error =>
+              HarnessSessionStatus.exited,
+            _ when event.status == AgentEventStatus.cancelled =>
+              HarnessSessionStatus.idle,
+            _ when event.status == AgentEventStatus.completed =>
+              HarnessSessionStatus.done,
+            _ => _status.value,
+          };
     if (next != _status.value) _status.value = next;
   }
 

@@ -14,11 +14,21 @@ export 'protocol_types.dart'
 /// owned by this pool until [dispose]; the limit fails explicitly instead of
 /// evicting or killing another session.
 class SharedProtocolSessionPool implements ProtocolSessionPool {
-  SharedProtocolSessionPool({this.maxRuntimes = 32}) {
+  SharedProtocolSessionPool({
+    this.maxRuntimes = 32,
+    this.maxBufferedEventsPerLease = 512,
+  }) {
     if (maxRuntimes < 1) throw RangeError.value(maxRuntimes, 'maxRuntimes');
+    if (maxBufferedEventsPerLease < 1) {
+      throw RangeError.value(maxBufferedEventsPerLease, 'maxBufferedEvents');
+    }
   }
 
   final int maxRuntimes;
+
+  /// Startup events one lease may hold before its first listener attaches.
+  /// Exceeding the limit reports [ProtocolReplayOverflowException].
+  final int maxBufferedEventsPerLease;
   final Map<String, _RuntimeEntry> _entries = <String, _RuntimeEntry>{};
   bool _disposed = false;
   Future<void>? _disposeFuture;
@@ -80,9 +90,17 @@ class SharedProtocolSessionPool implements ProtocolSessionPool {
         'Protocol session pool closed before the view was ready.',
       );
     }
-    acquiredEntry.startRelay(runtime);
-    final lease = _ProtocolSessionLease(acquiredEntry, runtime);
+    // Register the lease before the relay starts. Every runtime event then
+    // reaches a lease that holds it until that lease's first listener attaches,
+    // so startup permission and initialization events survive the interval
+    // between acquire and the transcript subscription.
+    final lease = _ProtocolSessionLease(
+      acquiredEntry,
+      runtime,
+      maxBufferedEvents: maxBufferedEventsPerLease,
+    );
     acquiredEntry.leases.add(lease);
+    acquiredEntry.startRelay(runtime);
     return lease;
   }
 
@@ -184,25 +202,41 @@ class _RuntimeEntry {
 }
 
 class _ProtocolSessionLease implements ProtocolSession {
-  _ProtocolSessionLease(this._entry, this._runtime) {
+  _ProtocolSessionLease(
+    this._entry,
+    this._runtime, {
+    required this.maxBufferedEvents,
+  }) {
     _subscription = _entry.relay.stream.listen(
-      (event) {
-        if (!_released) _events.add(event);
-      },
-      onError: (Object error, StackTrace stack) {
-        if (!_released) _events.addError(error, stack);
-      },
-      onDone: () {
-        if (!_events.isClosed) unawaited(_events.close());
-      },
+      _onRelayEvent,
+      onError: _onRelayError,
+      onDone: _onRelayDone,
       cancelOnError: false,
     );
   }
 
   final _RuntimeEntry _entry;
   final ProtocolSession _runtime;
-  final StreamController<ProtocolEvent> _events =
-      StreamController<ProtocolEvent>.broadcast(sync: true);
+
+  /// Startup events held until this lease's first listener attaches.
+  final int maxBufferedEvents;
+  final List<ProtocolEvent> _startupEvents = <ProtocolEvent>[];
+  final List<Object> _startupErrors = <Object>[];
+  bool _startupDone = false;
+  bool _startupOverflow = false;
+
+  /// True only after the deferred fold delivered the held startup window.
+  bool _listening = false;
+
+  /// True from the first `listen` until that deferred fold finishes, so
+  /// arrivals in that interval still queue behind the held startup events.
+  bool _pendingListen = false;
+  StackTrace? _startupErrorsStack;
+  late final StreamController<ProtocolEvent> _events =
+      StreamController<ProtocolEvent>.broadcast(
+        sync: true,
+        onListen: _onFirstListen,
+      );
   StreamSubscription<ProtocolEvent>? _subscription;
   bool _released = false;
   Future<void>? _releaseFuture;
@@ -213,6 +247,92 @@ class _ProtocolSessionLease implements ProtocolSession {
   ProtocolCapabilities get capabilities => _runtime.capabilities;
   @override
   Stream<ProtocolEvent> get events => _events.stream;
+
+  void _onRelayEvent(ProtocolEvent event) {
+    if (_released) return;
+    if (_listening) {
+      _events.add(event);
+      return;
+    }
+    if (_startupEvents.length >= maxBufferedEvents) {
+      _startupOverflow = true;
+      _startupEvents.clear();
+      return;
+    }
+    _startupEvents.add(event);
+  }
+
+  void _onRelayError(Object error, StackTrace stack) {
+    if (_released) return;
+    if (_listening) {
+      _events.addError(error, stack);
+      return;
+    }
+    // A held overflow stays explicit and hides later error/event noise.
+    if (_startupOverflow || _startupErrors.isNotEmpty) return;
+    _startupErrors.add(error);
+    _startupErrorsStack = stack;
+  }
+
+  void _onRelayDone() {
+    if (_released) return;
+    if (_listening) {
+      if (!_events.isClosed) unawaited(_events.close());
+      return;
+    }
+    _startupDone = true;
+  }
+
+  /// Flushes held typed events, error and completion in source order.
+  ///
+  /// A synchronous broadcast controller must not deliver data before `listen`
+  /// returns, so the flush waits one microtask. A lease whose first listener
+  /// arrives late sees the same held order before any live event.
+  void _onFirstListen() {
+    if (_released || _pendingListen || _listening) return;
+    _pendingListen = true;
+    scheduleMicrotask(_flushStartup);
+  }
+
+  void _flushStartup() {
+    _pendingListen = false;
+    if (_released) {
+      _clearStartup();
+      return;
+    }
+    _listening = true;
+    if (_startupOverflow) {
+      _clearStartup();
+      _events.addError(
+        ProtocolReplayOverflowException(maxBufferedEvents),
+        StackTrace.current,
+      );
+      return;
+    }
+    final events = List<ProtocolEvent>.of(_startupEvents);
+    final error = _startupErrors.isEmpty ? null : _startupErrors.first;
+    final stack = _startupErrorsStack ?? StackTrace.current;
+    final done = _startupDone;
+    _clearStartup();
+    for (final event in events) {
+      if (_released || _events.isClosed) return;
+      _events.add(event);
+    }
+    if (_released || _events.isClosed) return;
+    if (error != null) {
+      _events.addError(error, stack);
+      return;
+    }
+    if (done) unawaited(_events.close());
+  }
+
+  void _clearStartup() {
+    _startupEvents.clear();
+    _startupErrors.clear();
+    _startupErrorsStack = null;
+    _startupDone = false;
+    _startupOverflow = false;
+  }
 
   @override
   Future<ProtocolHistoryPage> readRecentHistory({
@@ -273,6 +393,10 @@ class _ProtocolSessionLease implements ProtocolSession {
   }
 
   Future<void> _release() async {
+    // Only this lease stops. The shared runtime and other leases continue.
+    _clearStartup();
+    _listening = false;
+    _pendingListen = false;
     await _subscription?.cancel();
     _subscription = null;
     // Paused listeners cannot hold process ownership or another view hostage.

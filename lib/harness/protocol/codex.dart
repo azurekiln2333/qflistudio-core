@@ -694,7 +694,18 @@ class _CodexProtocolSession implements ProtocolSession {
       throw const FormatException('Codex turn/start omitted a valid turn ID.');
     }
     if (generation != _activeTurnGeneration) return;
+    final status = _turnStatus(turn['status']);
     _activeTurnId = turnId;
+    if (status != AgentEventStatus.unknown) {
+      // The acknowledgment is already a recorded turn snapshot. Publish it
+      // through the same stable row as lifecycle notifications, not as a
+      // second indication that sending the RPC is still pending.
+      final event = _decodeNotification(
+        status == AgentEventStatus.running ? 'turn/started' : 'turn/completed',
+        <String, Object?>{'threadId': identity.sessionId, 'turn': turn},
+      );
+      if (event != null) _publishOrBuffer(event);
+    }
   }
 
   @override
@@ -734,10 +745,10 @@ class _CodexProtocolSession implements ProtocolSession {
         return;
       }
       if (wireId.correlationKey != question.wireId.correlationKey) return;
-      // Consume before awaiting I/O so repeated UI submissions send only once.
-      _questions.remove(decision.requestId);
-      _requestIds.remove(decision.requestId);
-      _uiRequestByWireKey.remove(question.wireId.correlationKey);
+      // Consume and retire across all leases before awaiting I/O. A failed
+      // write still leaves the request consumed, as before this projection.
+      final resolved = _forgetRequest(decision.requestId);
+      if (resolved != null) _publishOrBuffer(resolved);
       await _send(_transport, <String, Object?>{
         'jsonrpc': '2.0',
         'id': wireId.toJsonValue(),
@@ -762,8 +773,8 @@ class _CodexProtocolSession implements ProtocolSession {
       decision: decision.decision,
     );
     if (wireId == null) return;
-    _pendingApprovals.remove(decision.requestId);
-    _uiRequestByWireKey.remove(binding.wireKey);
+    final resolved = _forgetRequest(decision.requestId);
+    if (resolved != null) _publishOrBuffer(resolved);
     await _send(_transport, <String, Object?>{
       'jsonrpc': '2.0',
       'id': wireId.toJsonValue(),
@@ -889,6 +900,7 @@ class _CodexProtocolSession implements ProtocolSession {
       advertisedDecisions: effectiveDecisions,
     );
     _pendingApprovals[uiId] = _CodexApprovalBinding(
+      event: event,
       turnId: turnId,
       wireKey: wireId.correlationKey,
       decisions: effectiveDecisions,
@@ -1027,6 +1039,7 @@ class _CodexProtocolSession implements ProtocolSession {
     );
     final displayedChoices = List<String>.unmodifiable(choices);
     _questions[uiId] = _CodexQuestionBinding(
+      event: event,
       turnId: turnId,
       wireId: wireId,
       identity: identity,
@@ -1157,10 +1170,9 @@ class _CodexProtocolSession implements ProtocolSession {
       case 'serverRequest/resolved':
         final requestId = RpcRequestId.tryParse(params['requestId']);
         if (requestId == null) return null;
-        final uiId = _uiRequestByWireKey.remove(requestId.correlationKey);
+        final uiId = _uiRequestByWireKey[requestId.correlationKey];
         if (uiId == null) return null;
-        _forgetRequest(uiId);
-        return null;
+        return _forgetRequest(uiId);
       case 'turn/plan/updated':
         final turnId = _nonEmptyString(params['turnId']);
         final rawPlan = params['plan'];
@@ -1214,7 +1226,8 @@ class _CodexProtocolSession implements ProtocolSession {
           for (final entry in _questions.entries)
             if (entry.value.turnId == turnId) entry.key,
         ]) {
-          _forgetRequest(uiId);
+          final resolved = _forgetRequest(uiId);
+          if (resolved != null) _publishOrBuffer(resolved);
         }
         for (final id in <String>{
           ..._assistantText.keys,
@@ -1562,7 +1575,7 @@ class _CodexProtocolSession implements ProtocolSession {
     }
   }
 
-  void _forgetRequest(String uiId) {
+  ProtocolEvent? _forgetRequest(String uiId) {
     final approval = _pendingApprovals.remove(uiId);
     if (approval != null) {
       _decisionGate.consume(
@@ -1577,6 +1590,21 @@ class _CodexProtocolSession implements ProtocolSession {
       _uiRequestByWireKey.remove(question.wireId.correlationKey);
     }
     _requestIds.remove(uiId);
+    final original = approval?.event ?? question?.event;
+    if (original == null) return null;
+    // Resolution retires the control, not the recorded approval row. Preserve
+    // its identity and public facts without inventing an approval decision.
+    final resolved = original.copyWith(status: AgentEventStatus.completed);
+    return ProtocolEvent(
+      conversationEvent: resolved,
+      transcriptEvent: TranscriptEvent(
+        id: resolved.id,
+        role: TranscriptRole.system,
+        text: resolved.text,
+        at: resolved.at,
+        conversationEvent: resolved,
+      ),
+    );
   }
 
   StringBuffer _outputBuffer(Map<String, StringBuffer> buffers, String id) {
@@ -1700,11 +1728,13 @@ class _CodexProtocolSession implements ProtocolSession {
 
 class _CodexApprovalBinding {
   const _CodexApprovalBinding({
+    required this.event,
     required this.turnId,
     required this.wireKey,
     required this.decisions,
   });
 
+  final AgentConversationEvent event;
   final String turnId;
   final String wireKey;
   final List<String> decisions;
@@ -1723,6 +1753,7 @@ class _CodexApprovalBinding {
 
 class _CodexQuestionBinding {
   const _CodexQuestionBinding({
+    required this.event,
     required this.turnId,
     required this.wireId,
     required this.identity,
@@ -1731,6 +1762,7 @@ class _CodexQuestionBinding {
     required this.allowOther,
   });
 
+  final AgentConversationEvent event;
   final String turnId;
   final RpcRequestId wireId;
   final AgentSessionIdentity identity;
