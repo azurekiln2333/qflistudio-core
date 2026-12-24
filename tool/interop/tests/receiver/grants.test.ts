@@ -48,11 +48,11 @@ class Clock {
   };
 }
 
-function grantFixture(recovered: readonly ReceiverGrantRecord[] = []) {
+function grantFixture(recovered: readonly ReceiverGrantRecord[] = [], startId = 0) {
   const clock = new Clock();
   const calls: string[] = [];
   const persisted: ReceiverGrantRecord[] = [];
-  let createCount = 0;
+  let createCount = startId;
   const ports: ReceiverGrantPorts = {
     create: async (_binding, files, createdAt, expiresAt) => {
       calls.push(`create:${createdAt}:${expiresAt}`);
@@ -412,8 +412,10 @@ test('recovery keeps going when one record fails cleanup; publish stays usable',
   const first = await initial.grants.publish(binding, [artifact]);
   const second = await initial.grants.publish(binding, [artifactWithId('other', 'out/other.json')]);
   // Restart with one expired record whose revocation fails and one live record.
+  // The restarted fixture continues the ID sequence so a new publish does not
+  // collide with the still-queued failed record.
   const expired = { ...first, expiresAtMs: first.createdAtMs + 1 };
-  const restarted = grantFixture([expired, second]);
+  const restarted = grantFixture([expired, second], 2);
   restarted.clock.nowMs = second.createdAtMs;
   let failRevoke = true;
   const ports: ReceiverGrantPorts = {
@@ -431,9 +433,10 @@ test('recovery keeps going when one record fails cleanup; publish stays usable',
   // A new publish is not blocked by the still-queued failed record.
   const third = await grants.publish(binding, [artifactWithId('third', 'out/third.json')]);
   assert.equal(third.id, 'grant-3');
-  // The queued record is retried by the bounded timer path and completes.
+  // The queued record is retried and completes; exactly one revoke so far from
+  // recovery, plus this retry's revoke, makes two.
   await grants.sweep();
-  assert.equal(restarted.calls.filter(call => call === `revoke:${expired.id}`).length >= 1, true);
+  assert.equal(restarted.calls.filter(call => call === `revoke:${expired.id}`).length, 2);
 });
 
 test('a failed queued cleanup never fails an unrelated publish', async () => {
@@ -454,4 +457,94 @@ test('a failed queued cleanup never fails an unrelated publish', async () => {
   // An unrelated publish must not be rejected by the queued failure.
   const second = await grants.publish(binding, [artifactWithId('second', 'out/second.json')]);
   assert.equal(second.id, 'grant-2');
+});
+
+test('duplicate recovered ID is dropped without touching the still-valid original', async () => {
+  const initial = grantFixture();
+  const original = await initial.grants.publish(binding, [artifact]);
+  // Recover the original plus a second record that reuses its ID. The two
+  // share grants/<id> data, so the duplicate must never be revoked or deleted.
+  const duplicate = { ...original };
+  const restarted = grantFixture([original, duplicate]);
+  restarted.clock.nowMs = original.createdAtMs + 1;
+  await restarted.grants.sweep();
+  // The original is still live; neither it nor the duplicate was cleaned.
+  assert.equal(restarted.calls.some(call => call.startsWith('revoke:')), false);
+  assert.equal(restarted.calls.some(call => call.startsWith('delete:')), false);
+  // The original remains servable: a later expiry cleans it exactly once.
+  restarted.clock.nowMs = original.expiresAtMs;
+  await restarted.grants.sweep();
+  assert.equal(restarted.calls.filter(call => call === `revoke:${original.id}`).length, 1);
+  assert.equal(restarted.calls.filter(call => call === `delete:${original.id}`).length, 1);
+});
+
+test('retry timer re-arms across consecutive failures with one bounded timer', async () => {
+  const f = grantFixture();
+  let revokeAttempts = 0;
+  const ports: ReceiverGrantPorts = {
+    ...f.ports,
+    revoke: async record => {
+      revokeAttempts++;
+      f.calls.push(`revoke:${record.id}`);
+      // Fail the first two attempts, succeed on the third.
+      if (revokeAttempts <= 2) throw new Error('busy');
+    },
+  };
+  const grants = new ReceiverPayloadGrants(ports, f.clock.port, sha256);
+  const record = await grants.publish(binding, [artifact]);
+  f.clock.nowMs = record.expiresAtMs;
+  // First failure via sweep: queued, one retry timer armed.
+  await assert.rejects(grants.sweep(), /busy/);
+  assert.equal(revokeAttempts, 1);
+  assert.equal(f.clock.callbacks.size, 1);
+  // Drive the retry timer: second failure re-arms, still exactly one timer.
+  let scheduled = Array.from(f.clock.callbacks);
+  f.clock.callbacks.clear();
+  for (const callback of scheduled) callback();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(revokeAttempts, 2);
+  assert.equal(f.clock.callbacks.size, 1);
+  // Drive again: third attempt succeeds, queue drains, no timer remains.
+  scheduled = Array.from(f.clock.callbacks);
+  f.clock.callbacks.clear();
+  for (const callback of scheduled) callback();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(revokeAttempts, 3);
+  assert.equal(f.calls.filter(call => call === 'delete:grant-1').length, 1);
+  assert.equal(f.clock.callbacks.size, 0);
+});
+
+test('same-ID states are deduplicated by identity, never displacing each other', async () => {
+  const f = grantFixture();
+  let failRevoke = true;
+  const ports: ReceiverGrantPorts = {
+    ...f.ports,
+    revoke: async record => {
+      f.calls.push(`revoke:${record.id}`);
+      if (failRevoke) throw new Error('busy');
+    },
+  };
+  const grants = new ReceiverPayloadGrants(ports, f.clock.port, sha256);
+  const first = await grants.publish(binding, [artifact]);
+  f.clock.nowMs = first.expiresAtMs;
+  // First grant expires, revocation fails: state object A is queued by identity.
+  await assert.rejects(grants.sweep(), /busy/);
+  // A second publish whose port returns the same id must be rejected as a
+  // duplicate because A is still queued, and must not disturb A's ownership.
+  const dupePorts: ReceiverGrantPorts = {
+    ...f.ports,
+    create: async (_binding, files) => ({
+      id: first.id, uri: 'file://receiver/grants/dupe', size: bytes.length,
+      sha256: sha256(files[0].bytes),
+    }),
+  };
+  (grants as unknown as { ports: ReceiverGrantPorts }).ports = dupePorts;
+  await assert.rejects(grants.publish(binding, [artifact]), /grant_duplicate/);
+  // A's data is never deleted by the duplicate's discard path.
+  assert.equal(f.calls.filter(call => call === `delete:${first.id}`).length, 0);
+  // A is still queued and retries successfully once revocation stops failing.
+  failRevoke = false;
+  await grants.sweep();
+  assert.equal(f.calls.filter(call => call === `revoke:${first.id}`).length, 2);
+  assert.equal(f.calls.filter(call => call === `delete:${first.id}`).length, 1);
 });
