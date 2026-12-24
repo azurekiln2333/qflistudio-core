@@ -173,12 +173,10 @@ class _CodexControlsFixture {
       description: 'refresh Codex sessions',
     );
     // Read the snapshot through an explicit subscription instead of `.first`.
-    // `watchSessions` is a `Stream.multi` whose `onCancel` forwards to the
-    // host's broadcast subscription, so `.first` completes the value but then
-    // hands the case a cancel future that only settles on a later zone turn.
-    // Subscribing, taking the value, and awaiting the cancel inside this one
-    // bounded operation keeps the snapshot, the cancellation and the lease
-    // release on the same zone the host publishes from.
+    // Subscribing and taking the value inside the bounded operation keeps the
+    // snapshot on the zone the host publishes from. The cancel future settles
+    // on a later host turn, so start it without awaiting it inside the
+    // operation; awaiting would hold the operation open past its turn budget.
     final snapshot = await awaitOperation(
       tester,
       () async {
@@ -194,7 +192,12 @@ class _CodexControlsFixture {
         try {
           return await first.future;
         } finally {
-          await subscription.cancel();
+          // `watchSessions` hands back a `Stream.multi`, and its `cancel()`
+          // takes its own zone turn to forward to the host subscription.
+          // Awaiting it inside the operation would keep `completed` false
+          // until that turn runs; the host only needs the value we already
+          // hold, so start the cancel and let it settle on its own.
+          unawaited(subscription.cancel());
         }
       },
       description: 'read the initial Codex session snapshot',
