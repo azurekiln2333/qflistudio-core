@@ -521,7 +521,7 @@ class GitHubAuthController extends ChangeNotifier {
   }
 
   /// Runs one request with a live token, renewing it once when GitHub says 401.
-  Future<T> _withAccessToken<T>(
+  Future<T> withAccessToken<T>(
     Future<T> Function(String token) request,
   ) async {
     await _renewIfExpiring();
@@ -553,7 +553,7 @@ class GitHubAuthController extends ChangeNotifier {
     _selectedIds.clear();
     _notify();
     try {
-      final page = await _withAccessToken(
+      final page = await withAccessToken(
         (token) => _api.listRepositories(token: token, page: 1),
       );
       if (!_isRepositoryRequestCurrent(authGeneration, repoGeneration)) return;
@@ -585,7 +585,7 @@ class GitHubAuthController extends ChangeNotifier {
     _isLoadingRepositories = true;
     _notify();
     try {
-      final page = await _withAccessToken(
+      final page = await withAccessToken(
         (token) => _api.listRepositories(
           token: token,
           pageUri: next,
