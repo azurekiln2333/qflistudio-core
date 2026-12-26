@@ -6,6 +6,7 @@ import '../services/git_clone_service.dart';
 import 'github_api.dart';
 import 'github_credential_store.dart';
 import 'github_models.dart';
+import 'github_token_session.dart';
 
 /// Compile-time public GitHub OAuth App client ID.
 ///
@@ -15,6 +16,9 @@ import 'github_models.dart';
 const String qfliGitHubClientId = String.fromEnvironment(
   'QFLI_GITHUB_CLIENT_ID',
 );
+
+/// A session and the exact vault value it was read from or written as.
+typedef _StoredSession = ({GitHubTokenSession session, String stored});
 
 /// Observable auth, repository listing and clone handoff for GitHub.
 ///
@@ -37,6 +41,9 @@ class GitHubAuthController extends ChangeNotifier {
        _sleep = sleep ?? Future<void>.delayed,
        _clock = clock ?? DateTime.now;
 
+  /// Tokens this close to expiry are renewed before they are used.
+  static const Duration tokenRenewalMargin = Duration(minutes: 5);
+
   final String clientId;
   final GitHubCredentialStore _credentialStore;
   final GitHubApi _api;
@@ -51,7 +58,10 @@ class GitHubAuthController extends ChangeNotifier {
   GitHubDeviceAuthorization? _deviceAuthorization;
   String? _errorMessage;
   int? _errorStatusCode;
-  String? _accessToken;
+  GitHubTokenSession? _session;
+
+  /// The exact vault value [_session] was read from or written as.
+  String? _storedCredential;
   String? _credentialUsername;
   bool _isBusy = false;
   bool _isLoadingRepositories = false;
@@ -65,6 +75,8 @@ class GitHubAuthController extends ChangeNotifier {
   bool _disposed = false;
   bool _hasConnection = false;
   Future<void>? _restoreFuture;
+
+  String? get _accessToken => _session?.accessToken;
 
   GitHubAuthStatus get status => _status;
 
@@ -105,6 +117,26 @@ class GitHubAuthController extends ChangeNotifier {
     return GitHubCloneCredential(username: username, token: token);
   }
 
+  /// [cloneCredential] after renewing an expired token.
+  ///
+  /// Returns null when nobody is signed in or GitHub refused the renewal. The
+  /// failure is recorded like any other GitHub error.
+  Future<GitHubCloneCredential?> freshCloneCredential() async {
+    await _restoreFuture;
+    if (_status != GitHubAuthStatus.authenticated) return null;
+    final generation = _generation;
+    try {
+      await _renewIfExpiring();
+    } on Object catch (error) {
+      if (_isCurrent(generation)) {
+        _recordError(error);
+        _notify();
+      }
+      return null;
+    }
+    return cloneCredential;
+  }
+
   /// Reads the vault once. The default constructor itself performs no I/O.
   Future<void> restore() => _restoreFuture ??= _restore();
 
@@ -117,9 +149,9 @@ class GitHubAuthController extends ChangeNotifier {
       // that queue, so a stalled vault read would block sign-out and every
       // later credential operation in the process. The generation fence below
       // already discards a stale result, so the read needs no serialization.
-      final token = await _credentialStore.readAccessToken();
+      final stored = await _credentialStore.readAccessToken();
       if (!_isCurrent(generation)) return;
-      if (token == null || token.isEmpty) {
+      if (stored == null || stored.isEmpty) {
         _clearIdentity(keepStatus: true);
         _status = GitHubAuthStatus.signedOut;
         _clearError();
@@ -127,12 +159,7 @@ class GitHubAuthController extends ChangeNotifier {
         return;
       }
       _hasConnection = true;
-      await _finishAuthentication(
-        token: token,
-        method: GitHubAuthMethod.personalAccessToken,
-        persist: false,
-        generation: generation,
-      );
+      await _finishRestore(stored, generation);
     } on Object catch (error) {
       if (!_isCurrent(generation)) return;
       _clearIdentity(keepStatus: true);
@@ -142,6 +169,34 @@ class GitHubAuthController extends ChangeNotifier {
     } finally {
       if (_isCurrent(generation)) _setBusy(false);
     }
+  }
+
+  Future<void> _finishRestore(String stored, int generation) async {
+    var pair = (session: GitHubTokenSession.decode(stored), stored: stored);
+    final renewable = pair.session.canRefresh;
+    Future<void> finish() => _finishAuthentication(
+      session: pair.session,
+      stored: pair.stored,
+      method: renewable
+          ? GitHubAuthMethod.oauthDevice
+          : GitHubAuthMethod.personalAccessToken,
+      persist: false,
+      generation: generation,
+    );
+    if (renewable && !pair.session.expiresWithin(_clock(), tokenRenewalMargin)) {
+      try {
+        return await finish();
+      } on GitHubApiException catch (error) {
+        // The device clock may be wrong, or GitHub ended the token early.
+        if (error.statusCode != 401) rethrow;
+      }
+    }
+    if (renewable) {
+      if (!_isCurrent(generation)) return;
+      pair = await _exchange(pair.session, pair.stored);
+      if (!_isCurrent(generation)) return;
+    }
+    await finish();
   }
 
   /// Starts GitHub OAuth device flow and polls until a terminal result.
@@ -208,8 +263,13 @@ class GitHubAuthController extends ChangeNotifier {
             if (token == null || token.isEmpty) {
               throw const GitHubApiException('GitHub OAuth 未返回访问凭据。');
             }
+            final session = GitHubTokenSession.fromGrant(
+              poll.grant ?? GitHubTokenGrant(accessToken: token),
+              _clock(),
+            );
             await _finishAuthentication(
-              token: token,
+              session: session,
+              stored: session.encode(),
               method: GitHubAuthMethod.oauthDevice,
               persist: true,
               generation: generation,
@@ -248,7 +308,7 @@ class GitHubAuthController extends ChangeNotifier {
       return;
     }
     _invalidateIntent();
-    _accessToken = null;
+    _clearSession();
     _credentialUsername = null;
     _account = null;
     _authMethod = null;
@@ -284,7 +344,8 @@ class GitHubAuthController extends ChangeNotifier {
     _setBusy(true, status: GitHubAuthStatus.loading);
     try {
       await _finishAuthentication(
-        token: token,
+        session: GitHubTokenSession(accessToken: token),
+        stored: token,
         method: GitHubAuthMethod.personalAccessToken,
         persist: true,
         generation: generation,
@@ -300,21 +361,22 @@ class GitHubAuthController extends ChangeNotifier {
   }
 
   Future<void> _finishAuthentication({
-    required String token,
+    required GitHubTokenSession session,
+    required String stored,
     required GitHubAuthMethod method,
     required bool persist,
     required int generation,
   }) async {
-    final user = await _api.getAuthenticatedUser(token);
+    final user = await _api.getAuthenticatedUser(session.accessToken);
     if (!_isCurrent(generation)) return;
     // Serialize across controller instances. A newer intent skips this write if
     // it has not started. If it was already in progress, disconnect's queued
     // delete waits behind it, so returning from disconnect guarantees removal.
     if (persist) {
-      final stored = await GitHubCredentialOperations.serializedForIntent(
+      final saved = await GitHubCredentialOperations.serializedForIntent(
         generation,
         () async {
-          await _credentialStore.writeAccessToken(token);
+          await _credentialStore.writeAccessToken(stored);
           // Cancel/dispose can happen while native storage is awaiting. Remove
           // only this just-written value before releasing the queue slot; any
           // newer account write waits behind this cleanup and therefore wins.
@@ -326,10 +388,11 @@ class GitHubAuthController extends ChangeNotifier {
           return true;
         },
       );
-      if (stored != true || !_isCurrent(generation)) return;
+      if (saved != true || !_isCurrent(generation)) return;
     }
     if (!_isCurrent(generation)) return;
-    _accessToken = token;
+    _session = session;
+    _storedCredential = stored;
     _credentialUsername = method == GitHubAuthMethod.oauthDevice
         ? user.login
         : 'x-access-token';
@@ -352,7 +415,7 @@ class GitHubAuthController extends ChangeNotifier {
     _hasConnection = false;
     _isBusy = false;
     _isLoadingRepositories = false;
-    _accessToken = null;
+    _clearSession();
     _credentialUsername = null;
     _account = null;
     _authMethod = null;
@@ -373,9 +436,111 @@ class GitHubAuthController extends ChangeNotifier {
     }
   }
 
-  Future<void> refreshRepositories() async {
+  void _clearSession() {
+    _session = null;
+    _storedCredential = null;
+  }
+
+  Future<void> _renewIfExpiring() async {
+    final session = _session;
+    final expiry = session?.accessExpiresAt;
+    if (session == null ||
+        expiry == null ||
+        !session.canRefresh ||
+        !session.expiresWithin(_clock(), tokenRenewalMargin)) {
+      return;
+    }
+    try {
+      await _renewSession();
+    } on Object {
+      // A token with minutes left still works through a short network failure.
+      if (!_clock().isBefore(expiry)) rethrow;
+    }
+  }
+
+  Future<void> _renewSession() async {
+    final session = _session;
+    final stored = _storedCredential;
+    if (session == null || stored == null) return;
+    final generation = _generation;
+    final next = await _exchange(session, stored);
+    if (!_isCurrent(generation) || !identical(_session, session)) return;
+    _session = next.session;
+    _storedCredential = next.stored;
+  }
+
+  /// Renewals in flight, by stored value. GitHub accepts a refresh token once,
+  /// so every use of the same pair in this process shares one exchange.
+  static final Map<String, Future<_StoredSession>> _exchanges =
+      <String, Future<_StoredSession>>{};
+
+  Future<_StoredSession> _exchange(GitHubTokenSession session, String stored) =>
+      _exchanges[stored] ??= _requestExchange(session, stored).whenComplete(() {
+        _exchanges.remove(stored);
+      });
+
+  /// Trades the refresh token of [session] for a new pair and stores the pair.
+  Future<_StoredSession> _requestExchange(
+    GitHubTokenSession session,
+    String stored,
+  ) async {
+    final refreshToken = session.refreshToken;
+    if (refreshToken == null || clientId.trim().isEmpty) {
+      throw const GitHubApiException.signInRequired();
+    }
+    final GitHubTokenGrant grant;
+    try {
+      grant = await _api.refreshUserToken(
+        clientId: clientId.trim(),
+        refreshToken: refreshToken,
+      );
+    } on GitHubApiException catch (error) {
+      if (error.statusCode != 401) rethrow;
+      // Another controller may have saved the next pair since this one read it.
+      final latest = await _credentialStore.readAccessToken();
+      if (latest == null || latest.isEmpty || latest == stored) rethrow;
+      return (session: GitHubTokenSession.decode(latest), stored: latest);
+    }
+    final next = GitHubTokenSession.fromGrant(grant, _clock());
+    final encoded = next.encode();
+    try {
+      await GitHubCredentialOperations.serialized(() async {
+        // The stored pair is already dead at GitHub, so replace it even when a
+        // newer intent owns the controllers. Never revive a value that a
+        // sign-out removed or another account replaced.
+        if (await _credentialStore.readAccessToken() != stored) return;
+        await _credentialStore.writeAccessToken(encoded);
+      });
+      return (session: next, stored: encoded);
+    } on Object {
+      // The new pair still works until the app closes. Keeping the old vault
+      // value here lets the next renewal replace it.
+      return (session: next, stored: stored);
+    }
+  }
+
+  /// Runs one request with a live token, renewing it once when GitHub says 401.
+  Future<T> _withAccessToken<T>(
+    Future<T> Function(String token) request,
+  ) async {
+    await _renewIfExpiring();
     final token = _accessToken;
-    if (_status != GitHubAuthStatus.authenticated || token == null) return;
+    if (token == null) {
+      throw const GitHubApiException.signInRequired();
+    }
+    try {
+      return await request(token);
+    } on GitHubApiException catch (error) {
+      if (error.statusCode != 401 || _session?.canRefresh != true) rethrow;
+      if (_accessToken == token) await _renewSession();
+      final renewed = _accessToken;
+      if (renewed == null || renewed == token) rethrow;
+      return request(renewed);
+    }
+  }
+
+  Future<void> refreshRepositories() async {
+    if (_status != GitHubAuthStatus.authenticated || _session == null) return;
     final authGeneration = _generation;
     final repoGeneration = ++_repositoryGeneration;
     _isLoadingRepositories = true;
@@ -387,7 +552,9 @@ class GitHubAuthController extends ChangeNotifier {
     _selectedIds.clear();
     _notify();
     try {
-      final page = await _api.listRepositories(token: token, page: 1);
+      final page = await _withAccessToken(
+        (token) => _api.listRepositories(token: token, page: 1),
+      );
       if (!_isRepositoryRequestCurrent(authGeneration, repoGeneration)) return;
       _appendUnique(page.repositories);
       _nextPageUri = page.nextPageUri;
@@ -405,10 +572,9 @@ class GitHubAuthController extends ChangeNotifier {
   }
 
   Future<void> loadNextRepositoryPage() async {
-    final token = _accessToken;
     final next = _nextPageUri;
     if (_status != GitHubAuthStatus.authenticated ||
-        token == null ||
+        _session == null ||
         next == null ||
         _isLoadingRepositories) {
       return;
@@ -418,10 +584,12 @@ class GitHubAuthController extends ChangeNotifier {
     _isLoadingRepositories = true;
     _notify();
     try {
-      final page = await _api.listRepositories(
-        token: token,
-        pageUri: next,
-        page: _repositoryPage + 1,
+      final page = await _withAccessToken(
+        (token) => _api.listRepositories(
+          token: token,
+          pageUri: next,
+          page: _repositoryPage + 1,
+        ),
       );
       if (!_isRepositoryRequestCurrent(authGeneration, repoGeneration)) return;
       _appendUnique(page.repositories);
@@ -516,7 +684,7 @@ class GitHubAuthController extends ChangeNotifier {
       GitHubCredentialOperations.isCurrent(generation);
 
   void _clearIdentity({required bool keepStatus}) {
-    _accessToken = null;
+    _clearSession();
     _credentialUsername = null;
     _account = null;
     _authMethod = null;
