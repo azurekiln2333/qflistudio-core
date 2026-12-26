@@ -1496,6 +1496,23 @@ class ApiClient {
     );
   }
 
+  // ---- 账号项目清单 ----
+
+  /// One request below `/api/projects`. `lib/workbench` owns the meaning.
+  Future<Object?> accountProjects(
+    String token, {
+    required String method,
+    String path = '',
+    Map<String, Object>? body,
+    Map<String, Object>? query,
+  }) async => await _send(
+    method,
+    '/api/projects$path',
+    token: token,
+    body: body,
+    query: query,
+  );
+
   // ---- 云端项目（私有云盘）----
 
   /// Captures origin + account + login generation at the cloud boundary.

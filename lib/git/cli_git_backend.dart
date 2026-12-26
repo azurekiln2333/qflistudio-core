@@ -14,7 +14,7 @@ import 'git_repository_queue.dart';
 typedef _Result = ({String out, String err, int code, bool truncated});
 
 /// Desktop Git keeps the user's installed Git, SSH and credential helper.
-class CliGitBackend implements GitBackend {
+class CliGitBackend implements GitBackend, GitTrackingReader {
   CliGitBackend(String root, {ProcessSupervisor? supervisor})
     : root = p.normalize(p.absolute(root)),
       _supervisor = supervisor ?? ProcessSupervisor();
@@ -248,6 +248,36 @@ class CliGitBackend implements GitBackend {
     );
     return result.code == 0 ? result.out.trim() : null;
   }
+
+  @override
+  Future<GitTrackingStatus> tracking() => _serial(() async {
+    await _requireWorktreeRoot();
+    final shallow = await _exec(['rev-parse', '--is-shallow-repository']);
+    if (await _head() == null) {
+      return GitTrackingStatus(
+        unpushed: 0,
+        shallow: shallow.out.trim() == 'true',
+      );
+    }
+    final unpushed = await _exec([
+      'rev-list',
+      '--count',
+      'HEAD',
+      '--not',
+      '--remotes',
+    ]);
+    // Exit code 128 means that the branch has no upstream, or that its remote
+    // ref is gone. Neither has a number to show.
+    final behind = await _exec(
+      ['rev-list', '--count', 'HEAD..@{upstream}'],
+      allowed: {0, 128},
+    );
+    return GitTrackingStatus(
+      unpushed: int.parse(unpushed.out.trim()),
+      behind: behind.code == 0 ? int.parse(behind.out.trim()) : null,
+      shallow: shallow.out.trim() == 'true',
+    );
+  });
 
   @override
   Future<GitSnapshot> snapshot() => _serial(() async {

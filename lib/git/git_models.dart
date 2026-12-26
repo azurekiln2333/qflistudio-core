@@ -62,6 +62,24 @@ class GitBranchInfo {
   final String? upstream;
 }
 
+/// How the checked-out branch compares with the remote refs of the last fetch.
+class GitTrackingStatus {
+  const GitTrackingStatus({
+    required this.unpushed,
+    this.behind,
+    this.shallow = false,
+  });
+
+  /// Commits on the current branch that no remote ref contains.
+  final int unpushed;
+
+  /// Commits of the upstream branch that are missing here. Null without one.
+  final int? behind;
+
+  /// The clone holds only recent history.
+  final bool shallow;
+}
+
 class GitRemoteInfo {
   const GitRemoteInfo({required this.name, required this.url});
   final String name;

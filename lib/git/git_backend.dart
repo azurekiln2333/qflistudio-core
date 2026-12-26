@@ -33,6 +33,14 @@ abstract class GitBackend {
   Future<void> dispose();
 }
 
+/// A backend that can count commits against the remote refs.
+///
+/// Separate from [GitBackend], because the native plugin has no such call yet.
+abstract interface class GitTrackingReader {
+  /// Reads local refs only and never contacts the remote.
+  Future<GitTrackingStatus> tracking();
+}
+
 abstract final class GitBackendFactory {
   static bool get _desktop =>
       Platform.isWindows || Platform.isMacOS || Platform.isLinux;
