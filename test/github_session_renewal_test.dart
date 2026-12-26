@@ -164,7 +164,8 @@ void main() {
     _GitHubServer server,
     _Vault vault,
   ) async {
-    final controller = await signedIn(server, vault);
+    final controller = controllerFor(server, vault);
+    await controller.beginDeviceOAuth();
     await Future<void>.delayed(const Duration(milliseconds: 1));
     expect(controller.status, GitHubAuthStatus.authenticated);
     return controller;
