@@ -34,8 +34,7 @@ abstract class GitHost {
   /// Credentials for one HTTPS Git operation, renewed when they expired.
   ///
   /// Read them again for each operation. Null means anonymous access.
-  Future<GitCredentials?> gitCredentials() =>
-      _unsupported(HostCapability.git);
+  Future<GitCredentials?> gitCredentials() => _unsupported(HostCapability.git);
 
   Future<HostRepositoryPage> listRepositories({String? cursor}) =>
       _unsupported(HostCapability.listRepositories);
