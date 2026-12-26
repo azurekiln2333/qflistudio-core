@@ -5,10 +5,10 @@ Update this file in the same pull request, so another agent can continue.
 
 | # | Repository | Branch | Content | State |
 | --- | --- | --- | --- | --- |
-| 1 | core | `feat/github-session-renewal` | Session renewal, push with the signed-in account | In review |
-| 2 | core | `feat/host-interface` | `lib/host` and the GitHub adapter | Next |
-| 3 | server | `feat/project-registry` | New tables and API for the account project list | Open |
-| 4 | core | `feat/account-projects` | Project model, merge, state on this device, sync client | Open |
+| 1 | core | `feat/github-session-renewal` | Session renewal, push with the signed-in account | In review, core PR #13 |
+| 2 | core | `feat/host-interface` | `lib/host` and the GitHub adapter | In review, builds on item 1 |
+| 3 | server | `feat/project-registry` | New tables and API for the account project list | Green, server PR #3 |
+| 4 | core | `feat/account-projects` | Project model, merge, state on this device, sync client | Next |
 | 5 | next | `chore/core-pin` | Move `CORE_REF` after the core merges | Waits for merges |
 
 ## Item 1 notes
@@ -18,6 +18,11 @@ Update this file in the same pull request, so another agent can continue.
   token. Never add one to the app.
 - The QFLI GitHub App needs `Contents: write` before a push can succeed. Only
   the app owner can set it. Until then the push falls back to the token prompt.
+
+## Item 2 notes
+
+- Contract: `.trellis/spec/frontend/git-hosts.md`.
+- No screen uses the registry yet.
 
 ## Item 3 notes
 
