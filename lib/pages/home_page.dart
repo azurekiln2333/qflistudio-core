@@ -1908,6 +1908,8 @@ class _HomeTabState extends State<HomeTab>
         return;
       }
       if (!identical(github, _github)) return;
+      await github?.freshCloneCredential();
+      if (!mounted || !identical(github, _github)) return;
       final request = github?.buildCloneRequest(repository);
       if (request == null) {
         _openGitHubProfile();
