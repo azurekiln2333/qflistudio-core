@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import 'package:qfli_git/qfli_git.dart' as plugin;
 import 'package:qfli_studio_core/git/git_backend.dart';
 import 'package:qfli_studio_core/git/native_git_backend.dart';
 
@@ -299,6 +300,49 @@ void main() {
       expect(repository.lastPushUsername, 'ada');
       expect(repository.lastPushToken, 'secret');
       expect(repository.lastPushCancel?.disposed, isTrue);
+    });
+
+    test('separates a refused account from other push failures', () async {
+      const cases = <(plugin.GitException, String)>[
+        (plugin.GitException(-16, 34, 'authentication failed'), 'auth'),
+        (
+          plugin.GitException(-1, 34, 'unexpected http status code: 403'),
+          'auth',
+        ),
+        (
+          plugin.GitException(-1, 34, 'unexpected http status code: 404'),
+          'auth',
+        ),
+        (
+          plugin.GitException(-1, 34, 'unexpected http status code: 500'),
+          'operation',
+        ),
+        (plugin.GitException(-1, 12, 'failed to resolve address'), 'operation'),
+        (
+          plugin.GitException(-11, 4, 'cannot push non-fastforwardable'),
+          'operation',
+        ),
+      ];
+      for (final (failure, kind) in cases) {
+        final repository = _FakeRepository()..pushError = failure;
+        final backend = NativeGitBackend(
+          _repositoryDirectory().path,
+          api: _FakeApi(repository),
+        );
+        await expectLater(
+          backend.push(
+            credentials: const GitCredentials(username: 'ada', token: 'secret'),
+          ),
+          throwsA(
+            isA<GitOperationException>().having(
+              (error) => error.kind,
+              'kind',
+              kind,
+            ),
+          ),
+          reason: failure.message,
+        );
+      }
     });
 
     test('push fails clearly for detached and unborn HEAD', () async {
@@ -945,6 +989,7 @@ class _FakeRepository implements NativeRepository {
   String? lastPushRefspec;
   String? lastPushUsername;
   String? lastPushToken;
+  Object? pushError;
   _FakeCancel? lastPushCancel;
   String? lastFetchRemote;
   _FakeCancel? lastFetchCancel;
@@ -1078,6 +1123,8 @@ class _FakeRepository implements NativeRepository {
     lastPushUsername = username;
     lastPushToken = token;
     lastPushCancel = cancel as _FakeCancel?;
+    final failure = pushError;
+    if (failure != null) throw failure;
   }
 
   Completer<void>? fetchGate;

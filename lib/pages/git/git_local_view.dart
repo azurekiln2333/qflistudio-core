@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../git/git_backend.dart';
+import '../../github/github_project_links.dart';
+import '../../github/github_scope.dart';
 import '../../models/project.dart';
 import '../../services/studio_profile.dart';
 import '../../store/git_page_controller.dart';
@@ -35,6 +37,10 @@ class GitLocalRepositoryView extends StatefulWidget {
 class _GitLocalRepositoryViewState extends State<GitLocalRepositoryView> {
   late final GitPageController _controller;
   bool _anonymousNetwork = false;
+
+  /// GitHub refused the signed-in account for this repository. The page then
+  /// asks for a token, as it does for every other host.
+  bool _githubAccountRefused = false;
 
   @override
   void initState() {
@@ -855,10 +861,10 @@ class _GitLocalRepositoryViewState extends State<GitLocalRepositoryView> {
       _showSnack('离线产品不启用网络 Git 操作');
       return;
     }
-    final credentials = await _networkCredentials();
-    if (credentials == null || !credentials.proceed || !mounted) return;
-    final error = await _controller.fetch(credentials: credentials.credentials);
-    if (!mounted) return;
+    final (:started, :error) = await _runNetwork(
+      (credentials) => _controller.fetch(credentials: credentials),
+    );
+    if (!started || !mounted) return;
     if (error != null) {
       _showSnack('获取失败：$error');
       return;
@@ -871,10 +877,10 @@ class _GitLocalRepositoryViewState extends State<GitLocalRepositoryView> {
       _showSnack('离线产品不启用网络 Git 操作');
       return;
     }
-    final credentials = await _networkCredentials();
-    if (credentials == null || !credentials.proceed || !mounted) return;
-    final error = await _controller.push(credentials: credentials.credentials);
-    if (!mounted) return;
+    final (:started, :error) = await _runNetwork(
+      (credentials) => _controller.push(credentials: credentials),
+    );
+    if (!started || !mounted) return;
     if (error != null) {
       _showSnack('推送失败：$error');
       return;
@@ -939,6 +945,65 @@ class _GitLocalRepositoryViewState extends State<GitLocalRepositoryView> {
     if (identity == null || !mounted) return null;
     _controller.setIdentity(identity);
     return identity;
+  }
+
+  /// Runs [operation] with the signed-in GitHub account when it fits the
+  /// remote, and otherwise with the credentials the user enters.
+  ///
+  /// `started` is false when the user cancelled the credential prompt.
+  Future<({bool started, String? error})> _runNetwork(
+    Future<String?> Function(GitCredentials? credentials) operation,
+  ) async {
+    const cancelled = (started: false, error: null);
+    final account = await _githubCredentials();
+    if (!mounted) return cancelled;
+    if (account != null) {
+      final error = await operation(account);
+      if (!mounted) return cancelled;
+      if (error == null ||
+          _controller.errorKind != GitOperationException.authKind) {
+        return (started: true, error: error);
+      }
+      _githubAccountRefused = true;
+      _showSnack('已登录的 GitHub 账号不能访问这个仓库，请填写令牌');
+    }
+    final prompt = await _networkCredentials();
+    if (prompt == null || !prompt.proceed || !mounted) return cancelled;
+    return (started: true, error: await operation(prompt.credentials));
+  }
+
+  /// Credentials of the signed-in GitHub account for a GitHub HTTPS origin.
+  ///
+  /// The token is read for each operation and never remembered here, because
+  /// GitHub replaces it when it expires. It is never offered to another host.
+  Future<GitCredentials?> _githubCredentials() async {
+    if (_controller.kind != GitBackendKind.native ||
+        _controller.credentials != null ||
+        _githubAccountRefused ||
+        !_originIsGitHubHttps) {
+      return null;
+    }
+    final github = context
+        .getInheritedWidgetOfExactType<GitHubScope>()
+        ?.notifier;
+    final credential = await github?.freshCloneCredential();
+    if (credential == null) return null;
+    return GitCredentials(
+      username: credential.username,
+      token: credential.token,
+    );
+  }
+
+  bool get _originIsGitHubHttps {
+    for (final remote in _controller.remotes) {
+      if (remote.name != 'origin') continue;
+      final uri = Uri.tryParse(remote.url.trim());
+      return uri != null &&
+          uri.scheme == 'https' &&
+          uri.port == 443 &&
+          GitHubProjectLinks.repositoryIdentity(remote.url) != null;
+    }
+    return false;
   }
 
   /// Native backends get an explicit, masked HTTPS credential prompt.
