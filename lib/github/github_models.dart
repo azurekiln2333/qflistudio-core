@@ -42,6 +42,10 @@ class GitHubRepository {
     this.description,
     this.defaultBranch,
     this.archived = false,
+    this.isFork = false,
+    this.parentHtmlUrl,
+    this.sizeKb,
+    this.pushedAt,
   });
 
   final int id;
@@ -57,6 +61,12 @@ class GitHubRepository {
   final String? description;
   final String? defaultBranch;
   final bool archived;
+  final bool isFork;
+
+  /// Fork source. GitHub returns it only for a single repository, not in lists.
+  final String? parentHtmlUrl;
+  final int? sizeKb;
+  final DateTime? pushedAt;
 }
 
 /// Safe device authorization information shown to the user.

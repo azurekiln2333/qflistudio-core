@@ -172,6 +172,119 @@ class GitHubApi {
     );
   }
 
+  /// Sends one authenticated request to a path on api.github.com.
+  ///
+  /// [segments] are joined and encoded here, so a repository name can never
+  /// change the origin or the path. The result is the decoded JSON body.
+  Future<Object?> requestJson(
+    String method,
+    List<String> segments, {
+    required String token,
+    Map<String, String>? query,
+    Map<String, Object?>? body,
+  }) async {
+    final abort = Completer<void>();
+    final request =
+        http.AbortableRequest(
+            method,
+            apiOrigin.replace(pathSegments: segments, queryParameters: query),
+            abortTrigger: abort.future,
+          )
+          ..followRedirects = false
+          ..headers.addAll(_headers(token: token));
+    if (body != null) {
+      request
+        ..headers['content-type'] = 'application/json'
+        ..body = jsonEncode(body);
+    }
+    final response = await _send(request, abort: abort);
+    try {
+      return jsonDecode(utf8.decode(response.bodyBytes));
+    } on FormatException {
+      throw const GitHubApiException('GitHub 返回了无效响应。');
+    }
+  }
+
+  /// Opens a log or an artifact.
+  ///
+  /// GitHub answers with a redirect to a signed address on a storage host. That
+  /// request is sent without the token, which belongs to api.github.com only.
+  Future<({Stream<List<int>> bytes, int? length})> openDownload(
+    List<String> segments, {
+    required String token,
+  }) async {
+    final abort = Completer<void>();
+    final redirect = await _send(
+      http.AbortableRequest(
+          'GET',
+          apiOrigin.replace(pathSegments: segments),
+          abortTrigger: abort.future,
+        )
+        ..followRedirects = false
+        ..headers.addAll(_headers(token: token)),
+      abort: abort,
+      allowRedirect: true,
+    );
+    final target = Uri.tryParse(redirect.headers['location'] ?? '');
+    if (target == null || target.scheme != 'https' || target.host.isEmpty) {
+      throw const GitHubApiException('GitHub 没有返回下载地址。');
+    }
+    if (_closed) throw const GitHubApiException('GitHub API 客户端已关闭。');
+    final http.StreamedResponse download;
+    try {
+      download = await _client
+          .send(http.Request('GET', target)..headers['User-Agent'] = _userAgent)
+          .timeout(requestTimeout);
+    } on Object {
+      throw const GitHubApiException('无法连接 GitHub，请检查网络后重试。');
+    }
+    if (download.statusCode != 200) {
+      unawaited(download.stream.listen(null).cancel());
+      throw _statusException(download.statusCode);
+    }
+    return (
+      bytes: download.stream
+          .timeout(requestTimeout)
+          .handleError(
+            (Object _) =>
+                throw const GitHubApiException('无法连接 GitHub，请检查网络后重试。'),
+          ),
+      length: download.contentLength,
+    );
+  }
+
+  /// Reads one repository, including its fork source.
+  Future<GitHubRepository> getRepository(
+    String fullName, {
+    required String token,
+  }) async {
+    final json = await requestJson('GET', [
+      'repos',
+      ...repositorySegments(fullName),
+    ], token: token);
+    return parseRepository(json);
+  }
+
+  /// Splits `owner/name` and rejects anything that is not exactly that.
+  static List<String> repositorySegments(String fullName) {
+    final parts = fullName.split('/');
+    if (parts.length != 2 ||
+        parts.any(
+          (part) =>
+              part == '.' ||
+              part == '..' ||
+              !RegExp(r'^[A-Za-z0-9_.-]+$').hasMatch(part),
+        )) {
+      throw const GitHubApiException('GitHub 仓库名称无效。');
+    }
+    return parts;
+  }
+
+  GitHubRepository parseRepository(Object? json) {
+    if (json is Map<String, dynamic>) return _repository(json);
+    throw const GitHubApiException('GitHub 仓库条目格式无效。');
+  }
+
   Future<http.Response> _get(Uri uri, String token) {
     final abort = Completer<void>();
     final request =
@@ -208,6 +321,7 @@ class GitHubApi {
     http.AbortableRequest request, {
     required Completer<void> abort,
     bool allowErrorStatus = false,
+    bool allowRedirect = false,
   }) async {
     if (_closed) throw const GitHubApiException('GitHub API 客户端已关闭。');
     final timer = Timer(requestTimeout, () {
@@ -219,6 +333,8 @@ class GitHubApi {
         streamed,
       ).timeout(requestTimeout);
       if (response.statusCode >= 300 && response.statusCode < 400) {
+        // The caller reads the address and drops the credentials itself.
+        if (allowRedirect) return response;
         // Never follow redirects on an authenticated request. In particular,
         // credentials must not be forwarded to a different host.
         throw const GitHubApiException('GitHub 返回了重定向，已停止认证请求。');
@@ -289,6 +405,15 @@ class GitHubApi {
           ? json['default_branch'] as String
           : null,
       archived: json['archived'] == true,
+      isFork: json['fork'] == true,
+      parentHtmlUrl: switch (json['parent']) {
+        {'html_url': final String url} => _cleanHtmlUrl(url),
+        _ => null,
+      },
+      sizeKb: json['size'] is num ? (json['size'] as num).toInt() : null,
+      pushedAt: json['pushed_at'] is String
+          ? DateTime.tryParse(json['pushed_at'] as String)
+          : null,
     );
   }
 
