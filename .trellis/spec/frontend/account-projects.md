@@ -29,8 +29,9 @@ or the state of a project on a device.
 - The same repository on two devices becomes one project.
 - Each account has its own store and file. Create a new store after an account
   change.
-- A binding holds a platform, an address and a repository number. It never
-  holds a token.
+- A binding holds a platform, an address and a repository number. `add` and
+  `update` remove a token from an address before anything is written. The
+  server refuses an address that still has one.
 - A name alone never joins two copies. A copy without a match stays visible as
   a project of its own.
 - Existing cloud projects and folders are inputs of the catalog. Nothing

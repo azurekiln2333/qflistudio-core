@@ -413,6 +413,39 @@ void main() {
     expect(phone.projects.map((entry) => entry.id), [kept]);
   });
 
+  test('a token in an address is never stored or uploaded', () async {
+    final backend = LocalMemoryBackend();
+    final phone = device(backend);
+    const secret = 'ghp_secret';
+    const content = AccountProjectContent(
+      name: 'app',
+      primary: AccountRemote(
+        provider: 'github',
+        url: 'https://me:$secret@github.com/me/app.git',
+      ),
+      mirrors: [
+        AccountRemote(
+          provider: 'git',
+          url: 'ssh://git:$secret@git.test:2222/me/app',
+        ),
+        AccountRemote(provider: 'gitee', url: 'git@gitee.com:me/app.git'),
+      ],
+      forkOf: 'https://$secret@github.com/up/app?token=$secret',
+    );
+    final id = await phone.add(content);
+    expect(backend.payload, isNot(contains(secret)));
+    await phone.update(id, content);
+    await phone.sync(server);
+    expect(backend.payload, isNot(contains(secret)));
+    final stored = server.rows[id]!.$1.content;
+    expect(stored.primary?.url, 'https://github.com/me/app.git');
+    expect(stored.mirrors.map((mirror) => mirror.url), [
+      'ssh://git@git.test:2222/me/app',
+      'git@gitee.com:me/app.git',
+    ]);
+    expect(stored.forkOf, 'https://github.com/up/app');
+  });
+
   test('an unreadable file starts from the server again', () async {
     final backend = LocalMemoryBackend('{"version":1,"entries":[{}]}');
     final phone = device(backend);

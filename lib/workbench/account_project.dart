@@ -18,6 +18,12 @@ class AccountRemote {
 
   RemoteIdentity? get identity => RemoteIdentity.parse(url);
 
+  AccountRemote withoutCredentials() => AccountRemote(
+    provider: provider,
+    url: remoteWithoutCredentials(url),
+    repoId: repoId,
+  );
+
   Map<String, Object?> toJson() => {
     'provider': provider,
     'url': url,
@@ -43,6 +49,20 @@ class AccountRemote {
 
   @override
   int get hashCode => Object.hash(provider, url, repoId);
+}
+
+/// Drops a password or token that was pasted as part of an address, and the
+/// query, which can hold one too. The user name of an SSH address stays.
+String remoteWithoutCredentials(String remote) {
+  final uri = remote.contains('://') ? Uri.tryParse(remote.trim()) : null;
+  if (uri == null || uri.host.isEmpty) return remote.trim();
+  return Uri(
+    scheme: uri.scheme,
+    userInfo: uri.scheme == 'ssh' ? uri.userInfo.split(':').first : '',
+    host: uri.host,
+    port: uri.hasPort ? uri.port : null,
+    path: uri.path,
+  ).toString();
 }
 
 /// The fields that people edit, and that a version number protects.
@@ -97,6 +117,18 @@ class AccountProjectContent {
       ),
     );
   }
+
+  AccountProjectContent withoutCredentials() => AccountProjectContent(
+    name: name,
+    primary: primary?.withoutCredentials(),
+    mirrors: [for (final mirror in mirrors) mirror.withoutCredentials()],
+    defaultBranch: defaultBranch,
+    forkOf: switch (forkOf) {
+      final fork? => remoteWithoutCredentials(fork),
+      null => null,
+    },
+    cloudProjectId: cloudProjectId,
+  );
 
   Map<String, Object?> toJson() => {
     'name': name,

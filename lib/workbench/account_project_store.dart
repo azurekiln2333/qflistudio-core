@@ -160,16 +160,18 @@ class AccountProjectStore extends ChangeNotifier {
   }
 
   /// Adds a project and returns its permanent ID.
-  Future<String> add(AccountProjectContent content) async {
+  Future<String> add(AccountProjectContent added) async {
     await load();
+    final content = added.withoutCredentials();
     final id = AccountProject.newId(_random);
     _entries[id] = AccountProjectEntry(id: id, content: content, pending: true);
     await _changed();
     return id;
   }
 
-  Future<void> update(String id, AccountProjectContent content) async {
+  Future<void> update(String id, AccountProjectContent changed) async {
     await load();
+    final content = changed.withoutCredentials();
     final entry = project(id);
     if (entry == null || entry.content == content) return;
     _entries[id] = AccountProjectEntry(
