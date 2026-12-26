@@ -55,6 +55,42 @@ void main() {
         await fixture.delete(recursive: true);
       });
 
+      test('tracking counts commits against the last fetch', () async {
+        expect((await backend.tracking()).unpushed, 0);
+        await write('a.txt', '1');
+        await commit('one');
+        final local = await backend.tracking();
+        expect((local.unpushed, local.behind, local.shallow), (1, null, false));
+
+        final remote = p.join(fixture.path, 'remote.git');
+        await git(['init', '--bare', '-b', 'main', remote]);
+        await git(['remote', 'add', 'origin', remote]);
+        await git(['push', '-u', 'origin', 'main']);
+        final pushed = await backend.tracking();
+        expect((pushed.unpushed, pushed.behind), (0, 0));
+
+        await write('a.txt', '2');
+        await commit('two');
+        await git(['push']);
+        await git(['reset', '--hard', 'HEAD~1']);
+        await write('b.txt', '3');
+        await commit('three');
+        final diverged = await backend.tracking();
+        expect((diverged.unpushed, diverged.behind), (1, 1));
+
+        final shallow = p.join(fixture.path, 'shallow');
+        await git([
+          'clone',
+          '--depth',
+          '1',
+          Uri.file(remote).toString(),
+          shallow,
+        ]);
+        final clone = CliGitBackend(shallow);
+        addTearDown(clone.dispose);
+        expect((await clone.tracking()).shallow, isTrue);
+      });
+
       test(
         'unborn stage/unstage is literal and commit uses only the index',
         () async {
