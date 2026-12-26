@@ -59,6 +59,7 @@ class GitPageController extends ChangeNotifier {
   final List<GitLogLine> _log = [];
   String? _busyLabel;
   String? _error;
+  String? _errorKind;
   bool _networkOperation = false;
   bool _disposed = false;
   bool _closed = false;
@@ -74,6 +75,9 @@ class GitPageController extends ChangeNotifier {
   bool get isBusy => _busyLabel != null;
   bool get isNetworkOperation => _networkOperation;
   String? get error => _error;
+
+  /// [GitOperationException.kind] of the last failed operation.
+  String? get errorKind => _errorKind;
   GitMergeResult? get lastMergeResult => _lastMergeResult;
 
   String get root => backend.root;
@@ -425,6 +429,7 @@ class GitPageController extends ChangeNotifier {
     _busyLabel = label;
     _networkOperation = network;
     _error = null;
+    _errorKind = null;
     _notify();
     return token;
   }
@@ -442,6 +447,7 @@ class GitPageController extends ChangeNotifier {
       await action();
       if (_stale(token)) return null;
     } on GitOperationException catch (error) {
+      if (!_stale(token)) _errorKind = error.kind;
       return _fail(token, _messageOf(error));
     } on Object catch (error) {
       return _fail(token, '操作失败：$error');

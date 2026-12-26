@@ -581,7 +581,11 @@ class NativeGitBackend implements GitBackend {
         }
         throw GitOperationException(
           _redact(error.message),
-          kind: error.isConflict ? 'conflict' : 'operation',
+          kind: error.isConflict
+              ? 'conflict'
+              : _isAuthFailure(error)
+              ? GitOperationException.authKind
+              : 'operation',
         );
       } on Object catch (error, stack) {
         Error.throwWithStackTrace(_unexpected(error), stack);
@@ -596,6 +600,17 @@ class NativeGitBackend implements GitBackend {
     );
     return result;
   }
+
+  /// True when the remote rejected the account rather than the request.
+  ///
+  /// libgit2 returns GIT_EAUTH once the server refuses the same credentials
+  /// twice. A host that knows the account but denies the repository answers
+  /// 403, or 404 for a private repository, which libgit2 reports as text.
+  static bool _isAuthFailure(plugin.GitException error) =>
+      error.code == _gitEAuth ||
+      RegExp(r'http status code: 40[134]\b').hasMatch(error.message);
+
+  static const int _gitEAuth = -16;
 
   Future<void> _waitPending() async {
     await Future.wait(

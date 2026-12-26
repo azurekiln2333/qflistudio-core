@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'github_models.dart';
+import 'github_token_session.dart';
 
 /// Minimal HTTP boundary for OAuth and GitHub REST.
 ///
@@ -71,9 +72,9 @@ class GitHubApi {
       allowErrorStatus: true,
     );
     final body = _decodeObject(response, allowOAuthError: true);
-    final token = body['access_token'];
-    if (token is String && token.isNotEmpty) {
-      return GitHubTokenPollResult.authorized(token);
+    final grant = _tokenGrant(body);
+    if (grant != null) {
+      return GitHubTokenPollResult.authorized(grant.accessToken, grant: grant);
     }
     final error = body['error'];
     return switch (error) {
@@ -83,6 +84,35 @@ class GitHubApi {
       'expired_token' => const GitHubTokenPollResult.expired(),
       _ => GitHubTokenPollResult.failed(_safeOAuthError(error)),
     };
+  }
+
+  /// Exchanges a device-flow refresh token for a new token pair.
+  ///
+  /// GitHub requires a client secret here only for web-flow tokens, so none is
+  /// sent. The refresh token is single use: after a success the old pair is
+  /// dead and the caller must store the returned one.
+  Future<GitHubTokenGrant> refreshUserToken({
+    required String clientId,
+    required String refreshToken,
+  }) async {
+    final response = await _postForm(
+      webOrigin.replace(path: '/login/oauth/access_token'),
+      <String, String>{
+        'client_id': clientId,
+        'grant_type': 'refresh_token',
+        'refresh_token': refreshToken,
+      },
+      oauth: true,
+      allowErrorStatus: true,
+    );
+    final body = _decodeObject(response, allowOAuthError: true);
+    final grant = _tokenGrant(body);
+    if (grant != null) return grant;
+    final error = body['error'];
+    if (error == 'bad_refresh_token' || error == 'expired_token') {
+      throw const GitHubApiException.signInRequired();
+    }
+    throw GitHubApiException(_safeOAuthError(error));
   }
 
   Future<GitHubAccount> getAuthenticatedUser(String token) async {
@@ -318,7 +348,7 @@ class GitHubApi {
   }
 
   GitHubApiException _statusException(int status) => switch (status) {
-    401 => GitHubApiException('GitHub 凭据无效或已撤销，请重新登录。', statusCode: status),
+    401 => const GitHubApiException.signInRequired(),
     403 => GitHubApiException('GitHub 拒绝了请求；请检查授权范围或稍后重试。', statusCode: status),
     404 => GitHubApiException('GitHub API 未找到请求的资源。', statusCode: status),
     429 => GitHubApiException('GitHub 请求过于频繁，请稍后重试。', statusCode: status),
@@ -343,6 +373,21 @@ class GitHubApi {
     }
     return value;
   }
+
+  GitHubTokenGrant? _tokenGrant(Map<String, dynamic> body) {
+    final access = body['access_token'];
+    if (access is! String || access.isEmpty) return null;
+    final refresh = body['refresh_token'];
+    return GitHubTokenGrant(
+      accessToken: access,
+      expiresIn: _lifetime(body['expires_in']),
+      refreshToken: refresh is String && refresh.isNotEmpty ? refresh : null,
+      refreshTokenExpiresIn: _lifetime(body['refresh_token_expires_in']),
+    );
+  }
+
+  Duration? _lifetime(Object? seconds) =>
+      seconds is num && seconds > 0 ? Duration(seconds: seconds.toInt()) : null;
 
   int _positiveInt(Object? value, {required int fallback}) =>
       value is num && value > 0 ? value.toInt() : fallback;
@@ -383,10 +428,17 @@ enum GitHubTokenPollStatus {
 
 @immutable
 class GitHubTokenPollResult {
-  const GitHubTokenPollResult._(this.status, {this.token, this.message});
+  const GitHubTokenPollResult._(
+    this.status, {
+    this.token,
+    this.grant,
+    this.message,
+  });
 
-  const GitHubTokenPollResult.authorized(String token)
-    : this._(GitHubTokenPollStatus.authorized, token: token);
+  const GitHubTokenPollResult.authorized(
+    String token, {
+    GitHubTokenGrant? grant,
+  }) : this._(GitHubTokenPollStatus.authorized, token: token, grant: grant);
 
   const GitHubTokenPollResult.pending() : this._(GitHubTokenPollStatus.pending);
 
@@ -402,6 +454,9 @@ class GitHubTokenPollResult {
 
   final GitHubTokenPollStatus status;
   final String? token;
+
+  /// Expiry and refresh token, when GitHub issued them with [token].
+  final GitHubTokenGrant? grant;
   final String? message;
 }
 
@@ -415,6 +470,10 @@ class GitHubRepositoryPage {
 
 class GitHubApiException implements Exception {
   const GitHubApiException(this.message, {this.statusCode});
+
+  /// The credential is dead and only a new sign-in helps.
+  const GitHubApiException.signInRequired()
+    : this('GitHub 凭据无效或已撤销，请重新登录。', statusCode: 401);
 
   final String message;
 

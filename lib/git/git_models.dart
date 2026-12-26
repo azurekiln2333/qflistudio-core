@@ -6,6 +6,10 @@ enum GitMergeResult { upToDate, fastForward, merged, conflicts }
 
 class GitOperationException implements Exception {
   const GitOperationException(this.message, {this.kind = 'operation'});
+
+  /// [kind] when the remote refused the credentials of a network operation.
+  static const String authKind = 'auth';
+
   final String message;
   final String kind;
 

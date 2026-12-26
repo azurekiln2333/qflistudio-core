@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfli_studio_core/git/git_backend.dart';
+import 'package:qfli_studio_core/github/github_auth_controller.dart';
+import 'package:qfli_studio_core/github/github_models.dart';
+import 'package:qfli_studio_core/github/github_scope.dart';
 import 'package:qfli_studio_core/models/project.dart';
 import 'package:qfli_studio_core/pages/git/git_local_view.dart';
 import 'package:qfli_studio_core/pages/git/git_worktree_guard.dart';
@@ -25,18 +28,20 @@ void main() {
     required GitBackend backend,
     GitWorktreeGuard? guard,
     GitWorktreeChanged? changed,
+    GitHubAuthController? github,
   }) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: GitLocalRepositoryView(
-            project: project(),
-            backend: backend,
-            beforeWorktreeChange: guard,
-            onWorktreeChanged: changed,
-          ),
+    final app = MaterialApp(
+      home: Scaffold(
+        body: GitLocalRepositoryView(
+          project: project(),
+          backend: backend,
+          beforeWorktreeChange: guard,
+          onWorktreeChanged: changed,
         ),
       ),
+    );
+    await tester.pumpWidget(
+      github == null ? app : GitHubScope(controller: github, child: app),
     );
     await tester.pumpAndSettle();
   }
@@ -188,10 +193,139 @@ void main() {
     );
     expect(button.onPressed, isNull);
   });
+
+  group('network credentials', () {
+    final dialog = find.byKey(const ValueKey('git-credentials-dialog'));
+
+    GitSnapshot snapshotFor(String url) => GitSnapshot(
+      isRepository: true,
+      branch: 'main',
+      oid: '0123456',
+      remotes: [GitRemoteInfo(name: 'origin', url: url)],
+    );
+
+    Future<void> push(WidgetTester tester) async {
+      final button = find.byKey(const ValueKey('git-push'));
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+    }
+
+    _SignedInGitHub signedIn() {
+      final github = _SignedInGitHub();
+      addTearDown(github.dispose);
+      return github;
+    }
+
+    testWidgets('push uses the signed-in account for a GitHub remote', (
+      tester,
+    ) async {
+      final backend = _FakeBackend(
+        value: snapshotFor('https://github.com/octocat/hello.git'),
+      );
+      await pumpView(tester, backend: backend, github: signedIn());
+
+      await push(tester);
+
+      expect(dialog, findsNothing);
+      expect(backend.pushes.single?.username, 'octocat');
+      expect(backend.pushes.single?.token, 'ci-only-token');
+    });
+
+    testWidgets('a refused account falls back to the token prompt', (
+      tester,
+    ) async {
+      final backend = _FakeBackend(
+        value: snapshotFor('https://github.com/other/private.git'),
+        pushError: const GitOperationException(
+          'unexpected http status code: 403',
+          kind: GitOperationException.authKind,
+        ),
+      );
+      await pumpView(tester, backend: backend, github: signedIn());
+
+      await push(tester);
+      expect(dialog, findsOneWidget);
+      backend.pushError = null;
+      await tester.enterText(
+        find.byKey(const ValueKey('git-credential-username')),
+        'ada',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('git-credential-token')),
+        'typed-token',
+      );
+      await tester.tap(find.byKey(const ValueKey('git-credential-use')));
+      await tester.pumpAndSettle();
+
+      expect(backend.pushes.map((sent) => sent?.token), [
+        'ci-only-token',
+        'typed-token',
+      ]);
+    });
+
+    testWidgets('a network failure does not ask for a token', (tester) async {
+      final backend = _FakeBackend(
+        value: snapshotFor('https://github.com/octocat/hello.git'),
+        pushError: const GitOperationException('failed to resolve address'),
+      );
+      await pumpView(tester, backend: backend, github: signedIn());
+
+      await push(tester);
+
+      expect(dialog, findsNothing);
+      expect(backend.pushes, hasLength(1));
+    });
+
+    testWidgets('the GitHub token is never offered to another remote', (
+      tester,
+    ) async {
+      for (final url in const [
+        'https://gitee.com/octocat/hello.git',
+        'http://github.com/octocat/hello.git',
+        'https://github.com:8443/octocat/hello.git',
+        'https://github.com.example.com/octocat/hello.git',
+      ]) {
+        final backend = _FakeBackend(value: snapshotFor(url));
+        await tester.pumpWidget(const SizedBox());
+        await pumpView(tester, backend: backend, github: signedIn());
+
+        await push(tester);
+
+        expect(dialog, findsOneWidget, reason: url);
+        expect(backend.pushes, isEmpty, reason: url);
+        await tester.tap(find.text('取消'));
+        await tester.pumpAndSettle();
+      }
+    });
+
+    testWidgets('a signed-out user still gets the token prompt', (
+      tester,
+    ) async {
+      final backend = _FakeBackend(
+        value: snapshotFor('https://github.com/octocat/hello.git'),
+      );
+      await pumpView(tester, backend: backend);
+
+      await push(tester);
+
+      expect(dialog, findsOneWidget);
+    });
+  });
+}
+
+class _SignedInGitHub extends GitHubAuthController {
+  @override
+  Future<GitHubCloneCredential?> freshCloneCredential() async =>
+      const GitHubCloneCredential(username: 'octocat', token: 'ci-only-token');
 }
 
 class _FakeBackend implements GitBackend {
-  _FakeBackend({this.value = _defaultSnapshot, this.onCheckout});
+  _FakeBackend({
+    this.value = _defaultSnapshot,
+    this.onCheckout,
+    this.pushError,
+  });
 
   static const GitSnapshot _defaultSnapshot = GitSnapshot(
     isRepository: true,
@@ -207,6 +341,8 @@ class _FakeBackend implements GitBackend {
   final GitSnapshot value;
   final void Function(String name)? onCheckout;
   int stageAllCalls = 0;
+  GitOperationException? pushError;
+  final List<GitCredentials?> pushes = [];
 
   @override
   String get root => '/ci/isolated/projects/Demo';
@@ -266,7 +402,11 @@ class _FakeBackend implements GitBackend {
   Future<void> push({
     String remote = 'origin',
     GitCredentials? credentials,
-  }) async {}
+  }) async {
+    pushes.add(credentials);
+    final failure = pushError;
+    if (failure != null) throw failure;
+  }
 
   @override
   Future<void> pullRebase() async {}

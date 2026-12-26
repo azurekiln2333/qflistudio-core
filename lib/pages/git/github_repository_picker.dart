@@ -84,8 +84,11 @@ class _GitHubRepositoryPickerState extends State<GitHubRepositoryPicker> {
     }
   }
 
-  void _cloneSelected() {
+  Future<void> _cloneSelected() async {
     if (_auth.status != GitHubAuthStatus.authenticated) return;
+    // Renew an expired token first, so no clone starts with a dead one.
+    await _auth.freshCloneCredential();
+    if (!mounted || _auth.status != GitHubAuthStatus.authenticated) return;
     // A's handoff validates the current authenticated selection. There is no
     // async gap between validating it and returning the operation-scoped values.
     final requests = <GitCloneRequest>[
