@@ -5,10 +5,10 @@ Update this file in the same pull request, so another agent can continue.
 
 | # | Repository | Branch | Content | State |
 | --- | --- | --- | --- | --- |
-| 1 | core | `feat/github-session-renewal` | Session renewal, push with the signed-in account | In review, core PR #13 |
-| 2 | core | `feat/host-interface` | `lib/host` and the GitHub adapter | In review, core PR #14, builds on item 1 |
+| 1 | core | `feat/github-session-renewal` | Session renewal, push with the signed-in account | Green, core PR #13 |
+| 2 | core | `feat/host-interface` | `lib/host` and the GitHub adapter | Green, core PR #14, builds on item 1 |
 | 3 | server | `feat/project-registry` | New tables and API for the account project list | Green, server PR #3 |
-| 4 | core | `feat/account-projects` | Project model, merge, state on this device, sync client | In review, builds on item 2 |
+| 4 | core | `feat/account-projects` | Project model, merge, state on this device, sync client | In review, core PR #15, builds on item 2 |
 | 5 | next | `chore/core-pin` | Move `CORE_REF` after the core merges | Waits for merges |
 
 ## Item 1 notes
