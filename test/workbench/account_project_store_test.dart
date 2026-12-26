@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -382,11 +381,8 @@ void main() {
     final phone = device();
     final computer = device();
     final id = await phone.add(const AccountProjectContent(name: 'app'));
-    Future<void> report(AccountDeviceState? state) => phone.sync(
-      server,
-      onThisDevice: {id: ?state},
-      deviceName: '我的手机',
-    );
+    Future<void> report(AccountDeviceState? state) =>
+        phone.sync(server, onThisDevice: {id: ?state}, deviceName: '我的手机');
     await report(AccountDeviceState.partial);
     await report(AccountDeviceState.complete);
     final writes = server.writes;
@@ -407,6 +403,8 @@ void main() {
     final kept = await phone.add(const AccountProjectContent(name: 'kept'));
     final lost = await phone.add(const AccountProjectContent(name: 'lost'));
     await phone.sync(server);
+    await phone.sync(server);
+    // Like a server that went back to an older backup.
     server.rows.remove(lost);
     server.seq = 0;
     await phone.sync(server);

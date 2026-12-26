@@ -73,7 +73,10 @@ void main() {
     final result = buildProjectCatalog(
       account: [_entry('app')],
       repositories: [_repository('7', 'me/app')],
-      projects: [_folder('app', cloudId: 'proj_1'), _folder('app')],
+      projects: [
+        _folder('app', cloudId: 'proj_1'),
+        _folder('app'),
+      ],
     );
     expect(result, hasLength(4));
     expect(result.map((project) => project.name), everyElement('app'));

@@ -126,9 +126,8 @@ class AccountProjectStore extends ChangeNotifier {
   }
 
   /// Edits and removals that the server does not know yet.
-  int get pendingCount => _entries.values
-      .where((entry) => entry.pending || entry.removed)
-      .length;
+  int get pendingCount =>
+      _entries.values.where((entry) => entry.pending || entry.removed).length;
 
   String _newDeviceId() => List.generate(
     16,
@@ -178,8 +177,7 @@ class AccountProjectStore extends ChangeNotifier {
       id: id,
       content: content,
       server: entry.server,
-      pending:
-          entry.conflicts.isNotEmpty || content != entry.server?.content,
+      pending: entry.conflicts.isNotEmpty || content != entry.server?.content,
       // An open question stays open. Edits to other fields go to both answers.
       mine: entry.mine?.withFieldsFrom(
         content,
@@ -327,8 +325,7 @@ class AccountProjectStore extends ChangeNotifier {
     }
     // Without a confirmed state, the server holds this device's first upload
     // whose answer was lost. Later edits here build on it.
-    final start =
-        base ?? entry.base ?? entry.server?.content ?? theirs.content;
+    final start = base ?? entry.base ?? entry.server?.content ?? theirs.content;
     final mine = entry.mine ?? entry.content;
     final (:content, :conflicts) = mergeAccountProject(
       base: start,
