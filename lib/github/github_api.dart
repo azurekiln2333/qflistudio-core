@@ -435,8 +435,10 @@ class GitHubTokenPollResult {
     this.message,
   });
 
-  const GitHubTokenPollResult.authorized(String token, {GitHubTokenGrant? grant})
-    : this._(GitHubTokenPollStatus.authorized, token: token, grant: grant);
+  const GitHubTokenPollResult.authorized(
+    String token, {
+    GitHubTokenGrant? grant,
+  }) : this._(GitHubTokenPollStatus.authorized, token: token, grant: grant);
 
   const GitHubTokenPollResult.pending() : this._(GitHubTokenPollStatus.pending);
 

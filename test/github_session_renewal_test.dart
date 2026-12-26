@@ -248,9 +248,7 @@ void main() {
 
   test('restore does not renew a token that is still valid', () async {
     final server = _GitHubServer();
-    final vault = _Vault(
-      _stored(server, validFor: const Duration(hours: 7)),
-    );
+    final vault = _Vault(_stored(server, validFor: const Duration(hours: 7)));
     final controller = controllerFor(server, vault);
 
     await controller.restore();
@@ -259,18 +257,21 @@ void main() {
     expect(server.renewals, 0);
   });
 
-  test('a refused renewal asks for a new sign-in and keeps the entry', () async {
-    final server = _GitHubServer()..refuseRenewal = true;
-    final vault = _Vault(_stored(server, validFor: Duration.zero));
-    final controller = controllerFor(server, vault);
+  test(
+    'a refused renewal asks for a new sign-in and keeps the entry',
+    () async {
+      final server = _GitHubServer()..refuseRenewal = true;
+      final vault = _Vault(_stored(server, validFor: Duration.zero));
+      final controller = controllerFor(server, vault);
 
-    await controller.restore();
+      await controller.restore();
 
-    expect(controller.status, GitHubAuthStatus.error);
-    expect(controller.errorStatusCode, 401);
-    expect(controller.hasConnection, isTrue);
-    expect(controller.errorMessage, isNot(contains('refresh-1')));
-  });
+      expect(controller.status, GitHubAuthStatus.error);
+      expect(controller.errorStatusCode, 401);
+      expect(controller.hasConnection, isTrue);
+      expect(controller.errorMessage, isNot(contains('refresh-1')));
+    },
+  );
 
   test('a build without a client id cannot renew and says so', () async {
     final server = _GitHubServer();
@@ -326,21 +327,24 @@ void main() {
     expect(GitHubTokenSession.decode(vault.value!).refreshToken, 'refresh-1');
   });
 
-  test('a renewal that ends after sign-out does not restore the token', () async {
-    final server = _GitHubServer()..renewalGate = Completer<void>();
-    final vault = _Vault();
-    final controller = await signedIn(server, vault);
-    now = _start.add(const Duration(hours: 9));
+  test(
+    'a renewal that ends after sign-out does not restore the token',
+    () async {
+      final server = _GitHubServer()..renewalGate = Completer<void>();
+      final vault = _Vault();
+      final controller = await signedIn(server, vault);
+      now = _start.add(const Duration(hours: 9));
 
-    final pending = controller.freshCloneCredential();
-    await server.renewalStarted.future;
-    await controller.disconnect();
-    server.renewalGate!.complete();
+      final pending = controller.freshCloneCredential();
+      await server.renewalStarted.future;
+      await controller.disconnect();
+      server.renewalGate!.complete();
 
-    expect(await pending, isNull);
-    expect(vault.value, isNull);
-    expect(controller.status, GitHubAuthStatus.signedOut);
-  });
+      expect(await pending, isNull);
+      expect(vault.value, isNull);
+      expect(controller.status, GitHubAuthStatus.signedOut);
+    },
+  );
 
   test('a renewal is stored even when another controller took over', () async {
     final server = _GitHubServer()..renewalGate = Completer<void>();

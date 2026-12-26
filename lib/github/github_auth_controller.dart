@@ -183,7 +183,8 @@ class GitHubAuthController extends ChangeNotifier {
       persist: false,
       generation: generation,
     );
-    if (renewable && !pair.session.expiresWithin(_clock(), tokenRenewalMargin)) {
+    if (renewable &&
+        !pair.session.expiresWithin(_clock(), tokenRenewalMargin)) {
       try {
         return await finish();
       } on GitHubApiException catch (error) {
