@@ -353,7 +353,8 @@ void main() {
             302,
             headers: const {'location': 'https://storage.test/zip'},
           );
-      server.routes['GET storage.test/zip'] = (_) => http.Response('bytes', 200);
+      server.routes['GET storage.test/zip'] = (_) =>
+          http.Response('bytes', 200);
       final file = (await host.files(_build)).single;
       expect(file.name, 'app-release');
       expect(file.expiresAt, DateTime.utc(2027));

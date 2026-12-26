@@ -233,9 +233,7 @@ class GitHubApi {
     final http.StreamedResponse download;
     try {
       download = await _client
-          .send(
-            http.Request('GET', target)..headers['User-Agent'] = _userAgent,
-          )
+          .send(http.Request('GET', target)..headers['User-Agent'] = _userAgent)
           .timeout(requestTimeout);
     } on Object {
       throw const GitHubApiException('无法连接 GitHub，请检查网络后重试。');

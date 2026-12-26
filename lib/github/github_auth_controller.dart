@@ -521,9 +521,7 @@ class GitHubAuthController extends ChangeNotifier {
   }
 
   /// Runs one request with a live token, renewing it once when GitHub says 401.
-  Future<T> withAccessToken<T>(
-    Future<T> Function(String token) request,
-  ) async {
+  Future<T> withAccessToken<T>(Future<T> Function(String token) request) async {
     await _renewIfExpiring();
     final token = _accessToken;
     if (token == null) {

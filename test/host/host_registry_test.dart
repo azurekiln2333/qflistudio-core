@@ -29,7 +29,10 @@ void main() {
     });
 
     test('keeps a web port and nested groups', () {
-      expect('${RemoteIdentity.parse('http://nas:3000/a/b/c')}', 'nas:3000/a/b/c');
+      expect(
+        '${RemoteIdentity.parse('http://nas:3000/a/b/c')}',
+        'nas:3000/a/b/c',
+      );
       expect('${RemoteIdentity.parse('http://nas:80/a/b')}', 'nas/a/b');
     });
 
