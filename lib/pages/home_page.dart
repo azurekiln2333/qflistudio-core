@@ -647,191 +647,200 @@ class _HomeTabState extends State<HomeTab>
       return _workbenchProjects(context);
     }
     final l10n = StudioLocalizations.of(context);
-    return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: _searchOpen
-            ? collapsedSearchToolbarHeight(context)
-            : null,
-        leading: _searchOpen
-            ? IconButton(
-                tooltip: l10n.exitSearch,
-                icon: const Icon(Icons.arrow_back),
-                onPressed: _closeSearch,
-              )
-            : null,
-        automaticallyImplyLeading: false,
-        centerTitle: false,
-        title: _searchOpen
-            ? _buildSearchField()
-            : Text(
-                widget.embedded
-                    ? l10n.allProjects
-                    : StudioProfile.current?.appTitle ?? 'QFLIStudioN',
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  color: Theme.of(context).colorScheme.primary,
+    // 搜索打开时系统返回先关搜索：拦截这次 pop 并清空输入，
+    // 回到与未打开搜索完全相同的返回行为；第二次返回才退出当前页。
+    return PopScope(
+      canPop: !_searchOpen,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        _closeSearch();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          toolbarHeight: _searchOpen
+              ? collapsedSearchToolbarHeight(context)
+              : null,
+          leading: _searchOpen
+              ? IconButton(
+                  tooltip: l10n.exitSearch,
+                  icon: const Icon(Icons.arrow_back),
+                  onPressed: _closeSearch,
+                )
+              : null,
+          automaticallyImplyLeading: false,
+          centerTitle: false,
+          title: _searchOpen
+              ? _buildSearchField()
+              : Text(
+                  widget.embedded
+                      ? l10n.allProjects
+                      : StudioProfile.current?.appTitle ?? 'QFLIStudioN',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
                 ),
-              ),
-        actions: _searchOpen
-            ? const [SizedBox(width: 8)]
-            : [
-                CollapsedSearchButton(
-                  tooltip: l10n.searchProjects,
-                  onPressed: _openSearch,
-                ),
-                PopupMenuButton<String>(
-                  tooltip: l10n.more,
-                  icon: const Icon(Icons.more_vert),
-                  onSelected: (value) {
-                    switch (value) {
-                      case 'add_existing':
-                        unawaited(_addExistingProject());
-                      case 'remove_missing':
-                        _removeMissingProjects(context);
-                      case 'import_project':
-                        unawaited(_importProjectArchive());
-                      case 'clone_repository':
-                        unawaited(_cloneRepository());
-                      case 'create_project':
-                        unawaited(_createFromCurrentScope(context));
-                    }
-                  },
-                  itemBuilder: (context) => [
-                    if (widget.embedded)
+          actions: _searchOpen
+              ? const [SizedBox(width: 8)]
+              : [
+                  CollapsedSearchButton(
+                    tooltip: l10n.searchProjects,
+                    onPressed: _openSearch,
+                  ),
+                  PopupMenuButton<String>(
+                    tooltip: l10n.more,
+                    icon: const Icon(Icons.more_vert),
+                    onSelected: (value) {
+                      switch (value) {
+                        case 'add_existing':
+                          unawaited(_addExistingProject());
+                        case 'remove_missing':
+                          _removeMissingProjects(context);
+                        case 'import_project':
+                          unawaited(_importProjectArchive());
+                        case 'clone_repository':
+                          unawaited(_cloneRepository());
+                        case 'create_project':
+                          unawaited(_createFromCurrentScope(context));
+                      }
+                    },
+                    itemBuilder: (context) => [
+                      if (widget.embedded)
+                        PopupMenuItem(
+                          value: 'create_project',
+                          child: Text(l10n.createProject),
+                        ),
                       PopupMenuItem(
-                        value: 'create_project',
-                        child: Text(l10n.createProject),
-                      ),
-                    PopupMenuItem(
-                      value: 'import_project',
-                      enabled: _archiveBusyLabel == null,
-                      child: const Row(
-                        children: [
-                          Icon(Icons.unarchive_outlined, size: 20),
-                          SizedBox(width: 12),
-                          Text('导入项目（.qsz）'),
-                        ],
-                      ),
-                    ),
-                    if (StudioProfile.current?.offlineOnly != true)
-                      PopupMenuItem(
-                        value: 'clone_repository',
+                        value: 'import_project',
                         enabled: _archiveBusyLabel == null,
                         child: const Row(
                           children: [
-                            Icon(Icons.cloud_download_outlined, size: 20),
+                            Icon(Icons.unarchive_outlined, size: 20),
                             SizedBox(width: 12),
-                            Flexible(child: Text('克隆 Git 仓库')),
+                            Text('导入项目（.qsz）'),
                           ],
                         ),
                       ),
-                    if (AppPaths.isDesktop)
+                      if (StudioProfile.current?.offlineOnly != true)
+                        PopupMenuItem(
+                          value: 'clone_repository',
+                          enabled: _archiveBusyLabel == null,
+                          child: const Row(
+                            children: [
+                              Icon(Icons.cloud_download_outlined, size: 20),
+                              SizedBox(width: 12),
+                              Flexible(child: Text('克隆 Git 仓库')),
+                            ],
+                          ),
+                        ),
+                      if (AppPaths.isDesktop)
+                        PopupMenuItem(
+                          value: 'add_existing',
+                          child: Row(
+                            children: [
+                              Icon(Icons.folder_open_outlined, size: 20),
+                              SizedBox(width: 12),
+                              // 窄视口（以及系统字体放大）下菜单文字会超宽，
+                              // 用 Flexible 包住让它们换行，而不是溢出报错。
+                              Flexible(child: Text(l10n.addExistingProject)),
+                            ],
+                          ),
+                        ),
                       PopupMenuItem(
-                        value: 'add_existing',
+                        value: 'remove_missing',
                         child: Row(
                           children: [
-                            Icon(Icons.folder_open_outlined, size: 20),
+                            Icon(Icons.folder_delete_outlined, size: 20),
                             SizedBox(width: 12),
-                            // 窄视口（以及系统字体放大）下菜单文字会超宽，
-                            // 用 Flexible 包住让它们换行，而不是溢出报错。
-                            Flexible(child: Text(l10n.addExistingProject)),
+                            Flexible(child: Text(l10n.removeMissingProjects)),
                           ],
-                        ),
-                      ),
-                    PopupMenuItem(
-                      value: 'remove_missing',
-                      child: Row(
-                        children: [
-                          Icon(Icons.folder_delete_outlined, size: 20),
-                          SizedBox(width: 12),
-                          Flexible(child: Text(l10n.removeMissingProjects)),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(width: 8),
-              ],
-      ),
-      floatingActionButton: _searchOpen || widget.embedded
-          ? null
-          : FloatingActionButton.extended(
-              onPressed: () => _createFromCurrentScope(context),
-              icon: const Icon(Icons.create_new_folder_outlined),
-              label: Text(l10n.createProject),
-            ),
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final taskPanelHeight = (constraints.maxHeight * 0.35)
-              .clamp(0.0, HomeGitCloneTasks.defaultMaxHeight)
-              .toDouble();
-          return Column(
-            children: [
-              if (_archiveBusyLabel != null)
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
-                  ),
-                  child: Row(
-                    children: [
-                      const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          _archiveBusyLabel!,
-                          key: const ValueKey('project-archive-progress'),
                         ),
                       ),
                     ],
                   ),
-                ),
-              HomeGitCloneTasks(
-                maxHeight: taskPanelHeight,
-                tasks: [
-                  for (final task in _cloneTasks.values)
-                    HomeGitCloneTask(
-                      id: task.id,
-                      name: task.name,
-                      progress: task.progress,
-                      cancelling: task.cancelling,
-                      onCancel: () => _cancelClone(task.id),
-                    ),
+                  const SizedBox(width: 8),
                 ],
+        ),
+        floatingActionButton: _searchOpen || widget.embedded
+            ? null
+            : FloatingActionButton.extended(
+                onPressed: () => _createFromCurrentScope(context),
+                icon: const Icon(Icons.create_new_folder_outlined),
+                label: Text(l10n.createProject),
               ),
-              Expanded(
-                child: ListenableBuilder(
-                  listenable: widget.store,
-                  builder: (context, _) {
-                    if (_searchOpen) {
-                      return _buildProjectList(
-                        context,
-                        scope: ProjectScope.all,
-                        keyword: _query,
-                      );
-                    }
-                    return Column(
+        body: LayoutBuilder(
+          builder: (context, constraints) {
+            final taskPanelHeight = (constraints.maxHeight * 0.35)
+                .clamp(0.0, HomeGitCloneTasks.defaultMaxHeight)
+                .toDouble();
+            return Column(
+              children: [
+                if (_archiveBusyLabel != null)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                    child: Row(
                       children: [
-                        _buildScopeTabBar(context, l10n),
+                        const SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                        const SizedBox(width: 12),
                         Expanded(
-                          child: TabBarView(
-                            controller: _projectTabs,
-                            children: [
-                              for (final scope in _orderedScopes)
-                                _buildScopePage(context, scope),
-                            ],
+                          child: Text(
+                            _archiveBusyLabel!,
+                            key: const ValueKey('project-archive-progress'),
                           ),
                         ),
                       ],
-                    );
-                  },
+                    ),
+                  ),
+                HomeGitCloneTasks(
+                  maxHeight: taskPanelHeight,
+                  tasks: [
+                    for (final task in _cloneTasks.values)
+                      HomeGitCloneTask(
+                        id: task.id,
+                        name: task.name,
+                        progress: task.progress,
+                        cancelling: task.cancelling,
+                        onCancel: () => _cancelClone(task.id),
+                      ),
+                  ],
                 ),
-              ),
-            ],
-          );
-        },
+                Expanded(
+                  child: ListenableBuilder(
+                    listenable: widget.store,
+                    builder: (context, _) {
+                      if (_searchOpen) {
+                        return _buildProjectList(
+                          context,
+                          scope: ProjectScope.all,
+                          keyword: _query,
+                        );
+                      }
+                      return Column(
+                        children: [
+                          _buildScopeTabBar(context, l10n),
+                          Expanded(
+                            child: TabBarView(
+                              controller: _projectTabs,
+                              children: [
+                                for (final scope in _orderedScopes)
+                                  _buildScopePage(context, scope),
+                              ],
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
