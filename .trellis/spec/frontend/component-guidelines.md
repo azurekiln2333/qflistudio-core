@@ -38,9 +38,19 @@ Questions to answer:
 
 ## Styling Patterns
 
-<!-- How styles are applied (CSS modules, styled-components, Tailwind, etc.) -->
+Use `AppTheme.light` and `AppTheme.dark`. Read `qfliTokens(context)` for
+status text, surfaces and avatar hues. Use `QfliTokens.radiusAll`,
+`shape` or `shapeTop` for corners and `QfliMotion` for timings.
 
-(To be filled by the team)
+Use one `QfliGlassEnabledBuilder` per group. Pass its result to
+`QfliGlass.enabled`. Group non-overlapping bars under a `BackdropGroup`.
+Disable both bars while an overlay is open. Keep lists and cards opaque.
+
+The hosted suite scans all Dart files under `lib/`. The source test lists
+existing style uses from 31aefb8 outside the theme. Retire the corresponding
+entries as each screen migrates. Keep new files free of exceptions.
+The hosted screenshot job renders both palettes at 100% and 200% and runs
+the grouped-filter probe on the pinned OHOS SDK.
 
 ---
 

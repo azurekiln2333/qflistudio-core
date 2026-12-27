@@ -1,13 +1,32 @@
 import 'package:flutter/material.dart';
 
 import '../layout/app_form_factor.dart';
+import '../theme/qfli_tokens.dart';
 
 /// Workbench presentation can evolve without changing the phone theme.
 abstract final class WorkbenchTheme {
   static ThemeData from(ThemeData base, {required AppFormFactor formFactor}) {
     final desktop = formFactor == AppFormFactor.desktop;
-    final scheme = base.colorScheme;
+    // Preserve a consumer's own palette when it supplies a plain ThemeData.
+    final mint = base.extension<QfliTokens>() != null;
+    final tokens = base.brightness == Brightness.light
+        ? const QfliTokens.lightDesktop()
+        : const QfliTokens.darkDesktop();
+    final scheme = mint
+        ? base.colorScheme.copyWith(
+            surface: tokens.bgDesktop,
+            surfaceContainerLow: tokens.card,
+            surfaceContainer: tokens.sunk,
+            onSurfaceVariant: tokens.mute,
+          )
+        : base.colorScheme;
     return base.copyWith(
+      colorScheme: scheme,
+      extensions: [
+        ...base.extensions.values.where((e) => e is! QfliTokens),
+        if (mint) tokens,
+      ],
+      cardTheme: base.cardTheme.copyWith(color: scheme.surfaceContainerLow),
       visualDensity: desktop ? VisualDensity.compact : VisualDensity.standard,
       materialTapTargetSize: desktop
           ? MaterialTapTargetSize.shrinkWrap
@@ -20,8 +39,8 @@ abstract final class WorkbenchTheme {
       ),
       navigationRailTheme: base.navigationRailTheme.copyWith(
         backgroundColor: scheme.surfaceContainerLow,
-        indicatorColor: scheme.secondaryContainer,
-        indicatorShape: const StadiumBorder(),
+        indicatorColor: mint ? tokens.indicator : scheme.secondaryContainer,
+        indicatorShape: QfliTokens.shape,
         minWidth: 80,
         minExtendedWidth: 80,
         labelType: NavigationRailLabelType.all,
@@ -69,22 +88,20 @@ abstract final class WorkbenchTheme {
           padding: const WidgetStatePropertyAll(
             EdgeInsets.symmetric(vertical: 4),
           ),
-          shape: WidgetStatePropertyAll(
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          ),
+          shape: const WidgetStatePropertyAll(QfliTokens.shape),
         ),
       ),
       popupMenuTheme: base.popupMenuTheme.copyWith(
         color: scheme.surfaceContainer,
         surfaceTintColor: Colors.transparent,
         menuPadding: const EdgeInsets.symmetric(vertical: 4),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: QfliTokens.shape,
       ),
       tooltipTheme: base.tooltipTheme.copyWith(
         waitDuration: const Duration(milliseconds: 500),
         decoration: BoxDecoration(
           color: scheme.inverseSurface,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: QfliTokens.radiusAll,
         ),
         textStyle: base.textTheme.bodySmall?.copyWith(
           color: scheme.onInverseSurface,

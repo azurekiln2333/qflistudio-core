@@ -518,6 +518,26 @@ jobs:
         env:
           TEST_LOG: ${{ runner.temp }}/workbench-screenshots.json
         run: *report-failed-tests
+      - name: Render grouped backdrops on the pinned OHOS SDK
+        run: |
+          flutter test --no-pub test/theme/backdrop_group_probe_test.dart --reporter expanded
+          echo "Grouped backdrops rendered on $FLUTTER_OHOS_TAG ($FLUTTER_OHOS_REVISION)." >> "$GITHUB_STEP_SUMMARY"
+      - name: Capture theme screenshots
+        id: theme-shots
+        env:
+          QFLI_SCREENSHOTS: '1'
+        run: |
+          set -euo pipefail
+          flutter test --no-pub test/screenshots/theme_shots_test.dart --reporter json 2>&1 | tee "$RUNNER_TEMP/theme-shots.json"
+          for png in build/screenshots/theme-{light,dark}-{100,200}.png; do
+            test -s "$png"
+            echo "Verified $png"
+          done
+      - name: Report failed theme screenshot tests
+        if: ${{ !cancelled() && steps.theme-shots.outcome == 'failure' }}
+        env:
+          TEST_LOG: ${{ runner.temp }}/theme-shots.json
+        run: *report-failed-tests
       - name: Capture conversation timeline before and after screenshots
         id: timeline
         working-directory: qfli_studio_core
@@ -587,6 +607,7 @@ jobs:
           path: |
             qfli_studio_core/build/screenshots/*.png
             ${{ runner.temp }}/workbench-screenshots.json
+            ${{ runner.temp }}/theme-shots.json
           if-no-files-found: warn
       - name: Upload paired conversation timeline screenshots
         id: timeline-artifact
