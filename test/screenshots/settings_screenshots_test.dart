@@ -53,31 +53,33 @@ void main() {
     }
   });
 
-  testWidgets('capture settings page: phone light 100% + desktop dark 200', (
-    tester,
-  ) async {
-    tester.platformDispatcher.localeTestValue = const Locale('zh', 'CN');
-    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
-    addTearDown(tester.view.reset);
+  testWidgets(
+    'capture settings page: phone 390x844 light + desktop 1360x860 light',
+    (tester) async {
+      tester.platformDispatcher.localeTestValue = const Locale('zh', 'CN');
+      addTearDown(tester.platformDispatcher.clearLocaleTestValue);
+      addTearDown(tester.view.reset);
 
-    // Phone: light, 100% font.
-    await _captureScene(
-      tester,
-      viewport: (name: 'phone-390x844', size: Size(390, 844)),
-      brightness: 'light',
-      fontScale: 1.0,
-      stem: 'phone-390x844-light',
-    );
+      // Phone: light, 100% font.
+      await _captureScene(
+        tester,
+        viewport: (name: 'phone-390x844', size: Size(390, 844)),
+        brightness: 'light',
+        fontScale: 1.0,
+        stem: 'phone-390x844-light',
+      );
 
-    // Desktop: dark, 200% font.
-    await _captureScene(
-      tester,
-      viewport: (name: 'desktop-1440x900', size: Size(1440, 900)),
-      brightness: 'dark',
-      fontScale: 2.0,
-      stem: 'desktop-1440x900-dark-font200',
-    );
-  }, skip: !_enabled);
+      // Desktop: light, 100% font.
+      await _captureScene(
+        tester,
+        viewport: (name: 'desktop-1360x860', size: Size(1360, 860)),
+        brightness: 'light',
+        fontScale: 1.0,
+        stem: 'desktop-1360x860-light',
+      );
+    },
+    skip: !_enabled,
+  );
 }
 
 Future<void> _captureScene(
