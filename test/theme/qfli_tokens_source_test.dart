@@ -46,7 +46,6 @@ const _legacy = {
   'remote_control/widgets/session_card': '16 12 6',
   'remote_control/widgets/tool_format': '10',
   'shell/ui_zoom': '8',
-  'shell/workbench_explorer': '6 6 6',
   'terminal/theme/app_theme': '12 10 12 28 16 8 3',
   'terminal/widgets/key_cap': 'flat?0:(dense?8:9',
   'terminal/widgets/shortcut_bar': 'LinearGradient 10',
