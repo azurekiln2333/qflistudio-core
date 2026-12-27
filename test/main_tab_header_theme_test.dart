@@ -12,6 +12,7 @@ import 'package:qfli_studio_core/store/auth_store.dart';
 import 'package:qfli_studio_core/store/project_store.dart';
 import 'package:qfli_studio_core/store/settings_store.dart';
 import 'package:qfli_studio_core/theme/app_theme.dart';
+import 'package:qfli_studio_core/theme/qfli_tokens.dart';
 
 import 'support/content_catalog_fixture.dart';
 
@@ -51,6 +52,31 @@ void main() {
       text.style?.fontSize,
       theme.textTheme.titleLarge?.fontSize,
       reason: '$label title must be sized like titleLarge',
+    );
+  }
+
+  /// Profile tab follows the phone top-bar spec: running text colour,
+  /// 22/28 w600.
+  void expectProfileTitle(WidgetTester tester, String label) {
+    final text = tester.widget<Text>(
+      find.descendant(of: find.byType(AppBar), matching: find.text(label)),
+    );
+    final context = tester.element(find.byType(AppBar));
+    final tokens = Theme.of(context).extension<QfliTokens>()!;
+    expect(
+      text.style?.color,
+      tokens.runningText,
+      reason: '$label title must use QfliTokens.runningText',
+    );
+    expect(
+      text.style?.fontSize,
+      22,
+      reason: '$label title must be 22pt per the phone top-bar spec',
+    );
+    expect(
+      text.style?.fontWeight,
+      FontWeight.w600,
+      reason: '$label title must be w600 per the phone top-bar spec',
     );
   }
 
@@ -137,7 +163,7 @@ void main() {
       tester,
       ProfileTab(auth: auth, settings: settings, store: projects),
     );
-    expectPrimaryTitle(tester, '我的');
+    expectProfileTitle(tester, '我的');
     expect(tester.takeException(), isNull);
   });
 }
