@@ -575,8 +575,10 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('previous-field')));
         await tester.pump();
         expect(host.previousFocus.hasFocus, isTrue);
-        // Open the command bar: focus moves into it.
+        // Open the command bar: focus moves into it once the focus request
+        // settles.
         host.open();
+        await tester.pump();
         await tester.pump();
         expect(host.previousFocus.hasFocus, isFalse);
         // Close with Escape: focus returns to the outer field once the
