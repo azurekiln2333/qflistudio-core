@@ -35,7 +35,6 @@ const _legacy = {
   'pages/local_stats_audit_pages': '8 4 3 2',
   'pages/offline_tool_pages': '10',
   'pages/profile_page': '8 2',
-  'pages/settings_page': '28',
   'remote_control/pages/herdr_screen': '16 12 12 12 12',
   'remote_control/pages/home_screen': '12',
   'remote_control/pages/pair_screen': '18 14 14 14 10 12 16 10',
