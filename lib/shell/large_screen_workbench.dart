@@ -441,8 +441,10 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
                                 constraints.maxWidth,
                               );
                               final availableSidebarWidth =
-                                  (constraints.maxWidth - railWidth)
-                                      .clamp(0.0, double.infinity);
+                                  (constraints.maxWidth - railWidth).clamp(
+                                    0.0,
+                                    double.infinity,
+                                  );
                               final dividerWidth =
                                   LargeScreenScope.isDesktop(context)
                                   ? WorkbenchSidebarDivider.desktopHitWidth
@@ -567,8 +569,10 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
                                               visible: true,
                                               onClose: _closeCommandBar,
                                               projects: widget.store.projects
-                                                  .where((project) =>
-                                                      !project.isCloud)
+                                                  .where(
+                                                    (project) =>
+                                                        !project.isCloud,
+                                                  )
                                                   .toList(),
                                               onOpenProject: (project) {
                                                 widget.editors.open(

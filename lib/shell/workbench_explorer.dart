@@ -491,11 +491,7 @@ String workbenchPresenceLabel(
     case LocalCopyPhase.notDownloaded:
       return pick('Not downloaded', '沒下載', '没下载');
     case LocalCopyPhase.failed:
-      return pick(
-        'Download failed, resume it',
-        '沒下完，接著下',
-        '没下完，接着下',
-      );
+      return pick('Download failed, resume it', '沒下完，接著下', '没下完，接着下');
     case LocalCopyPhase.partial:
       return pick('Recent history only', '只有近期歷史', '只有近期历史');
     case LocalCopyPhase.complete:
@@ -643,10 +639,7 @@ class WorkbenchProjectRow extends StatelessWidget {
                               Padding(
                                 padding: const EdgeInsets.only(right: 8),
                                 child: Text(
-                                  formatWorkbenchTime(
-                                    project.lastOpenedAt,
-                                    l,
-                                  ),
+                                  formatWorkbenchTime(project.lastOpenedAt, l),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: theme.textTheme.labelSmall?.copyWith(
@@ -919,9 +912,7 @@ class _WorkbenchWorkspaceTableState extends State<WorkbenchWorkspaceTable> {
             height: 30,
             padding: const EdgeInsets.symmetric(horizontal: 10),
             decoration: BoxDecoration(
-              border: Border(
-                bottom: BorderSide(color: scheme.outlineVariant),
-              ),
+              border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
             ),
             child: Row(
               children: [
@@ -1069,8 +1060,7 @@ class _WorkbenchWorkspaceTableState extends State<WorkbenchWorkspaceTable> {
                                     Icons.more_horiz,
                                     color: scheme.onSurfaceVariant,
                                   ),
-                                  onPressed: () =>
-                                      widget.onMenu!(workspace),
+                                  onPressed: () => widget.onMenu!(workspace),
                                 ),
                               ),
                           ],

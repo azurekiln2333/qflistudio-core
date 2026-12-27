@@ -75,6 +75,7 @@ class SideStack extends StatelessWidget {
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: Text(
+                      key: const ValueKey('side-stack-title'),
                       l.isEnglish ? 'Progress' : '进度',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,

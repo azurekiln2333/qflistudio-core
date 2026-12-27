@@ -226,7 +226,10 @@ class _CommandBarState extends State<CommandBar> {
               return Container(
                 key: CommandBar.barKey,
                 width: width,
-                constraints: BoxConstraints(maxWidth: 520, maxHeight: maxHeight),
+                constraints: BoxConstraints(
+                  maxWidth: 520,
+                  maxHeight: maxHeight,
+                ),
                 decoration: BoxDecoration(
                   color: scheme.surfaceContainerHigh,
                   borderRadius: QfliTokens.radiusAll,
@@ -252,7 +255,8 @@ class _CommandBarState extends State<CommandBar> {
                         if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
                           if (entries.isNotEmpty) {
                             setState(() {
-                              _highlighted = (_highlighted + 1) % entries.length;
+                              _highlighted =
+                                  (_highlighted + 1) % entries.length;
                             });
                           }
                           return KeyEventResult.handled;
@@ -365,8 +369,8 @@ class _CommandBarState extends State<CommandBar> {
                                                   .textTheme
                                                   .bodySmall
                                                   ?.copyWith(
-                                                    color: scheme
-                                                        .onSurfaceVariant,
+                                                    color:
+                                                        scheme.onSurfaceVariant,
                                                   ),
                                             ),
                                           ],
@@ -399,8 +403,7 @@ class _CommandBarState extends State<CommandBar> {
                                               .textTheme
                                               .labelSmall
                                               ?.copyWith(
-                                                color:
-                                                    scheme.onSurfaceVariant,
+                                                color: scheme.onSurfaceVariant,
                                               ),
                                         ),
                                     ],

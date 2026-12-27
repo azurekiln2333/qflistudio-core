@@ -500,8 +500,8 @@ void main() {
           final railWidth = width < 720
               ? 0.0
               : width < 1100
-                  ? WorkbenchActivityRail.collapsedWidth
-                  : WorkbenchActivityRail.expandedWidth;
+              ? WorkbenchActivityRail.collapsedWidth
+              : WorkbenchActivityRail.expandedWidth;
           final centerLeft =
               railWidth +
               (!fixture.layout.compact && sidebarVisible

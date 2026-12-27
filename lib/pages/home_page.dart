@@ -1346,14 +1346,16 @@ class _HomeTabState extends State<HomeTab>
                     projects: projects,
                     currentId: current?.id,
                     openedIds: {
-                      for (final session in opened ?? const []) session.project.id,
+                      for (final session in opened ?? const [])
+                        session.project.id,
                     },
                     onOpen: (project) =>
                         unawaited(_openProject(context, project)),
                     onDetails: (project) =>
                         unawaited(_openWorkbenchDetails(context, project)),
                     statuses: _localCopies!.statuses,
-                    narrow: MediaQuery.sizeOf(context).width <
+                    narrow:
+                        MediaQuery.sizeOf(context).width <
                         Breakpoints.sidebarPersistent,
                     menuBuilder: (project) => [
                       MenuItemButton(
@@ -1373,9 +1375,7 @@ class _HomeTabState extends State<HomeTab>
                             FileService.revealInFileManager(project.path),
                           ),
                           child: Text(
-                            l.isEnglish
-                                ? 'Show in file manager'
-                                : '在资源管理器中显示',
+                            l.isEnglish ? 'Show in file manager' : '在资源管理器中显示',
                           ),
                         ),
                       if (!project.isCloud)
@@ -1415,8 +1415,7 @@ class _HomeTabState extends State<HomeTab>
                                     !_deletingCloudProjects.contains(
                                       project.id,
                                     ))
-                            ? () =>
-                                  unawaited(_deleteProject(context, project))
+                            ? () => unawaited(_deleteProject(context, project))
                             : null,
                         child: Text(l.isEnglish ? 'Delete' : '删除'),
                       ),

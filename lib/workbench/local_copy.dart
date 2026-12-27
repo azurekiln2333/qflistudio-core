@@ -226,16 +226,19 @@ class LocalCopyResolver extends ChangeNotifier {
     _rebuildCloudStatuses();
     if (locals.isEmpty || _inspectedRevision == revision) return;
     final captured = revision;
-    _inspector.inspectAll(locals).then((result) {
-      if (_inspectedRevision != captured) return;
-      _inspectedRevision = captured;
-      final next = Map<String, LocalCopyStatus>.of(_statuses)
-        ..addAll(result);
-      _statuses = next;
-      notifyListeners();
-    }).onError<Object>((_, _) {
-      // Keep the previous map. A refresh or account change reads again.
-    });
+    _inspector
+        .inspectAll(locals)
+        .then((result) {
+          if (_inspectedRevision != captured) return;
+          _inspectedRevision = captured;
+          final next = Map<String, LocalCopyStatus>.of(_statuses)
+            ..addAll(result);
+          _statuses = next;
+          notifyListeners();
+        })
+        .onError<Object>((_, _) {
+          // Keep the previous map. A refresh or account change reads again.
+        });
   }
 
   void _rebuildCloudStatuses() {
@@ -245,9 +248,7 @@ class LocalCopyResolver extends ChangeNotifier {
     final next = Map<String, LocalCopyStatus>.of(_statuses);
     for (final project in projects) {
       if (!project.isCloud) continue;
-      final status = LocalCopyInspector.fromCloudCache(
-        actions.status(project),
-      );
+      final status = LocalCopyInspector.fromCloudCache(actions.status(project));
       if (next[project.id] != status) {
         next[project.id] = status;
         changed = true;

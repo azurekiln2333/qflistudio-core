@@ -120,9 +120,7 @@ void main() {
     test('phases follow the design wording', () {
       expect(label(LocalCopyStatus.notDownloaded), 'Not downloaded');
       expect(
-        label(
-          const LocalCopyStatus(phase: LocalCopyPhase.downloading),
-        ),
+        label(const LocalCopyStatus(phase: LocalCopyPhase.downloading)),
         'Downloading',
       );
       expect(
@@ -155,36 +153,38 @@ void main() {
   });
 
   group('project row as a real desktop row', () {
-    testWidgets('shows status, language and last-opened instead of only a name',
-        (tester) async {
-      final project = projectOf(
-        'Alpha',
-        favorite: true,
-        language: 'Dart',
-        lastOpened: DateTime(2026, 12, 26, 14, 20),
-      );
-      await tester.pumpWidget(
-        wrap(
-          SizedBox(
-            width: 520,
-            child: WorkbenchProjectRow(
-              project: project,
-              current: false,
-              opened: false,
-              onOpen: () {},
-              menuItems: const [],
-              showStatus: true,
+    testWidgets(
+      'shows status, language and last-opened instead of only a name',
+      (tester) async {
+        final project = projectOf(
+          'Alpha',
+          favorite: true,
+          language: 'Dart',
+          lastOpened: DateTime(2026, 12, 26, 14, 20),
+        );
+        await tester.pumpWidget(
+          wrap(
+            SizedBox(
+              width: 520,
+              child: WorkbenchProjectRow(
+                project: project,
+                current: false,
+                opened: false,
+                onOpen: () {},
+                menuItems: const [],
+                showStatus: true,
+              ),
             ),
           ),
-        ),
-      );
-      expect(find.text('Alpha'), findsOneWidget);
-      // Real, non-fake secondary data: favourite marker, language and time.
-      expect(find.byIcon(Icons.star), findsOneWidget);
-      expect(find.text('Dart'), findsOneWidget);
-      expect(find.textContaining('2026'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
+        );
+        expect(find.text('Alpha'), findsOneWidget);
+        // Real, non-fake secondary data: favourite marker, language and time.
+        expect(find.byIcon(Icons.star), findsOneWidget);
+        expect(find.text('Dart'), findsOneWidget);
+        expect(find.textContaining('2026'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     testWidgets('keeps compact desktop height and presence wording from real '
         'LocalCopyStatus', (tester) async {
@@ -232,8 +232,9 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('presence column stays blank until the inspector reports',
-        (tester) async {
+    testWidgets('presence column stays blank until the inspector reports', (
+      tester,
+    ) async {
       final local = projectOf('Local');
       await tester.pumpWidget(
         wrap(
@@ -258,8 +259,9 @@ void main() {
   });
 
   group('project / workspace toggle', () {
-    testWidgets('shows a projects/workspaces toggle and switches the body',
-        (tester) async {
+    testWidgets('shows a projects/workspaces toggle and switches the body', (
+      tester,
+    ) async {
       var segment = WorkbenchExplorerSegment.projects;
       await tester.pumpWidget(
         wrap(
@@ -276,8 +278,7 @@ void main() {
                 progress: const SizedBox.shrink(),
                 body: const Text('project body'),
                 segment: segment,
-                onSegmentChanged: (next) =>
-                    setState(() => segment = next),
+                onSegmentChanged: (next) => setState(() => segment = next),
                 workspaceBody: const Text('workspace body'),
               ),
             ),
@@ -295,8 +296,9 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('omits the toggle when no workspace body is provided',
-        (tester) async {
+    testWidgets('omits the toggle when no workspace body is provided', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         wrap(
           SizedBox(

@@ -49,4 +49,5 @@ double railWidthOf(double width) {
 }
 
 /// 桌面右栏是否常驻展开。只读此结果，不另外判断宽度。
-bool sideStackAlwaysVisible(double width) => width >= Breakpoints.sidebarExpanded;
+bool sideStackAlwaysVisible(double width) =>
+    width >= Breakpoints.sidebarExpanded;

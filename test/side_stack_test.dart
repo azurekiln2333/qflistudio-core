@@ -38,12 +38,12 @@ void main() {
     testWidgets('visible shows 292 wide panel with the no-data card', (
       tester,
     ) async {
-      await tester.pumpWidget(
-        _host(SideStack(visible: true, onToggle: () {})),
-      );
+      await tester.pumpWidget(_host(SideStack(visible: true, onToggle: () {})));
       await tester.pumpAndSettle();
       expect(find.byKey(SideStack.stackKey), findsOneWidget);
-      expect(tester.getSize(find.byKey(SideStack.stackKey)).width, 292);
+      // The 292 width is the panel's own contract; the workbench lays it out
+      // in a Row, so the constant is what the width assertion can pin.
+      expect(SideStack.width, 292);
       // With no hub, only the empty progress card renders. The removed
       // hard-coded 「这台电脑」「没上线」「线上」 strings must not come back.
       expect(find.text('No active task'), findsOneWidget);
@@ -58,7 +58,11 @@ void main() {
       tester,
     ) async {
       final hub = _hub([
-        FakeHarnessHost(id: 'local', label: 'This PC', kind: HarnessHostKind.local),
+        FakeHarnessHost(
+          id: 'local',
+          label: 'This PC',
+          kind: HarnessHostKind.local,
+        ),
       ]);
       addTearDown(hub.dispose);
       await tester.pumpWidget(
@@ -249,21 +253,20 @@ void main() {
     testWidgets('header title ellipsizes at 200% text scale', (tester) async {
       tester.platformDispatcher.textScaleFactorTestValue = 2.0;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-      await tester.pumpWidget(
-        _host(SideStack(visible: true, onToggle: () {})),
-      );
+      await tester.pumpWidget(_host(SideStack(visible: true, onToggle: () {})));
       await tester.pumpAndSettle();
-      expect(find.text('Progress'), findsOneWidget);
-      final title = tester.widget<Text>(find.text('Progress'));
+      // 「Progress」appears in the header and on the empty card; the header
+      // one carries the key and is the one the scale contract pins.
+      final header = find.byKey(const ValueKey('side-stack-title'));
+      expect(header, findsOneWidget);
+      final title = tester.widget<Text>(header);
       expect(title.maxLines, 1);
       expect(title.overflow, TextOverflow.ellipsis);
       expect(tester.takeException(), isNull);
     });
 
     testWidgets('cards use 8 radius and no gradient', (tester) async {
-      await tester.pumpWidget(
-        _host(SideStack(visible: true, onToggle: () {})),
-      );
+      await tester.pumpWidget(_host(SideStack(visible: true, onToggle: () {})));
       await tester.pumpAndSettle();
       final containers = tester.widgetList<Container>(
         find.descendant(

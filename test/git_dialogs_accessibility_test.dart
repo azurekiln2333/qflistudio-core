@@ -64,18 +64,20 @@ void main() {
     expect(token.obscureText, isTrue);
   });
 
-  testWidgets('every enabled action exposes button semantics and 48dp target',
-      (tester) async {
+  testWidgets('every enabled action exposes button semantics and 48dp target', (
+    tester,
+  ) async {
     final handle = tester.ensureSemantics();
     try {
       await pumpDialog(tester, showGitCredentialsDialog);
-      for (final key in [
-        'git-credential-use',
-        'git-credential-anonymous',
-      ]) {
+      for (final key in ['git-credential-use', 'git-credential-anonymous']) {
         final node = tester.getSemantics(find.byKey(ValueKey(key)));
         expect(node.hasFlag(SemanticsFlag.isButton), isTrue, reason: key);
-        expect(node.hasFlag(SemanticsFlag.hasEnabledState), isTrue, reason: key);
+        expect(
+          node.hasFlag(SemanticsFlag.hasEnabledState),
+          isTrue,
+          reason: key,
+        );
         expect(node.hasFlag(SemanticsFlag.isEnabled), isTrue, reason: key);
       }
     } finally {

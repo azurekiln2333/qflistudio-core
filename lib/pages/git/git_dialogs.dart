@@ -214,10 +214,7 @@ class _GitCommitDialogState extends State<_GitCommitDialog> {
             key: const ValueKey('git-identity-name'),
             controller: _name,
             textInputAction: TextInputAction.next,
-            decoration: InputDecoration(
-              labelText: '姓名',
-              border: _kInputBorder,
-            ),
+            decoration: InputDecoration(labelText: '姓名', border: _kInputBorder),
           ),
           const SizedBox(height: 8),
           TextField(
@@ -226,10 +223,7 @@ class _GitCommitDialogState extends State<_GitCommitDialog> {
             keyboardType: TextInputType.emailAddress,
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _submit(),
-            decoration: InputDecoration(
-              labelText: '邮箱',
-              border: _kInputBorder,
-            ),
+            decoration: InputDecoration(labelText: '邮箱', border: _kInputBorder),
           ),
           if (_error != null) ...[
             const SizedBox(height: 12),
@@ -310,10 +304,7 @@ class _GitIdentityDialogState extends State<_GitIdentityDialog> {
             controller: _name,
             autofocus: true,
             textInputAction: TextInputAction.next,
-            decoration: InputDecoration(
-              labelText: '姓名',
-              border: _kInputBorder,
-            ),
+            decoration: InputDecoration(labelText: '姓名', border: _kInputBorder),
           ),
           const SizedBox(height: 8),
           TextField(
@@ -322,10 +313,7 @@ class _GitIdentityDialogState extends State<_GitIdentityDialog> {
             keyboardType: TextInputType.emailAddress,
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _submit(),
-            decoration: InputDecoration(
-              labelText: '邮箱',
-              border: _kInputBorder,
-            ),
+            decoration: InputDecoration(labelText: '邮箱', border: _kInputBorder),
           ),
           if (_error != null) ...[
             const SizedBox(height: 12),
@@ -772,10 +760,7 @@ class _GitRemoteDialogState extends State<_GitRemoteDialog> {
             controller: _name,
             autofocus: true,
             textInputAction: TextInputAction.next,
-            decoration: InputDecoration(
-              labelText: '名称',
-              border: _kInputBorder,
-            ),
+            decoration: InputDecoration(labelText: '名称', border: _kInputBorder),
           ),
           const SizedBox(height: 8),
           TextField(
@@ -909,10 +894,7 @@ class _GitCredentialsDialogState extends State<_GitCredentialsDialog> {
             autocorrect: false,
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _submit(),
-            decoration: InputDecoration(
-              labelText: '令牌',
-              border: _kInputBorder,
-            ),
+            decoration: InputDecoration(labelText: '令牌', border: _kInputBorder),
           ),
           if (_error != null) ...[
             const SizedBox(height: 8),

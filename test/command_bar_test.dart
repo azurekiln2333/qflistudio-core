@@ -43,9 +43,7 @@ void main() {
     });
 
     testWidgets('visible shows centered input', (tester) async {
-      await tester.pumpWidget(
-        _host(CommandBar(visible: true, onClose: () {})),
-      );
+      await tester.pumpWidget(_host(CommandBar(visible: true, onClose: () {})));
       await tester.pumpAndSettle();
       expect(find.byKey(CommandBar.barKey), findsOneWidget);
       expect(find.byKey(CommandBar.fieldKey), findsOneWidget);
@@ -99,13 +97,9 @@ void main() {
     });
 
     testWidgets('bar uses 8 radius and no gradient', (tester) async {
-      await tester.pumpWidget(
-        _host(CommandBar(visible: true, onClose: () {})),
-      );
+      await tester.pumpWidget(_host(CommandBar(visible: true, onClose: () {})));
       await tester.pumpAndSettle();
-      final container = tester.widget<Container>(
-        find.byKey(CommandBar.barKey),
-      );
+      final container = tester.widget<Container>(find.byKey(CommandBar.barKey));
       final decoration = container.decoration as BoxDecoration;
       expect(decoration.gradient, isNull);
       expect(decoration.borderRadius, BorderRadius.circular(8));
@@ -452,7 +446,10 @@ void main() {
           find.byKey(const ValueKey('command-bar-result-5')),
           findsOneWidget,
         );
-        expect(find.byKey(const ValueKey('command-bar-result-6')), findsNothing);
+        expect(
+          find.byKey(const ValueKey('command-bar-result-6')),
+          findsNothing,
+        );
       });
 
       testWidgets('long project names ellipsize instead of overflowing', (
@@ -556,8 +553,9 @@ void main() {
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await tester.pump();
         expect(find.byKey(CommandBar.fieldKey), findsNothing);
-        // Reopen: the field gets focus again.
+        // Reopen: the field gets focus again once the focus request settles.
         host.open();
+        await tester.pump();
         await tester.pump();
         expect(
           FocusManager.instance.primaryFocus?.context?.widget,
@@ -570,9 +568,7 @@ void main() {
       ) async {
         await tester.pumpWidget(_FocusHost(projects: fixture()));
         await tester.pumpAndSettle();
-        final host = tester.state<_FocusHostState>(
-          find.byType(_FocusHost),
-        );
+        final host = tester.state<_FocusHostState>(find.byType(_FocusHost));
         // Focus the outer field first.
         await tester.tap(find.byKey(const ValueKey('previous-field')));
         await tester.pump();
@@ -581,8 +577,10 @@ void main() {
         host.open();
         await tester.pump();
         expect(host.previousFocus.hasFocus, isFalse);
-        // Close with Escape: focus returns to the outer field.
+        // Close with Escape: focus returns to the outer field once the
+        // return-focus request settles.
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
         await tester.pump();
         expect(find.byKey(CommandBar.fieldKey), findsNothing);
         expect(host.previousFocus.hasFocus, isTrue);
@@ -637,11 +635,7 @@ void main() {
         final runs = <String, int>{};
         await tester.pumpWidget(
           _host(
-            CommandBar(
-              visible: true,
-              onClose: () {},
-              actions: fixture(runs),
-            ),
+            CommandBar(visible: true, onClose: () {}, actions: fixture(runs)),
           ),
         );
         await tester.pumpAndSettle();
@@ -695,11 +689,7 @@ void main() {
         final runs = <String, int>{};
         await tester.pumpWidget(
           _host(
-            CommandBar(
-              visible: true,
-              onClose: () {},
-              actions: fixture(runs),
-            ),
+            CommandBar(visible: true, onClose: () {}, actions: fixture(runs)),
           ),
         );
         await tester.pumpAndSettle();

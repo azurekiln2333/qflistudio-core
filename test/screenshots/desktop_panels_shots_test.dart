@@ -48,8 +48,7 @@ void main() {
     ];
 
     for (final configuration in configurations) {
-      final stem =
-          '${(configuration.scale * 100).round()}';
+      final stem = '${(configuration.scale * 100).round()}';
       final brightness = configuration.theme == 'light'
           ? Brightness.light
           : Brightness.dark;

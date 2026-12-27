@@ -169,7 +169,14 @@ Future<void> _tierConfiguration(
     } else {
       expect(railWidth, 208, reason: '$stem rail should be expanded');
     }
-    await _capture(tester, '$stem-rail-${width < 720 ? 'drawer' : width < 1100 ? '64' : '208'}.png');
+    await _capture(
+      tester,
+      '$stem-rail-${width < 720
+          ? 'drawer'
+          : width < 1100
+          ? '64'
+          : '208'}.png',
+    );
 
     // SideStack assertions and captures. The collapsed toggle is driven
     // through its action rather than a pixel tap: in the 1100–1280 tier the
@@ -182,29 +189,57 @@ Future<void> _tierConfiguration(
     final sideStackToggle = find.byKey(const ValueKey('side-stack-toggle'));
     if (width < 1100) {
       expect(sideStack, findsNothing, reason: '$stem no SideStack below 1100');
-      expect(sideStackToggle, findsNothing, reason: '$stem no SideStack toggle below 1100');
+      expect(
+        sideStackToggle,
+        findsNothing,
+        reason: '$stem no SideStack toggle below 1100',
+      );
       await _capture(tester, '$stem-sidestack-absent.png');
     } else if (width < 1280) {
       // 1100-1280: SideStack is collapsed by default, tap toggle to expand.
-      expect(sideStack, findsNothing, reason: '$stem SideStack should be hidden by default');
-      expect(sideStackToggle, findsOneWidget, reason: '$stem SideStack toggle should be visible');
+      expect(
+        sideStack,
+        findsNothing,
+        reason: '$stem SideStack should be hidden by default',
+      );
+      expect(
+        sideStackToggle,
+        findsOneWidget,
+        reason: '$stem SideStack toggle should be visible',
+      );
       await _capture(tester, '$stem-sidestack-collapsed.png');
       await tester.ensureVisible(sideStackToggle);
       await tester.tap(sideStackToggle, warnIfMissed: false);
       await _settle(tester);
-      expect(sideStack, findsOneWidget, reason: '$stem SideStack should be expanded');
+      expect(
+        sideStack,
+        findsOneWidget,
+        reason: '$stem SideStack should be expanded',
+      );
       expect(tester.getSize(sideStack).width, 292);
       await _capture(tester, '$stem-sidestack-expanded.png');
       // Restore for next scene.
       await tester.ensureVisible(find.byIcon(Icons.chevron_right));
       await tester.tap(find.byIcon(Icons.chevron_right), warnIfMissed: false);
       await _settle(tester);
-      expect(sideStack, findsNothing, reason: '$stem SideStack should be hidden after collapse');
+      expect(
+        sideStack,
+        findsNothing,
+        reason: '$stem SideStack should be hidden after collapse',
+      );
     } else {
       // >=1280: SideStack is always visible, no toggle.
-      expect(sideStack, findsOneWidget, reason: '$stem SideStack should be visible');
+      expect(
+        sideStack,
+        findsOneWidget,
+        reason: '$stem SideStack should be visible',
+      );
       expect(tester.getSize(sideStack).width, 292);
-      expect(sideStackToggle, findsNothing, reason: '$stem no SideStack toggle at 1280+');
+      expect(
+        sideStackToggle,
+        findsNothing,
+        reason: '$stem no SideStack toggle at 1280+',
+      );
       await _capture(tester, '$stem-sidestack-expanded.png');
     }
 
@@ -379,9 +414,7 @@ Future<void> _configuration(
           agentHost.activated &&
           identical(agentHost.runtime, fixture.runtime) &&
           agentHost.error == null &&
-          tester
-              .widget<AgentEntryButton>(find.byType(AgentEntryButton))
-              .active,
+          tester.widget<AgentEntryButton>(find.byType(AgentEntryButton)).active,
       '$stem Agent runtime',
       describe: () =>
           'activated=${agentHost.activated}, runtime=${agentHost.runtime}, '
