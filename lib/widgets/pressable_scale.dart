@@ -64,6 +64,8 @@ class _PressableScaleState extends State<PressableScale>
   }
 
   void _release([PointerEvent? _]) {
+    // 长按进入多选会先替换项目行，抬手仍会发给原来的 Listener。
+    if (!mounted) return;
     _controller.reverse(from: _controller.value); // 回到 1。
   }
 
