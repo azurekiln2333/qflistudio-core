@@ -1,0 +1,285 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:qfli_studio_core/harness/harness_host.dart';
+import 'package:qfli_studio_core/harness/hub/harness_hub.dart';
+import 'package:qfli_studio_core/i18n/studio_localizations.dart';
+import 'package:qfli_studio_core/layout/app_form_factor.dart';
+import 'package:qfli_studio_core/shell/side_stack.dart';
+import 'package:qfli_studio_core/shell/workbench_theme.dart';
+
+import 'support/fake_harness_host.dart';
+
+Widget _host(Widget child, {Size size = const Size(1400, 800)}) => MaterialApp(
+  localizationsDelegates: const [
+    StudioLocalizations.delegate,
+    GlobalMaterialLocalizations.delegate,
+    GlobalWidgetsLocalizations.delegate,
+    GlobalCupertinoLocalizations.delegate,
+  ],
+  supportedLocales: StudioLocalizations.supportedLocales,
+  theme: WorkbenchTheme.from(
+    ThemeData(useMaterial3: true),
+    formFactor: AppFormFactor.desktop,
+  ),
+  home: Scaffold(
+    body: MediaQuery(
+      data: MediaQueryData(size: size),
+      child: SizedBox(width: size.width, height: size.height, child: child),
+    ),
+  ),
+);
+
+HarnessHub _hub(List<HarnessHost> hosts) =>
+    HarnessHub(hosts: hosts, desktop: true);
+
+void main() {
+  group('SideStack', () {
+    testWidgets('visible shows 292 wide panel with the no-data card', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(SideStack(visible: true, onToggle: () {})),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(SideStack.stackKey), findsOneWidget);
+      expect(tester.getSize(find.byKey(SideStack.stackKey)).width, 292);
+      // With no hub, only the empty progress card renders. The removed
+      // hard-coded 「这台电脑」「没上线」「线上」 strings must not come back.
+      expect(find.text('No active task'), findsOneWidget);
+      expect(find.text('This computer'), findsNothing);
+      expect(find.text('Not deployed'), findsNothing);
+      expect(find.text('Live'), findsNothing);
+      expect(find.text('Running'), findsNothing);
+      expect(find.text('Where it runs'), findsNothing);
+    });
+
+    testWidgets('hub with no sessions still shows only the empty card', (
+      tester,
+    ) async {
+      final hub = _hub([
+        FakeHarnessHost(id: 'local', label: 'This PC', kind: HarnessHostKind.local),
+      ]);
+      addTearDown(hub.dispose);
+      await tester.pumpWidget(
+        _host(SideStack(visible: true, onToggle: () {}, hub: hub)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('No active task'), findsOneWidget);
+      expect(find.text('Running'), findsNothing);
+      expect(find.text('Where it runs'), findsNothing);
+    });
+
+    testWidgets('idle sessions are not running: no Running or host cards', (
+      tester,
+    ) async {
+      final host = FakeHarnessHost(
+        id: 'local',
+        label: 'This PC',
+        kind: HarnessHostKind.local,
+        initialSessions: [
+          fakeSession(
+            hostId: 'local',
+            id: 's1',
+            title: 'Idle chat',
+            status: HarnessSessionStatus.idle,
+          ),
+        ],
+      );
+      final hub = _hub([host]);
+      addTearDown(hub.dispose);
+      hub.listenAll();
+      await tester.pumpWidget(
+        _host(SideStack(visible: true, onToggle: () {}, hub: hub)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Running'), findsNothing);
+      expect(find.text('Where it runs'), findsNothing);
+      expect(find.text('No active task'), findsOneWidget);
+    });
+
+    testWidgets('working sessions render the Running card with host names', (
+      tester,
+    ) async {
+      final local = FakeHarnessHost(
+        id: 'local',
+        label: 'This PC',
+        kind: HarnessHostKind.local,
+        initialSessions: [
+          fakeSession(
+            hostId: 'local',
+            id: 's1',
+            title: 'Fix the build',
+            status: HarnessSessionStatus.working,
+          ),
+        ],
+      );
+      final vps = FakeHarnessHost(
+        id: 'vps',
+        label: 'My VPS',
+        kind: HarnessHostKind.remote,
+        initialSessions: [
+          fakeSession(
+            hostId: 'vps',
+            id: 's2',
+            title: 'Deploy preview',
+            status: HarnessSessionStatus.working,
+          ),
+          fakeSession(
+            hostId: 'vps',
+            id: 's3',
+            title: 'Old chat',
+            status: HarnessSessionStatus.done,
+          ),
+        ],
+      );
+      final hub = _hub([local, vps]);
+      addTearDown(hub.dispose);
+      hub.listenAll();
+      await tester.pumpWidget(
+        _host(SideStack(visible: true, onToggle: () {}, hub: hub)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Running'), findsOneWidget);
+      expect(find.text('Fix the build'), findsOneWidget);
+      expect(find.text('Deploy preview'), findsOneWidget);
+      // The done session is not listed as running.
+      expect(find.text('Old chat'), findsNothing);
+      // Both hosts appear under Where it runs.
+      expect(find.text('Where it runs'), findsOneWidget);
+      expect(find.text('This PC'), findsOneWidget);
+      expect(find.text('My VPS'), findsOneWidget);
+      expect(find.text('Online'), findsNWidgets(2));
+      // Real data present: the empty card is not rendered.
+      expect(find.text('No active task'), findsNothing);
+    });
+
+    testWidgets('offline host shows its state label in Where it runs', (
+      tester,
+    ) async {
+      final host = FakeHarnessHost(
+        id: 'vps',
+        label: 'My VPS',
+        kind: HarnessHostKind.remote,
+        initialState: HarnessHostState.offline,
+        initialSessions: [
+          fakeSession(
+            hostId: 'vps',
+            id: 's1',
+            title: 'Queued task',
+            status: HarnessSessionStatus.working,
+          ),
+        ],
+      );
+      final hub = _hub([host]);
+      addTearDown(hub.dispose);
+      hub.listenAll();
+      await tester.pumpWidget(
+        _host(SideStack(visible: true, onToggle: () {}, hub: hub)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('My VPS'), findsOneWidget);
+      expect(find.text('Offline'), findsOneWidget);
+    });
+
+    testWidgets('list updates when a session stops working', (tester) async {
+      final host = FakeHarnessHost(
+        id: 'local',
+        label: 'This PC',
+        kind: HarnessHostKind.local,
+        initialSessions: [
+          fakeSession(
+            hostId: 'local',
+            id: 's1',
+            title: 'Fix the build',
+            status: HarnessSessionStatus.working,
+          ),
+        ],
+      );
+      final hub = _hub([host]);
+      addTearDown(hub.dispose);
+      hub.listenAll();
+      await tester.pumpWidget(
+        _host(SideStack(visible: true, onToggle: () {}, hub: hub)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Fix the build'), findsOneWidget);
+      host.emitSessions([
+        fakeSession(
+          hostId: 'local',
+          id: 's1',
+          title: 'Fix the build',
+          status: HarnessSessionStatus.done,
+        ),
+      ]);
+      await tester.pumpAndSettle();
+      expect(find.text('Fix the build'), findsNothing);
+      expect(find.text('No active task'), findsOneWidget);
+    });
+
+    testWidgets('hidden shows toggle button only', (tester) async {
+      await tester.pumpWidget(
+        _host(SideStack(visible: false, onToggle: () {})),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(SideStack.stackKey), findsNothing);
+      expect(find.byKey(SideStack.toggleKey), findsOneWidget);
+    });
+
+    testWidgets('toggle button calls onToggle', (tester) async {
+      var toggled = 0;
+      await tester.pumpWidget(
+        _host(SideStack(visible: false, onToggle: () => toggled++)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(SideStack.toggleKey));
+      expect(toggled, 1);
+    });
+
+    testWidgets('collapse button calls onToggle', (tester) async {
+      var toggled = 0;
+      await tester.pumpWidget(
+        _host(SideStack(visible: true, onToggle: () => toggled++)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.chevron_right));
+      expect(toggled, 1);
+    });
+
+    testWidgets('header title ellipsizes at 200% text scale', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpWidget(
+        _host(SideStack(visible: true, onToggle: () {})),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Progress'), findsOneWidget);
+      final title = tester.widget<Text>(find.text('Progress'));
+      expect(title.maxLines, 1);
+      expect(title.overflow, TextOverflow.ellipsis);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('cards use 8 radius and no gradient', (tester) async {
+      await tester.pumpWidget(
+        _host(SideStack(visible: true, onToggle: () {})),
+      );
+      await tester.pumpAndSettle();
+      final containers = tester.widgetList<Container>(
+        find.descendant(
+          of: find.byKey(SideStack.stackKey),
+          matching: find.byType(Container),
+        ),
+      );
+      for (final container in containers) {
+        final decoration = container.decoration;
+        if (decoration is BoxDecoration) {
+          expect(decoration.gradient, isNull);
+          if (decoration.borderRadius != null) {
+            expect(decoration.borderRadius, BorderRadius.circular(8));
+          }
+        }
+      }
+    });
+  });
+}
