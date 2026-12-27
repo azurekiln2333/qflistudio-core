@@ -151,6 +151,8 @@ class ProjectStore extends ChangeNotifier {
   String? lastBrowsedProjectId;
 
   bool get loaded => _loaded;
+  bool _loading = false;
+  bool get loading => _loading && !_loaded;
 
   /// 按最近打开时间倒序。
   List<Project> get projects {
@@ -160,11 +162,13 @@ class ProjectStore extends ChangeNotifier {
   }
 
   Future<void> load() async {
+    _loading = true;
     try {
       await _reload();
     } catch (_) {
       // 配置文件损坏时保持空列表，避免应用无法启动。
     }
+    _loading = false;
     _loaded = true;
     notifyListeners();
   }

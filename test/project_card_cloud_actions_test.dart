@@ -57,6 +57,31 @@ void main() {
       )
       .message!;
 
+  /// Opens the detail sheet via the row's overflow button. The eight actions
+  /// and their busy/disabled gates live in the sheet's bottom row and its
+  /// 「更多」 list now that the overflow button pops the sheet directly.
+  Future<void> openSheet(WidgetTester tester) async {
+    await tester.tap(find.byKey(const ValueKey('project-card-more')));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> openMoreMenu(WidgetTester tester) async {
+    await tester.tap(find.byKey(const ValueKey('project-detail-more')));
+    await tester.pumpAndSettle();
+  }
+
+  /// Opens sheet + 「更多」 with explicit pumps. A caching row keeps an
+  /// indeterminate progress bar animating under the modal, so pumpAndSettle
+  /// would never finish; advance the routes frame by frame instead.
+  Future<void> openMoreMenuSettled(WidgetTester tester) async {
+    await tester.tap(find.byKey(const ValueKey('project-card-more')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byKey(const ValueKey('project-detail-more')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+  }
+
   testWidgets('R8 renders cache states with and without complete snapshots', (
     tester,
   ) async {
@@ -156,12 +181,12 @@ void main() {
   ) async {
     var shared = 0;
     await mount(tester, const CloudCacheStatus(), share: () => shared++);
-    await tester.tap(find.byType(PopupMenuButton<ProjectCardAction>));
-    await tester.pumpAndSettle();
-    expect(find.text('导出并分享 ZIP'), findsOneWidget);
-    // Existing qsz export stays local-only.
-    expect(find.text('压缩导出项目'), findsNothing);
-    await tester.tap(find.text('导出并分享 ZIP'));
+    // The overflow button pops the detail sheet; the bottom row offers share.
+    await openSheet(tester);
+    expect(find.text('分享'), findsOneWidget);
+    // Existing qsz export stays local-only, so the cloud sheet has no export.
+    expect(find.text('导出'), findsNothing);
+    await tester.tap(find.text('分享'));
     await tester.pumpAndSettle();
     expect(shared, 1);
   });
@@ -182,15 +207,16 @@ void main() {
       clear: () => clears++,
       remove: () => deletes++,
     );
-    await tester.tap(find.byType(PopupMenuButton<ProjectCardAction>));
-    await tester.pumpAndSettle();
+    // Update/clear live in the sheet's 「更多」 list.
+    await openSheet(tester);
+    await openMoreMenu(tester);
     await tester.tap(find.text('更新缓存'));
     await tester.pumpAndSettle();
     expect(updates, 1);
     expect(clears, 0);
     expect(deletes, 0);
-    await tester.tap(find.byType(PopupMenuButton<ProjectCardAction>));
-    await tester.pumpAndSettle();
+    await openSheet(tester);
+    await openMoreMenu(tester);
     await tester.tap(find.text('清理缓存'));
     await tester.pumpAndSettle();
     expect(clears, 1);
@@ -205,12 +231,8 @@ void main() {
         const CloudCacheStatus(phase: CloudCachePhase.caching),
         busy: true,
       );
-      await tester.tap(find.byType(PopupMenuButton<ProjectCardAction>));
-      // Caching before the remote tree arrives has no file totals, so the
-      // progress bar is indeterminate and never settles. Advance the menu
-      // route with explicit pumps instead of waiting for a still frame.
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
+      // The busy gates ride the sheet's 「更多」 menu items.
+      await openMoreMenuSettled(tester);
       for (final action in [
         ProjectCardAction.remove,
         ProjectCardAction.cache,

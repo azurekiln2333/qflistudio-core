@@ -527,13 +527,17 @@ void main() {
   );
 
   test(
-    'resolution accepts a re-registered local path and skips a cloud replacement',
+    'resolution accepts a re-registered local path and opens a downloaded cloud replacement',
     () async {
       final original = await save();
       final replacement = Project.create(
         name: 'Re-registered',
         path: secondary.path,
       );
+      // A cloud project that occupies the primary member's path key resolves by
+      // that key. Its checkout directory exists (setUp created primary.path), so
+      // under the not-downloaded rule it counts as downloaded and opens in place
+      // of the member. The re-registered local project opens for the secondary.
       final cloud = Project.create(
         name: 'Cloud',
         path: primary.path,
@@ -542,9 +546,11 @@ void main() {
       final registry = _Projects([cloud, replacement]);
       addTearDown(registry.dispose);
       final resolution = await store.resolve(original, registry);
-      expect(resolution.projects, [replacement]);
-      expect(resolution.primary, same(replacement));
-      expect(resolution.missing.single.projectId, primary.id);
+      expect(resolution.projects, [cloud, replacement]);
+      expect(resolution.primary, same(cloud));
+      expect(resolution.primaryMissing, isFalse);
+      expect(resolution.missing, isEmpty);
+      expect(resolution.notDownloaded, isEmpty);
     },
   );
 

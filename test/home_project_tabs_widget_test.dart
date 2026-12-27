@@ -57,7 +57,6 @@ void main() {
     await _mount(tester, _Fixture.create(root));
     expect(_tabLabels(tester), [
       '历史项目',
-      '工作区',
       '全部项目',
       '收藏项目',
       '云端项目',
@@ -93,14 +92,14 @@ void main() {
 
     await tester.tap(_tabFinder('Agents'));
     await _settle(tester);
-    expect(bar.controller!.index, 5);
+    expect(bar.controller!.index, 4);
     expect(find.text('Session 0').hitTestable(), findsOneWidget);
     await tester.tap(find.text('Advance session'));
     await tester.pump();
 
     await tester.tap(_tabFinder('Agents'));
     await _settle(tester);
-    expect(bar.controller!.index, 5);
+    expect(bar.controller!.index, 4);
     expect(find.text('Session 1').hitTestable(), findsOneWidget);
 
     await tester.tap(_tabFinder('历史项目'));
@@ -277,7 +276,7 @@ void main() {
   ) async {
     StudioProfile.current = _profile(offlineOnly: true);
     await _mount(tester, _Fixture.create(root));
-    expect(_tabLabels(tester), ['历史项目', '工作区', '全部项目', '收藏项目', 'Agents']);
+    expect(_tabLabels(tester), ['历史项目', '全部项目', '收藏项目', 'Agents']);
   });
 
   testWidgets('a saved order is applied on the next build', (tester) async {
@@ -292,7 +291,6 @@ void main() {
       '云端项目',
       '收藏项目',
       '历史项目',
-      '工作区',
       '全部项目',
       'Agents',
     ]);
@@ -308,11 +306,10 @@ void main() {
         }),
       );
       await _mount(tester, _Fixture.create(root), backend: backend);
-      // Unknown and duplicate entries are dropped; the rest is appended in
-      // default order.
+      // Unknown and duplicate entries are dropped; the workspace entry is no
+      // longer a tab; the rest is appended in default order.
       expect(_tabLabels(tester), [
         '云端项目',
-        '工作区',
         '历史项目',
         '全部项目',
         '收藏项目',
@@ -330,7 +327,6 @@ void main() {
     await _mount(tester, fixture, backend: backend);
     expect(_tabLabels(tester), [
       '历史项目',
-      '工作区',
       '全部项目',
       '收藏项目',
       '云端项目',
@@ -340,13 +336,15 @@ void main() {
     await _dragTab(tester, from: '全部项目', to: '收藏项目');
     expect(_tabLabels(tester), [
       '历史项目',
-      '工作区',
       '收藏项目',
       '全部项目',
       '云端项目',
       'Agents',
     ]);
 
+    // The persisted order keeps the workspace scope in its old slot (after
+    // history): it is no longer a tab, but its place in the saved order is
+    // preserved so the merge does not drop it.
     final payload = jsonDecode(backend.payload!) as Map<String, dynamic>;
     expect(payload['order'], [
       'history',
@@ -363,7 +361,6 @@ void main() {
     await _mount(tester, fixture, backend: backend);
     expect(_tabLabels(tester), [
       '历史项目',
-      '工作区',
       '收藏项目',
       '全部项目',
       '云端项目',
@@ -375,7 +372,7 @@ void main() {
     tester,
   ) async {
     await _mount(tester, _Fixture.create(root));
-    await tester.tap(_tabFinder('工作区'));
+    await tester.tap(_tabFinder('全部项目'));
     await _settle(tester);
     expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 1);
 
@@ -385,12 +382,32 @@ void main() {
     expect(_tabLabels(tester), [
       '收藏项目',
       '历史项目',
-      '工作区',
       '全部项目',
       '云端项目',
       'Agents',
     ]);
     expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 2);
+    expect(
+      find.byKey(const ValueKey('home-scope-page-all')).hitTestable(),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the segment switch enters the workspace segment', (tester) async {
+    await _mount(tester, _Fixture.create(root));
+    // 项目段默认显示筛选子条与项目页。
+    expect(find.byKey(const ValueKey('home-segment-switcher')), findsOneWidget);
+    expect(find.text('项目'), findsOneWidget);
+    expect(find.text('工作区'), findsWidgets);
+    expect(
+      find.byKey(const ValueKey('home-scope-page-history')).hitTestable(),
+      findsOneWidget,
+    );
+
+    // 切到工作区段：筛选子条隐藏，整页挂工作区清单。
+    await tester.tap(find.text('工作区').first);
+    await _settle(tester);
     expect(
       find.byKey(const ValueKey('home-scope-page-workspace')).hitTestable(),
       findsOneWidget,
@@ -413,7 +430,6 @@ void main() {
     // The store could not read yet, so the default order is what is shown.
     expect(_tabLabels(tester), [
       '历史项目',
-      '工作区',
       '全部项目',
       '收藏项目',
       '云端项目',
@@ -442,7 +458,6 @@ void main() {
       '收藏项目',
       '全部项目',
       '历史项目',
-      '工作区',
       'Agents',
     ]);
   });

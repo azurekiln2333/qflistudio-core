@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// Toolbar height that fits [CollapsedSearchField] at the current text scale.
 ///
@@ -34,6 +35,8 @@ class CollapsedSearchField extends StatefulWidget {
     this.autofocus = true,
     required this.onChanged,
     this.onSubmitted,
+    this.onEscape,
+    this.clearIcon = Icons.close,
   });
 
   /// Key placed on the [TextField] so tests and focused widgets can find it
@@ -56,6 +59,16 @@ class CollapsedSearchField extends StatefulWidget {
 
   final ValueChanged<String> onChanged;
   final ValueChanged<String>? onSubmitted;
+
+  /// Called when the user presses Escape while the field has focus. Callers
+  /// dismiss the expanded search here; when null the key is left for the
+  /// enclosing scope (e.g. the editor's layer-back handling).
+  final VoidCallback? onEscape;
+
+  /// 输入框内清空按钮的图标。默认 `Icons.close`；Home 在「顶栏搜索键后
+  /// 右侧有关闭键 `home-search-close`」的新契约下传 `Icons.clear`，让
+  /// 「清空输入」与「关闭搜索」用不同图标。
+  final IconData clearIcon;
 
   @override
   State<CollapsedSearchField> createState() => _CollapsedSearchFieldState();
@@ -108,30 +121,43 @@ class _CollapsedSearchFieldState extends State<CollapsedSearchField> {
 
   @override
   Widget build(BuildContext context) {
-    return TextField(
-      key: widget.fieldKey,
-      controller: _controller,
-      autofocus: widget.autofocus,
-      textInputAction: TextInputAction.search,
-      maxLines: 1,
-      onChanged: widget.onChanged,
-      onSubmitted: widget.onSubmitted,
-      decoration: InputDecoration(
-        labelText: widget.label,
-        prefixIcon: const Icon(Icons.search),
-        border: const OutlineInputBorder(),
-        isDense: true,
-        // Keeps the <Icons.close> clear button the collapsed search already had.
-        // The tutorial field uses <Icons.clear>, which shares the leading
-        // magnifier glyph until text is typed, so looking it up by icon alone
-        // could not tell the two apart. The look still matches that field.
-        suffixIcon: _empty
-            ? null
-            : IconButton(
-                tooltip: widget.clearTooltip,
-                icon: const Icon(Icons.close),
-                onPressed: _clear,
-              ),
+    return Focus(
+      onKeyEvent: (node, event) {
+        if (widget.onEscape != null &&
+            event is KeyDownEvent &&
+            event.logicalKey == LogicalKeyboardKey.escape) {
+          widget.onEscape!();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: TextField(
+        key: widget.fieldKey,
+        controller: _controller,
+        autofocus: widget.autofocus,
+        textInputAction: TextInputAction.search,
+        maxLines: 1,
+        onChanged: widget.onChanged,
+        onSubmitted: widget.onSubmitted,
+        decoration: InputDecoration(
+          labelText: widget.label,
+          prefixIcon: const Icon(Icons.search),
+          border: const OutlineInputBorder(),
+          isDense: true,
+          // Keeps the <Icons.close> clear button the collapsed search already had.
+          // The tutorial field uses <Icons.clear>, which shares the leading
+          // magnifier glyph until text is typed, so looking it up by icon alone
+          // could not tell the two apart. The look still matches that field.
+          // Callers can override the icon with [clearIcon] (e.g. Home uses
+          // <Icons.clear> when the app bar carries a separate close button).
+          suffixIcon: _empty
+              ? null
+              : IconButton(
+                  tooltip: widget.clearTooltip,
+                  icon: Icon(widget.clearIcon),
+                  onPressed: _clear,
+                ),
+        ),
       ),
     );
   }
@@ -143,15 +169,21 @@ class CollapsedSearchButton extends StatelessWidget {
     super.key,
     required this.tooltip,
     required this.onPressed,
+    this.focusNode,
   });
 
   final String tooltip;
   final VoidCallback onPressed;
+
+  /// Optional node the caller keeps so focus can return to this button after
+  /// the expanded field is dismissed (e.g. by the system back gesture).
+  final FocusNode? focusNode;
 
   @override
   Widget build(BuildContext context) => IconButton(
     tooltip: tooltip,
     icon: const Icon(Icons.search),
     onPressed: onPressed,
+    focusNode: focusNode,
   );
 }
