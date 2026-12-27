@@ -30,6 +30,7 @@ import '../store/auth_store.dart';
 import '../store/project_store.dart';
 import '../store/settings_store.dart';
 import 'command_bar.dart';
+import 'command_field.dart';
 import 'large_screen_controller.dart';
 import 'side_stack.dart';
 import 'workbench_chrome.dart';
@@ -78,14 +79,15 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
   final _pages = <WorkbenchActivity, Widget>{};
   final _scaffold = GlobalKey<ScaffoldMessengerState>();
   final _scaffoldKey = GlobalKey<ScaffoldState>();
+  final _commandFocus = FocusNode();
   ContentRepository? _content;
   HarnessHub? _agents;
   DesktopFolderDrop? _drop;
   String? _resumeSession;
   String? _visibleSession;
   late final Widget _editorHost;
-  bool _commandBarVisible = false;
-  bool _sideStackVisible = false;
+  // 1280+ 默认展开右栏；用户收起后换成右上角的浮层按钮叫回。
+  bool _sideStackVisible = true;
 
   @override
   void initState() {
@@ -194,12 +196,12 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
   }
 
   void _toggleCommandBar() {
-    setState(() => _commandBarVisible = !_commandBarVisible);
+    // Ctrl K focuses the always-on command field instead of opening a
+    // detached palette. The field owns its own result overlay.
+    _commandFocus.requestFocus();
   }
 
-  void _closeCommandBar() {
-    if (_commandBarVisible) setState(() => _commandBarVisible = false);
-  }
+  void _closeCommandBar() {}
 
   void _toggleSideStack() {
     setState(() => _sideStackVisible = !_sideStackVisible);
@@ -264,9 +266,15 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
   }
 
   bool _sideStackVisibleFor(double windowWidth) {
+    // 1280+ 常驻 292，除非用户收起。1100–1280 不由这里决定，走右上角的
+    // SideStackOverlay。
+    return windowWidth >= Breakpoints.sidebarExpanded && _sideStackVisible;
+  }
+
+  /// 右栏收成右上角一个按钮浮层：1100–1280，或 1280+ 被用户收起后。
+  bool _sideStackOverlayFor(double windowWidth) {
     if (windowWidth < Breakpoints.threePane) return false;
-    if (windowWidth < Breakpoints.sidebarExpanded) return _sideStackVisible;
-    return true;
+    return windowWidth < Breakpoints.sidebarExpanded || !_sideStackVisible;
   }
 
   Widget _agentsPanel() {
@@ -401,6 +409,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
     widget.editors.setRootBackHandling(true);
     _agents?.dispose();
     _examples.dispose();
+    _commandFocus.dispose();
     _pages.clear();
     _layout.dispose();
     super.dispose();
@@ -551,6 +560,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
     final workspace = _layout.showsWorkspace;
     final railWidth = railWidthOf(width);
     final sideStackVisible = _sideStackVisibleFor(width);
+    final sideStackOverlay = _sideStackOverlayFor(width);
     _page(_layout.activity);
     final user = widget.auth.user;
     final avatar = user?.avatarUrl ?? '';
@@ -589,29 +599,11 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
             hub: _agentsHub(),
           ),
         ),
-        if (_commandBarVisible)
-          Positioned(
-            left: 0,
-            right: 0,
-            top: 0,
-            child: CommandBar(
-              visible: true,
-              onClose: _closeCommandBar,
-              projects: widget.store.projects
-                  .where((project) => !project.isCloud)
-                  .toList(),
-              actions: _commandBarActions(context),
-              onOpenProject: (project) {
-                widget.editors.open(
-                  project: project,
-                  auth: widget.auth,
-                  store: widget.store,
-                  settings: widget.settings,
-                );
-                _layout.closeCenterOverlay();
-                _layout.showFiles();
-              },
-            ),
+        // 1100–1280：右栏收成主区右上角一个按钮，点开浮层。按钮可见可点。
+        if (sideStackOverlay)
+          Positioned.fill(
+            key: const ValueKey('workbench-side-stack-overlay'),
+            child: SideStackOverlay(hub: _agentsHub()),
           ),
       ],
     );

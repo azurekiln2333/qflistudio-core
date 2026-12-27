@@ -145,6 +145,7 @@ class _CommandBarState extends State<CommandBar> {
       _focusNode.requestFocus();
     }
     if (oldWidget.visible && !widget.visible) {
+      _returnFocus();
       _controller.clear();
       _highlighted = 0;
       _leaving = false;
