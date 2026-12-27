@@ -1,46 +1,41 @@
 import 'package:flutter/material.dart';
 
 import '../harness/harness_host.dart';
-import '../harness/hub/agents_index.dart';
+import '../harness/hub/harness_hub.dart';
+import '../harness/ui/hub_status.dart';
 import '../i18n/studio_localizations.dart';
-import '../layout/breakpoints.dart';
 import '../theme/qfli_tokens.dart';
 
-/// 电脑右栏：进度卡、在哪跑、线上。
+/// 电脑右栏：在跑的会话、在哪跑的主机。
 ///
-/// 1280+ 常驻 292 宽；1100–1280 收成右上角一个「4/6」按钮，点开是浮层。
+/// 1280+ 常驻 292 宽；1100–1280 收成右上角一个按钮，点开是浮层。
 /// 右栏内容本身用纯色，不叠玻璃。
 ///
-/// 只放有真实数据的段。「当前任务」「在哪跑」由调用方按真实数据传入；
-/// 没有数据时对应段直接不显示。「线上」这期没做，不渲染。
-/// 头部是固定高 40 的一行：标题省略号截断，收起按钮在 200% 缩放下也不
-/// 顶破行高。
+/// 数据只来自 [HarnessHub]：「在跑」列正在工作的会话，「在哪跑」列这些
+/// 会话所在的主机。没有数据的段直接不显示，不写假数据；两段都没有数据
+/// 时只留一张空进度卡。「线上」这期没做，不渲染。
 class SideStack extends StatelessWidget {
   const SideStack({
     super.key,
     required this.visible,
     required this.onToggle,
-    this.running = const [],
+    this.hub,
   });
 
   final bool visible;
   final VoidCallback onToggle;
 
-  /// 正在跑的会话（真实 hub 行）。空列表时两段都不显示，只留空态卡。
-  final List<AgentsIndexRow> running;
+  /// 会话数据来源。null 时没有真实数据，两段都不显示。
+  final HarnessHub? hub;
+
+  /// 右栏常驻宽度。数值由 design.md 定死（292）；断点集中管理后由接线方
+  /// 从 Breakpoints 传入同名值覆盖。
+  static const double width = 292;
 
   static const ValueKey<String> stackKey = ValueKey<String>('side-stack');
   static const ValueKey<String> toggleKey = ValueKey<String>(
     'side-stack-toggle',
   );
-
-  /// 在跑的会话（working 或 blocked 等人在看）。
-  static List<AgentsIndexRow> runningOf(Iterable<AgentsIndexRow> rows) => [
-    for (final row in rows)
-      if (row.session.status == HarnessSessionStatus.working ||
-          row.session.status == HarnessSessionStatus.blocked)
-        row,
-  ];
 
   @override
   Widget build(BuildContext context) {
@@ -60,10 +55,10 @@ class SideStack extends StatelessWidget {
         ),
       );
     }
-    final runningRows = running;
+    final hub = this.hub;
     return Container(
       key: stackKey,
-      width: Breakpoints.sideStackWidth,
+      width: width,
       decoration: BoxDecoration(
         color: scheme.surfaceContainerLow,
         border: Border(left: BorderSide(color: scheme.outlineVariant)),
@@ -99,62 +94,193 @@ class SideStack extends StatelessWidget {
           ),
           const Divider(height: 1),
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.all(12),
-              children: [
-                if (runningRows.isNotEmpty) ...[
-                  _Card(
-                    title: l.isEnglish ? 'Running' : '在跑',
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        for (final row in runningRows)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 6),
-                            child: Text(
-                              row.session.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ),
-                      ],
-                    ),
+            child: hub == null
+                ? _emptyBody(context, l)
+                : ListenableBuilder(
+                    listenable: hub,
+                    builder: (context, _) => _body(context, l, hub),
                   ),
-                  const SizedBox(height: 12),
-                  _Card(
-                    title: l.isEnglish ? 'Where it runs' : '在哪跑',
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        for (final row in runningRows)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 6),
-                            child: Text(
-                              row.hostLabel,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ] else
-                  _Card(
-                    title: l.isEnglish ? 'Progress' : '进度',
-                    child: Text(
-                      l.isEnglish ? 'No active task' : '没有正在做的事',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ),
-              ],
-            ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _body(BuildContext context, StudioLocalizations l, HarnessHub hub) {
+    // 在跑的会话：正在工作的，按主机给的顺序排。
+    final running = <HarnessSessionInfo>[
+      for (final session in hub.allSessions)
+        if (session.status == HarnessSessionStatus.working) session,
+    ];
+    // 在哪跑：这些会话所在的主机，按 hub 的主机顺序去重。
+    final hosts = <HarnessHost>[
+      for (final host in hub.hosts)
+        if (running.any((session) => session.hostId == host.id)) host,
+    ];
+    if (running.isEmpty && hosts.isEmpty) return _emptyBody(context, l);
+    return ListView(
+      padding: const EdgeInsets.all(12),
+      children: [
+        if (running.isNotEmpty) ...[
+          _Card(
+            title: l.isEnglish ? 'Running' : '在跑',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var i = 0; i < running.length; i++) ...[
+                  if (i > 0) const SizedBox(height: 8),
+                  _RunningRow(session: running[i], hub: hub),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (hosts.isNotEmpty) ...[
+          _Card(
+            title: l.isEnglish ? 'Where it runs' : '在哪跑',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var i = 0; i < hosts.length; i++) ...[
+                  if (i > 0) const SizedBox(height: 8),
+                  _HostRow(host: hosts[i], hub: hub),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+      ],
+    );
+  }
+
+  Widget _emptyBody(BuildContext context, StudioLocalizations l) {
+    return ListView(
+      padding: const EdgeInsets.all(12),
+      children: [
+        _Card(
+          title: l.isEnglish ? 'Progress' : '进度',
+          child: Text(
+            l.isEnglish ? 'No active task' : '没有正在做的事',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 「在跑」里的一行：状态点、会话标题、所在主机名。
+class _RunningRow extends StatelessWidget {
+  const _RunningRow({required this.session, required this.hub});
+
+  final HarnessSessionInfo session;
+  final HarnessHub hub;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final host = hub.hostById(session.hostId);
+    final dot = harnessStatusDotColor(session.status);
+    return Row(
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(
+            color: dot,
+            shape: BoxShape.circle,
+            border: dot == null
+                ? Border.all(
+                    color: harnessStatusDotBorderColor(scheme, session.status),
+                  )
+                : null,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                session.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              if (host != null)
+                Text(
+                  host.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 「在哪跑」里的一行：在线点、主机名、在线状态文字。
+class _HostRow extends StatelessWidget {
+  const _HostRow({required this.host, required this.hub});
+
+  final HarnessHost host;
+  final HarnessHub hub;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final l = StudioLocalizations.of(context);
+    final state = hub.stateOf(host.id);
+    final (dot, label) = switch (state) {
+      HarnessHostState.online => (
+        const Color(0xFF22C55E),
+        l.isEnglish ? 'Online' : '在线',
+      ),
+      HarnessHostState.connecting => (
+        const Color(0xFFF59E0B),
+        l.isEnglish ? 'Connecting' : '正在连',
+      ),
+      HarnessHostState.offline => (
+        const Color(0xFF9CA3AF),
+        l.isEnglish ? 'Offline' : '不在线',
+      ),
+      HarnessHostState.unsupported => (
+        const Color(0xFF9CA3AF),
+        l.isEnglish ? 'Unavailable' : '不可用',
+      ),
+    };
+    return Row(
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            host.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          label,
+          style: Theme.of(
+            context,
+          ).textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+        ),
+      ],
     );
   }
 }
