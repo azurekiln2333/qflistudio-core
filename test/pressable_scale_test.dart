@@ -52,6 +52,28 @@ void main() {
     expect(scaleOf(tester), closeTo(1, 0.001));
   });
 
+  testWidgets('手机：长按替换项目行后松手或取消都不再驱动动画', (tester) async {
+    for (final cancel in [false, true]) {
+      await pump(
+        tester,
+        const PressableScale(child: SizedBox(width: 100, height: 100)),
+      );
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(PressableScale)),
+      );
+      await tester.pump(PressableScale.duration);
+      await pump(tester, const SizedBox.shrink());
+      expect(find.byType(PressableScale), findsNothing);
+      if (cancel) {
+        await gesture.cancel();
+      } else {
+        await gesture.up();
+      }
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets('手机：取消手势回 1', (tester) async {
     await pump(
       tester,
