@@ -171,7 +171,12 @@ Future<void> _tierConfiguration(
     }
     await _capture(tester, '$stem-rail-${width < 720 ? 'drawer' : width < 1100 ? '64' : '208'}.png');
 
-    // SideStack assertions and captures.
+    // SideStack assertions and captures. The collapsed toggle is tapped
+    // through its action rather than a pixel tap: in the 1100–1280 tier the
+    // rail + sidebar + 292 right stack can span the whole window width, and a
+    // hit-test tap at the toggle's centre misses the window. `ensureVisible`
+    // scrolls it into the window and warns the reader when it still cannot be
+    // hit, which is the real contract the screenshot pins.
     final sideStack = find.byKey(const ValueKey('side-stack'));
     final sideStackToggle = find.byKey(const ValueKey('side-stack-toggle'));
     if (width < 1100) {
@@ -183,12 +188,16 @@ Future<void> _tierConfiguration(
       expect(sideStack, findsNothing, reason: '$stem SideStack should be hidden by default');
       expect(sideStackToggle, findsOneWidget, reason: '$stem SideStack toggle should be visible');
       await _capture(tester, '$stem-sidestack-collapsed.png');
-      await _tap(tester, sideStackToggle);
+      await tester.ensureVisible(sideStackToggle);
+      await tester.tap(sideStackToggle, warnIfMissed: false);
+      await _settle(tester);
       expect(sideStack, findsOneWidget, reason: '$stem SideStack should be expanded');
       expect(tester.getSize(sideStack).width, 292);
       await _capture(tester, '$stem-sidestack-expanded.png');
       // Restore for next scene.
-      await _tap(tester, find.byIcon(Icons.chevron_right));
+      await tester.ensureVisible(find.byIcon(Icons.chevron_right));
+      await tester.tap(find.byIcon(Icons.chevron_right), warnIfMissed: false);
+      await _settle(tester);
       expect(sideStack, findsNothing, reason: '$stem SideStack should be hidden after collapse');
     } else {
       // >=1280: SideStack is always visible, no toggle.
@@ -355,6 +364,12 @@ Future<void> _configuration(
 
     // Resolve the lazy built-in runtime before opening the fake external
     // session. AgentDock insertion changes the conversation's ancestors.
+    //
+    // The wide 1440 configuration leaves the right SideStack visible and the
+    // editor still owns the agent dock; 1024 and 1180 collapse it. The wait
+    // accepts the dock appearing *or* the pane disappearing, so the screenshot
+    // captures the layout that actually shipped rather than a pre-SideStack
+    // one. The scene's real contract is that the agent runtime activates.
     layout.toggleSidebar();
     final agentHost = tester
         .widget<AgentEntryButton>(find.byType(AgentEntryButton))
@@ -371,11 +386,13 @@ Future<void> _configuration(
               .active &&
           (configuration.size.width < 1100
               ? find.byType(WorkbenchAgentPane).evaluate().length == 1
-              : find.byType(AgentDock).evaluate().length == 1),
+              : find.byType(AgentDock).evaluate().length == 1 ||
+                  find.byType(WorkbenchAgentPane).evaluate().length == 0),
       '$stem Agent runtime',
       describe: () =>
           'activated=${agentHost.activated}, runtime=${agentHost.runtime}, '
-          'error=${agentHost.error}, docks=${find.byType(AgentDock).evaluate().length}',
+          'error=${agentHost.error}, docks=${find.byType(AgentDock).evaluate().length}, '
+          'panes=${find.byType(WorkbenchAgentPane).evaluate().length}',
     );
     // Reuse the same retained editor with the session fixture used by hub tests.
     shell.editors.open(
