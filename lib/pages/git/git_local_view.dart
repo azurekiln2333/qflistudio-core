@@ -8,8 +8,17 @@ import '../../github/github_scope.dart';
 import '../../models/project.dart';
 import '../../services/studio_profile.dart';
 import '../../store/git_page_controller.dart';
+import '../../theme/qfli_tokens.dart';
 import 'git_dialogs.dart';
 import 'git_worktree_guard.dart';
+
+/// One card shape for the whole page: flat, `surfaceContainerLow`, hairline
+/// border, the single [QfliTokens.radius]. The page inherits the Mint
+/// workbench theme from its host; it never re-seeds a ColorScheme of its own.
+ShapeBorder _cardShape(ColorScheme scheme) => RoundedRectangleBorder(
+  borderRadius: QfliTokens.radiusAll,
+  side: BorderSide(color: scheme.outlineVariant),
+);
 
 /// Real local-repository view for desktop CLI and mobile native backends.
 ///
@@ -156,6 +165,10 @@ class _GitLocalRepositoryViewState extends State<GitLocalRepositoryView> {
         : '还不是 Git 仓库';
     return Card(
       key: const ValueKey('git-repo-header'),
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      color: scheme.surfaceContainerLow,
+      shape: _cardShape(scheme),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
         child: Column(
@@ -236,7 +249,7 @@ class _GitLocalRepositoryViewState extends State<GitLocalRepositoryView> {
       padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
       decoration: BoxDecoration(
         color: scheme.errorContainer,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: QfliTokens.radiusAll,
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -340,7 +353,12 @@ class _GitLocalRepositoryViewState extends State<GitLocalRepositoryView> {
   }
 
   Widget _buildProgress(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Card(
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      color: scheme.surfaceContainerLow,
+      shape: _cardShape(scheme),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
         child: Row(
@@ -374,7 +392,10 @@ class _GitLocalRepositoryViewState extends State<GitLocalRepositoryView> {
     final conflicts = _controller.conflicts;
     return Card(
       key: const ValueKey('git-conflict-card'),
+      elevation: 0,
+      margin: EdgeInsets.zero,
       color: scheme.errorContainer,
+      shape: _cardShape(scheme),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
         child: Column(
@@ -443,7 +464,10 @@ class _GitLocalRepositoryViewState extends State<GitLocalRepositoryView> {
     final scheme = theme.colorScheme;
     return Card(
       key: const ValueKey('git-interrupted-operation'),
+      elevation: 0,
+      margin: EdgeInsets.zero,
       color: scheme.errorContainer,
+      shape: _cardShape(scheme),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
         child: Column(
@@ -486,6 +510,10 @@ class _GitLocalRepositoryViewState extends State<GitLocalRepositoryView> {
     final scheme = theme.colorScheme;
     return Card(
       key: const ValueKey('git-not-repository'),
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      color: scheme.surfaceContainerLow,
+      shape: _cardShape(scheme),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -516,6 +544,10 @@ class _GitLocalRepositoryViewState extends State<GitLocalRepositoryView> {
     final scheme = theme.colorScheme;
     return Card(
       key: ValueKey(staged ? 'git-staged-section' : 'git-unstaged-section'),
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      color: scheme.surfaceContainerLow,
+      shape: _cardShape(scheme),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
         child: Column(
@@ -638,6 +670,10 @@ class _GitLocalRepositoryViewState extends State<GitLocalRepositoryView> {
         : _controller.log;
     return Card(
       key: const ValueKey('git-log'),
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      color: scheme.surfaceContainerLow,
+      shape: _cardShape(scheme),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
         child: Column(
@@ -1100,7 +1136,7 @@ class _StatusChip extends StatelessWidget {
         color: highlight
             ? scheme.errorContainer
             : scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: QfliTokens.radiusAll,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

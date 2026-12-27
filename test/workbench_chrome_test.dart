@@ -225,7 +225,11 @@ void main() {
         expect(tester.getSize(find.byType(WorkbenchActivityRail)).width, 80);
         expect(rail.labelType, NavigationRailLabelType.all);
         expect(rail.useIndicator, isTrue);
-        expect(rail.indicatorShape, isA<StadiumBorder>());
+        expect(rail.indicatorShape, isA<RoundedRectangleBorder>());
+        expect(
+          (rail.indicatorShape as RoundedRectangleBorder).borderRadius,
+          BorderRadius.circular(8),
+        );
         final context = tester.element(find.byType(NavigationRail));
         expect(
           rail.indicatorColor,
