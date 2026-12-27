@@ -138,6 +138,7 @@ void main() {
           settings: settings,
           agentRuntime: runtime,
           agentEnabled: true,
+          agentPaneRequest: 1,
           harnessHub: hub,
           ownsHarnessHub: false,
           composerDefaults: MemoryComposerDefaults(),
@@ -350,11 +351,7 @@ void main() {
     await _settle(tester);
 
     expect(find.byType(TaskWorkPage), findsNothing, reason: '显式关闭后离开工作页');
-    expect(
-      hub.activeSession,
-      isNull,
-      reason: '关闭只释放视图，不保留 activeSession',
-    );
+    expect(hub.activeSession, isNull, reason: '关闭只释放视图，不保留 activeSession');
   });
 
   testWidgets('stale open after unmount detaches, does not stop or leak', (

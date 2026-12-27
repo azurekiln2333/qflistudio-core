@@ -118,7 +118,9 @@ FakeHarnessHost _buildHost() => FakeHarnessHost(
 
 Widget _scene(HarnessHub hub, HarnessSessionInfo session) => RepaintBoundary(
   key: _screenshotRoot,
-  child: SafeArea(child: TaskWorkPage(hub: hub, session: session)),
+  child: SafeArea(
+    child: TaskWorkPage(hub: hub, session: session),
+  ),
 );
 
 Widget _wrap(Widget child, {String palette = 'light', double scale = 1.0}) =>

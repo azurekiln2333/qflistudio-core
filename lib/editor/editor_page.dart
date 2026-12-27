@@ -2393,7 +2393,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
                   // 主机关掉或切走：清掉旧选中态，下次回到列表。
                   _taskWorkSession = null;
                 }
-                if (showTaskWork && selected != null) {
+                if (showTaskWork) {
                   return TaskWorkPage(
                     key: ValueKey(
                       'task-work-${selected.hostId}-${selected.id}',
