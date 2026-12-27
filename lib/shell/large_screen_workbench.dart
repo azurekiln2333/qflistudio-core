@@ -8,7 +8,6 @@ import '../content/asset_content_repository.dart';
 import '../content/content_repository.dart';
 import '../editor/retained_editor_host.dart';
 import '../harness/herdr/herdr_host.dart';
-import '../harness/hub/agents_index.dart';
 import '../harness/hub/harness_hub.dart';
 import '../harness/hub/harness_hosts.dart';
 import '../harness/ui/agent_session_details_page.dart';
@@ -553,25 +552,10 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
                                           width: sideStackVisible
                                               ? Breakpoints.sideStackWidth
                                               : 0,
-                                          child: ListenableBuilder(
-                                            listenable: _agentsHub(),
-                                            builder: (context, _) =>
-                                                SideStack(
-                                                  visible: sideStackVisible,
-                                                  onToggle: _toggleSideStack,
-                                                  running:
-                                                      SideStack.runningOf(
-                                                        buildAgentsIndex(
-                                                          hosts: _agentsHub()
-                                                              .hosts,
-                                                          sessions:
-                                                              _agentsHub()
-                                                                  .allSessions,
-                                                          deviceOf:
-                                                              harnessDeviceOf,
-                                                        ),
-                                                      ),
-                                                ),
+                                          child: SideStack(
+                                            visible: sideStackVisible,
+                                            onToggle: _toggleSideStack,
+                                            hub: _agentsHub(),
                                           ),
                                         ),
                                         if (_commandBarVisible)
