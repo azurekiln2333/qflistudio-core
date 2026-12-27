@@ -3,7 +3,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qfli_studio_core/theme/app_theme.dart';
 import 'package:qfli_studio_core/theme/qfli_tokens.dart';
 
-void _check(Color foreground, Color background, String name, [double min = 4.5]) {
+void _check(
+  Color foreground,
+  Color background,
+  String name, [
+  double min = 4.5,
+]) {
   final a = Color.alphaBlend(foreground, background).computeLuminance();
   final b = background.computeLuminance();
   final ratio = a > b ? (a + 0.05) / (b + 0.05) : (b + 0.05) / (a + 0.05);
@@ -26,7 +31,14 @@ void main() {
     final t = entry.value;
     final name = entry.key;
     test('$name body, status and action contrast', () {
-      final surfaces = [t.bg, t.bgDesktop, t.card, t.sunk, t.panel, t.container];
+      final surfaces = [
+        t.bg,
+        t.bgDesktop,
+        t.card,
+        t.sunk,
+        t.panel,
+        t.container,
+      ];
       for (final surface in surfaces) {
         _check(t.ink, surface, 'body');
         _check(t.mute, surface, 'secondary');

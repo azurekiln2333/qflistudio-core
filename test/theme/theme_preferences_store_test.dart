@@ -33,8 +33,7 @@ void main() {
       File(p.join(root.path, name, 'settings.json'));
 
   group('load 默认值', () {
-    test('文件不存在时 glassPreference 默认 auto、reduceMotion 默认 false',
-        () async {
+    test('文件不存在时 glassPreference 默认 auto、reduceMotion 默认 false', () async {
       final store = SettingsStore(storageFile: settingsFile('missing'));
       addTearDown(store.dispose);
       await store.load();
@@ -95,10 +94,7 @@ void main() {
 
       // setGlassPreference 是 async：内部 throw 返回 errored Future，
       // 同步 expect 捕不到，必须 await expectLater。
-      await expectLater(
-        store.setGlassPreference('blur'),
-        throwsArgumentError,
-      );
+      await expectLater(store.setGlassPreference('blur'), throwsArgumentError);
       expect(store.glassPreference, 'auto');
       expect(await file.exists(), isFalse);
     });

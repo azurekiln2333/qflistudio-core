@@ -46,7 +46,10 @@ void main() {
   /// load 与后续 setGlassPreference 都写盘，必须放进 tester.runAsync。
   Future<SettingsStore> newSettings(WidgetTester tester, String tag) async {
     final file = File(
-      p.join(root.path, 'settings_$tag-${DateTime.now().microsecondsSinceEpoch}.json'),
+      p.join(
+        root.path,
+        'settings_$tag-${DateTime.now().microsecondsSinceEpoch}.json',
+      ),
     );
     final store = SettingsStore(storageFile: file);
     addTearDown(store.dispose);

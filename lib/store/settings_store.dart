@@ -210,8 +210,7 @@ class SettingsStore extends ChangeNotifier {
           editorItalic = data['editorItalic'] as bool? ?? false;
           themeMode = data['themeMode'] as String? ?? themeMode;
           final glass = data['glassPreference'];
-          if (glass is String &&
-              const {'auto', 'on', 'off'}.contains(glass)) {
+          if (glass is String && const {'auto', 'on', 'off'}.contains(glass)) {
             glassPreference = glass;
           }
           reduceMotion = data['reduceMotion'] == true;

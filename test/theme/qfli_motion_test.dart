@@ -95,12 +95,17 @@ void main() {
       tester,
     ) async {
       await withMotionFlag(tester, false, (context) {
-        expect(QfliMotion.duration(context, QfliMotion.enter), QfliMotion.enter);
+        expect(
+          QfliMotion.duration(context, QfliMotion.enter),
+          QfliMotion.enter,
+        );
         expect(QfliMotion.duration(context, QfliMotion.page), QfliMotion.page);
       });
     });
 
-    testWidgets('duration collapses to tap under reduce-motion', (tester) async {
+    testWidgets('duration collapses to tap under reduce-motion', (
+      tester,
+    ) async {
       await withMotionFlag(tester, true, (context) {
         // Every duration, no matter how long, becomes the short tap fade.
         expect(QfliMotion.duration(context, QfliMotion.enter), QfliMotion.tap);
@@ -123,14 +128,13 @@ void main() {
       });
     });
 
-    testWidgets('curve collapses to linear under reduce-motion', (tester) async {
+    testWidgets('curve collapses to linear under reduce-motion', (
+      tester,
+    ) async {
       await withMotionFlag(tester, true, (context) {
         // Under reduce-motion nothing moves, only fades, so every curve is
         // linear.
-        expect(
-          QfliMotion.curve(context, QfliMotion.enterCurve),
-          Curves.linear,
-        );
+        expect(QfliMotion.curve(context, QfliMotion.enterCurve), Curves.linear);
         expect(QfliMotion.curve(context, QfliMotion.exitCurve), Curves.linear);
         expect(QfliMotion.curve(context, QfliMotion.move), Curves.linear);
       });

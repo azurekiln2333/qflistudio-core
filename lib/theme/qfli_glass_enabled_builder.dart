@@ -136,7 +136,9 @@ class _QfliGlassEnabledBuilderState extends State<QfliGlassEnabledBuilder>
   Future<void> _probe() async {
     final revision = ++_probeRevision;
     final reduce = await probeReduceTransparency();
-    final sdk = !kIsWeb && Platform.isAndroid ? await probeAndroidSdkInt() : null;
+    final sdk = !kIsWeb && Platform.isAndroid
+        ? await probeAndroidSdkInt()
+        : null;
     if (!mounted || revision != _probeRevision) return;
     setState(() {
       _reduceTransparency = reduce;

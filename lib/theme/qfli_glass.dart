@@ -41,7 +41,9 @@ class QfliGlass extends StatelessWidget {
       decoration: BoxDecoration(
         color: enabled ? tint.withValues(alpha: alpha) : fallback,
         border: showTopBorder
-            ? Border(top: BorderSide(color: tokens.line, width: topBorderWidth))
+            ? Border(
+                top: BorderSide(color: tokens.line, width: topBorderWidth),
+              )
             : null,
       ),
     );
@@ -60,10 +62,7 @@ class QfliGlass extends StatelessWidget {
       child: Stack(
         children: [
           Positioned.fill(
-            child: Opacity(
-              opacity: opacity.clamp(0.0, 1.0),
-              child: background,
-            ),
+            child: Opacity(opacity: opacity.clamp(0.0, 1.0), child: background),
           ),
           child,
         ],

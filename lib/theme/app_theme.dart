@@ -60,8 +60,16 @@ abstract final class AppTheme {
       scaffoldBackgroundColor: scheme.surface,
       extensions: [tokens],
       textTheme: const TextTheme(
-        titleLarge: TextStyle(fontSize: 22, height: 28 / 22, fontWeight: FontWeight.w600),
-        titleMedium: TextStyle(fontSize: 16, height: 22 / 16, fontWeight: FontWeight.w600),
+        titleLarge: TextStyle(
+          fontSize: 22,
+          height: 28 / 22,
+          fontWeight: FontWeight.w600,
+        ),
+        titleMedium: TextStyle(
+          fontSize: 16,
+          height: 22 / 16,
+          fontWeight: FontWeight.w600,
+        ),
         bodyLarge: TextStyle(fontSize: 16, height: 1.5),
         bodyMedium: TextStyle(fontSize: 14, height: 20 / 14),
         labelLarge: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
@@ -166,7 +174,11 @@ abstract final class AppTheme {
         linearTrackColor: tokens.track,
         circularTrackColor: tokens.track,
       ),
-      dividerTheme: DividerThemeData(color: tokens.line, thickness: 1, space: 1),
+      dividerTheme: DividerThemeData(
+        color: tokens.line,
+        thickness: 1,
+        space: 1,
+      ),
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(
           color: scheme.inverseSurface,

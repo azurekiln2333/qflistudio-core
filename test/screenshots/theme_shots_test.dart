@@ -286,10 +286,7 @@ void _assertTheme(WidgetTester tester, {required Brightness brightness}) {
     QfliTokens.radiusAll,
   );
   expect(theme.filledButtonTheme.style?.shape?.resolve({}), QfliTokens.shape);
-  expect(
-    theme.outlinedButtonTheme.style?.shape?.resolve({}),
-    QfliTokens.shape,
-  );
+  expect(theme.outlinedButtonTheme.style?.shape?.resolve({}), QfliTokens.shape);
   expect(theme.iconButtonTheme.style?.shape?.resolve({}), QfliTokens.shape);
   expect(theme.chipTheme.shape, QfliTokens.shape);
 

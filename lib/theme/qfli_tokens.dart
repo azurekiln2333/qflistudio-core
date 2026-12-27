@@ -466,7 +466,9 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
   static const double radius = 8;
 
   /// Convenience: a [BorderRadius] with all corners at [radius].
-  static const BorderRadius radiusAll = BorderRadius.all(Radius.circular(radius));
+  static const BorderRadius radiusAll = BorderRadius.all(
+    Radius.circular(radius),
+  );
 
   /// Convenience: a [BorderRadius] with only the top corners at [radius],
   /// used for bottom sheets.

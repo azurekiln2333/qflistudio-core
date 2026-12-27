@@ -40,7 +40,11 @@ void main() {
 
     expected.forEach((role, pair) {
       test('$role maps to the mint token', () {
-        expect(pair.$1, pair.$2, reason: 'light $role must come from QfliTokens, not a seed');
+        expect(
+          pair.$1,
+          pair.$2,
+          reason: 'light $role must come from QfliTokens, not a seed',
+        );
       });
     });
   });
@@ -67,7 +71,11 @@ void main() {
 
     expected.forEach((role, pair) {
       test('$role maps to the mint token', () {
-        expect(pair.$1, pair.$2, reason: 'dark $role must come from QfliTokens, not a seed');
+        expect(
+          pair.$1,
+          pair.$2,
+          reason: 'dark $role must come from QfliTokens, not a seed',
+        );
       });
     });
   });
@@ -78,7 +86,9 @@ void main() {
     // with the mint tokens or those screens render off-design colours.
 
     for (final brightness in Brightness.values) {
-      final theme = brightness == Brightness.light ? AppTheme.light : AppTheme.dark;
+      final theme = brightness == Brightness.light
+          ? AppTheme.light
+          : AppTheme.dark;
       final tokens = brightness == Brightness.light
           ? const QfliTokens.light()
           : const QfliTokens.dark();
@@ -140,7 +150,9 @@ void main() {
 
   group('theme component wiring', () {
     for (final brightness in Brightness.values) {
-      final theme = brightness == Brightness.light ? AppTheme.light : AppTheme.dark;
+      final theme = brightness == Brightness.light
+          ? AppTheme.light
+          : AppTheme.dark;
       final tokens = brightness == Brightness.light
           ? const QfliTokens.light()
           : const QfliTokens.dark();
@@ -165,8 +177,9 @@ void main() {
       });
 
       test('$label switch track uses brand when selected, track otherwise', () {
-        final selected = theme.switchTheme.trackColor!
-            .resolve({WidgetState.selected});
+        final selected = theme.switchTheme.trackColor!.resolve({
+          WidgetState.selected,
+        });
         final unselected = theme.switchTheme.trackColor!.resolve(const {});
         expect(selected, tokens.brand);
         expect(unselected, tokens.track);
@@ -200,29 +213,37 @@ void main() {
         expect(theme.tabBarTheme.labelColor, tokens.ink);
         expect(theme.tabBarTheme.unselectedLabelColor, tokens.mute);
         expect(theme.tabBarTheme.dividerColor, tokens.line);
-        final indicator =
-            theme.tabBarTheme.indicator as UnderlineTabIndicator;
+        final indicator = theme.tabBarTheme.indicator as UnderlineTabIndicator;
         expect(indicator.borderSide.color, tokens.brand);
       });
 
-      test('$label FAB keeps brand background with the single allowed shadow', () {
-        expect(theme.floatingActionButtonTheme.backgroundColor, tokens.brand);
-        expect(theme.floatingActionButtonTheme.foregroundColor, tokens.onBrand);
-        // design.md: the phone primary button carries the only shadow in the
-        // app (y 2, blur 6, pure black 18%). The FAB theme keeps elevation 2.
-        expect(theme.floatingActionButtonTheme.elevation, 2);
-        expect(theme.floatingActionButtonTheme.shape, QfliTokens.shape);
-      });
+      test(
+        '$label FAB keeps brand background with the single allowed shadow',
+        () {
+          expect(theme.floatingActionButtonTheme.backgroundColor, tokens.brand);
+          expect(
+            theme.floatingActionButtonTheme.foregroundColor,
+            tokens.onBrand,
+          );
+          // design.md: the phone primary button carries the only shadow in the
+          // app (y 2, blur 6, pure black 18%). The FAB theme keeps elevation 2.
+          expect(theme.floatingActionButtonTheme.elevation, 2);
+          expect(theme.floatingActionButtonTheme.shape, QfliTokens.shape);
+        },
+      );
     }
   });
 
   group('launch window colours stay wired', () {
-    test('deprecated brandSeed is preserved for the launch window reference', () {
-      // app.dart re-exports AppTheme.brandSeed for the native splash; the
-      // constant must stay available until the native side is migrated.
-      // ignore: deprecated_member_use_from_same_package
-      expect(AppTheme.brandSeed, const Color(0xFF2196F3));
-    });
+    test(
+      'deprecated brandSeed is preserved for the launch window reference',
+      () {
+        // app.dart re-exports AppTheme.brandSeed for the native splash; the
+        // constant must stay available until the native side is migrated.
+        // ignore: deprecated_member_use_from_same_package
+        expect(AppTheme.brandSeed, const Color(0xFF2196F3));
+      },
+    );
 
     test('native launch surfaces remain untouched by the redesign', () {
       // These colours are mirrored by Android / iOS / OHOS launch windows;

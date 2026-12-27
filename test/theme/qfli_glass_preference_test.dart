@@ -21,11 +21,7 @@ void main() {
 
   group('resolveQfliGlassEnabled Android SDK 门槛', () {
     test('API 29 及以上允许模糊，以下纯色', () {
-      for (final (sdk, expected) in [
-        (28, false),
-        (29, true),
-        (35, true),
-      ]) {
+      for (final (sdk, expected) in [(28, false), (29, true), (35, true)]) {
         final enabled = resolveQfliGlassEnabled(
           preference: QfliGlassPreference.auto,
           highContrast: false,
@@ -113,9 +109,9 @@ void main() {
       test('$label覆盖用户选 on 与 Android API 29+', () {
         final enabled = resolveQfliGlassEnabled(
           preference: QfliGlassPreference.on,
-          highContrast: flags['highContrast'] as bool? ?? false,
-          reduceTransparency: flags['reduceTransparency'] as bool? ?? false,
-          lowMemory: flags['lowMemory'] as bool? ?? false,
+          highContrast: flags['highContrast'] ?? false,
+          reduceTransparency: flags['reduceTransparency'] ?? false,
+          lowMemory: flags['lowMemory'] ?? false,
           operatingSystem: 'android',
           androidSdkInt: 35,
         );
@@ -222,8 +218,11 @@ void main() {
       // 非 int 回值：字符串、布尔、浮点、null 都按「读不到」处理。
       for (final bad in ['29', true, 29.5, null]) {
         mock((call) => call.method == 'getSdkInt' ? bad : null);
-        expect(await probeAndroidSdkInt(channel: channel), isNull,
-            reason: '$bad');
+        expect(
+          await probeAndroidSdkInt(channel: channel),
+          isNull,
+          reason: '$bad',
+        );
       }
     });
   });

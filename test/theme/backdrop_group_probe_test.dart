@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('the pinned Flutter SDK renders grouped backdrops', (tester) async {
+  testWidgets('the pinned Flutter SDK renders grouped backdrops', (
+    tester,
+  ) async {
     final filter = ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24);
     await tester.pumpWidget(
       BackdropGroup(
