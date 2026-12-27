@@ -99,6 +99,8 @@ void main() {
   testWidgets('capture responsive tiers and new shell components', (
     tester,
   ) async {
+    // One light 100% and one dark 200% shot per tier, per the updated
+    // dispatch rule: two shots per interface, not the old full matrix.
     const tiers = <({Size size, String name, AppFormFactor factor})>[
       (size: Size(1400, 900), name: '1400x900', factor: AppFormFactor.desktop),
       (size: Size(1200, 800), name: '1200x800', factor: AppFormFactor.desktop),
@@ -109,8 +111,8 @@ void main() {
     addTearDown(tester.platformDispatcher.clearLocaleTestValue);
     addTearDown(tester.view.reset);
     for (final tier in tiers) {
-      for (final theme in ['light', 'dark']) {
-        await _tierConfiguration(tester, root!, tier, theme);
+      for (final (theme, scale) in [('light', 1.0), ('dark', 2.0)]) {
+        await _tierConfiguration(tester, root!, tier, theme, scale);
       }
     }
   }, skip: !_enabled);
@@ -121,10 +123,13 @@ Future<void> _tierConfiguration(
   Directory root,
   ({Size size, String name, AppFormFactor factor}) tier,
   String theme,
+  double textScale,
 ) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = tier.size;
-  final stem = '${tier.name}-$theme';
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+  final stem = '${tier.name}-$theme-${textScale == 2.0 ? '200' : '100'}';
   final fixture = (await tester.runAsync(() => _fixture(root, theme)))!;
   try {
     await tester.pumpWidget(

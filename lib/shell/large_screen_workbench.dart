@@ -8,6 +8,7 @@ import '../content/asset_content_repository.dart';
 import '../content/content_repository.dart';
 import '../editor/retained_editor_host.dart';
 import '../harness/herdr/herdr_host.dart';
+import '../harness/hub/agents_index.dart';
 import '../harness/hub/harness_hub.dart';
 import '../harness/hub/harness_hosts.dart';
 import '../harness/ui/agent_session_details_page.dart';
@@ -201,19 +202,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
   }
 
   Widget _agentsPanel() {
-    final hub = _agents ??= HarnessHub(
-      hosts: HarnessHosts.build(
-        HubHostContext(
-          auth: widget.auth,
-          projectStore: widget.store,
-          settings: widget.settings,
-          projectRoot: '',
-          desktop: AppPaths.isDesktop,
-        ),
-      ),
-      desktop: AppPaths.isDesktop,
-      hostBuildError: HarnessHosts.lastBuildError,
-    );
+    final hub = _agentsHub();
     return Builder(
       builder: (context) => HomeAgentsTab(
         auth: widget.auth,
@@ -239,6 +228,22 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
       ),
     );
   }
+
+  /// The shared HarnessHub behind both the Agents panel and the right-hand
+  /// SideStack's real 「在跑 / 在哪跑」 cards. One hub, one connection per host.
+  HarnessHub _agentsHub() => _agents ??= HarnessHub(
+    hosts: HarnessHosts.build(
+      HubHostContext(
+        auth: widget.auth,
+        projectStore: widget.store,
+        settings: widget.settings,
+        projectRoot: '',
+        desktop: AppPaths.isDesktop,
+      ),
+    ),
+    desktop: AppPaths.isDesktop,
+    hostBuildError: HarnessHosts.lastBuildError,
+  );
 
   void _openHerdrWorkspace(HarnessHub hub) {
     HerdrHost? host;
@@ -548,9 +553,25 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
                                           width: sideStackVisible
                                               ? Breakpoints.sideStackWidth
                                               : 0,
-                                          child: SideStack(
-                                            visible: sideStackVisible,
-                                            onToggle: _toggleSideStack,
+                                          child: ListenableBuilder(
+                                            listenable: _agentsHub(),
+                                            builder: (context, _) =>
+                                                SideStack(
+                                                  visible: sideStackVisible,
+                                                  onToggle: _toggleSideStack,
+                                                  running:
+                                                      SideStack.runningOf(
+                                                        buildAgentsIndex(
+                                                          hosts: _agentsHub()
+                                                              .hosts,
+                                                          sessions:
+                                                              _agentsHub()
+                                                                  .allSessions,
+                                                          deviceOf:
+                                                              harnessDeviceOf,
+                                                        ),
+                                                      ),
+                                                ),
                                           ),
                                         ),
                                         if (_commandBarVisible)
