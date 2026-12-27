@@ -24,6 +24,7 @@ import 'package:qfli_studio_core/store/project_store.dart';
 import 'package:qfli_studio_core/store/settings_store.dart';
 import 'package:qfli_studio_core/theme/app_theme.dart';
 import 'package:qfli_studio_core/theme/qfli_tokens.dart';
+import 'package:qfli_studio_core/widgets/settings_section.dart';
 
 const _rootKey = ValueKey('profile-screenshot-root');
 final bool _enabled = Platform.environment['QFLI_SCREENSHOTS'] == '1';
@@ -135,20 +136,29 @@ class _ProfileFrame extends StatelessWidget {
 
 void _assertProfileTheme(WidgetTester tester, bool isLight) {
   final context = tester.element(find.byKey(_rootKey));
-  final theme = Theme.of(context);
-  final tokens = theme.extension<QfliTokens>()!;
+  final tokens = Theme.of(context).extension<QfliTokens>()!;
   final expected = isLight ? const QfliTokens.light() : const QfliTokens.dark();
 
   // 主题必须带薄荷 token。
   expect(tokens.brand, expected.brand);
-  expect(theme.colorScheme.primary, expected.brand);
-  expect(theme.cardTheme.shape, QfliTokens.shape);
+  expect(Theme.of(context).colorScheme.primary, expected.brand);
+  expect(Theme.of(context).cardTheme.shape, QfliTokens.shape);
 
-  // 标题用 primary 色（未登录态，AppBar 标题）。
+  // 手机顶栏标题用 running 字色，22/28 w600。
   final title = tester.widget<Text>(
     find.descendant(of: find.byType(AppBar), matching: find.text('我的')),
   );
-  expect(title.style?.color, theme.colorScheme.primary);
+  expect(title.style?.color, tokens.runningText);
+  expect(title.style?.fontSize, 22);
+  expect(title.style?.fontWeight, FontWeight.w600);
+
+  // 分段列表整块 8 圆角，组标题用 mute。
+  final section = tester.widget<SettingsSection>(
+    find.widgetWithText(SettingsSection, '本机记录'),
+  );
+  expect(section.cardShape, isNull); // 默认就是 QfliTokens.shape
+  final sectionTitle = tester.widget<Text>(find.text('本机记录'));
+  expect(sectionTitle.style?.color, tokens.mute);
 
   // 本机记录分组一定显示。
   expect(find.text('本机记录'), findsOneWidget);

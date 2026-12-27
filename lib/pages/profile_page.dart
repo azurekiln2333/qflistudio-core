@@ -7,10 +7,6 @@ import '../i18n/studio_localizations.dart';
 import '../services/api_client.dart';
 import '../services/recovery_service.dart';
 import '../services/studio_profile.dart';
-import '../shell/large_screen_controller.dart';
-import '../store/auth_store.dart';
-import '../store/settings_store.dart';
-import '../store/project_store.dart';
 import '../theme/qfli_tokens.dart';
 import '../widgets/settings_section.dart';
 import 'audit_page.dart';
@@ -91,14 +87,22 @@ class _ProfileTabState extends State<ProfileTab> {
     final offlineOnly = StudioProfile.current?.offlineOnly == true;
     final largeScreen = LargeScreenScope.maybeOf(context) != null;
     final github = offlineOnly ? null : GitHubScope.maybeOf(context);
+    final tokens = qfliTokens(context);
     return Scaffold(
+      backgroundColor: largeScreen ? tokens.bgDesktop : tokens.bg,
       appBar: largeScreen
           ? null
           : AppBar(
+              // 手机顶栏：标题用 22/28 w600 的 running 字色，底色跟页面一样。
+              backgroundColor: tokens.bg,
+              surfaceTintColor: Colors.transparent,
               title: Text(
                 StudioLocalizations.of(context).profile,
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  color: Theme.of(context).colorScheme.primary,
+                  color: tokens.runningText,
+                  fontSize: 22,
+                  height: 28 / 22,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
@@ -115,25 +119,32 @@ class _ProfileTabState extends State<ProfileTab> {
                 child: ListView(
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: EdgeInsets.fromLTRB(
-                    largeScreen ? 24 : 16,
+                    // 屏边距：手机 16，电脑主面板内 22。
+                    largeScreen ? 22 : 16,
                     largeScreen ? 20 : 8,
-                    largeScreen ? 24 : 16,
+                    largeScreen ? 22 : 16,
                     32,
                   ),
                   children: [
                     if (largeScreen)
                       Padding(
-                        padding: const EdgeInsets.only(bottom: 24),
+                        padding: const EdgeInsets.only(bottom: 12),
                         child: Text(
                           StudioLocalizations.of(context).profile,
-                          style: Theme.of(context).textTheme.headlineSmall,
+                          style: Theme.of(context).textTheme.headlineSmall
+                              ?.copyWith(
+                                fontSize: 23,
+                                height: 28 / 23,
+                                fontWeight: FontWeight.w700,
+                                color: tokens.ink,
+                              ),
                         ),
                       ),
                     if (!offlineOnly) _profileHeader(context),
-                    if (!offlineOnly) const SizedBox(height: 16),
+                    if (!offlineOnly) const SizedBox(height: 8),
                     if (!offlineOnly && widget.auth.isLoggedIn) ...[
                       _statistics(context),
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 8),
                     ],
                     if (github != null)
                       SettingsSection(
@@ -278,14 +289,13 @@ class _ProfileTabState extends State<ProfileTab> {
 
   Widget _profileHeader(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final tokens = qfliTokens(context);
     final user = widget.auth.user;
     final loggedIn = widget.auth.isLoggedIn;
     return InkWell(
       onTap: loggedIn ? null : _login,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 20),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
         child: Row(
           children: [
             if (loggedIn)
@@ -317,7 +327,7 @@ class _ProfileTabState extends State<ProfileTab> {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleLarge?.copyWith(
-                      color: scheme.onSurface,
+                      color: tokens.ink,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -393,10 +403,17 @@ class _ProfileTabState extends State<ProfileTab> {
 
   Widget _statistics(BuildContext context) {
     final user = widget.auth.user!;
+    final largeScreen = LargeScreenScope.maybeOf(context) != null;
+    final tokens = qfliTokens(context);
     return Card.filled(
       margin: EdgeInsets.zero,
+      color: tokens.card,
+      shape: QfliTokens.shape,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 8),
+        padding: EdgeInsets.symmetric(
+          vertical: largeScreen ? 12 : 16,
+          horizontal: largeScreen ? 12 : 16,
+        ),
         child: Row(
           children: [
             _stat(
@@ -433,7 +450,10 @@ class _ProfileTabState extends State<ProfileTab> {
         onTap: onTap,
         child: Column(
           children: [
-            Text(value, style: theme.textTheme.titleLarge),
+            Text(
+              value,
+              style: theme.textTheme.titleLarge?.copyWith(color: tokens.ink),
+            ),
             const SizedBox(height: 4),
             Text(
               label,
@@ -450,11 +470,23 @@ class _ProfileTabState extends State<ProfileTab> {
     required String title,
     required VoidCallback onTap,
   }) {
+    final theme = Theme.of(context);
     final tokens = qfliTokens(context);
+    final largeScreen = LargeScreenScope.maybeOf(context) != null;
     return ListTile(
-      leading: Icon(icon, color: tokens.brand),
-      title: Text(title),
-      trailing: const Icon(Icons.chevron_right),
+      // 行内容上下居中，由外层 ConstrainedBox 保证最小行高。
+      contentPadding: EdgeInsets.symmetric(
+        horizontal: largeScreen ? 12 : 16,
+      ),
+      leading: Icon(icon, color: tokens.brand, size: 22),
+      title: Text(
+        title,
+        style: (largeScreen
+                ? theme.textTheme.bodyMedium
+                : theme.textTheme.bodyLarge)
+            ?.copyWith(color: tokens.ink, fontWeight: FontWeight.w500),
+      ),
+      trailing: Icon(Icons.chevron_right, color: tokens.mute, size: 22),
       onTap: onTap,
     );
   }
