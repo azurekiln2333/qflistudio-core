@@ -9,7 +9,10 @@ import 'package:qfli_studio_core/widgets/project_avatar.dart';
 void main() {
   Future<void> pump(WidgetTester tester, Widget child) {
     return tester.pumpWidget(
-      MaterialApp(theme: AppTheme.light, home: Scaffold(body: child)),
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(body: child),
+      ),
     );
   }
 
@@ -33,33 +36,34 @@ void main() {
     expect(find.text('合并'), findsOneWidget);
   });
 
-  testWidgets('各状态用对应颜色：done=brand, waiting=waitFill, failed=errorFill, pending=track', (tester) async {
-    await pump(
-      tester,
-      const LoopSteps(
-        steps: [
-          StepStatus.done,
-          StepStatus.waiting,
-          StepStatus.failed,
-          StepStatus.pending,
-          StepStatus.running,
-        ],
-      ),
-    );
-    const tokens = QfliTokens.light();
-    Container bar(String name) => tester.widget<Container>(
-      find.byKey(ValueKey('loop-step-bar-$name')),
-    );
-    BoxDecoration deco(String name) =>
-        bar(name).decoration! as BoxDecoration;
+  testWidgets(
+    '各状态用对应颜色：done=brand, waiting=waitFill, failed=errorFill, pending=track',
+    (tester) async {
+      await pump(
+        tester,
+        const LoopSteps(
+          steps: [
+            StepStatus.done,
+            StepStatus.waiting,
+            StepStatus.failed,
+            StepStatus.pending,
+            StepStatus.running,
+          ],
+        ),
+      );
+      const tokens = QfliTokens.light();
+      Container bar(String name) =>
+          tester.widget<Container>(find.byKey(ValueKey('loop-step-bar-$name')));
+      BoxDecoration deco(String name) => bar(name).decoration! as BoxDecoration;
 
-    expect(deco('需求').color, tokens.brand);
-    expect(deco('改代码').color, tokens.wait);
-    expect(deco('构建').color, tokens.error);
-    expect(deco('试用').color, tokens.track);
-    // running 无 phase 时恒为实色。
-    expect(deco('合并').color, tokens.brand);
-  });
+      expect(deco('需求').color, tokens.brand);
+      expect(deco('改代码').color, tokens.wait);
+      expect(deco('构建').color, tokens.error);
+      expect(deco('试用').color, tokens.track);
+      // running 无 phase 时恒为实色。
+      expect(deco('合并').color, tokens.brand);
+    },
+  );
 
   testWidgets('紧凑版高度减半，不显示步名', (tester) async {
     await pump(
@@ -241,11 +245,9 @@ void main() {
       ),
     );
     const tokens = QfliTokens.light();
-    Container bar(String name) => tester.widget<Container>(
-      find.byKey(ValueKey('loop-step-bar-$name')),
-    );
-    BoxDecoration deco(String name) =>
-        bar(name).decoration! as BoxDecoration;
+    Container bar(String name) =>
+        tester.widget<Container>(find.byKey(ValueKey('loop-step-bar-$name')));
+    BoxDecoration deco(String name) => bar(name).decoration! as BoxDecoration;
 
     // 静态进度颜色全对：每种状态一段，含 running 段实色（不呼吸）。
     expect(deco('需求').color, tokens.brand);

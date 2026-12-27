@@ -11,7 +11,10 @@ import 'package:qfli_studio_core/widgets/running_row.dart';
 void main() {
   Future<void> pump(WidgetTester tester, Widget child) {
     return tester.pumpWidget(
-      MaterialApp(theme: AppTheme.light, home: Scaffold(body: child)),
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(body: child),
+      ),
     );
   }
 
@@ -148,7 +151,12 @@ void main() {
         ),
       );
       double scaleOf() => tester
-          .widget<ScaleTransition>(find.descendant(of: find.byType(PressableScale), matching: find.byType(ScaleTransition)))
+          .widget<ScaleTransition>(
+            find.descendant(
+              of: find.byType(PressableScale),
+              matching: find.byType(ScaleTransition),
+            ),
+          )
           .scale
           .value;
       final row = find.byKey(const ValueKey('running-row-press'));

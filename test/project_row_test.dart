@@ -9,7 +9,10 @@ import 'package:qfli_studio_core/widgets/project_row.dart';
 void main() {
   Future<void> pump(WidgetTester tester, Widget child) {
     return tester.pumpWidget(
-      MaterialApp(theme: AppTheme.light, home: Scaffold(body: child)),
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(body: child),
+      ),
     );
   }
 
@@ -80,10 +83,7 @@ void main() {
       );
       expect(name.data, '我的名字');
       // 默认键不再用。
-      expect(
-        find.byKey(const ValueKey('project-row-name-p-nk')),
-        findsNothing,
-      );
+      expect(find.byKey(const ValueKey('project-row-name-p-nk')), findsNothing);
     });
 
     testWidgets('名称与状态字一行截断', (tester) async {
@@ -177,7 +177,12 @@ void main() {
       ];
       await pump(
         tester,
-        ProjectRow(projectId: 'p8', name: 'n', statusLabel: 's', actions: actions),
+        ProjectRow(
+          projectId: 'p8',
+          name: 'n',
+          statusLabel: 's',
+          actions: actions,
+        ),
       );
       for (final a in actions) {
         final key = find.byKey(ValueKey('project-row-action-p8-${a.label}'));
@@ -197,7 +202,11 @@ void main() {
           statusLabel: 's',
           onActionSelected: (a) => chosen = a,
           actions: [
-            ProjectRowAction(label: '删除', icon: Icons.delete_outline, onTap: () {}),
+            ProjectRowAction(
+              label: '删除',
+              icon: Icons.delete_outline,
+              onTap: () {},
+            ),
           ],
         ),
       );
@@ -301,7 +310,20 @@ void main() {
       );
       final semantics = tester.getSemantics(find.byType(ProjectRow));
       expect(semantics.label, contains('我的项目'));
-      expect(tester.widget<Semantics>(find.descendant(of: find.byType(ProjectRow), matching: find.byType(Semantics)).first).properties.selected, isTrue);
+      expect(
+        tester
+            .widget<Semantics>(
+              find
+                  .descendant(
+                    of: find.byType(ProjectRow),
+                    matching: find.byType(Semantics),
+                  )
+                  .first,
+            )
+            .properties
+            .selected,
+        isTrue,
+      );
     });
 
     testWidgets('未选中行不报选中标志', (tester) async {
@@ -309,7 +331,20 @@ void main() {
         tester,
         const ProjectRow(projectId: 'p16', name: '静态', statusLabel: 's'),
       );
-      expect(tester.widget<Semantics>(find.descendant(of: find.byType(ProjectRow), matching: find.byType(Semantics)).first).properties.selected, isFalse);
+      expect(
+        tester
+            .widget<Semantics>(
+              find
+                  .descendant(
+                    of: find.byType(ProjectRow),
+                    matching: find.byType(Semantics),
+                  )
+                  .first,
+            )
+            .properties
+            .selected,
+        isFalse,
+      );
     });
 
     testWidgets('按下底色来自唯一 QfliTokens.ink', (tester) async {
@@ -405,7 +440,10 @@ void main() {
           ),
         ),
       );
-      expect(find.byKey(const ValueKey('project-row-action-p20-打开')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('project-row-action-p20-打开')),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     });
   });

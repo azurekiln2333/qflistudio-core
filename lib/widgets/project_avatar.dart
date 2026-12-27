@@ -155,15 +155,18 @@ class ProjectAvatar extends StatelessWidget {
     final avatar = _AvatarFace(
       projectId: projectId,
       name: name,
-      size: small && showRing ? size : (showRing ? _ringAvatarSize : size * 0.9),
+      size: small && showRing
+          ? size
+          : (showRing ? _ringAvatarSize : size * 0.9),
       hueOverride: hueOverride,
       faceless: small && showRing,
     );
     return SizedBox.square(
-      key: const ValueKey('project-avatar'),
       dimension: size,
-      // 读屏：头像读出项目名与状态，而不是单个字母。
+      // 读屏时只读完整项目名。
       child: Semantics(
+        key: const ValueKey('project-avatar'),
+        container: true,
         label: name,
         image: true,
         excludeSemantics: true,
@@ -186,9 +189,7 @@ class ProjectAvatar extends StatelessWidget {
   bool get _isStatic =>
       downloadProgress == null &&
       (steps == null ||
-          steps!.every(
-            (s) => s == StepStatus.pending || s == StepStatus.done,
-          ));
+          steps!.every((s) => s == StepStatus.pending || s == StepStatus.done));
 
   List<StepStatus> get _effectiveSteps {
     final s = steps ?? List.filled(RingGeometry.count, StepStatus.pending);
@@ -232,19 +233,18 @@ class _AvatarFace extends StatelessWidget {
     final text = Text(
       letter,
       key: const ValueKey('project-avatar-letter'),
-      style: Theme.of(
-        context,
-      ).textTheme.titleMedium?.copyWith(color: hue.ink),
+      style: Theme.of(context).textTheme.titleMedium?.copyWith(color: hue.ink),
     );
     if (faceless) {
       return SizedBox(
         key: const ValueKey('project-avatar-face'),
         width: size,
         height: size,
-        child: Center(child: FittedBox(child: Padding(
-          padding: const EdgeInsets.all(2),
-          child: text,
-        ))),
+        child: Center(
+          child: FittedBox(
+            child: Padding(padding: const EdgeInsets.all(2), child: text),
+          ),
+        ),
       );
     }
     return Container(
@@ -257,10 +257,7 @@ class _AvatarFace extends StatelessWidget {
         borderRadius: QfliTokens.radiusAll,
       ),
       child: FittedBox(
-        child: Padding(
-          padding: const EdgeInsets.all(2),
-          child: text,
-        ),
+        child: Padding(padding: const EdgeInsets.all(2), child: text),
       ),
     );
   }
@@ -287,8 +284,7 @@ class _RingPainter extends CustomPainter {
     final center = size.center(Offset.zero);
     // 环中心半径占可用半径（外径减线宽一半）的比例，由基准值换算。
     const usable = RingGeometry.canvas / 2 - RingGeometry.stroke / 2;
-    final radius =
-        (size.width - stroke) / 2 * (RingGeometry.radius / usable);
+    final radius = (size.width - stroke) / 2 * (RingGeometry.radius / usable);
     final paint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke
@@ -308,7 +304,9 @@ class _RingPainter extends CustomPainter {
           downloadProgress != null && i == LoopStep.build.index;
       paint.color = _colorFor(status);
       if (status == StepStatus.running && phase != null) {
-        paint.color = paint.color.withValues(alpha: RingGeometry.opacityAt(phase!.value));
+        paint.color = paint.color.withValues(
+          alpha: RingGeometry.opacityAt(phase!.value),
+        );
       }
       if (isDownloadSlot) {
         // 下载复用「构建」槽位：连续进度条铺满该槽的进度部分，

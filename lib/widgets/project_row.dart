@@ -111,7 +111,8 @@ class ProjectRow extends StatelessWidget {
     );
 
     final trailingChild = _buildTrailing();
-    final wrapActions = trailingChild != null &&
+    final wrapActions =
+        trailingChild != null &&
         (MediaQuery.textScalerOf(context).scale(14) > 21 ||
             (trailing == null && actions!.length > 2));
 
@@ -149,53 +150,64 @@ class ProjectRow extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Row(children: [
-                      leading ??
-                          ExcludeSemantics(child: ProjectAvatar(
-                            projectId: projectId,
-                            name: name,
-                            size: 40,
-                            steps: steps,
-                            downloadProgress: downloadProgress,
-                            repaint: pulseRepaint,
-                          )),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              name,
-                              key: nameKey ??
-                                  ValueKey('project-row-name-$projectId'),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: nameStyle,
-                            ),
-                            if (subtitle != null) ...[
-                              const SizedBox(height: 4),
-                              subtitle!,
-                            ] else if (statusLabel.isNotEmpty) ...[
-                              const SizedBox(height: 4),
-                              Text(
-                                statusLabel,
-                                key: ValueKey('project-row-status-$projectId'),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: statusStyle,
+                      Row(
+                        children: [
+                          leading ??
+                              ExcludeSemantics(
+                                child: ProjectAvatar(
+                                  projectId: projectId,
+                                  name: name,
+                                  size: 40,
+                                  steps: steps,
+                                  downloadProgress: downloadProgress,
+                                  repaint: pulseRepaint,
+                                ),
                               ),
-                            ],
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  name,
+                                  key:
+                                      nameKey ??
+                                      ValueKey('project-row-name-$projectId'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: nameStyle,
+                                ),
+                                if (subtitle != null) ...[
+                                  const SizedBox(height: 4),
+                                  subtitle!,
+                                ] else if (statusLabel.isNotEmpty) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    statusLabel,
+                                    key: ValueKey(
+                                      'project-row-status-$projectId',
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: statusStyle,
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          if (trailingChild != null && !wrapActions) ...[
+                            const SizedBox(width: 8),
+                            trailingChild,
                           ],
-                        ),
+                        ],
                       ),
-                      if (trailingChild != null && !wrapActions) ...[
-                        const SizedBox(width: 8),
-                        trailingChild,
-                      ],
-                      ]),
-                      if (wrapActions) Align(alignment: AlignmentDirectional.centerEnd, child: trailingChild),
+                      if (wrapActions)
+                        Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: trailingChild,
+                        ),
                     ],
                   ),
                 ),
@@ -258,8 +270,7 @@ class _ProjectRowActions extends StatelessWidget {
             color: action.onTap != null
                 ? scheme.onSurfaceVariant
                 : scheme.onSurfaceVariant.withValues(alpha: 0.38),
-            onPressed:
-                action.onTap != null ? () => _handle(action) : null,
+            onPressed: action.onTap != null ? () => _handle(action) : null,
           ),
       ],
     );

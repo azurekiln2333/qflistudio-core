@@ -52,14 +52,16 @@ class LoopSteps extends StatelessWidget {
       children: [
         for (var i = 0; i < RingGeometry.count; i++) ...[
           if (i > 0) const SizedBox(width: 4),
-          Flexible(child: _StepBar(
-            name: stepNames[i],
-            status: steps[i],
-            color: _colorFor(steps[i], colors),
-            compact: compact,
-            textStyle: theme.textTheme.labelSmall,
-            phase: effectivePhase,
-          )),
+          Flexible(
+            child: _StepBar(
+              name: stepNames[i],
+              status: steps[i],
+              color: _colorFor(steps[i], colors),
+              compact: compact,
+              textStyle: theme.textTheme.labelSmall,
+              phase: effectivePhase,
+            ),
+          ),
         ],
       ],
     );
@@ -108,9 +110,7 @@ class _StepBar extends StatelessWidget {
       animation: phase ?? const AlwaysStoppedAnimation(0),
       builder: (context, _) {
         final effectiveColor = running && phase != null
-            ? color.withValues(
-                alpha: RingGeometry.opacityAt(phase!.value),
-              )
+            ? color.withValues(alpha: RingGeometry.opacityAt(phase!.value))
             : color;
         // Flutter 将圆角限制到线条半高。
         final barHeight = compact ? 4.0 : 6.0;

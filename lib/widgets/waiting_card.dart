@@ -136,149 +136,152 @@ class WaitingCard extends StatelessWidget {
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxWidth),
         child: Card(
-        key: const ValueKey('waiting-card'),
-        margin: EdgeInsets.zero,
-        elevation: 0,
-        color: scheme.surfaceContainerLow,
-        shape: RoundedRectangleBorder(
-          borderRadius: QfliTokens.radiusAll,
-          side: BorderSide(color: qfliTokens(context).line),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-              child: Row(
-                children: [
-                  Icon(
-                    state == WaitingCardState.undoing
-                        ? Icons.history
-                        : Icons.hourglass_top_outlined,
-                    size: 16,
-                    color: colors.waitText,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: colors.waitText,
+          key: const ValueKey('waiting-card'),
+          margin: EdgeInsets.zero,
+          elevation: 0,
+          color: scheme.surfaceContainerLow,
+          shape: RoundedRectangleBorder(
+            borderRadius: QfliTokens.radiusAll,
+            side: BorderSide(color: qfliTokens(context).line),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+                child: Row(
+                  children: [
+                    Icon(
+                      state == WaitingCardState.undoing
+                          ? Icons.history
+                          : Icons.hourglass_top_outlined,
+                      size: 16,
+                      color: colors.waitText,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: colors.waitText,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (state == WaitingCardState.undoing)
-                    _UndoBody(seconds: undoSeconds ?? undoWindowSeconds)
-                  else ...[
-                    if (kind == WaitingCardContentKind.screenshot &&
-                        screenshot != null)
-                      ClipRRect(
-                        borderRadius: QfliTokens.radiusAll,
-                        child: screenshot,
-                      ),
-                    if (kind == WaitingCardContentKind.failureLog) ...[
-                      for (final line in failureLines)
-                        Text(
-                          line,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                            fontFamily: 'monospace',
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (state == WaitingCardState.undoing)
+                      _UndoBody(seconds: undoSeconds ?? undoWindowSeconds)
+                    else ...[
+                      if (kind == WaitingCardContentKind.screenshot &&
+                          screenshot != null)
+                        ClipRRect(
+                          borderRadius: QfliTokens.radiusAll,
+                          child: screenshot,
+                        ),
+                      if (kind == WaitingCardContentKind.failureLog) ...[
+                        for (final line in failureLines)
+                          Text(
+                            line,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                              fontFamily: 'monospace',
+                            ),
+                          ),
+                        if (onExpandFailure != null)
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton(
+                              onPressed: enabled ? onExpandFailure : null,
+                              child: const Text('展开全文'),
+                            ),
+                          ),
+                      ],
+                      if (kind == WaitingCardContentKind.options &&
+                          options.isNotEmpty)
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final option in options)
+                              FilledButton.tonal(
+                                onPressed: enabled ? option.onTap : null,
+                                child: Text(option.label),
+                              ),
+                          ],
+                        ),
+                      if (body != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text(
+                            body!,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
                           ),
                         ),
-                      if (onExpandFailure != null)
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: TextButton(
-                            onPressed: enabled ? onExpandFailure : null,
-                            child: const Text('展开全文'),
+                      if (onSecondary != null || onPrimary != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 10),
+                          child: Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            alignment: WrapAlignment.end,
+                            children: [
+                              if (onSecondary != null && secondaryLabel != null)
+                                OutlinedButton(
+                                  onPressed: enabled ? onSecondary : null,
+                                  child: Text(secondaryLabel!),
+                                ),
+                              if (onPrimary != null)
+                                FilledButton(
+                                  onPressed: enabled ? onPrimary : null,
+                                  child: Text(
+                                    state == WaitingCardState.processing
+                                        ? '处理中…'
+                                        : (primaryLabel ??
+                                              _defaultPrimaryLabel),
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
                     ],
-                    if (kind == WaitingCardContentKind.options &&
-                        options.isNotEmpty)
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final option in options)
-                            FilledButton.tonal(
-                              onPressed: enabled ? option.onTap : null,
-                              child: Text(option.label),
-                            ),
-                        ],
-                      ),
-                    if (body != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Text(
-                          body!,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    if (onSecondary != null || onPrimary != null)
+                    if (state == WaitingCardState.undoing)
                       Padding(
                         padding: const EdgeInsets.only(top: 10),
                         child: Wrap(
                           spacing: 8,
-                          runSpacing: 8,
                           alignment: WrapAlignment.end,
                           children: [
-                            if (onSecondary != null && secondaryLabel != null)
-                              OutlinedButton(
-                                onPressed: enabled ? onSecondary : null,
-                                child: Text(secondaryLabel!),
+                            FilledButton(
+                              key: const ValueKey('waiting-card-undo'),
+                              onPressed: onUndo,
+                              child: Text(
+                                '撤销（${undoSeconds ?? undoWindowSeconds}）',
                               ),
-                            if (onPrimary != null)
-                              FilledButton(
-                                onPressed: enabled ? onPrimary : null,
-                                child: Text(
-                                  state == WaitingCardState.processing
-                                      ? '处理中…'
-                                      : (primaryLabel ?? _defaultPrimaryLabel),
-                                ),
-                              ),
+                            ),
                           ],
                         ),
                       ),
                   ],
-                  if (state == WaitingCardState.undoing)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 10),
-                      child: Wrap(
-                        spacing: 8,
-                        alignment: WrapAlignment.end,
-                        children: [
-                          FilledButton(
-                            key: const ValueKey('waiting-card-undo'),
-                            onPressed: onUndo,
-                            child: Text('撤销（${undoSeconds ?? undoWindowSeconds}）'),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
       ),
     );
   }

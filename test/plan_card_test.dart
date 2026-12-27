@@ -9,7 +9,10 @@ import 'package:qfli_studio_core/widgets/project_avatar.dart';
 void main() {
   Future<void> pump(WidgetTester tester, Widget child) {
     return tester.pumpWidget(
-      MaterialApp(theme: AppTheme.light, home: Scaffold(body: child)),
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(body: child),
+      ),
     );
   }
 
@@ -103,8 +106,8 @@ void main() {
   testWidgets('手机按下卡片缩 0.97、松开回 1，取消也回 1', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
-          theme: AppTheme.light.copyWith(platform: TargetPlatform.android),
-          home: const Scaffold(
+        theme: AppTheme.light.copyWith(platform: TargetPlatform.android),
+        home: const Scaffold(
           body: PlanCard(
             goal: 'g',
             steps: [
@@ -121,7 +124,12 @@ void main() {
       ),
     );
     double scaleOf() => tester
-        .widget<ScaleTransition>(find.descendant(of: find.byType(PressableScale), matching: find.byType(ScaleTransition)))
+        .widget<ScaleTransition>(
+          find.descendant(
+            of: find.byType(PressableScale),
+            matching: find.byType(ScaleTransition),
+          ),
+        )
         .scale
         .value;
     final card = find.byKey(const ValueKey('plan-card'));

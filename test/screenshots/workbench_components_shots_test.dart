@@ -47,12 +47,11 @@ void main() {
 
       for (final brightness in [Brightness.light, Brightness.dark]) {
         for (final scale in [1.0, 2.0]) {
-          final combo = '${brightness.name}-${(scale * 100).toStringAsFixed(0)}';
+          final combo =
+              '${brightness.name}-${(scale * 100).toStringAsFixed(0)}';
           for (final state in _states) {
             tester.view.physicalSize = Size(360, scale >= 2.0 ? 480 : 320);
-            await tester.pumpWidget(
-              _frame(brightness, scale, state.builder()),
-            );
+            await tester.pumpWidget(_frame(brightness, scale, state.builder()));
             // 固定两帧：首帧布局 + 一帧绘制。不 pumpAndSettle，呼吸动画
             // 会永不 settle。
             await tester.pump();
@@ -154,7 +153,10 @@ final List<_State> _states = [
         StepStatus.pending,
         StepStatus.pending,
       ],
-      trailing: IconButton(icon: const Icon(Icons.more_horiz), onPressed: () {}),
+      trailing: IconButton(
+        icon: const Icon(Icons.more_horiz),
+        onPressed: () {},
+      ),
       onTap: () {},
     ),
   ),
@@ -387,10 +389,7 @@ Widget _frame(Brightness brightness, double scale, Widget child) {
           child: SafeArea(
             child: Padding(
               padding: const EdgeInsets.all(12),
-              child: Align(
-                alignment: Alignment.topCenter,
-                child: child,
-              ),
+              child: Align(alignment: Alignment.topCenter, child: child),
             ),
           ),
         ),

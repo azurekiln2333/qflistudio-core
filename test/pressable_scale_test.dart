@@ -22,13 +22,19 @@ void main() {
   /// 读 ScaleTransition 当前缩放。
   double scaleOf(WidgetTester tester) {
     final transition = tester.widget<ScaleTransition>(
-      find.descendant(of: find.byType(PressableScale), matching: find.byType(ScaleTransition)),
+      find.descendant(
+        of: find.byType(PressableScale),
+        matching: find.byType(ScaleTransition),
+      ),
     );
     return transition.scale.value;
   }
 
   testWidgets('手机：按下缩到 0.97，松开回 1', (tester) async {
-    await pump(tester, const PressableScale(child: SizedBox(width: 100, height: 100)));
+    await pump(
+      tester,
+      const PressableScale(child: SizedBox(width: 100, height: 100)),
+    );
     expect(scaleOf(tester), 1);
 
     final gesture = await tester.startGesture(
@@ -47,7 +53,10 @@ void main() {
   });
 
   testWidgets('手机：取消手势回 1', (tester) async {
-    await pump(tester, const PressableScale(child: SizedBox(width: 100, height: 100)));
+    await pump(
+      tester,
+      const PressableScale(child: SizedBox(width: 100, height: 100)),
+    );
     final gesture = await tester.startGesture(
       tester.getCenter(find.byType(PressableScale)),
     );
@@ -81,7 +90,10 @@ void main() {
     );
     await tester.pump();
     final target = find.byType(PressableScale);
-    expect(find.descendant(of: target, matching: find.byType(ScaleTransition)), findsNothing);
+    expect(
+      find.descendant(of: target, matching: find.byType(ScaleTransition)),
+      findsNothing,
+    );
     await gesture.up();
     await tester.pump();
     expect(tester.getSize(target), const Size.square(100));
@@ -94,7 +106,19 @@ void main() {
       platform: TargetPlatform.windows,
     );
     // 桌面直接返回 child，不包指针监听与缩放。
-    expect(find.descendant(of: find.byType(PressableScale), matching: find.byType(ScaleTransition)), findsNothing);
-    expect(find.descendant(of: find.byType(PressableScale), matching: find.byType(Listener)), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(PressableScale),
+        matching: find.byType(ScaleTransition),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(PressableScale),
+        matching: find.byType(Listener),
+      ),
+      findsNothing,
+    );
   });
 }

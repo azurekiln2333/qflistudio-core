@@ -97,8 +97,10 @@ class PlanCard extends StatelessWidget {
                   builder: (context, constraints) {
                     // 文字预留一个按钮位：够宽时与按钮同行，200% 窄屏下
                     // 文字省略、按钮掉到下一行（design.md「卡片按钮上下排」）。
-                    final textMaxWidth =
-                        (constraints.maxWidth - 96).clamp(0.0, double.infinity);
+                    final textMaxWidth = (constraints.maxWidth - 96).clamp(
+                      0.0,
+                      double.infinity,
+                    );
                     return Wrap(
                       spacing: 8,
                       runSpacing: 4,

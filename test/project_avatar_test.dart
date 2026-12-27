@@ -33,18 +33,12 @@ void main() {
       find.byKey(const ValueKey('project-avatar-face')),
     );
     final decoration = face.decoration! as BoxDecoration;
-    expect(
-      decoration.borderRadius,
-      QfliTokens.radiusAll,
-    );
+    expect(decoration.borderRadius, QfliTokens.radiusAll);
     expect(
       decoration.color,
       avatarHueFor(const QfliTokens.light(), 'alpha').bg,
     );
-    expect(
-      find.text('A'),
-      findsOneWidget,
-    );
+    expect(find.text('A'), findsOneWidget);
   });
 
   testWidgets('色相按项目编号散列，同编号在任何主题下取同一档', (tester) async {
@@ -97,7 +91,13 @@ void main() {
         ],
       ),
     );
-    expect(find.descendant(of: find.byType(ProjectAvatar), matching: find.byType(CustomPaint)), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(ProjectAvatar),
+        matching: find.byType(CustomPaint),
+      ),
+      findsNothing,
+    );
 
     await pump(
       tester,
@@ -114,7 +114,13 @@ void main() {
         ],
       ),
     );
-    expect(find.descendant(of: find.byType(ProjectAvatar), matching: find.byType(CustomPaint)), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(ProjectAvatar),
+        matching: find.byType(CustomPaint),
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets('有 running / waiting 时画环，且内嵌方形为外径 66%', (tester) async {
@@ -134,7 +140,13 @@ void main() {
         ],
       ),
     );
-    expect(find.descendant(of: find.byType(ProjectAvatar), matching: find.byType(CustomPaint)), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(ProjectAvatar),
+        matching: find.byType(CustomPaint),
+      ),
+      findsOneWidget,
+    );
     final face = tester.widget<Container>(
       find.byKey(const ValueKey('project-avatar-face')),
     );
@@ -146,13 +158,15 @@ void main() {
   testWidgets('小于 30 的静态头像仍只画方块，不画环', (tester) async {
     await pump(
       tester,
-      const ProjectAvatar(
-        projectId: 'smallstatic',
-        name: 'S',
-        size: 24,
-      ),
+      const ProjectAvatar(projectId: 'smallstatic', name: 'S', size: 24),
     );
-    expect(find.descendant(of: find.byType(ProjectAvatar), matching: find.byType(CustomPaint)), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(ProjectAvatar),
+        matching: find.byType(CustomPaint),
+      ),
+      findsNothing,
+    );
     final face = tester.widget<Container>(
       find.byKey(const ValueKey('project-avatar-face')),
     );
@@ -177,7 +191,13 @@ void main() {
       ),
     );
     // 环还在。
-    expect(find.descendant(of: find.byType(ProjectAvatar), matching: find.byType(CustomPaint)), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(ProjectAvatar),
+        matching: find.byType(CustomPaint),
+      ),
+      findsOneWidget,
+    );
     // 首字还在。
     expect(find.text('R'), findsOneWidget);
     // 不画方块：faceless 模式下 project-avatar-face 是 SizedBox 而非 Container。
@@ -199,7 +219,13 @@ void main() {
         downloadProgress: 0.5,
       ),
     );
-    expect(find.descendant(of: find.byType(ProjectAvatar), matching: find.byType(CustomPaint)), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(ProjectAvatar),
+        matching: find.byType(CustomPaint),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('D'), findsOneWidget);
     expect(
       tester.widget(find.byKey(const ValueKey('project-avatar-face'))),
@@ -217,14 +243,23 @@ void main() {
         downloadProgress: 0.4,
       ),
     );
-    expect(find.descendant(of: find.byType(ProjectAvatar), matching: find.byType(CustomPaint)), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(ProjectAvatar),
+        matching: find.byType(CustomPaint),
+      ),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('带环线宽：小于 30 取 5，其余随尺寸缩放且不小于 3', (tester) async {
     expect(ProjectAvatar.strokeFor(56), closeTo(RingGeometry.stroke, 0.01));
     expect(ProjectAvatar.strokeFor(24), RingGeometry.smallStroke);
-    expect(ProjectAvatar.strokeFor(30), greaterThanOrEqualTo(RingGeometry.minStroke));
+    expect(
+      ProjectAvatar.strokeFor(30),
+      greaterThanOrEqualTo(RingGeometry.minStroke),
+    );
     expect(ProjectAvatar.strokeFor(120), greaterThan(RingGeometry.stroke));
   });
 
@@ -260,10 +295,7 @@ void main() {
       find.byKey(const ValueKey('project-avatar-face')),
     );
     final decoration = face.decoration! as BoxDecoration;
-    expect(
-      decoration.color,
-      avatarHueFor(const QfliTokens.dark(), 'dark').bg,
-    );
+    expect(decoration.color, avatarHueFor(const QfliTokens.dark(), 'dark').bg);
     expect(tester.takeException(), isNull);
   });
 }

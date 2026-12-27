@@ -9,7 +9,10 @@ import 'package:qfli_studio_core/widgets/waiting_card.dart';
 void main() {
   Future<void> pump(WidgetTester tester, Widget child) {
     return tester.pumpWidget(
-      MaterialApp(theme: AppTheme.light, home: Scaffold(body: child)),
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(body: child),
+      ),
     );
   }
 
@@ -68,6 +71,7 @@ void main() {
 
   testWidgets('没过卡：显示失败日志与「重新构建」', (tester) async {
     var expandTapped = false;
+    var retries = 0;
     await pump(
       tester,
       WaitingCard(
@@ -75,6 +79,7 @@ void main() {
         kind: WaitingCardContentKind.failureLog,
         failureLines: const ['error: undefined symbol', 'note: see log'],
         onExpandFailure: () => expandTapped = true,
+        onPrimary: () => retries++,
       ),
     );
     expect(find.text('构建没过'), findsOneWidget);
@@ -82,6 +87,8 @@ void main() {
     expect(find.text('重新构建'), findsOneWidget);
     await tester.tap(find.text('展开全文'));
     expect(expandTapped, isTrue);
+    await tester.tap(find.text('重新构建'));
+    expect(retries, 1);
   });
 
   testWidgets('等选卡：选项横排，每个可点', (tester) async {
@@ -104,10 +111,7 @@ void main() {
   testWidgets('卡片宽度不超过 560', (tester) async {
     await pump(
       tester,
-      const WaitingCard(
-        title: '等你',
-        kind: WaitingCardContentKind.screenshot,
-      ),
+      const WaitingCard(title: '等你', kind: WaitingCardContentKind.screenshot),
     );
     final size = tester.getSize(find.byKey(const ValueKey('waiting-card')));
     expect(size.width, lessThanOrEqualTo(560));
@@ -116,17 +120,13 @@ void main() {
   testWidgets('卡片圆角与描边用统一 8px 与 line 色', (tester) async {
     await pump(
       tester,
-      const WaitingCard(
-        title: '等你',
-        kind: WaitingCardContentKind.screenshot,
-      ),
+      const WaitingCard(title: '等你', kind: WaitingCardContentKind.screenshot),
     );
-    final card = tester.widget<Card>(find.byKey(const ValueKey('waiting-card')));
+    final card = tester.widget<Card>(
+      find.byKey(const ValueKey('waiting-card')),
+    );
     final shape = card.shape! as RoundedRectangleBorder;
-    expect(
-      shape.borderRadius,
-      QfliTokens.radiusAll,
-    );
+    expect(shape.borderRadius, QfliTokens.radiusAll);
     expect(shape.side.color, const QfliTokens.light().line);
   });
 
@@ -154,8 +154,8 @@ void main() {
   testWidgets('手机按下卡片缩 0.97、松开回 1，取消也回 1', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
-          theme: AppTheme.light.copyWith(platform: TargetPlatform.android),
-          home: const Scaffold(
+        theme: AppTheme.light.copyWith(platform: TargetPlatform.android),
+        home: const Scaffold(
           body: WaitingCard(
             title: '等你试试',
             kind: WaitingCardContentKind.screenshot,
@@ -164,7 +164,12 @@ void main() {
       ),
     );
     double scaleOf() => tester
-        .widget<ScaleTransition>(find.descendant(of: find.byType(PressableScale), matching: find.byType(ScaleTransition)))
+        .widget<ScaleTransition>(
+          find.descendant(
+            of: find.byType(PressableScale),
+            matching: find.byType(ScaleTransition),
+          ),
+        )
         .scale
         .value;
     final card = find.byKey(const ValueKey('waiting-card'));
