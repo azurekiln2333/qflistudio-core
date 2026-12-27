@@ -550,7 +550,28 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
     if (!desktop) return child;
     return Column(
       children: [
-        WindowTitleBar(center: widget.titleBarCenter),
+        WindowTitleBar(
+          center:
+              widget.titleBarCenter ??
+              CommandField(
+                focusNode: _commandFocus,
+                projects: widget.store.projects
+                    .where((project) => !project.isCloud)
+                    .toList(),
+                actions: _commandBarActions(context),
+                onOpenProject: (project) {
+                  widget.editors.open(
+                    project: project,
+                    auth: widget.auth,
+                    store: widget.store,
+                    settings: widget.settings,
+                  );
+                  _layout.closeCenterOverlay();
+                  _layout.showFiles();
+                },
+                onSubmit: (value) {},
+              ),
+        ),
         Expanded(child: child),
       ],
     );
