@@ -28,9 +28,7 @@ class SettingsSection extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
             child: Text(
               title,
-              style: theme.textTheme.titleSmall?.copyWith(
-                color: tokens.mute,
-              ),
+              style: theme.textTheme.titleSmall?.copyWith(color: tokens.mute),
             ),
           ),
           Card.filled(
