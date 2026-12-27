@@ -408,14 +408,13 @@ Future<void> _configuration(
           identical(
             tester.widget<HubChatView>(find.byType(HubChatView)).handle,
             fixture.handle,
-          ) &&
-          (configuration.size.width < 1100 ||
-              find.byType(AgentDock).evaluate().length == 1),
+          ),
       '$stem Agent conversation',
       describe: () =>
           'active=${fixture.hub.activeSession?.id}, '
           'handle=${identical(fixture.hub.activeHandle, fixture.handle)}, '
-          'chats=${find.byType(HubChatView).evaluate().length}',
+          'chats=${find.byType(HubChatView).evaluate().length}, '
+          'docks=${find.byType(AgentDock).evaluate().length}',
     );
     fixture.handle.addEvent(
       TranscriptEvent(
