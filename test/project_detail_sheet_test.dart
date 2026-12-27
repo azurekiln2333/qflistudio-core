@@ -292,47 +292,46 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-    'workbench callback can route the original project',
-    (tester) async {
-      final project = local();
-      await tester.pumpWidget(
-        MaterialApp(
-          home: MediaQuery(
-            data: const MediaQueryData(size: Size(390, 844)),
-            child: Scaffold(
-              body: Builder(
-                builder: (context) => Center(
-                  child: TextButton(
-                    onPressed: () => showProjectDetailSheet(
-                      context,
-                      project: project,
-                      actions: actions(),
-                      onOpenWorkbench: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => Scaffold(body: Text(project.name)),
-                        ),
+  testWidgets('workbench callback can route the original project', (
+    tester,
+  ) async {
+    final project = local();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(size: Size(390, 844)),
+          child: Scaffold(
+            body: Builder(
+              builder: (context) => Center(
+                child: TextButton(
+                  onPressed: () => showProjectDetailSheet(
+                    context,
+                    project: project,
+                    actions: actions(),
+                    onOpenWorkbench: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => Scaffold(body: Text(project.name)),
                       ),
                     ),
-                    child: const Text('open-sheet'),
                   ),
+                  child: const Text('open-sheet'),
                 ),
               ),
             ),
           ),
         ),
-      );
-      await tester.tap(find.text('open-sheet'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('project-detail-enter')));
-      await tester.pumpAndSettle();
+      ),
+    );
+    await tester.tap(find.text('open-sheet'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('project-detail-enter')));
+    await tester.pumpAndSettle();
 
-      // The destination receives the selected project after dismissing the sheet.
+    // The destination receives the selected project after dismissing the sheet.
     expect(find.byType(BottomSheet), findsNothing);
     expect(find.text(project.name), findsOneWidget);
     expect(tester.takeException(), isNull);
-    },
-  );
+  });
 
   /// Mount a sheet over a host button and return a getter for the popped
   /// action. Keeps the feature-preservation cases below one screen each.

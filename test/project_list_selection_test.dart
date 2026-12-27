@@ -154,10 +154,7 @@ void main() {
 
   testWidgets('cloud projects are not offered for merge', (tester) async {
     final store = newStore();
-    final projects = [
-      project('Alpha'),
-      project('Sky', cloud: true),
-    ];
+    final projects = [project('Alpha'), project('Sky', cloud: true)];
     await mount(tester, projects, store: store);
     await tester.pump();
 

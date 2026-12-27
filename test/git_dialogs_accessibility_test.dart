@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qfli_studio_core/git/git_models.dart';
 import 'package:qfli_studio_core/pages/git/git_dialogs.dart';
 
 /// Accessibility regression for the Git dialogs in `git_dialogs.dart`.

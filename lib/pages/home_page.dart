@@ -2337,11 +2337,7 @@ class _HomeTabState extends State<HomeTab>
   /// 宽屏与窄屏共用 saveProjectSelection。保存成功后
   /// 退出选择态。
   Future<void> _mergeWideSelection(List<Project> selected) async {
-    final saved = await saveProjectSelection(
-      context,
-      _workspaces,
-      selected,
-    );
+    final saved = await saveProjectSelection(context, _workspaces, selected);
     if (mounted && saved) _selection.cancel();
   }
 

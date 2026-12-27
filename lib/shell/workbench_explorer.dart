@@ -623,8 +623,9 @@ class WorkbenchProjectRow extends StatelessWidget {
                                     project.language,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.labelSmall
-                                        ?.copyWith(color: muted),
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: muted,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -636,8 +637,9 @@ class WorkbenchProjectRow extends StatelessWidget {
                                     presenceLabel,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.labelSmall
-                                        ?.copyWith(color: muted),
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: muted,
+                                    ),
                                   ),
                                 ),
                               ),
