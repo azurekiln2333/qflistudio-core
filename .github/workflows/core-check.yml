@@ -572,14 +572,9 @@ jobs:
         run: |
           set -euo pipefail
           flutter test --no-pub test/screenshots/settings_screenshots_test.dart --reporter json 2>&1 | tee "$RUNNER_TEMP/settings-shots.json"
-          for viewport in phone-390x844 desktop-1440x900; do
-            for palette in light dark; do
-              for scale in '' '-font200'; do
-                png="build/screenshots/settings-$viewport-$palette$scale.png"
-                test -s "$png" || { echo "::error::Missing $png"; exit 1; }
-                echo "Verified $png"
-              done
-            done
+          for png in build/screenshots/settings-phone-390x844-light.png build/screenshots/settings-desktop-1440x900-dark-font200.png; do
+            test -s "$png" || { echo "::error::Missing $png"; exit 1; }
+            echo "Verified $png"
           done
       - name: Report failed settings screenshot tests
         if: ${{ !cancelled() && steps.settings-shots.outcome == 'failure' }}

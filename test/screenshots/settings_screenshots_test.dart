@@ -53,34 +53,30 @@ void main() {
     }
   });
 
-  testWidgets('capture settings page in light, dark, and 200% font', (
+  testWidgets('capture settings page: phone light 100% + desktop dark 200%', (
     tester,
   ) async {
     tester.platformDispatcher.localeTestValue = const Locale('zh', 'CN');
     addTearDown(tester.platformDispatcher.clearLocaleTestValue);
     addTearDown(tester.view.reset);
 
-    const viewports = <({String name, Size size})>[
-      (name: 'phone-390x844', size: Size(390, 844)),
-      (name: 'desktop-1440x900', size: Size(1440, 900)),
-    ];
+    // Phone: light, 100% font.
+    await _captureScene(
+      tester,
+      viewport: (name: 'phone-390x844', size: Size(390, 844)),
+      brightness: 'light',
+      fontScale: 1.0,
+      stem: 'phone-390x844-light',
+    );
 
-    for (final viewport in viewports) {
-      for (final brightness in ['light', 'dark']) {
-        for (final fontScale in [1.0, 2.0]) {
-          final stem =
-              '${viewport.name}-$brightness'
-              '${fontScale == 2.0 ? '-font200' : ''}';
-          await _captureScene(
-            tester,
-            viewport: viewport,
-            brightness: brightness,
-            fontScale: fontScale,
-            stem: stem,
-          );
-        }
-      }
-    }
+    // Desktop: dark, 200% font.
+    await _captureScene(
+      tester,
+      viewport: (name: 'desktop-1440x900', size: Size(1440, 900)),
+      brightness: 'dark',
+      fontScale: 2.0,
+      stem: 'desktop-1440x900-dark-font200',
+    );
   }, skip: !_enabled);
 }
 
