@@ -78,11 +78,17 @@ class HomePage extends StatefulWidget {
     required this.store,
     required this.auth,
     required this.settings,
+    this.workspaceStore,
   });
 
   final ProjectStore store;
   final AuthStore auth;
   final SettingsStore settings;
+
+  /// Optional workspace store. Tests inject a per-fixture store so the shared
+  /// `WorkspaceStore.instance` `_pending` queue never leaks across scenes;
+  /// production leaves this null and [HomeTab] uses the singleton.
+  final WorkspaceStore? workspaceStore;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -280,6 +286,7 @@ class _HomePageState extends State<HomePage> {
         store: widget.store,
         auth: widget.auth,
         settings: widget.settings,
+        workspaceStore: widget.workspaceStore,
         onOpenProfile: () => _selectPage(3),
       ),
       1 => FunctionsTab(

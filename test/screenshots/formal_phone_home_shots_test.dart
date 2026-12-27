@@ -108,6 +108,7 @@ Future<void> _scene(
             settings: fixture.settings,
             formFactor: AppFormFactor.phone,
             githubController: fixture.github,
+            workspaceStore: fixture.workspaces,
           ),
         ),
       ),
@@ -222,10 +223,10 @@ Future<void> _scene(
     await tester.pump();
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
-    // The page queues WorkspaceStore work inside the test's fake clock. The
-    // next fixture saves through the same singleton from the real clock and
-    // would wait on that queue forever, so drain it while pumping.
-    await _drainWorkspaces(tester, stem);
+    // The page queues WorkspaceStore work inside the test's fake clock. Drain
+    // it while pumping so no `_serialize` step is left holding real dart:io
+    // I/O that the next scene's `runAsync` block would have to finish.
+    await _drainWorkspaces(tester, fixture.workspaces, stem);
     await tester.runAsync(() async {
       fixture.settings.dispose();
       fixture.auth.dispose();
@@ -239,9 +240,13 @@ Future<void> _scene(
   }
 }
 
-Future<void> _drainWorkspaces(WidgetTester tester, String stem) async {
+Future<void> _drainWorkspaces(
+  WidgetTester tester,
+  WorkspaceStore workspaces,
+  String stem,
+) async {
   var settled = false;
-  WorkspaceStore.instance.settle().then((_) => settled = true);
+  workspaces.settle().then((_) => settled = true);
   for (var i = 0; i < 400 && !settled; i++) {
     await tester.pump(const Duration(milliseconds: 25));
     await tester.runAsync(
@@ -306,6 +311,7 @@ class _Fixture {
     this.auth,
     this.github,
     this.workspaceName,
+    this.workspaces,
   );
 
   final Directory directory;
@@ -315,14 +321,21 @@ class _Fixture {
   final GitHubAuthController github;
   final String workspaceName;
 
+  /// One store per scene: the shared `WorkspaceStore.instance` would carry
+  /// its `_pending` queue across scenes. When one scene's fake-clock widget
+  /// work queues a `_serialize` step whose real dart:io I/O only runs in the
+  /// next scene's `runAsync` block, the singleton's chain never drains from
+  /// the new fixture's point of view and the next `settle()` hangs forever.
+  /// A per-scene root override keeps the queue scoped to this fixture.
+  final WorkspaceStore workspaces;
+
   static Future<_Fixture> create(
     Directory root,
     String theme,
     String stem,
   ) async {
     final directory = await root.createTemp('scene-');
-    // A unique workspace name per configuration: the shared WorkspaceStore
-    // keeps earlier configurations' records, and save() rejects duplicates.
+    // A unique workspace name per configuration: save() rejects duplicates.
     final workspaceName = '样例工作区-$stem';
     final alpha = await _project(directory, 'Alpha Notes', 'main.dart');
     final beta = await _project(directory, 'Beta Tools', 'tool.py');
@@ -353,9 +366,13 @@ class _Fixture {
       );
     }
 
-    // A real saved workspace over the two real projects, written through the
-    // shared store (its root resolves to the redirected storage directory).
-    final saved = await WorkspaceStore.instance.save(
+    // A real saved workspace over the two real projects. The store is scoped
+    // to this fixture's directory, never the shared singleton, so its
+    // `_pending` chain and `_rootOperations` lane cannot leak across scenes.
+    final workspaces = WorkspaceStore(
+      root: Directory(p.join(directory.path, 'workspaces')),
+    );
+    final saved = await workspaces.save(
       name: workspaceName,
       members: [alphaProject, betaProject],
       primary: alphaProject,
@@ -363,7 +380,7 @@ class _Fixture {
     if (saved.error != null) {
       throw StateError('Workspace save failed: ${saved.error}');
     }
-    await WorkspaceStore.instance.settle();
+    await workspaces.settle();
 
     return _Fixture(
       directory,
@@ -372,6 +389,7 @@ class _Fixture {
       auth,
       GitHubAuthController(credentialStore: _EmptyCredentialStore()),
       workspaceName,
+      workspaces,
     );
   }
 
