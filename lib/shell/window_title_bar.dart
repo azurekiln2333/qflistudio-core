@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../i18n/studio_localizations.dart';
 import '../theme/qfli_tokens.dart';
 
 /// 桌面自绘标题栏。
@@ -54,7 +55,7 @@ class WindowTitleBar extends StatelessWidget implements PreferredSizeWidget {
               _Logo(tokens: tokens),
               const SizedBox(width: 12),
             ],
-            Expanded(child: center ?? const _DragArea()),
+            Expanded(child: center ?? const _DefaultCenterSlot()),
             if (!isMac) ...[
               _WindowButton.minimize(tokens: tokens),
               _MaximizeButtonSlot(tokens: tokens),
@@ -69,9 +70,64 @@ class WindowTitleBar extends StatelessWidget implements PreferredSizeWidget {
   }
 }
 
+/// 默认中间槽：参考图里居中的搜索输入框。
+///
+/// 接线方未提供 [WindowTitleBar.center] 时显示。占位，点击弹出命令面板；
+/// 输入框正式接入后由 p16 / p9 用 command_field.dart 替换。空白处仍可拖动。
+class _DefaultCenterSlot extends StatelessWidget {
+  const _DefaultCenterSlot();
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = qfliTokens(context);
+    final l = StudioLocalizations.of(context);
+    return _DragArea(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 430),
+          child: Container(
+            height: 34,
+            decoration: BoxDecoration(
+              color: tokens.panel,
+              borderRadius: QfliTokens.radiusAll,
+            ),
+            padding: const EdgeInsets.only(left: 11, right: 6),
+            child: Row(
+              children: [
+                Icon(Icons.search, size: 18, color: tokens.mute),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Text(
+                    l.isEnglish
+                        ? 'Find a project or say something'
+                        : '找项目，或者说一件要做的事',
+                    style: TextStyle(color: tokens.mute, fontSize: 13),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                Text(
+                  'Ctrl K',
+                  style: TextStyle(
+                    color: tokens.mute,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// 空白处拖动窗口、双击最大化或还原。
 class _DragArea extends StatelessWidget {
-  const _DragArea();
+  const _DragArea({this.child});
+
+  final Widget? child;
 
   @override
   Widget build(BuildContext context) {
@@ -86,6 +142,7 @@ class _DragArea extends StatelessWidget {
           await windowManager.maximize();
         }
       },
+      child: child,
     );
   }
 }
