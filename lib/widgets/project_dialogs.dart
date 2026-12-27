@@ -21,7 +21,8 @@ Future<CreateProjectResult?> showCreateProjectDialog(
 }) {
   return showDialog<CreateProjectResult>(
     context: context,
-    builder: (_) => _CreateProjectDialog(store: store, initialName: initialName),
+    builder: (_) =>
+        _CreateProjectDialog(store: store, initialName: initialName),
   );
 }
 

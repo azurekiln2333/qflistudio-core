@@ -173,7 +173,7 @@ void main() {
         await tester.tap(find.text(saved.name));
         await _pumpUntil(
           tester,
-          () => find.text('部分项目不可用').evaluate().isNotEmpty,
+          () => find.text('1 个项目找不到，会跳过').evaluate().isNotEmpty,
           'missing-member dialog',
         );
         expect(find.textContaining(missing.path), findsOneWidget);
@@ -189,10 +189,10 @@ void main() {
         await tester.tap(find.text(saved.name));
         await _pumpUntil(
           tester,
-          () => find.text('继续打开').evaluate().isNotEmpty,
+          () => find.text('接着打开').evaluate().isNotEmpty,
           'reopened missing-member dialog',
         );
-        await tester.tap(find.widgetWithText(FilledButton, '继续打开'));
+        await tester.tap(find.widgetWithText(FilledButton, '接着打开'));
         await _pumpUntil(
           tester,
           () => controller.sessionInfos.isNotEmpty,
@@ -235,7 +235,7 @@ void main() {
       expect(find.textContaining(fixture.first.path), findsOneWidget);
       expect(find.textContaining(fixture.second!.path), findsOneWidget);
       expect(find.textContaining('请重新添加这些项目'), findsOneWidget);
-      expect(find.text('继续打开'), findsNothing);
+      expect(find.text('接着打开'), findsNothing);
       expect(controller.sessionInfos, isEmpty);
       await tester.tap(find.widgetWithText(TextButton, '关闭'));
       await tester.pumpAndSettle();
@@ -254,7 +254,7 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, '删除记录'));
       await _pumpUntil(
         tester,
-        () => find.text('还没有保存的工作区').evaluate().isNotEmpty,
+        () => find.text('把几个一起改的项目放成一个工作区').evaluate().isNotEmpty,
         'Home empty state after metadata deletion',
       );
       expect(controller.sessionInfos, isEmpty);

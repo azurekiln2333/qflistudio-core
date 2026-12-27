@@ -21,16 +21,16 @@ void main() {
     await root.delete(recursive: true);
   });
 
-  Future<List<Project>> samples() async => [
-    Project.create(name: 'Alpha', path: (await root.createTemp('a_')).path),
+  List<Project> samples() => [
+    Project.create(name: 'Alpha', path: root.createTempSync('a_').path),
     Project.create(
       name: 'Beta',
-      path: (await root.createTemp('b_')).path,
+      path: root.createTempSync('b_').path,
       favorite: true,
     ),
     Project.create(
       name: 'Gamma',
-      path: (await root.createTemp('c_')).path,
+      path: root.createTempSync('c_').path,
       language: 'Dart',
     ),
   ];
@@ -61,7 +61,7 @@ void main() {
   }
 
   testWidgets('renders one row per project in order', (tester) async {
-    await mount(tester, await samples());
+    await mount(tester, samples());
     await tester.pump();
 
     expect(find.text('Alpha'), findsOneWidget);
@@ -73,22 +73,22 @@ void main() {
   testWidgets('the block rounds its outer corners with radius 8', (
     tester,
   ) async {
-    await mount(tester, await samples());
+    await mount(tester, samples());
     await tester.pump();
 
     final clip = tester.widget<ClipRRect>(
       find.byKey(const ValueKey('project-list-block')),
     );
-    final topLeft = clip.borderRadius.topLeft;
+    final topLeft = clip.borderRadius.resolve(TextDirection.ltr).topLeft;
     expect(topLeft, isA<Radius>());
-    expect((topLeft as Radius).x, 8.0);
+    expect(topLeft.x, 8.0);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('rows are separated by a two-pixel gap, not a card margin', (
     tester,
   ) async {
-    final projects = await samples();
+    final projects = samples();
     await mount(tester, projects);
     await tester.pump();
 
@@ -105,7 +105,7 @@ void main() {
   testWidgets('the default row builder renders ProjectCard rows', (
     tester,
   ) async {
-    await mount(tester, await samples());
+    await mount(tester, samples());
     await tester.pump();
 
     expect(find.byType(ProjectCard), findsNWidgets(3));
@@ -126,7 +126,7 @@ void main() {
   testWidgets('header scrolls with the list before the first row', (
     tester,
   ) async {
-    final projects = await samples();
+    final projects = samples();
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -151,7 +151,7 @@ void main() {
   testWidgets('no header keeps the exact previous layout and indices', (
     tester,
   ) async {
-    final projects = await samples();
+    final projects = samples();
     await mount(tester, projects);
     await tester.pump();
 
@@ -160,82 +160,75 @@ void main() {
     expect(find.byType(ProjectCard), findsNWidgets(3));
   });
 
-  testWidgets('over 50 projects shows the A-to-Z bar and reserves right space', (
-    tester,
-  ) async {
-    final projects = [
-      for (var i = 0; i < 55; i++)
-        Project.create(
-          name: 'P$i',
-          path: (await root.createTemp('p_')).path,
-        ),
-    ];
-    await mount(tester, projects);
-    await tester.pump();
+  testWidgets(
+    'over 50 projects shows the A-to-Z bar and reserves right space',
+    (tester) async {
+      final projects = [
+        for (var i = 0; i < 55; i++)
+          Project.create(name: 'P$i', path: root.createTempSync('p_').path),
+      ];
+      await mount(tester, projects);
+      await tester.pump();
 
-    expect(
-      find.byKey(const ValueKey('home-project-index-bar')),
-      findsOneWidget,
-    );
-    // Padding grew on the right so the bar never covers a row action.
-    final listView = tester.widget<ListView>(find.byType(ListView).first);
-    final padding = listView.padding!;
-    expect(padding.right, greaterThan(16));
-  });
+      expect(
+        find.byKey(const ValueKey('home-project-index-bar')),
+        findsOneWidget,
+      );
+      // Padding grew on the right so the bar never covers a row action.
+      final listView = tester.widget<ListView>(find.byType(ListView).first);
+      final padding = listView.padding!.resolve(TextDirection.ltr);
+      expect(padding.right, greaterThan(16));
+    },
+  );
 
   testWidgets('50 projects or fewer keeps the bar and the padding away', (
     tester,
   ) async {
-    await mount(tester, await samples());
+    await mount(tester, samples());
     await tester.pump();
 
     expect(find.byKey(const ValueKey('home-project-index-bar')), findsNothing);
     final listView = tester.widget<ListView>(find.byType(ListView).first);
-    expect(listView.padding!.right, 16);
+    expect(listView.padding!.resolve(TextDirection.ltr).right, 16);
   });
 
-  testWidgets('tapping Z jumps to the far unrendered last row, which is tappable', (
-    tester,
-  ) async {
-    // 80 projects: the last one starts with Z and is far off-screen.
-    final projects = [
-      for (var i = 0; i < 79; i++)
-        Project.create(
-          name: 'P$i',
-          path: (await root.createTemp('p_')).path,
-        ),
-      Project.create(name: 'Zulu', path: (await root.createTemp('z_')).path),
-    ];
-    await mount(tester, projects);
-    await tester.pump();
+  testWidgets(
+    'tapping Z jumps to the far unrendered last row, which is tappable',
+    (tester) async {
+      // 80 projects: the last one starts with Z and is far off-screen.
+      final projects = [
+        for (var i = 0; i < 79; i++)
+          Project.create(name: 'P$i', path: root.createTempSync('p_').path),
+        Project.create(name: 'Zulu', path: root.createTempSync('z_').path),
+      ];
+      await mount(tester, projects);
+      await tester.pump();
 
-    expect(find.text('Zulu'), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('home-project-index-Z')));
-    // Pump frames so the estimated jump builds the row, then ensureVisible
-    // aligns it. Several pumps because the walk is iterative.
-    await tester.pumpAndSettle();
+      expect(find.text('Zulu'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('home-project-index-Z')));
+      // Pump frames so the estimated jump builds the row, then ensureVisible
+      // aligns it. Several pumps because the walk is iterative.
+      await tester.pumpAndSettle();
 
-    // The far Z row is now built and visible near the list top.
-    expect(find.text('Zulu'), findsOneWidget);
-    final listTop = tester.getTopLeft(find.byType(ListView).first).dy;
-    final zuluTop = tester.getTopLeft(find.text('Zulu')).dy;
-    expect(zuluTop, greaterThanOrEqualTo(listTop - 2));
+      // The far Z row is now built and visible near the list top.
+      expect(find.text('Zulu'), findsOneWidget);
+      final listTop = tester.getTopLeft(find.byType(ListView).first).dy;
+      final zuluTop = tester.getTopLeft(find.text('Zulu')).dy;
+      expect(zuluTop, greaterThanOrEqualTo(listTop - 2));
 
-    // And it is really tappable: hit-test finds the row under the finger.
-    await tester.tap(find.text('Zulu'));
-    await tester.pump();
-    expect(tester.takeException(), isNull);
-  });
+      // And it is really tappable: hit-test finds the row under the finger.
+      await tester.tap(find.text('Zulu'));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('selection mode hides the A-to-Z bar so it cannot cover rows', (
     tester,
   ) async {
     final projects = [
       for (var i = 0; i < 55; i++)
-        Project.create(
-          name: 'P$i',
-          path: (await root.createTemp('p_')).path,
-        ),
+        Project.create(name: 'P$i', path: root.createTempSync('p_').path),
     ];
     await mount(tester, projects);
     await tester.pump();
@@ -249,16 +242,13 @@ void main() {
     await tester.pump();
 
     expect(find.text('已选 1 个'), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey('home-project-index-bar')),
-      findsNothing,
-    );
+    expect(find.byKey(const ValueKey('home-project-index-bar')), findsNothing);
   });
 
   testWidgets('selection bar stays on one line at normal text size', (
     tester,
   ) async {
-    final projects = await samples();
+    final projects = samples();
     await mount(tester, projects);
     await tester.pump();
     await tester.longPress(find.text('Alpha'));
@@ -279,7 +269,7 @@ void main() {
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1;
 
-    final projects = await samples();
+    final projects = samples();
     await mount(tester, projects, textScale: 2);
     await tester.pump();
     await tester.longPress(find.text('Alpha'));

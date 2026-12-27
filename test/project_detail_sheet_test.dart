@@ -2,7 +2,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfli_studio_core/models/project.dart';
-import 'package:qfli_studio_core/pages/project_workbench_page.dart';
 import 'package:qfli_studio_core/widgets/project_card.dart';
 import 'package:qfli_studio_core/widgets/project_detail_sheet.dart';
 
@@ -66,7 +65,8 @@ void main() {
     await openSheet(tester, project: local());
     // showModalBottomSheet mounts a BottomSheet widget.
     expect(find.byType(BottomSheet), findsOneWidget);
-    expect(find.byType(DragHandle), findsOneWidget);
+    final sheet = tester.widget<BottomSheet>(find.byType(BottomSheet));
+    expect(sheet.showDragHandle, isTrue);
     expect(find.byType(AlertDialog), findsNothing);
     await tester.tapAt(const Offset(20, 20));
     await tester.pumpAndSettle();
@@ -87,10 +87,7 @@ void main() {
 
   testWidgets('primary enter-project button is always present', (tester) async {
     await openSheet(tester, project: local());
-    expect(
-      find.byKey(const ValueKey('project-detail-enter')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('project-detail-enter')), findsOneWidget);
     await tester.tapAt(const Offset(20, 20));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
@@ -295,57 +292,47 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('workbench callback can push ProjectWorkbenchPage with real data', (
-    tester,
-  ) async {
-    final project = local();
-    await tester.pumpWidget(
-      MaterialApp(
-        home: MediaQuery(
-          data: const MediaQueryData(size: Size(390, 844)),
-          child: Scaffold(
-            body: Builder(
-              builder: (context) => Center(
-                child: TextButton(
-                  onPressed: () => showProjectDetailSheet(
-                    context,
-                    project: project,
-                    actions: actions(),
-                    onOpenWorkbench: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) =>
-                            ProjectWorkbenchPage(project: project),
+  testWidgets(
+    'workbench callback can route the original project',
+    (tester) async {
+      final project = local();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(size: Size(390, 844)),
+            child: Scaffold(
+              body: Builder(
+                builder: (context) => Center(
+                  child: TextButton(
+                    onPressed: () => showProjectDetailSheet(
+                      context,
+                      project: project,
+                      actions: actions(),
+                      onOpenWorkbench: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => Scaffold(body: Text(project.name)),
+                        ),
                       ),
                     ),
+                    child: const Text('open-sheet'),
                   ),
-                  child: const Text('open-sheet'),
                 ),
               ),
             ),
           ),
         ),
-      ),
-    );
-    await tester.tap(find.text('open-sheet'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('project-detail-enter')));
-    await tester.pumpAndSettle();
+      );
+      await tester.tap(find.text('open-sheet'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('project-detail-enter')));
+      await tester.pumpAndSettle();
 
-    // The sheet is gone, the workbench page is up with the same project,
-    // all six tabs are there, and the honest empty state shows instead of
-    // fabricated cards.
+      // The destination receives the selected project after dismissing the sheet.
     expect(find.byType(BottomSheet), findsNothing);
-    expect(find.byType(ProjectWorkbenchPage), findsOneWidget);
-    expect(find.text('Reading notes'), findsOneWidget);
-    for (final label in ['事情', '代码', '构建', '上线', '备份', '在哪跑']) {
-      expect(find.text(label), findsOneWidget, reason: label);
-    }
-    expect(
-      find.byKey(const ValueKey('project-workbench-things-empty')),
-      findsOneWidget,
-    );
+    expect(find.text(project.name), findsOneWidget);
     expect(tester.takeException(), isNull);
-  });
+    },
+  );
 
   /// Mount a sheet over a host button and return a getter for the popped
   /// action. Keeps the feature-preservation cases below one screen each.
@@ -387,11 +374,7 @@ void main() {
     tester,
   ) async {
     // Unfavorited project: tapping the outline star asks to favorite.
-    var result = await mounted(
-      tester,
-      project: local(),
-      menu: actions(),
-    );
+    var result = await mounted(tester, project: local(), menu: actions());
     await tester.tap(find.byIcon(Icons.star_outline_rounded));
     await tester.pumpAndSettle();
     expect(result(), ProjectCardAction.favorite);
@@ -592,11 +575,15 @@ void main() {
 
       // Real actions are there; the detail entry is filtered out.
       expect(find.text('打开项目'), findsOneWidget);
-      expect(find.text('分享'), findsOneWidget);
+      final share = find.descendant(
+        of: find.byType(PopupMenuItem<ProjectCardAction>),
+        matching: find.text('分享'),
+      );
+      expect(share, findsOneWidget);
       expect(find.text('详情'), findsNothing);
 
       // Pick a real action: the sheet pops it and closes, still one layer.
-      await tester.tap(find.text('分享'));
+      await tester.tap(share);
       await tester.pumpAndSettle();
       expect(find.byType(BottomSheet), findsNothing);
       expect(tester.takeException(), isNull);

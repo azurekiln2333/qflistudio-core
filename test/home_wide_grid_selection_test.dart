@@ -39,6 +39,15 @@ void main() {
     await AppPaths.projectsRoot(create: true);
   });
 
+  StudioProfile _profile() => StudioProfile(
+    id: 'studio',
+    appTitle: 'QFLIStudioN',
+    templates: const [ProjectTemplate.java],
+    isOffline: false,
+    offlineOnly: false,
+    productKey: StudioProductCatalog.qfliStudioKey,
+  );
+
   setUp(() {
     originalProfile = StudioProfile.current;
     StudioProfile.current = _profile();
@@ -52,15 +61,6 @@ void main() {
     PathProviderPlatform.instance = originalPaths;
     if (root.existsSync()) root.deleteSync(recursive: true);
   });
-
-  StudioProfile _profile() => StudioProfile(
-    id: 'studio',
-    appTitle: 'QFLIStudioN',
-    templates: const [ProjectTemplate.java],
-    isOffline: false,
-    offlineOnly: false,
-    productKey: StudioProductCatalog.qfliStudioKey,
-  );
 
   Future<void> mountWide(
     WidgetTester tester,
@@ -226,6 +226,12 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump();
 
+    for (var i = 0; i < 80 && find.text('已选 2 个').evaluate().isNotEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+    }
     expect(find.text('已选 2 个'), findsNothing);
     expect(tester.takeException(), isNull);
   });

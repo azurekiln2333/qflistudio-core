@@ -14,18 +14,18 @@ void main() {
 
   /// 行本体：固定高 72 的真实可点击行，点它会调 onOpen（模拟打开项目）。
   Widget clickableRow({required VoidCallback onOpen}) => Material(
-        color: Colors.white,
-        child: InkWell(
-          key: const ValueKey('row-inkwell'),
-          onTap: onOpen,
-          child: Container(
-            height: 72,
-            alignment: Alignment.centerLeft,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: const Text('记账小本'),
-          ),
-        ),
-      );
+    color: Colors.white,
+    child: InkWell(
+      key: const ValueKey('row-inkwell'),
+      onTap: onOpen,
+      child: Container(
+        height: 72,
+        alignment: Alignment.centerLeft,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: const Text('记账小本'),
+      ),
+    ),
+  );
 
   Future<void> mount(
     WidgetTester tester, {
@@ -144,16 +144,18 @@ void main() {
   });
 
   group('收起与显式执行（真实可点击行）', () {
-    testWidgets('打开后点行内容只收起，不触发行内 InkWell 打开项目',
-        (tester) async {
+    testWidgets('打开后点行内容只收起，不触发行内 InkWell 打开项目', (tester) async {
       var opened = false;
       await mount(tester, onOpen: () => opened = true);
       await tester.pump();
       await openStrip(tester);
       expect(isOpenOf(tester), isTrue);
 
-      // 点行本体（左侧露出区），应只收起，不打开。
-      await tester.tap(find.text('记账小本'));
+      // 打开后行向左平移了 actionExtent（152px），行矩形左边已滑出屏幕
+      // （rowRect.left 为负）。点行仍可见的左半部：取屏幕内安全坐标。
+      final rowRect = tester.getRect(find.byKey(const ValueKey('row-inkwell')));
+      final tapX = rowRect.left + 40 < 8 ? 8.0 : rowRect.left + 40;
+      await tester.tapAt(Offset(tapX, rowRect.center.dy));
       await tester.pumpAndSettle();
       expect(isOpenOf(tester), isFalse);
       expect(opened, isFalse);
@@ -237,8 +239,10 @@ void main() {
         ),
       );
       await tester.pump();
-      final pageController =
-          tester.widget<TabBarView>(find.byType(TabBarView)).controller!;
+      // DefaultTabController 里 TabBarView 的 controller 由 DefaultTabController
+      // 提供，TabBarView.controller 属性是 null，要用 DefaultTabController.of。
+      final tabContext = tester.element(find.byType(TabBarView));
+      final pageController = DefaultTabController.of(tabContext);
       expect(pageController.index, 0);
 
       await openStrip(tester);
@@ -253,8 +257,11 @@ void main() {
   group('减动画', () {
     testWidgets('减动画时动作条叠在行上层、可点收藏', (tester) async {
       var favorited = false;
-      await mount(tester,
-          disableAnimations: true, onFavorite: () => favorited = true);
+      await mount(
+        tester,
+        disableAnimations: true,
+        onFavorite: () => favorited = true,
+      );
       await tester.pump();
       await swipeLeft(tester, HomeProjectSwipe.actionExtent * 0.8);
       await tester.pump();

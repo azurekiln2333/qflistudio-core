@@ -67,8 +67,7 @@ class _WorkspacePickerSheetState extends State<WorkspacePickerSheet> {
     super.dispose();
   }
 
-  bool get _canConfirm =>
-      _selected.isNotEmpty && _name.text.trim().isNotEmpty;
+  bool get _canConfirm => _selected.isNotEmpty && _name.text.trim().isNotEmpty;
 
   void _confirm() {
     if (!_canConfirm) return;
@@ -125,9 +124,7 @@ class _WorkspacePickerSheetState extends State<WorkspacePickerSheet> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      value: _selected.contains(
-                        workspacePathKey(project.path),
-                      ),
+                      value: _selected.contains(workspacePathKey(project.path)),
                       onChanged: (value) => setState(() {
                         final key = workspacePathKey(project.path);
                         if (value == true) {

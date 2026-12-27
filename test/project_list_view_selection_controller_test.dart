@@ -72,7 +72,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('controller toggles and cancels rebuild the list', (tester) async {
+  testWidgets('controller toggles and cancels rebuild the list', (
+    tester,
+  ) async {
     final alpha = localProject('Alpha');
     final beta = localProject('Beta');
     final controller = ProjectSelectionController();

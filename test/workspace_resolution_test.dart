@@ -23,7 +23,10 @@ void main() {
     store = ProjectStore(storageFile: File(p.join(root.path, 'projects.json')));
     await store.load();
     workspaces = WorkspaceStore(root: Directory(p.join(root.path, 'ws')));
-    scope = CloudProjectScope(origin: 'https://cloud.example.com', accountId: 'acct-1');
+    scope = CloudProjectScope(
+      origin: 'https://cloud.example.com',
+      accountId: 'acct-1',
+    );
   });
 
   tearDown(() async {
@@ -51,31 +54,46 @@ void main() {
       cloudOrigin: scope.origin,
       cloudAccountId: scope.accountId,
     );
-    await store.mergeCloudProjects([project], scope: scope, generation: generation);
+    await store.mergeCloudProjects(
+      [project],
+      scope: scope,
+      generation: generation,
+    );
     return project;
   }
 
-  SavedWorkspace buildWorkspace(List<WorkspaceMember> members) => SavedWorkspace(
-    id: 'ws_r',
-    name: 'R',
-    createdAt: DateTime(2026, 1, 1),
-    updatedAt: DateTime(2026, 1, 1),
-    members: members,
-  );
+  SavedWorkspace buildWorkspace(List<WorkspaceMember> members) =>
+      SavedWorkspace(
+        id: 'ws_r',
+        name: 'R',
+        createdAt: DateTime(2026, 1, 1),
+        updatedAt: DateTime(2026, 1, 1),
+        members: members,
+      );
 
-  test('registered local member with existing dir resolves as openable', () async {
-    final project = await registerLocal('dart');
-    final ws = buildWorkspace([WorkspaceMember.fromProject(project, primary: true)]);
-    final resolution = await workspaces.resolve(ws, store);
-    expect(resolution.projects, hasLength(1));
-    expect(resolution.missing, isEmpty);
-    expect(resolution.notDownloaded, isEmpty);
-    expect(resolution.primary, project);
-  });
+  test(
+    'registered local member with existing dir resolves as openable',
+    () async {
+      final project = await registerLocal('dart');
+      final ws = buildWorkspace([
+        WorkspaceMember.fromProject(project, primary: true),
+      ]);
+      final resolution = await workspaces.resolve(ws, store);
+      expect(resolution.projects, hasLength(1));
+      expect(resolution.missing, isEmpty);
+      expect(resolution.notDownloaded, isEmpty);
+      expect(resolution.primary, project);
+    },
+  );
 
   test('member gone from registry resolves as missing', () async {
     final ws = buildWorkspace([
-      const WorkspaceMember(projectId: 'gone', path: '/nope/gone', name: 'gone', primary: true),
+      const WorkspaceMember(
+        projectId: 'gone',
+        path: '/nope/gone',
+        name: 'gone',
+        primary: true,
+      ),
     ]);
     final resolution = await workspaces.resolve(ws, store);
     expect(resolution.projects, isEmpty);
@@ -83,24 +101,34 @@ void main() {
     expect(resolution.notDownloaded, isEmpty);
   });
 
-  test('registered cloud member with no local checkout resolves as notDownloaded', () async {
-    final cloud = await registerCloudNotDownloaded('cloudapp');
-    final ws = buildWorkspace([WorkspaceMember.fromProject(cloud, primary: true)]);
-    final resolution = await workspaces.resolve(ws, store);
-    expect(resolution.projects, isEmpty);
-    expect(resolution.missing, isEmpty);
-    expect(resolution.notDownloaded, hasLength(1));
-    expect(resolution.notDownloaded.single.name, 'cloudapp');
-  });
+  test(
+    'registered cloud member with no local checkout resolves as notDownloaded',
+    () async {
+      final cloud = await registerCloudNotDownloaded('cloudapp');
+      final ws = buildWorkspace([
+        WorkspaceMember.fromProject(cloud, primary: true),
+      ]);
+      final resolution = await workspaces.resolve(ws, store);
+      expect(resolution.projects, isEmpty);
+      expect(resolution.missing, isEmpty);
+      expect(resolution.notDownloaded, hasLength(1));
+      expect(resolution.notDownloaded.single.name, 'cloudapp');
+    },
+  );
 
-  test('local member whose dir was deleted resolves as missing, not notDownloaded', () async {
-    final project = await registerLocal('temp');
-    await Directory(project.path).delete(recursive: true);
-    final ws = buildWorkspace([WorkspaceMember.fromProject(project, primary: true)]);
-    final resolution = await workspaces.resolve(ws, store);
-    expect(resolution.missing, hasLength(1));
-    expect(resolution.notDownloaded, isEmpty);
-  });
+  test(
+    'local member whose dir was deleted resolves as missing, not notDownloaded',
+    () async {
+      final project = await registerLocal('temp');
+      await Directory(project.path).delete(recursive: true);
+      final ws = buildWorkspace([
+        WorkspaceMember.fromProject(project, primary: true),
+      ]);
+      final resolution = await workspaces.resolve(ws, store);
+      expect(resolution.missing, hasLength(1));
+      expect(resolution.notDownloaded, isEmpty);
+    },
+  );
 
   test('mixed workspace splits openable / notDownloaded / missing', () async {
     final local = await registerLocal('localapp');
@@ -108,7 +136,11 @@ void main() {
     final ws = buildWorkspace([
       WorkspaceMember.fromProject(local, primary: true),
       WorkspaceMember.fromProject(cloud),
-      const WorkspaceMember(projectId: 'gone', path: '/nope/gone', name: 'gone'),
+      const WorkspaceMember(
+        projectId: 'gone',
+        path: '/nope/gone',
+        name: 'gone',
+      ),
     ]);
     final resolution = await workspaces.resolve(ws, store);
     expect(resolution.projects.single.name, 'localapp');
@@ -116,26 +148,34 @@ void main() {
     expect(resolution.missing.single.name, 'gone');
   });
 
-  test('primary stays the openable local project, not the cloud member', () async {
-    final local = await registerLocal('keep');
-    final cloud = await registerCloudNotDownloaded('cloudapp');
-    final ws = buildWorkspace([
-      WorkspaceMember.fromProject(local, primary: true),
-      WorkspaceMember.fromProject(cloud),
-    ]);
-    final resolution = await workspaces.resolve(ws, store);
-    expect(resolution.isEmpty, isFalse);
-    expect(resolution.primary!.name, 'keep');
-  });
+  test(
+    'primary stays the openable local project, not the cloud member',
+    () async {
+      final local = await registerLocal('keep');
+      final cloud = await registerCloudNotDownloaded('cloudapp');
+      final ws = buildWorkspace([
+        WorkspaceMember.fromProject(local, primary: true),
+        WorkspaceMember.fromProject(cloud),
+      ]);
+      final resolution = await workspaces.resolve(ws, store);
+      expect(resolution.isEmpty, isFalse);
+      expect(resolution.primary!.name, 'keep');
+    },
+  );
 
-  test('a cloud member whose checkout now exists opens like a local one', () async {
-    final cloud = await registerCloudNotDownloaded('cloudapp');
-    // Create the checkout directory afterwards: now downloaded.
-    await Directory(cloud.path).create(recursive: true);
-    final ws = buildWorkspace([WorkspaceMember.fromProject(cloud, primary: true)]);
-    final resolution = await workspaces.resolve(ws, store);
-    expect(resolution.notDownloaded, isEmpty);
-    expect(resolution.missing, isEmpty);
-    expect(resolution.projects.single.name, 'cloudapp');
-  });
+  test(
+    'a cloud member whose checkout now exists opens like a local one',
+    () async {
+      final cloud = await registerCloudNotDownloaded('cloudapp');
+      // Create the checkout directory afterwards: now downloaded.
+      await Directory(cloud.path).create(recursive: true);
+      final ws = buildWorkspace([
+        WorkspaceMember.fromProject(cloud, primary: true),
+      ]);
+      final resolution = await workspaces.resolve(ws, store);
+      expect(resolution.notDownloaded, isEmpty);
+      expect(resolution.missing, isEmpty);
+      expect(resolution.projects.single.name, 'cloudapp');
+    },
+  );
 }

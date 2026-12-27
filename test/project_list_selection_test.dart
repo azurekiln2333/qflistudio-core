@@ -21,8 +21,8 @@ void main() {
     await root.delete(recursive: true);
   });
 
-  Future<Project> project(String name, {bool cloud = false}) async {
-    final dir = await root.createTemp('proj_');
+  Project project(String name, {bool cloud = false}) {
+    final dir = root.createTempSync('proj_');
     return Project.create(
       name: name,
       path: dir.path,
@@ -56,7 +56,7 @@ void main() {
   testWidgets('long press enters multi-select and selects the row', (
     tester,
   ) async {
-    final projects = [await project('Alpha'), await project('Beta')];
+    final projects = [project('Alpha'), project('Beta')];
     await mount(tester, projects, store: newStore());
     await tester.pump();
 
@@ -70,7 +70,7 @@ void main() {
   testWidgets('cancel exits multi-select and clears the selection', (
     tester,
   ) async {
-    final projects = [await project('Alpha'), await project('Beta')];
+    final projects = [project('Alpha'), project('Beta')];
     await mount(tester, projects, store: newStore());
     await tester.pump();
 
@@ -92,7 +92,7 @@ void main() {
     tester,
   ) async {
     final store = newStore();
-    final projects = [await project('Alpha'), await project('Beta')];
+    final projects = [project('Alpha'), project('Beta')];
     await mount(tester, projects, store: store);
     await tester.pump();
 
@@ -109,8 +109,13 @@ void main() {
     await tester.pump();
     // The default wiring writes through the real WorkspaceStore; let its
     // file transactions settle before asserting on the saved list.
-    await tester.runAsync(() => store.settle());
-    await tester.pump();
+    for (var i = 0; i < 50 && store.workspaces.isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
 
     expect(find.text('已选 2 个'), findsNothing);
     final saved = store.workspaces;
@@ -122,7 +127,7 @@ void main() {
 
   testWidgets('cancel in the name dialog keeps the selection', (tester) async {
     final store = newStore();
-    final projects = [await project('Alpha'), await project('Beta')];
+    final projects = [project('Alpha'), project('Beta')];
     await mount(tester, projects, store: store);
     await tester.pump();
 
@@ -136,10 +141,7 @@ void main() {
     expect(find.text('给这个工作区起个名字'), findsOneWidget);
     // The dialog and the selection bar both have a 「取消」; tap the dialog's.
     await tester.tap(
-      find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.text('取消'),
-      ),
+      find.descendant(of: find.byType(AlertDialog), matching: find.text('取消')),
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
@@ -152,7 +154,10 @@ void main() {
 
   testWidgets('cloud projects are not offered for merge', (tester) async {
     final store = newStore();
-    final projects = [await project('Alpha'), await project('Sky', cloud: true)];
+    final projects = [
+      project('Alpha'),
+      project('Sky', cloud: true),
+    ];
     await mount(tester, projects, store: store);
     await tester.pump();
 
@@ -176,7 +181,7 @@ void main() {
   ) async {
     List<Project>? merged;
     final store = newStore();
-    final projects = [await project('Alpha'), await project('Beta')];
+    final projects = [project('Alpha'), project('Beta')];
     await mount(
       tester,
       projects,

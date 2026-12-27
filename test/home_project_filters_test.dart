@@ -26,12 +26,12 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   Project local(String id, String name) => Project(
-        id: id,
-        name: name,
-        path: '/x/$name',
-        createdAt: DateTime(2026),
-        lastOpenedAt: DateTime(2026),
-      );
+    id: id,
+    name: name,
+    path: '/x/$name',
+    createdAt: DateTime(2026),
+    lastOpenedAt: DateTime(2026),
+  );
 
   /// 同步返回预置状态的假 inspector。key 是项目 id。
   LocalCopyInspector fakeInspector(Map<String, LocalCopyStatus> statuses) =>
@@ -212,9 +212,7 @@ void main() {
       expect(find.text('复刻来的 1'), findsOneWidget);
     });
 
-    testWidgets('本地项目关联不上账号项时，没备份与复刻都不显示（未知不算）', (
-      tester,
-    ) async {
+    testWidgets('本地项目关联不上账号项时，没备份与复刻都不显示（未知不算）', (tester) async {
       // 项目 origin 指向一个账号库没有的远端：catalog 关联不上。
       final projects = [local('a', 'Alpha')];
       final inspector = fakeInspector({
@@ -250,7 +248,12 @@ void main() {
     final projects = [local('a', 'Alpha')];
     final inspector = _UnavailableInspector();
     for (final revision in [0, 0, 1]) {
-      final delivered = await pump(tester, projects: projects, inspector: inspector, revision: revision);
+      final delivered = await pump(
+        tester,
+        projects: projects,
+        inspector: inspector,
+        revision: revision,
+      );
       expect(delivered, projects);
       expect(find.byType(FilterChip), findsNothing);
       expect(inspector.calls, revision + 1);
@@ -337,11 +340,10 @@ class _FakeInspector implements LocalCopyInspector {
   Future<Map<String, LocalCopyStatus>> inspectAll(
     Iterable<Project> projects, {
     int concurrency = 4,
-  }) async =>
-      {
-        for (final project in projects)
-          project.id: statuses[project.id] ?? LocalCopyStatus.notDownloaded,
-      };
+  }) async => {
+    for (final project in projects)
+      project.id: statuses[project.id] ?? LocalCopyStatus.notDownloaded,
+  };
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -352,7 +354,10 @@ class _UnavailableInspector extends _FakeInspector {
   int calls = 0;
 
   @override
-  Future<Map<String, LocalCopyStatus>> inspectAll(Iterable<Project> projects, {int concurrency = 4}) async {
+  Future<Map<String, LocalCopyStatus>> inspectAll(
+    Iterable<Project> projects, {
+    int concurrency = 4,
+  }) async {
     calls++;
     throw StateError('unavailable');
   }

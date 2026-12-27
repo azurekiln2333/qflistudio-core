@@ -101,11 +101,7 @@ void main() {
         label: '本机',
         kind: HarnessHostKind.local,
         initialSessions: [
-          session(
-            id: 's1',
-            hostId: 'local',
-            status: HarnessSessionStatus.done,
-          ),
+          session(id: 's1', hostId: 'local', status: HarnessSessionStatus.done),
           session(
             id: 's2',
             hostId: 'local',
@@ -120,8 +116,7 @@ void main() {
   });
 
   group('等你', () {
-    testWidgets('blocked 会话渲染为一张 WaitingCard（kind: options）',
-        (tester) async {
+    testWidgets('blocked 会话渲染为一张 WaitingCard（kind: options）', (tester) async {
       final host = FakeHarnessHost(
         id: 'local',
         label: '本机',
@@ -154,8 +149,7 @@ void main() {
       expect(card.options.map((o) => o.label), ['去处理', '详情']);
     });
 
-    testWidgets('点「去处理」回调带会话信息，点「详情」回调带会话信息',
-        (tester) async {
+    testWidgets('点「去处理」回调带会话信息，点「详情」回调带会话信息', (tester) async {
       final host = FakeHarnessHost(
         id: 'local',
         label: '本机',
@@ -226,12 +220,12 @@ void main() {
         ],
       );
       await pumpSections(tester, hosts: [host]);
-      final oldY = tester.getTopLeft(
-        find.byKey(const ValueKey('activity-waiting-old')),
-      ).dy;
-      final newY = tester.getTopLeft(
-        find.byKey(const ValueKey('activity-waiting-new')),
-      ).dy;
+      final oldY = tester
+          .getTopLeft(find.byKey(const ValueKey('activity-waiting-old')))
+          .dy;
+      final newY = tester
+          .getTopLeft(find.byKey(const ValueKey('activity-waiting-new')))
+          .dy;
       expect(newY, lessThan(oldY));
     });
 
@@ -308,8 +302,7 @@ void main() {
   });
 
   group('在跑', () {
-    testWidgets('working 会话渲染为一行 RunningRow，副标题含主机、目录与用时',
-        (tester) async {
+    testWidgets('working 会话渲染为一行 RunningRow，副标题含主机、目录与用时', (tester) async {
       final host = FakeHarnessHost(
         id: 'local',
         label: '这台电脑',
@@ -462,7 +455,10 @@ void main() {
           ),
         ],
       );
-      await pumpSections(tester, hosts: [local, remote]);
+      final hub = await pumpSections(tester, hosts: [local, remote]);
+      hub.ensureListening(remote.id);
+      await tester.pump();
+      await tester.pump();
       expect(find.byKey(const ValueKey('activity-waiting-s2')), findsOneWidget);
       expect(find.byKey(const ValueKey('running-row-s1')), findsOneWidget);
       expect(find.byKey(const ValueKey('running-row-s3')), findsOneWidget);
@@ -487,6 +483,7 @@ void main() {
         ),
       ]);
       await tester.pump();
+      await tester.pump();
       expect(find.byKey(const ValueKey('activity-waiting-s1')), findsOneWidget);
     });
 
@@ -509,6 +506,7 @@ void main() {
       host.emitSessions([
         session(id: 's1', hostId: 'local', status: HarnessSessionStatus.done),
       ]);
+      await tester.pump();
       await tester.pump();
       expect(find.byKey(const ValueKey('activity-running')), findsNothing);
     });

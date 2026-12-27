@@ -70,8 +70,8 @@ class HomeProjectIndex extends StatelessWidget {
     for (var i = 0; i < projects.length; i++) {
       firstIndex.putIfAbsent(sectionOf(projects[i].name), () => i);
     }
-    final letters =
-        firstIndex.keys.where((key) => key != otherLabel).toList()..sort();
+    final letters = firstIndex.keys.where((key) => key != otherLabel).toList()
+      ..sort();
     return [
       for (final letter in letters) MapEntry(letter, firstIndex[letter]!),
       if (firstIndex.containsKey(otherLabel))
@@ -144,12 +144,11 @@ class _IndexEntry extends StatelessWidget {
         key: ValueKey('home-project-index-$label'),
         onTap: onTap,
         borderRadius: QfliTokens.radiusAll,
-        overlayColor: WidgetStateProperty.fromMap(
-          <WidgetStatesConstraint, Color>{
-            WidgetState.pressed: tokens.ink.withValues(alpha: 0.10),
-            WidgetState.hovered: tokens.ink.withValues(alpha: 0.06),
-          },
-        ),
+        overlayColor:
+            WidgetStateProperty.fromMap(<WidgetStatesConstraint, Color>{
+              WidgetState.pressed: tokens.ink.withValues(alpha: 0.10),
+              WidgetState.hovered: tokens.ink.withValues(alpha: 0.06),
+            }),
         child: SizedBox.square(
           dimension: HomeProjectIndex.itemExtent,
           child: Center(

@@ -61,7 +61,9 @@ void main() {
     expect(find.text('cloud-app'), findsNothing);
   });
 
-  testWidgets('current members start checked, non-members unchecked', (tester) async {
+  testWidgets('current members start checked, non-members unchecked', (
+    tester,
+  ) async {
     await pump(tester);
     CheckboxListTile tile(String path) => tester.widget<CheckboxListTile>(
       find.byKey(ValueKey('workspace-member-editor-$path')),
@@ -80,7 +82,9 @@ void main() {
     expect(tile.onChanged, isNull);
   });
 
-  testWidgets('confirm reports only the delta: added and removed paths', (tester) async {
+  testWidgets('confirm reports only the delta: added and removed paths', (
+    tester,
+  ) async {
     MemberEditResult? result;
     await tester.pumpWidget(
       MaterialApp(
