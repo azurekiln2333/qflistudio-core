@@ -428,8 +428,7 @@ class _ProjectCardState extends State<ProjectCard> with WidgetsBindingObserver {
         LayoutBuilder(
           builder: (context, constraints) {
             final scale = MediaQuery.textScalerOf(context).scale(1);
-            final showOpenedAt =
-                constraints.maxWidth >= 172 && scale < 1.6;
+            final showOpenedAt = constraints.maxWidth >= 172 && scale < 1.6;
             return Row(
               children: [
                 Expanded(

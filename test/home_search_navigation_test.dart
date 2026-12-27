@@ -9,6 +9,7 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 import 'package:qfli_studio_core/app.dart';
 import 'package:qfli_studio_core/editor/editor_page.dart';
 import 'package:qfli_studio_core/editor/retained_editor_host.dart';
+import 'package:qfli_studio_core/layout/app_form_factor.dart';
 import 'package:qfli_studio_core/models/project.dart';
 import 'package:qfli_studio_core/pages/home_page.dart';
 import 'package:qfli_studio_core/services/app_paths.dart';
@@ -142,7 +143,7 @@ void main() {
     );
     // The collapsed-search contract keeps autofocus on the expanded field, so
     // opening search raises the keyboard with the field focused right away.
-    expect(editable.widget.autofocus, isTrue);
+    expect(editable.autofocus, isTrue);
     expect(editable.focusNode.hasFocus, isTrue);
     expect(editable.controller.text, isEmpty);
     expect(tester.takeException(), isNull);
@@ -211,7 +212,10 @@ void main() {
 
     // Focus on the search button does not block the ordinary overflow menu.
     await tester.tap(
-      find.descendant(of: home, matching: find.byKey(const ValueKey('home-actions-menu'))),
+      find.descendant(
+        of: home,
+        matching: find.byKey(const ValueKey('home-actions-menu')),
+      ),
     );
     await _settle(tester);
     expect(find.text('导入项目（.qsz）'), findsOneWidget);
@@ -281,37 +285,38 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('toolbar close clears the query and returns focus to the button', (
-    tester,
-  ) async {
-    await _mountPhoneShell(tester, root);
-    // Choose a non-default tab so the restored filter is observable.
-    final allTab = find.descendant(
-      of: find.byType(TabBar),
-      matching: find.text('全部项目'),
-    );
-    await tester.ensureVisible(allTab);
-    await tester.tap(allTab);
-    await _settle(tester);
-    expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 1);
+  testWidgets(
+    'toolbar close clears the query and returns focus to the button',
+    (tester) async {
+      await _mountPhoneShell(tester, root);
+      // Choose a non-default tab so the restored filter is observable.
+      final allTab = find.descendant(
+        of: find.byType(TabBar),
+        matching: find.text('全部项目'),
+      );
+      await tester.ensureVisible(allTab);
+      await tester.tap(allTab);
+      await _settle(tester);
+      expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 1);
 
-    await tester.tap(_searchButton());
-    await _settle(tester);
-    await tester.enterText(searchField, 'zzz-no-match');
-    await _settle(tester);
-    expect(find.text('Alpha'), findsNothing);
+      await tester.tap(_searchButton());
+      await _settle(tester);
+      await tester.enterText(searchField, 'zzz-no-match');
+      await _settle(tester);
+      expect(find.text('Alpha'), findsNothing);
 
-    // Close through the AppBar leading arrow (still a valid close entry).
-    await tester.tap(
-      find.descendant(
-        of: find.byType(HomeTab),
-        matching: find.widgetWithIcon(IconButton, Icons.arrow_back),
-      ),
-    );
-    await _settle(tester);
+      // Close through the AppBar leading arrow (still a valid close entry).
+      await tester.tap(
+        find.descendant(
+          of: find.byType(HomeTab),
+          matching: find.widgetWithIcon(IconButton, Icons.arrow_back),
+        ),
+      );
+      await _settle(tester);
 
-    await _verifyClosedSearch(tester, scopeIndex: 1);
-  });
+      await _verifyClosedSearch(tester, scopeIndex: 1);
+    },
+  );
 
   testWidgets('Escape clears the query and returns focus to the button', (
     tester,
@@ -354,47 +359,60 @@ void main() {
   testWidgets('Escape from a switched scope keeps that scope and focus', (
     tester,
   ) async {
-    await _closeFromWorkspaceScope(tester, close: () async {
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await _settle(tester);
-    });
+    await _closeFromWorkspaceScope(
+      tester,
+      close: () async {
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await _settle(tester);
+      },
+    );
   });
 
   testWidgets('close button from a switched scope keeps that scope and focus', (
     tester,
   ) async {
-    await _closeFromWorkspaceScope(tester, close: () async {
-      await tester.tap(
-        find.descendant(
-          of: find.byType(HomeTab),
-          matching: find.widgetWithIcon(IconButton, Icons.arrow_back),
-        ),
-      );
-      await _settle(tester);
-    });
+    await _closeFromWorkspaceScope(
+      tester,
+      close: () async {
+        await tester.tap(
+          find.descendant(
+            of: find.byType(HomeTab),
+            matching: find.widgetWithIcon(IconButton, Icons.arrow_back),
+          ),
+        );
+        await _settle(tester);
+      },
+    );
   });
 
   testWidgets('system back from a switched scope keeps that scope and focus', (
     tester,
   ) async {
-    await _closeFromWorkspaceScope(tester, close: () async {
-      await tester.binding.handlePopRoute();
-      await _settle(tester);
-    });
+    await _closeFromWorkspaceScope(
+      tester,
+      close: () async {
+        await tester.binding.handlePopRoute();
+        await _settle(tester);
+      },
+    );
   });
 
   // 新契约: 顶栏搜索键后右侧有关闭键 `home-search-close` (Icons.close),
   // 输入框内清空用 Icons.clear。左箭头仍走 _closeSearch。
-  testWidgets('trailing home-search-close entry closes search from a switched scope', (
-    tester,
-  ) async {
-    await _closeFromWorkspaceScope(tester, close: () async {
-      final closeButton = find.byKey(const ValueKey('home-search-close'));
-      expect(closeButton, findsOneWidget);
-      await tester.tap(closeButton);
-      await _settle(tester);
-    });
-  });
+  testWidgets(
+    'trailing home-search-close entry closes search from a switched scope',
+    (tester) async {
+      await _closeFromWorkspaceScope(
+        tester,
+        close: () async {
+          final closeButton = find.byKey(const ValueKey('home-search-close'));
+          expect(closeButton, findsOneWidget);
+          await tester.tap(closeButton);
+          await _settle(tester);
+        },
+      );
+    },
+  );
 
   testWidgets('in-field clear empties the query but keeps search open', (
     tester,
@@ -453,8 +471,7 @@ void main() {
     );
     await _pumpUntil(
       tester,
-      () => editors.isVisible &&
-          find.byType(EditorPage).evaluate().isNotEmpty,
+      () => editors.isVisible && find.byType(EditorPage).evaluate().isNotEmpty,
       'editor visible after tapping Alpha',
     );
     expect(editors.isVisible, isTrue);
@@ -501,8 +518,7 @@ void main() {
     );
     await _pumpUntil(
       tester,
-      () => editors.isVisible &&
-          find.byType(EditorPage).evaluate().isNotEmpty,
+      () => editors.isVisible && find.byType(EditorPage).evaluate().isNotEmpty,
       'editor visible at 200% after tapping Alpha',
     );
     expect(editors.activeProject?.name, 'Alpha');
@@ -536,7 +552,11 @@ Future<void> _closeFromWorkspaceScope(
   );
   await tester.tap(workspaceTab);
   final empty = find.text('把几个一起改的项目放成一个工作区');
-  await _pumpUntil(tester, () => empty.evaluate().isNotEmpty, 'workspace segment');
+  await _pumpUntil(
+    tester,
+    () => empty.evaluate().isNotEmpty,
+    'workspace segment',
+  );
   expect(find.byType(TabBar), findsNothing);
   expect(empty, findsOneWidget);
 
@@ -550,7 +570,11 @@ Future<void> _closeFromWorkspaceScope(
 
   await close();
   expect(_searchField(), findsNothing);
-  await _pumpUntil(tester, () => empty.evaluate().isNotEmpty, 'workspace segment restored');
+  await _pumpUntil(
+    tester,
+    () => empty.evaluate().isNotEmpty,
+    'workspace segment restored',
+  );
   expect(find.byType(TabBar), findsNothing);
   expect(empty, findsOneWidget);
   // Focus returned to the search button.

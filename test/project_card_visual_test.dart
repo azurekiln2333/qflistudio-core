@@ -64,7 +64,7 @@ void main() {
     expect(radius, isA<BorderRadius>());
     final topLeft = (radius! as BorderRadius).topLeft;
     expect(topLeft, isA<Radius>());
-    expect((topLeft as Radius).x, 8.0);
+    expect(topLeft.x, 8.0);
     expect(tester.takeException(), isNull);
   });
 

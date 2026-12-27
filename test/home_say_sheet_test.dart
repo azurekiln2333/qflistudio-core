@@ -65,10 +65,7 @@ void main() {
   testWidgets('the FAB reads 说件事, not 新建项目', (tester) async {
     final fixture = await _mount(tester, root);
     // FAB 有稳定 key，避免与弹层里的同名标题撞文本。
-    expect(
-      find.byKey(const ValueKey('home-say-fab')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('home-say-fab')), findsOneWidget);
     expect(find.text('说件事'), findsOneWidget);
     // 新建项目没有消失：它挪进了右上角菜单。
     expect(find.text('新建项目'), findsNothing);
@@ -90,50 +87,45 @@ void main() {
     fixture.dispose();
   });
 
-  testWidgets(
-    '说件事 lists the real providers and launches through the hub',
-    (tester) async {
-      final host = FakeHarnessHost(
-        id: 'studio',
-        label: '内置 AI',
-        kind: HarnessHostKind.studio,
-        providerList: const [
-          HarnessProviderInfo(id: 'pi', label: 'Pi', available: true),
-          HarnessProviderInfo(
-            id: 'codex',
-            label: 'Codex',
-            available: false,
-          ),
-        ],
-      );
-      final hub = HarnessHub(hosts: [host], desktop: false);
-      addTearDown(hub.shutdown);
-      final fixture = await _mount(tester, root, harnessHub: hub);
+  testWidgets('说件事 lists the real providers and launches through the hub', (
+    tester,
+  ) async {
+    final host = FakeHarnessHost(
+      id: 'studio',
+      label: '内置 AI',
+      kind: HarnessHostKind.studio,
+      providerList: const [
+        HarnessProviderInfo(id: 'pi', label: 'Pi', available: true),
+        HarnessProviderInfo(id: 'codex', label: 'Codex', available: false),
+      ],
+    );
+    final hub = HarnessHub(hosts: [host], desktop: false);
+    addTearDown(hub.shutdown);
+    final fixture = await _mount(tester, root, harnessHub: hub);
 
-      await tester.tap(find.byKey(const ValueKey('home-say-fab')));
-      await _settle(tester);
+    await tester.tap(find.byKey(const ValueKey('home-say-fab')));
+    await _settle(tester);
 
-      // 真实项目在选择里；没有假数据。
-      expect(find.text('Alpha'), findsWidgets);
-      // 谁来做列的是 hub 真实报上来的 provider；不可用的禁用而不是消失。
-      expect(find.text('Pi'), findsOneWidget);
-      expect(find.text('Codex'), findsOneWidget);
-      expect(find.text('未安装'), findsOneWidget);
+    // 真实项目在选择里；没有假数据。
+    expect(find.text('Alpha'), findsWidgets);
+    // 谁来做列的是 hub 真实报上来的 provider；不可用的禁用而不是消失。
+    expect(find.text('Pi'), findsOneWidget);
+    expect(find.text('Codex'), findsOneWidget);
+    expect(find.text('未安装'), findsOneWidget);
 
-      // 选可用的 Pi 并发起：走 HarnessHub.launch，cwd 是项目根。
-      await tester.tap(find.text('Pi'));
-      await _settle(tester);
-      await tester.tap(find.text('开始'));
-      await _settle(tester);
+    // 选可用的 Pi 并发起：走 HarnessHub.launch，cwd 是项目根。
+    await tester.tap(find.text('Pi'));
+    await _settle(tester);
+    await tester.tap(find.text('开始'));
+    await _settle(tester);
 
-      expect(host.sessions, hasLength(1));
-      final launched = host.sessions.single;
-      expect(launched.providerId, 'pi');
-      expect(launched.cwd, fixture.projectPath);
-      expect(tester.takeException(), isNull);
-      fixture.dispose();
-    },
-  );
+    expect(host.sessions, hasLength(1));
+    final launched = host.sessions.single;
+    expect(launched.providerId, 'pi');
+    expect(launched.cwd, fixture.projectPath);
+    expect(tester.takeException(), isNull);
+    fixture.dispose();
+  });
 
   testWidgets(
     '说件事 without an available project explains instead of launching',

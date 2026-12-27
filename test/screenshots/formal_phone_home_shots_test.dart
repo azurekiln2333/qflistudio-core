@@ -92,7 +92,7 @@ Future<void> _scene(
 ) async {
   tester.view.physicalSize = const Size(390, 844);
   final fixture = (await tester.runAsync(
-    () => _Fixture.create(root, configuration.theme),
+    () => _Fixture.create(root, configuration.theme, stem),
   ))!;
   try {
     await tester.pumpWidget(
@@ -132,7 +132,10 @@ Future<void> _scene(
     await _wait(
       tester,
       () =>
-          find.byKey(const ValueKey('project-selection-count')).evaluate().length ==
+          find
+              .byKey(const ValueKey('project-selection-count'))
+              .evaluate()
+              .length ==
           1,
       '$stem multi-select bar',
     );
@@ -149,11 +152,10 @@ Future<void> _scene(
     );
     await _wait(
       tester,
-      () =>
-          find
-              .byKey(const ValueKey('project-selection-count'))
-              .evaluate()
-              .isEmpty,
+      () => find
+          .byKey(const ValueKey('project-selection-count'))
+          .evaluate()
+          .isEmpty,
       '$stem multi-select cleared',
     );
 
@@ -293,11 +295,15 @@ class _Fixture {
   final GitHubAuthController github;
   final String workspaceName;
 
-  static Future<_Fixture> create(Directory root, String theme) async {
+  static Future<_Fixture> create(
+    Directory root,
+    String theme,
+    String stem,
+  ) async {
     final directory = await root.createTemp('scene-');
     // A unique workspace name per configuration: the shared WorkspaceStore
     // keeps earlier configurations' records, and save() rejects duplicates.
-    final workspaceName = '样例工作区-$theme';
+    final workspaceName = '样例工作区-$stem';
     final alpha = await _project(directory, 'Alpha Notes', 'main.dart');
     final beta = await _project(directory, 'Beta Tools', 'tool.py');
 
@@ -322,7 +328,8 @@ class _Fixture {
     if (alphaProject == null || betaProject == null) {
       throw StateError(
         'Project registration failed: '
-        '${alphaResult.error ?? ''} ${betaResult.error ?? ''}'.trim(),
+                '${alphaResult.error ?? ''} ${betaResult.error ?? ''}'
+            .trim(),
       );
     }
 
@@ -405,7 +412,7 @@ Future<void> _loadRealFonts() async {
   final bytes = await candidates.first.readAsBytes();
   Future<ByteData> data() => Future.value(ByteData.sublistView(bytes));
   for (final family in ['NotoSansCJK', 'Roboto']) {
-    final loader = FontLoader(family)..addFont(data);
+    final loader = FontLoader(family)..addFont(data());
     await loader.load();
   }
 }

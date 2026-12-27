@@ -56,21 +56,24 @@ void main() {
   }
 
   group('rename', () {
-    test('updates the name and bumps updatedAt, keeping members and session', () async {
-      final original = await seed();
-      final result = await store.rename(original.id, ' Renamed ');
-      expect(result, isNotNull);
-      expect(result!.name, 'Renamed');
-      expect(result.members.map((m) => m.projectId), [
-        first.id,
-        second.id,
-        third.id,
-      ]);
-      expect(result.primaryMember!.projectId, first.id);
-      expect(result.createdAt, original.createdAt);
-      expect(result.updatedAt.isAfter(original.updatedAt), isTrue);
-      expect(store.byId(original.id)!.name, 'Renamed');
-    });
+    test(
+      'updates the name and bumps updatedAt, keeping members and session',
+      () async {
+        final original = await seed();
+        final result = await store.rename(original.id, ' Renamed ');
+        expect(result, isNotNull);
+        expect(result!.name, 'Renamed');
+        expect(result.members.map((m) => m.projectId), [
+          first.id,
+          second.id,
+          third.id,
+        ]);
+        expect(result.primaryMember!.projectId, first.id);
+        expect(result.createdAt, original.createdAt);
+        expect(result.updatedAt.isAfter(original.updatedAt), isTrue);
+        expect(store.byId(original.id)!.name, 'Renamed');
+      },
+    );
 
     test('rejects a duplicate name against the current disk state', () async {
       await seed();
@@ -79,7 +82,9 @@ void main() {
         members: [second],
         primary: second,
       );
-      final workspace = store.workspaces.firstWhere((w) => w.name == 'Workbench');
+      final workspace = store.workspaces.firstWhere(
+        (w) => w.name == 'Workbench',
+      );
       final result = await store.rename(workspace.id, 'taken');
       expect(result, isNull);
       expect(store.byId(workspace.id)!.name, 'Workbench');
@@ -100,40 +105,54 @@ void main() {
   });
 
   group('removeMembers', () {
-    test('removes members by path and keeps the primary when it survives', () async {
-      final original = await seed();
-      final result = await store.removeMembers(original.id, [second.path]);
-      expect(result, isNotNull);
-      expect(result!.members.map((m) => m.projectId), [first.id, third.id]);
-      expect(result.primaryMember!.projectId, first.id);
-      expect(store.byId(original.id)!.members, hasLength(2));
-    });
+    test(
+      'removes members by path and keeps the primary when it survives',
+      () async {
+        final original = await seed();
+        final result = await store.removeMembers(original.id, [second.path]);
+        expect(result, isNotNull);
+        expect(result!.members.map((m) => m.projectId), [first.id, third.id]);
+        expect(result.primaryMember!.projectId, first.id);
+        expect(store.byId(original.id)!.members, hasLength(2));
+      },
+    );
 
-    test('promotes the first surviving member when the primary is removed', () async {
-      final original = await seed();
-      final result = await store.removeMembers(original.id, [first.path]);
-      expect(result, isNotNull);
-      expect(result!.members.map((m) => m.projectId), [second.id, third.id]);
-      expect(result.primaryMember!.projectId, second.id);
-    });
+    test(
+      'promotes the first surviving member when the primary is removed',
+      () async {
+        final original = await seed();
+        final result = await store.removeMembers(original.id, [first.path]);
+        expect(result, isNotNull);
+        expect(result!.members.map((m) => m.projectId), [second.id, third.id]);
+        expect(result.primaryMember!.projectId, second.id);
+      },
+    );
 
-    test('is a no-op when nothing matches, returning the current record', () async {
-      final original = await seed();
-      final result = await store.removeMembers(original.id, [p.join(temporary.path, 'missing')]);
-      expect(result, isNotNull);
-      expect(result!.members, hasLength(3));
-    });
+    test(
+      'is a no-op when nothing matches, returning the current record',
+      () async {
+        final original = await seed();
+        final result = await store.removeMembers(original.id, [
+          p.join(temporary.path, 'missing'),
+        ]);
+        expect(result, isNotNull);
+        expect(result!.members, hasLength(3));
+      },
+    );
 
-    test('returns null without writing when removal would empty the workspace', () async {
-      final original = await seed();
-      final result = await store.removeMembers(original.id, [
-        first.path,
-        second.path,
-        third.path,
-      ]);
-      expect(result, isNull);
-      expect(store.byId(original.id)!.members, hasLength(3));
-    });
+    test(
+      'returns null without writing when removal would empty the workspace',
+      () async {
+        final original = await seed();
+        final result = await store.removeMembers(original.id, [
+          first.path,
+          second.path,
+          third.path,
+        ]);
+        expect(result, isNull);
+        expect(store.byId(original.id)!.members, hasLength(3));
+      },
+    );
 
     test('returns null when the workspace is missing', () async {
       final result = await store.removeMembers('ws_missing', [first.path]);
@@ -147,10 +166,9 @@ void main() {
       final result = await store.setPrimary(original.id, third.path);
       expect(result, isNotNull);
       expect(result!.primaryMember!.projectId, third.id);
-      expect(
-        result.members.where((m) => m.primary).map((m) => m.projectId),
-        [third.id],
-      );
+      expect(result.members.where((m) => m.primary).map((m) => m.projectId), [
+        third.id,
+      ]);
       expect(store.byId(original.id)!.primaryMember!.projectId, third.id);
     });
 
@@ -161,17 +179,23 @@ void main() {
       expect(result!.primaryMember!.projectId, second.id);
     });
 
-    test('returns the current record when the target is already primary', () async {
-      final original = await seed();
-      final result = await store.setPrimary(original.id, first.path);
-      expect(result, isNotNull);
-      expect(result!.primaryMember!.projectId, first.id);
-      expect(result.updatedAt, original.updatedAt);
-    });
+    test(
+      'returns the current record when the target is already primary',
+      () async {
+        final original = await seed();
+        final result = await store.setPrimary(original.id, first.path);
+        expect(result, isNotNull);
+        expect(result!.primaryMember!.projectId, first.id);
+        expect(result.updatedAt, original.updatedAt);
+      },
+    );
 
     test('returns null when the target is not a member', () async {
       final original = await seed();
-      final result = await store.setPrimary(original.id, p.join(temporary.path, 'nope'));
+      final result = await store.setPrimary(
+        original.id,
+        p.join(temporary.path, 'nope'),
+      );
       expect(result, isNull);
       expect(store.byId(original.id)!.primaryMember!.projectId, first.id);
     });
@@ -207,9 +231,8 @@ void main() {
     final reloaded = other.byId(original.id)!;
     expect(reloaded.members.map((m) => m.projectId), [second.id, third.id]);
     expect(reloaded.primaryMember!.projectId, second.id);
-    expect(
-      reloaded.members.where((m) => m.primary).map((m) => m.projectId),
-      [second.id],
-    );
+    expect(reloaded.members.where((m) => m.primary).map((m) => m.projectId), [
+      second.id,
+    ]);
   });
 }

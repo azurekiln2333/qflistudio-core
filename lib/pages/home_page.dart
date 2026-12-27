@@ -216,56 +216,57 @@ class _HomePageState extends State<HomePage> {
           child: _HomeGlass(
             enabled: useGlass,
             child: Scaffold(
-      extendBody: !wide && useGlass,
-      body: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (wide) ...[
-            ValueListenableBuilder<int>(
-              valueListenable: _currentIndex,
-              builder: (context, selected, _) => NavigationRail(
-                selectedIndex: selected,
-                onDestinationSelected: _selectPage,
-                extended: extendedRail,
-                labelType: extendedRail
-                    ? NavigationRailLabelType.none
-                    : NavigationRailLabelType.all,
-                groupAlignment: -0.7,
-                destinations: [
-                  for (final destination in destinations)
-                    NavigationRailDestination(
-                      icon: destination.icon,
-                      selectedIcon: destination.selectedIcon,
-                      label: Text(destination.label),
+              extendBody: !wide && useGlass,
+              body: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (wide) ...[
+                    ValueListenableBuilder<int>(
+                      valueListenable: _currentIndex,
+                      builder: (context, selected, _) => NavigationRail(
+                        selectedIndex: selected,
+                        onDestinationSelected: _selectPage,
+                        extended: extendedRail,
+                        labelType: extendedRail
+                            ? NavigationRailLabelType.none
+                            : NavigationRailLabelType.all,
+                        groupAlignment: -0.7,
+                        destinations: [
+                          for (final destination in destinations)
+                            NavigationRailDestination(
+                              icon: destination.icon,
+                              selectedIcon: destination.selectedIcon,
+                              label: Text(destination.label),
+                            ),
+                        ],
+                      ),
                     ),
+                    const VerticalDivider(width: 1, thickness: 1),
+                  ],
+                  Expanded(child: _pageView),
                 ],
               ),
-            ),
-            const VerticalDivider(width: 1, thickness: 1),
-          ],
-          Expanded(child: _pageView),
-        ],
-      ),
-      bottomNavigationBar: wide
-          ? null
-          : ValueListenableBuilder<int>(
-              valueListenable: _currentIndex,
-              builder: (context, selected, _) => QfliGlass(
-                role: QfliGlassRole.bar,
-                enabled: useGlass,
-                child: NavigationBar(
-                  backgroundColor: Colors.transparent,
-                  elevation: 0,
-                  selectedIndex: selected,
-                  onDestinationSelected: _selectPage,
-                  destinations: destinations,
-                ),
-              ),
+              bottomNavigationBar: wide
+                  ? null
+                  : ValueListenableBuilder<int>(
+                      valueListenable: _currentIndex,
+                      builder: (context, selected, _) => QfliGlass(
+                        role: QfliGlassRole.bar,
+                        enabled: useGlass,
+                        child: NavigationBar(
+                          backgroundColor: Colors.transparent,
+                          elevation: 0,
+                          selectedIndex: selected,
+                          onDestinationSelected: _selectPage,
+                          destinations: destinations,
+                        ),
+                      ),
+                    ),
             ),
           ),
-        ),
-      );
-    });
+        );
+      },
+    );
   }
 
   Widget _buildPage(
@@ -337,6 +338,7 @@ class HomeTab extends StatefulWidget {
     required this.auth,
     required this.settings,
     this.tabOrderStore,
+    this.workspaceStore,
     this.agentsTabBuilder,
     this.harnessHub,
     this.embedded = false,
@@ -354,6 +356,7 @@ class HomeTab extends StatefulWidget {
   /// Where the dragged tab order is saved. The app leaves this null and uses
   /// the file-backed store; tests inject an in-memory backend.
   final HomeTabOrderStore? tabOrderStore;
+  final WorkspaceStore? workspaceStore;
 
   /// Overrides session content without replacing Home's navigation. Called
   /// only on first selection, so navigation tests need no host or disk access.
@@ -389,6 +392,8 @@ enum _HomeSegment { projects, workspaces }
 /// 主页 Tab 的状态：项目列表 + 搜索 + 更多操作 + 可拖动的项目页签。
 class _HomeTabState extends State<HomeTab>
     with TickerProviderStateMixin, AutomaticKeepAliveClientMixin {
+  WorkspaceStore get _workspaces =>
+      widget.workspaceStore ?? WorkspaceStore.instance;
   final _searchController = TextEditingController();
   final _searchButtonFocus = FocusNode();
   bool _searchOpen = false;
@@ -446,11 +451,14 @@ class _HomeTabState extends State<HomeTab>
       (_github!.hasConnection ||
           _github!.status == GitHubAuthStatus.authenticated);
 
-  List<ProjectScope> get _availableScopes => defaultProjectScopes(
-    StudioProfile.current,
-    githubConnected: _githubConnected,
-    showAgents: widget.showAgentsScope,
-  ).where((scope) => widget.embedded || scope != ProjectScope.workspace).toList();
+  List<ProjectScope> get _availableScopes =>
+      defaultProjectScopes(
+            StudioProfile.current,
+            githubConnected: _githubConnected,
+            showAgents: widget.showAgentsScope,
+          )
+          .where((scope) => widget.embedded || scope != ProjectScope.workspace)
+          .toList();
 
   List<ProjectScope> get _allScopes => defaultProjectScopes(
     StudioProfile.current,
@@ -503,8 +511,10 @@ class _HomeTabState extends State<HomeTab>
   bool _segmentChosen = false;
   final ProjectSelectionController _selection = ProjectSelectionController();
   bool get _workspaceOffered =>
-      !widget.embedded && (StudioProfile.current?.supportsSavedWorkspaces ?? true);
-  bool get _inWorkspace => _workspaceOffered && _segment == _HomeSegment.workspaces;
+      !widget.embedded &&
+      (StudioProfile.current?.supportsSavedWorkspaces ?? true);
+  bool get _inWorkspace =>
+      _workspaceOffered && _segment == _HomeSegment.workspaces;
 
   void _selectSegment(_HomeSegment segment) {
     if (!_workspaceOffered || segment == _segment) return;
@@ -634,7 +644,9 @@ class _HomeTabState extends State<HomeTab>
     if (!mounted) return;
     final saved = _tabOrderStore.order;
     if (saved.isNotEmpty) _applyTabOrder(saved);
-    if (_workspaceOffered && !_segmentChosen && _tabOrderStore.workspaceSelected) {
+    if (_workspaceOffered &&
+        !_segmentChosen &&
+        _tabOrderStore.workspaceSelected) {
       setState(() => _segment = _HomeSegment.workspaces);
     }
   }
@@ -782,7 +794,10 @@ class _HomeTabState extends State<HomeTab>
   }
 
   /// 只允许在本机项目目录里发起会话。
-  Future<void> _saySheet(BuildContext context, {Project? initialProject}) async {
+  Future<void> _saySheet(
+    BuildContext context, {
+    Project? initialProject,
+  }) async {
     final locals = widget.store.projects
         .where((project) => !project.isCloud)
         .toList();
@@ -811,140 +826,148 @@ class _HomeTabState extends State<HomeTab>
     }
     final hub = _ensureAgentsHub();
     var launchMenu = hub.launchMenu();
-    Project selected = locals.contains(initialProject) ? initialProject! : locals.first;
+    Project selected = locals.contains(initialProject)
+        ? initialProject!
+        : locals.first;
     String? providerId;
     final useGlass = _HomeGlass.of(context);
     final launched = await showModalBottomSheet<bool>(
-        context: context,
-        backgroundColor: Colors.transparent,
-        isScrollControlled: true,
-        showDragHandle: true,
-        builder: (sheetContext) {
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) {
         return QfliGlass(
           role: QfliGlassRole.overlay,
           enabled: useGlass,
           borderRadius: QfliTokens.radiusTop,
           child: StatefulBuilder(
-          builder: (sheetContext, setSheetState) {
-            final bottomInset = MediaQuery.viewInsetsOf(sheetContext).bottom;
-            return SafeArea(
-              child: SingleChildScrollView(
-                key: const ValueKey('home-say-sheet'),
-                padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + bottomInset),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      '说件事',
-                      style: Theme.of(sheetContext).textTheme.titleLarge,
-                    ),
-                    const SizedBox(height: 12),
-                    DropdownButtonFormField<Project>(
-                      initialValue: selected,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: '在哪个项目里干',
-                        border: OutlineInputBorder(),
+            builder: (sheetContext, setSheetState) {
+              final bottomInset = MediaQuery.viewInsetsOf(sheetContext).bottom;
+              return SafeArea(
+                child: SingleChildScrollView(
+                  key: const ValueKey('home-say-sheet'),
+                  padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + bottomInset),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        '说件事',
+                        style: Theme.of(sheetContext).textTheme.titleLarge,
                       ),
-                      items: [
-                        for (final project in locals)
-                          DropdownMenuItem(
-                            value: project,
-                            child: Text(
-                              project.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<Project>(
+                        initialValue: selected,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: '在哪个项目里干',
+                          border: OutlineInputBorder(),
+                        ),
+                        items: [
+                          for (final project in locals)
+                            DropdownMenuItem(
+                              value: project,
+                              child: Text(
+                                project.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
-                          ),
-                      ],
-                      onChanged: (project) {
-                        if (project != null) {
-                          setSheetState(() => selected = project);
-                        }
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      '谁来做',
-                      style: Theme.of(sheetContext).textTheme.labelLarge,
-                    ),
-                    const SizedBox(height: 4),
-                    FutureBuilder<List<HarnessProviderInfo>>(
-                      future: launchMenu,
-                      builder: (context, snapshot) {
-                        final providers =
-                            snapshot.data ?? const <HarnessProviderInfo>[];
-                        if (snapshot.connectionState !=
-                            ConnectionState.done) {
-                          return const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 12),
-                            child: Center(child: CircularProgressIndicator()),
-                          );
-                        }
-                        if (!providers.any((provider) => provider.available)) {
-                          return Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              for (final provider in providers)
-                                ListTile(
-                                  enabled: false,
-                                  title: Text(provider.label),
-                                  subtitle: const Text('未安装'),
+                        ],
+                        onChanged: (project) {
+                          if (project != null) {
+                            setSheetState(() => selected = project);
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        '谁来做',
+                        style: Theme.of(sheetContext).textTheme.labelLarge,
+                      ),
+                      const SizedBox(height: 4),
+                      FutureBuilder<List<HarnessProviderInfo>>(
+                        future: launchMenu,
+                        builder: (context, snapshot) {
+                          final providers =
+                              snapshot.data ?? const <HarnessProviderInfo>[];
+                          if (snapshot.connectionState !=
+                              ConnectionState.done) {
+                            return const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 12),
+                              child: Center(child: CircularProgressIndicator()),
+                            );
+                          }
+                          if (!providers.any(
+                            (provider) => provider.available,
+                          )) {
+                            return Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                for (final provider in providers)
+                                  ListTile(
+                                    enabled: false,
+                                    title: Text(provider.label),
+                                    subtitle: const Text('未安装'),
+                                  ),
+                                Text(
+                                  snapshot.hasError ? '无法读取可用的助手' : '当前没有可用的助手',
                                 ),
-                              Text(snapshot.hasError
-                                  ? '无法读取可用的助手'
-                                  : '当前没有可用的助手'),
-                              TextButton(
-                                onPressed: () => setSheetState(() {
-                                  providerId = null;
-                                  launchMenu = hub.launchMenu();
-                                }),
-                                child: const Text('重试'),
-                              ),
-                            ],
-                          );
-                        }
-                        // 默认选中第一个可用的；赋值发生在这个 builder 里，
-                        // 「开始」按钮也在同一个 builder 里，同一帧重建，
-                        // 不会出现按钮还在禁用态的瞬间。
-                        providerId ??= providers.firstWhere((entry) => entry.available).id;
-                        return RadioGroup<String>(
-                          groupValue: providerId!,
-                          onChanged: (value) =>
-                              setSheetState(() => providerId = value),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              for (final provider in providers)
-                                RadioListTile<String>(
-                                  title: Text(provider.label),
-                                  subtitle: provider.available
+                                TextButton(
+                                  onPressed: () => setSheetState(() {
+                                    providerId = null;
+                                    launchMenu = hub.launchMenu();
+                                  }),
+                                  child: const Text('重试'),
+                                ),
+                              ],
+                            );
+                          }
+                          // 默认选中第一个可用的；赋值发生在这个 builder 里，
+                          // 「开始」按钮也在同一个 builder 里，同一帧重建，
+                          // 不会出现按钮还在禁用态的瞬间。
+                          providerId ??= providers
+                              .firstWhere((entry) => entry.available)
+                              .id;
+                          return RadioGroup<String>(
+                            groupValue: providerId!,
+                            onChanged: (value) =>
+                                setSheetState(() => providerId = value),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                for (final provider in providers)
+                                  RadioListTile<String>(
+                                    title: Text(provider.label),
+                                    subtitle: provider.available
+                                        ? null
+                                        : const Text('未安装'),
+                                    value: provider.id,
+                                    enabled: provider.available,
+                                  ),
+                                const SizedBox(height: 8),
+                                FilledButton(
+                                  onPressed: providerId == null
                                       ? null
-                                      : const Text('未安装'),
-                                  value: provider.id,
-                                  enabled: provider.available,
+                                      : () => Navigator.of(
+                                          sheetContext,
+                                        ).pop(true),
+                                  child: const Text('开始'),
                                 ),
-                              const SizedBox(height: 8),
-                              FilledButton(
-                                onPressed: providerId == null
-                                    ? null
-                                    : () =>
-                                        Navigator.of(sheetContext).pop(true),
-                                child: const Text('开始'),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-                  ],
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            );
-          },
-        ));
+              );
+            },
+          ),
+        );
       },
     );
     if (launched != true || providerId == null || !context.mounted) return;
@@ -995,7 +1018,8 @@ class _HomeTabState extends State<HomeTab>
         },
         child: Scaffold(
           appBar: _buildGlassAppBar(context, l10n),
-          floatingActionButton: _searchOpen || widget.embedded || _selection.selection.active
+          floatingActionButton:
+              _searchOpen || widget.embedded || _selection.selection.active
               ? null
               : FloatingActionButton.extended(
                   key: const ValueKey('home-say-fab'),
@@ -1008,13 +1032,13 @@ class _HomeTabState extends State<HomeTab>
           body: child,
         ),
       ),
-        child: NotificationListener<ScrollNotification>(
-          onNotification: _onScrollNotification,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final taskPanelHeight = (constraints.maxHeight * 0.35)
-                  .clamp(0.0, HomeGitCloneTasks.defaultMaxHeight)
-                  .toDouble();
+      child: NotificationListener<ScrollNotification>(
+        onNotification: _onScrollNotification,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final taskPanelHeight = (constraints.maxHeight * 0.35)
+                .clamp(0.0, HomeGitCloneTasks.defaultMaxHeight)
+                .toDouble();
             return Column(
               children: [
                 if (_refreshRequest != null)
@@ -1048,7 +1072,13 @@ class _HomeTabState extends State<HomeTab>
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: Row(
                       children: [
-                        Expanded(child: Text(l10n.isEnglish ? 'GitHub sign-in expired' : 'GitHub 登录过期了')),
+                        Expanded(
+                          child: Text(
+                            l10n.isEnglish
+                                ? 'GitHub sign-in expired'
+                                : 'GitHub 登录过期了',
+                          ),
+                        ),
                         TextButton(
                           onPressed: _openGitHubProfile,
                           child: Text(l10n.isEnglish ? 'Sign in' : '重新登录'),
@@ -1073,7 +1103,9 @@ class _HomeTabState extends State<HomeTab>
                   child: ListenableBuilder(
                     listenable: widget.store,
                     builder: (context, _) {
-                      if (!_searchOpen && !_inWorkspace && widget.store.loading &&
+                      if (!_searchOpen &&
+                          !_inWorkspace &&
+                          widget.store.loading &&
                           widget.store.projects.isEmpty) {
                         return const _InitialProjects();
                       }
@@ -1084,6 +1116,7 @@ class _HomeTabState extends State<HomeTab>
                         if (_segment == _HomeSegment.workspaces &&
                             _workspaceOffered) {
                           return SavedWorkspacesTab(
+                            workspaceStore: _workspaces,
                             key: const ValueKey('home-search-workspaces'),
                             store: widget.store,
                             auth: widget.auth,
@@ -1119,7 +1152,10 @@ class _HomeTabState extends State<HomeTab>
                                   ),
                                 ),
                                 if (_inWorkspace)
-                                  _buildScopePage(context, ProjectScope.workspace),
+                                  _buildScopePage(
+                                    context,
+                                    ProjectScope.workspace,
+                                  ),
                               ],
                             ),
                           ),
@@ -1417,6 +1453,7 @@ class _HomeTabState extends State<HomeTab>
         ),
       ),
       ProjectScope.workspace => SavedWorkspacesTab(
+        workspaceStore: _workspaces,
         key: key,
         store: widget.store,
         auth: widget.auth,
@@ -1535,9 +1572,17 @@ class _HomeTabState extends State<HomeTab>
     Project? firstLocal() {
       if (_inWorkspace) return null;
       final scope = _orderedScopes[_projectTabs.index];
-      return _projectsFor(scope).where((p) => !p.isCloud &&
-          (scope != ProjectScope.all || _languageFilter.isEmpty || p.language == _languageFilter)).firstOrNull;
+      return _projectsFor(scope)
+          .where(
+            (p) =>
+                !p.isCloud &&
+                (scope != ProjectScope.all ||
+                    _languageFilter.isEmpty ||
+                    p.language == _languageFilter),
+          )
+          .firstOrNull;
     }
+
     return PopupMenuButton<String>(
       key: const ValueKey('home-actions-menu'),
       tooltip: l10n.more,
@@ -1557,7 +1602,11 @@ class _HomeTabState extends State<HomeTab>
           case 'refresh_projects':
             // 刷新当前停留的 scope；与下拉刷新同一条路径。
             unawaited(
-              _refreshProjects(_inWorkspace ? ProjectScope.workspace : _orderedScopes[_projectTabs.index]),
+              _refreshProjects(
+                _inWorkspace
+                    ? ProjectScope.workspace
+                    : _orderedScopes[_projectTabs.index],
+              ),
             );
           case 'choose_projects':
             // 进入多选：ProjectSelection.enter 需要一个真实项目
@@ -1576,10 +1625,7 @@ class _HomeTabState extends State<HomeTab>
           value: 'create_project',
           child: Row(
             children: [
-              const Icon(
-                Icons.create_new_folder_outlined,
-                size: 20,
-              ),
+              const Icon(Icons.create_new_folder_outlined, size: 20),
               const SizedBox(width: 12),
               Flexible(child: Text(l10n.createProject)),
             ],
@@ -1641,11 +1687,7 @@ class _HomeTabState extends State<HomeTab>
             children: [
               const Icon(Icons.check_circle_outline, size: 20),
               const SizedBox(width: 12),
-              Flexible(
-                child: Text(
-                  l10n.isEnglish ? 'Select' : '选择',
-                ),
-              ),
+              Flexible(child: Text(l10n.isEnglish ? 'Select' : '选择')),
             ],
           ),
         ),
@@ -1666,11 +1708,7 @@ class _HomeTabState extends State<HomeTab>
             children: [
               const Icon(Icons.swap_vert, size: 20),
               const SizedBox(width: 12),
-              Flexible(
-                child: Text(
-                  l10n.isEnglish ? 'Reorder tabs' : '排序页签',
-                ),
-              ),
+              Flexible(child: Text(l10n.isEnglish ? 'Reorder tabs' : '排序页签')),
             ],
           ),
         ),
@@ -1700,8 +1738,7 @@ class _HomeTabState extends State<HomeTab>
             ),
           ],
           selected: {_segment},
-          onSelectionChanged: (selection) =>
-              _selectSegment(selection.first),
+          onSelectionChanged: (selection) => _selectSegment(selection.first),
           showSelectedIcon: false,
         ),
       ),
@@ -1801,9 +1838,7 @@ class _HomeTabState extends State<HomeTab>
     if (!mounted) return;
     final merged = mergeProjectScopeOrder(
       previous: previous,
-      applied: _tabOrderStore.order.isEmpty
-          ? _allScopes
-          : _tabOrderStore.order,
+      applied: _tabOrderStore.order.isEmpty ? _allScopes : _tabOrderStore.order,
       next: ordered,
       available: _allScopes,
       moved: previous[oldIndex],
@@ -1894,19 +1929,29 @@ class _HomeTabState extends State<HomeTab>
       final body = projects.isEmpty
           ? _emptyScrollable(
               searching || _languageFilter.isNotEmpty
-                  ? _EmptySearchResult(onCreate: keyword.trim().isEmpty ? null : () =>
-                      _createProject(context, initialName: keyword.trim()))
+                  ? _EmptySearchResult(
+                      onCreate: keyword.trim().isEmpty
+                          ? null
+                          : () => _createProject(
+                              context,
+                              initialName: keyword.trim(),
+                            ),
+                    )
                   : _EmptyState(
-                onCreate: () => _createProject(context),
-                onOpen: _addExistingProject,
-                onConnect: StudioProfile.current?.offlineOnly == true || _github == null
-                    ? null : _openGitHubProfile,
-              ),
+                      onCreate: () => _createProject(context),
+                      onOpen: _addExistingProject,
+                      onConnect:
+                          StudioProfile.current?.offlineOnly == true ||
+                              _github == null
+                          ? null
+                          : _openGitHubProfile,
+                    ),
             )
           : _buildGridOrList(context, projects);
       return Column(
         children: [
-          if ((StudioProfile.current?.showHomeTabs ?? true) && languages.isNotEmpty)
+          if ((StudioProfile.current?.showHomeTabs ?? true) &&
+              languages.isNotEmpty)
             ProjectFilterChips(
               languages: languages,
               selected: _languageFilter,
@@ -1936,11 +1981,14 @@ class _HomeTabState extends State<HomeTab>
           searching
               ? const _EmptySearchResult()
               : _EmptyState(
-                onCreate: () => _createProject(context),
-                onOpen: _addExistingProject,
-                onConnect: StudioProfile.current?.offlineOnly == true || _github == null
-                    ? null : _openGitHubProfile,
-              ),
+                  onCreate: () => _createProject(context),
+                  onOpen: _addExistingProject,
+                  onConnect:
+                      StudioProfile.current?.offlineOnly == true ||
+                          _github == null
+                      ? null
+                      : _openGitHubProfile,
+                ),
       };
       return _refreshable(scope, _emptyScrollable(empty));
     }
@@ -1998,15 +2046,17 @@ class _HomeTabState extends State<HomeTab>
     try {
       await widget.store.refresh();
       if (scope == ProjectScope.workspace) {
-        await WorkspaceStore.instance.load(force: true);
+        await _workspaces.load(force: true);
       }
       if (!mounted || generation != _accountGeneration) return;
       setState(() => _gitRefreshRevision++);
       if (StudioProfile.current?.offlineOnly == true || !actions.available) {
         return;
       }
-      if (scope != ProjectScope.cloud && scope != ProjectScope.all &&
-          scope != ProjectScope.history) return;
+      if (scope != ProjectScope.cloud &&
+          scope != ProjectScope.all &&
+          scope != ProjectScope.history)
+        return;
       // R3: C owns list generations, scoped merging and deletion tombstones.
       // Never merge an independent cloud response here after a delete.
       await actions.refresh();
@@ -2066,7 +2116,9 @@ class _HomeTabState extends State<HomeTab>
         session: session,
         hostKind: host.kind,
         hostLabel: agentsHostLabel(
-          kind: host.kind, hostLabel: host.label, device: device,
+          kind: host.kind,
+          hostLabel: host.label,
+          device: device,
         ),
         device: device,
       );
@@ -2078,22 +2130,34 @@ class _HomeTabState extends State<HomeTab>
       onOpenSession: (session) {
         final row = resolve(session);
         if (row == null) return;
-        unawaited(openAgentSession(
-          context, row: row, auth: widget.auth, store: widget.store,
-          settings: widget.settings, harnessHub: hub,
-        ));
+        unawaited(
+          openAgentSession(
+            context,
+            row: row,
+            auth: widget.auth,
+            store: widget.store,
+            settings: widget.settings,
+            harnessHub: hub,
+          ),
+        );
       },
       onOpenDetails: (session) {
         final row = resolve(session);
         if (row == null) return;
         Navigator.of(context).push<void>(
-          MaterialPageRoute<void>(builder: (_) => AgentSessionDetailsPage(row: row)),
+          MaterialPageRoute<void>(
+            builder: (_) => AgentSessionDetailsPage(row: row),
+          ),
         );
       },
     );
   }
 
-  Widget _buildGridOrList(BuildContext context, List<Project> projects, {bool showActivity = false}) {
+  Widget _buildGridOrList(
+    BuildContext context,
+    List<Project> projects, {
+    bool showActivity = false,
+  }) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final wide = constraints.maxWidth > 720;
@@ -2117,50 +2181,51 @@ class _HomeTabState extends State<HomeTab>
             },
             child: ListenableBuilder(
               listenable: _selection,
-            builder: (context, _) {
-              final selection = _selection.selection;
-              return Column(
-                children: [
-                  if (selection.active) _buildWideSelectionBar(projects),
-                  Expanded(
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 1360),
-                        child: GridView.builder(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: padding,
-                          gridDelegate:
-                              SliverGridDelegateWithMaxCrossAxisExtent(
-                                maxCrossAxisExtent: 420,
-                                mainAxisSpacing: 8,
-                                crossAxisSpacing: 8,
-                                mainAxisExtent: itemExtent,
-                              ),
-                          itemCount: projects.length,
-                          itemBuilder: (context, i) {
-                            final project = projects[i];
-                            return _buildSelectableCard(
-                              context,
-                              project,
-                              selectionMode: selection.active,
-                              selected: selection.selects(project),
-                              onToggleSelect: project.isCloud
-                                  ? null
-                                  : () => _selection.toggle(project),
-                              onLongPress: () => _selection.enter(project),
-                            );
-                          },
+              builder: (context, _) {
+                final selection = _selection.selection;
+                return Column(
+                  children: [
+                    if (selection.active) _buildWideSelectionBar(projects),
+                    Expanded(
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 1360),
+                          child: GridView.builder(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: padding,
+                            gridDelegate:
+                                SliverGridDelegateWithMaxCrossAxisExtent(
+                                  maxCrossAxisExtent: 420,
+                                  mainAxisSpacing: 8,
+                                  crossAxisSpacing: 8,
+                                  mainAxisExtent: itemExtent,
+                                ),
+                            itemCount: projects.length,
+                            itemBuilder: (context, i) {
+                              final project = projects[i];
+                              return _buildSelectableCard(
+                                context,
+                                project,
+                                selectionMode: selection.active,
+                                selected: selection.selects(project),
+                                onToggleSelect: project.isCloud
+                                    ? null
+                                    : () => _selection.toggle(project),
+                                onLongPress: () => _selection.enter(project),
+                              );
+                            },
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ],
-              );
-            },
+                  ],
+                );
+              },
             ),
           );
         }
         return ProjectListView(
+          workspaceStore: _workspaces,
           header: showActivity && widget.showAgentsScope
               ? ListenableBuilder(
                   listenable: _projectTabs,
@@ -2174,20 +2239,24 @@ class _HomeTabState extends State<HomeTab>
               : null,
           projects: projects,
           selectionController: _selection,
-          itemBuilder: (context, project,
-              {required selectionMode,
-              required selected,
-              required onToggleSelect,
-              required onLongPress}) {
-            return _buildSelectableCard(
-              context,
-              project,
-              selectionMode: selectionMode,
-              selected: selected,
-              onToggleSelect: onToggleSelect,
-              onLongPress: onLongPress,
-            );
-          },
+          itemBuilder:
+              (
+                context,
+                project, {
+                required selectionMode,
+                required selected,
+                required onToggleSelect,
+                required onLongPress,
+              }) {
+                return _buildSelectableCard(
+                  context,
+                  project,
+                  selectionMode: selectionMode,
+                  selected: selected,
+                  onToggleSelect: onToggleSelect,
+                  onLongPress: onLongPress,
+                );
+              },
         );
       },
     );
@@ -2230,10 +2299,14 @@ class _HomeTabState extends State<HomeTab>
     );
   }
 
-  /// 宽屏选择条的合成：走与窄屏同一个 _mergeSelectedIntoWorkspace，成功后
+  /// 宽屏与窄屏共用 saveProjectSelection。保存成功后
   /// 退出选择态。
   Future<void> _mergeWideSelection(List<Project> selected) async {
-    final saved = await saveProjectSelection(context, WorkspaceStore.instance, selected);
+    final saved = await saveProjectSelection(
+      context,
+      _workspaces,
+      selected,
+    );
     if (mounted && saved) _selection.cancel();
   }
 
@@ -2272,12 +2345,16 @@ class _HomeTabState extends State<HomeTab>
           ? () => unawaited(_clearProjectCache(project))
           : null,
     );
-    if (selectionMode || project.isCloud || widget.embedded ||
-        MediaQuery.sizeOf(context).width > 720) return card;
+    if (selectionMode ||
+        project.isCloud ||
+        widget.embedded ||
+        MediaQuery.sizeOf(context).width > 720)
+      return card;
     return HomeProjectSwipe(
       key: ValueKey('home-swipe-${project.id}'),
       favorite: project.favorite,
-      onFavorite: () => unawaited(widget.store.setFavorite(project, !project.favorite)),
+      onFavorite: () =>
+          unawaited(widget.store.setFavorite(project, !project.favorite)),
       onSay: () => unawaited(_saySheet(this.context, initialProject: project)),
       child: card,
     );
@@ -2646,7 +2723,7 @@ class _HomeTabState extends State<HomeTab>
       });
       if (!keepScope) {
         if (_inWorkspace) _selectSegment(_HomeSegment.projects);
-      _projectTabs.animateTo(_orderedScopes.indexOf(ProjectScope.all));
+        _projectTabs.animateTo(_orderedScopes.indexOf(ProjectScope.all));
       }
       _showArchiveMessage('已克隆项目「${project.name}」');
       return project;
@@ -2697,8 +2774,15 @@ class _HomeTabState extends State<HomeTab>
     await _createCloudProject(context);
   }
 
-  Future<void> _createProject(BuildContext context, {String initialName = ''}) async {
-    final result = await showCreateProjectDialog(context, widget.store, initialName: initialName);
+  Future<void> _createProject(
+    BuildContext context, {
+    String initialName = '',
+  }) async {
+    final result = await showCreateProjectDialog(
+      context,
+      widget.store,
+      initialName: initialName,
+    );
     if (result != null && context.mounted) {
       TaskActivityService.report(widget.auth, 'create_project');
       unawaited(
@@ -3086,7 +3170,9 @@ class _EmptySearchResult extends StatelessWidget {
             FilledButton(
               key: const ValueKey('home-create-search'),
               onPressed: onCreate,
-              child: Text(l10n.isEnglish ? 'Create with this name' : '用这个名字新建项目'),
+              child: Text(
+                l10n.isEnglish ? 'Create with this name' : '用这个名字新建项目',
+              ),
             ),
         ],
       ),
@@ -3095,7 +3181,11 @@ class _EmptySearchResult extends StatelessWidget {
 }
 
 class _EmptyState extends StatelessWidget {
-  const _EmptyState({required this.onCreate, required this.onOpen, this.onConnect});
+  const _EmptyState({
+    required this.onCreate,
+    required this.onOpen,
+    this.onConnect,
+  });
 
   final VoidCallback onCreate;
   final VoidCallback onOpen;
@@ -3231,7 +3321,8 @@ class _HomeGlass extends InheritedWidget {
   final bool enabled;
 
   static bool of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<_HomeGlass>()?.enabled ?? false;
+      context.dependOnInheritedWidgetOfExactType<_HomeGlass>()?.enabled ??
+      false;
 
   @override
   bool updateShouldNotify(_HomeGlass oldWidget) => enabled != oldWidget.enabled;

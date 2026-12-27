@@ -371,7 +371,9 @@ class WorkspaceStore extends ChangeNotifier {
         final primarySurvives = kept.any((member) => member.primary);
         final reordered = [
           for (var i = 0; i < kept.length; i++)
-            kept[i].copyWith(primary: primarySurvives ? kept[i].primary : i == 0),
+            kept[i].copyWith(
+              primary: primarySurvives ? kept[i].primary : i == 0,
+            ),
         ];
         final updated = current.copyWith(
           updatedAt: DateTime.now(),
@@ -389,10 +391,7 @@ class WorkspaceStore extends ChangeNotifier {
   /// Moves the primary flag to the member identified by project path or id.
   /// Returns the updated workspace; returns the current record when the target
   /// is already primary; returns null when the workspace or member is missing.
-  Future<SavedWorkspace?> setPrimary(
-    String workspaceId,
-    String pathOrId,
-  ) {
+  Future<SavedWorkspace?> setPrimary(String workspaceId, String pathOrId) {
     final key = workspacePathKey(pathOrId);
     return _serialize(() async {
       await _ensureLoaded();

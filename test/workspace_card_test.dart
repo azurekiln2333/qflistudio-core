@@ -74,7 +74,9 @@ void main() {
     expect(opened, 1);
   });
 
-  testWidgets('three-dot menu lists the five workspace actions', (tester) async {
+  testWidgets('three-dot menu lists the five workspace actions', (
+    tester,
+  ) async {
     await pump(tester);
     await tester.tap(find.byIcon(Icons.more_vert));
     await tester.pumpAndSettle();
@@ -105,7 +107,9 @@ void main() {
     expect(opened, 1);
   });
 
-  testWidgets('shows the real member-cache counts on the third line', (tester) async {
+  testWidgets('shows the real member-cache counts on the third line', (
+    tester,
+  ) async {
     await pump(tester, notDownloadedCount: 2, downloadingCount: 1);
     final line = tester.widget<Text>(
       find.byKey(const ValueKey('workspace-card-cache')),
@@ -113,7 +117,9 @@ void main() {
     expect(line.data, '2 个未下载 · 1 个在下载');
   });
 
-  testWidgets('shows only the not-downloaded count when nothing is busy', (tester) async {
+  testWidgets('shows only the not-downloaded count when nothing is busy', (
+    tester,
+  ) async {
     await pump(tester, notDownloadedCount: 3);
     expect(find.text('3 个未下载'), findsOneWidget);
     expect(find.textContaining('在下载'), findsNothing);
@@ -121,10 +127,7 @@ void main() {
 
   testWidgets('hides the cache line entirely at zero counts', (tester) async {
     await pump(tester);
-    expect(
-      find.byKey(const ValueKey('workspace-card-cache')),
-      findsNothing,
-    );
+    expect(find.byKey(const ValueKey('workspace-card-cache')), findsNothing);
     expect(find.textContaining('未下载'), findsNothing);
     expect(find.textContaining('在下载'), findsNothing);
   });

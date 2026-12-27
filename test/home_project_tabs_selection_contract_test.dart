@@ -144,9 +144,9 @@ void main() {
 
     test('cancel deactivates and clears', () {
       final a = project('A');
-      final selection = const ProjectSelection.idle().enter(a).toggle(
-        project('B'),
-      );
+      final selection = const ProjectSelection.idle()
+          .enter(a)
+          .toggle(project('B'));
       final cleared = selection.cancel();
       expect(cleared.active, isFalse);
       expect(cleared.selectedPaths, isEmpty);
@@ -203,6 +203,7 @@ void main() {
           ),
         ),
       );
+      await tester.pumpAndSettle();
       return l10n;
     }
 

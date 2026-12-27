@@ -134,8 +134,7 @@ Project? projectForCwd(String cwd, List<Project> projects) {
     if (root.isEmpty) continue;
     final normalizedRoot = p.normalize(root);
     final inside =
-        normalized == normalizedRoot ||
-        p.isWithin(normalizedRoot, normalized);
+        normalized == normalizedRoot || p.isWithin(normalizedRoot, normalized);
     if (!inside) continue;
     if (normalizedRoot.length > bestLength) {
       best = project;
@@ -173,6 +172,7 @@ class ProjectActivitySections extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 只读取已订阅的主机，打开清单不额外发起远程连接。
     return AnimatedBuilder(
       animation: hub,
       builder: (context, _) {

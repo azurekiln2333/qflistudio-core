@@ -56,10 +56,7 @@ void main() {
       tester.element(find.byType(ProjectFilterChips)),
     );
     final dart = tester.widget<FilterChip>(
-      find.ancestor(
-        of: find.text('Dart'),
-        matching: find.byType(FilterChip),
-      ),
+      find.ancestor(of: find.text('Dart'), matching: find.byType(FilterChip)),
     );
     expect(dart.selected, isTrue);
     final all = tester.widget<FilterChip>(
@@ -102,15 +99,13 @@ void main() {
     await mount(tester, onSelected: (_) {});
     await tester.pump();
 
-    for (final chip in tester.widgetList<FilterChip>(
-      find.byType(FilterChip),
-    )) {
+    for (final chip in tester.widgetList<FilterChip>(find.byType(FilterChip))) {
       final shape = chip.shape;
       expect(shape, isA<RoundedRectangleBorder>());
       final border = shape! as RoundedRectangleBorder;
-      final topLeft = border.borderRadius.topLeft;
+      final topLeft = border.borderRadius.resolve(TextDirection.ltr).topLeft;
       expect(topLeft, isA<Radius>());
-      expect((topLeft as Radius).x, 8.0);
+      expect(topLeft.x, 8.0);
     }
     expect(tester.takeException(), isNull);
   });

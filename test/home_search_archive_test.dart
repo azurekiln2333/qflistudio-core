@@ -98,7 +98,9 @@ void main() {
       await _settle(tester);
       expect(find.byType(ProjectCard).hitTestable(), findsNothing);
       // 输入框内的清空钮是 Icons.clear，点了清空但保持搜索开着。
-      await tester.tap(find.byIcon(Icons.clear));
+      await tester.tap(
+        find.descendant(of: field, matching: find.byIcon(Icons.clear)),
+      );
       await _settle(tester);
       expect(find.byType(ProjectCard).hitTestable(), findsOneWidget);
       expect(field, findsOneWidget);

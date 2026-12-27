@@ -145,44 +145,46 @@ void main() {
   // `home-search-close` (design.md §1 顶栏搜索键后右侧有关闭键) is a
   // separate entry covered below; the leading arrow stays a valid close.
 
-  testWidgets('leading arrow on an empty search closes it and restores the title', (
-    tester,
-  ) async {
-    await _mount(tester, root);
-    await tester.tap(find.byIcon(Icons.search));
-    await _settle(tester);
-    expect(searchField, findsOneWidget);
+  testWidgets(
+    'leading arrow on an empty search closes it and restores the title',
+    (tester) async {
+      await _mount(tester, root);
+      await tester.tap(find.byIcon(Icons.search));
+      await _settle(tester);
+      expect(searchField, findsOneWidget);
 
-    // The empty field offers no in-field clear button, only the close entries.
-    expect(find.byIcon(Icons.clear), findsNothing);
-    await tester.tap(find.byIcon(Icons.arrow_back));
-    await _settle(tester);
+      // The empty field offers no in-field clear button, only the close entries.
+      expect(find.byIcon(Icons.clear), findsNothing);
+      await tester.tap(find.byIcon(Icons.arrow_back));
+      await _settle(tester);
 
-    expect(searchField, findsNothing);
-    expect(find.text('QFLIJVMX'), findsOneWidget);
-    expect(find.byType(HomeTab), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+      expect(searchField, findsNothing);
+      expect(find.text('QFLIJVMX'), findsOneWidget);
+      expect(find.byType(HomeTab), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
-  testWidgets('leading arrow on a typed search clears the filter and keeps the page', (
-    tester,
-  ) async {
-    await _mount(tester, root);
-    await tester.tap(find.byIcon(Icons.search));
-    await _settle(tester);
-    await tester.enterText(searchField, 'zzz-no-match');
-    await _settle(tester);
-    expect(find.text('Alpha'), findsNothing);
+  testWidgets(
+    'leading arrow on a typed search clears the filter and keeps the page',
+    (tester) async {
+      await _mount(tester, root);
+      await tester.tap(find.byIcon(Icons.search));
+      await _settle(tester);
+      await tester.enterText(searchField, 'zzz-no-match');
+      await _settle(tester);
+      expect(find.text('Alpha'), findsNothing);
 
-    await tester.tap(find.byIcon(Icons.arrow_back));
-    await _settle(tester);
+      await tester.tap(find.byIcon(Icons.arrow_back));
+      await _settle(tester);
 
-    expect(searchField, findsNothing);
-    // The filter went with the search: the unfiltered list is back on screen.
-    expect(find.text('Alpha'), findsOneWidget);
-    expect(find.byType(HomeTab), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+      expect(searchField, findsNothing);
+      // The filter went with the search: the unfiltered list is back on screen.
+      expect(find.text('Alpha'), findsOneWidget);
+      expect(find.byType(HomeTab), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   // 新契约: 顶栏搜索键后右侧有关闭键 `home-search-close` (Icons.close),
   // 输入框内清空用 Icons.clear。home_page 给 CollapsedSearchField 传
@@ -249,10 +251,7 @@ void main() {
   ) async {
     await _mount(tester, root);
     // design.md §1: 首页是项目/工作区两个独立分段, key `home-segment-switcher`.
-    expect(
-      find.byKey(const ValueKey('home-segment-switcher')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('home-segment-switcher')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -277,7 +276,7 @@ void main() {
     expect(editable.controller.text, isEmpty);
     // …and reopening keeps the collapsed-search contract: autofocus requests
     // the keyboard, so the field is focused right away.
-    expect(editable.widget.autofocus, isTrue);
+    expect(editable.autofocus, isTrue);
     expect(editable.focusNode.hasFocus, isTrue);
     // The full list is back under the reopened, still-empty search.
     expect(find.text('Alpha'), findsOneWidget);
