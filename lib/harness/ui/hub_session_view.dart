@@ -6,6 +6,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../../chat/composer_state.dart';
 import '../../shell/retained_session_body.dart';
@@ -81,7 +82,16 @@ class _HubSessionViewState extends State<HubSessionView> {
     // hub 已经打开过这个会话时直接接上：第一帧就画出页头与内容，不再闪一次
     // 转圈，也不再跟异步打开抢帧。
     if (_adoptActiveHandle()) return;
-    unawaited(_open());
+    _scheduleOpen();
+  }
+
+  /// hub.openSession 在没有活跃会话时会先 closeActiveSession，那里无条件
+  /// notifyListeners；initState 里同步调会撞「build 中 markNeedsBuild」。
+  /// 与 TaskWorkPage 一致：推到首帧后再打开。
+  void _scheduleOpen() {
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_open());
+    });
   }
 
   /// 这个会话已经是 hub 的当前视图时，同步拿它的句柄。
@@ -126,7 +136,7 @@ class _HubSessionViewState extends State<HubSessionView> {
         _syncActivity();
         return;
       }
-      unawaited(_open());
+      _scheduleOpen();
     }
     _syncActivity();
   }
