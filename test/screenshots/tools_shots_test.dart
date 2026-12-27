@@ -131,33 +131,44 @@ List<ToolsBrowserSection> _sections() => <ToolsBrowserSection>[
 ];
 
 /// 完整工具页：搜索框、最近使用、两个分组、卡片网格。
-Widget _browserScene(
-  ToolStateStore store, {
-  bool compact = false,
-}) {
-  return ToolsBrowser(state: store, isMainApp: false, sections: _sections());
+///
+/// CustomScrollView 需要固定高度：截图帧的 RepaintBoundary 高度无界时
+/// SliverFillRemaining 会触发 unbounded-height 断言。包一个固定高度盒子。
+Widget _browserScene(ToolStateStore store) {
+  return SizedBox(
+    height: 520,
+    child: ToolsBrowser(state: store, isMainApp: false, sections: _sections()),
+  );
 }
 
 /// 单卡大字号场景：验证 200% 字号下卡片仍然完整。
+///
+/// ToolCard 内部用 Spacer，需要固定高度。两张卡各给一个高度盒子。
 Widget _cardScene() {
   return const Column(
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      ToolCard(
-        icon: Icons.terminal,
-        title: '终端',
-        description: '在本机沙盒中运行命令',
-        onTap: _noop,
+      SizedBox(
+        height: 176,
+        child: ToolCard(
+          icon: Icons.terminal,
+          title: '终端',
+          description: '在本机沙盒中运行命令',
+          onTap: _noop,
+        ),
       ),
       SizedBox(height: 14),
-      ToolCard(
-        icon: Icons.palette_outlined,
-        title: '颜色转换',
-        description: '#AARRGGBB / RGB / HSL 互转',
-        onTap: _noop,
-        isFavorite: true,
-        onToggleFavorite: _noop,
+      SizedBox(
+        height: 176,
+        child: ToolCard(
+          icon: Icons.palette_outlined,
+          title: '颜色转换',
+          description: '#AARRGGBB / RGB / HSL 互转',
+          onTap: _noop,
+          isFavorite: true,
+          onToggleFavorite: _noop,
+        ),
       ),
     ],
   );
@@ -183,7 +194,7 @@ final List<_Scene> _scenes = [
     await store.load();
     await store.setDensity(ToolCardDensity.compact);
     await tester.pumpWidget(
-      _frame(brightness, scale, _browserScene(store, compact: true)),
+      _frame(brightness, scale, _browserScene(store)),
     );
   }),
   // 大字号单卡：标题、描述、收藏按钮齐全。
