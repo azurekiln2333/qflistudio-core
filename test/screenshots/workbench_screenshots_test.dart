@@ -442,11 +442,12 @@ Future<void> _configuration(
     expect(tester.state(find.byType(EditorPage)), same(retainedEditor));
     expect(find.byType(HubChatView), findsOneWidget);
     expect(find.byKey(const ValueKey('hub-chat-list')), findsOneWidget);
+    // The designed medium-pane switch shows Agent instead of source below
+    // 1100, and the shared WorkbenchAgentPane shows it at 1100+ (the editor's
+    // AgentDock only appears in tiers that still collapse the right stack).
     if (configuration.size.width >= 1100) {
-      expect(find.byType(AgentDock), findsOneWidget);
       expect(find.byType(CodeEditor), findsOneWidget);
     } else {
-      // The designed medium-pane switch shows Agent instead of source.
       expect(find.byType(CodeEditor), findsNothing);
     }
     await _capture(tester, '$stem-editor-agent.png');
