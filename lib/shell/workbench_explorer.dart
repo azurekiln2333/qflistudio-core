@@ -611,27 +611,33 @@ class WorkbenchProjectRow extends StatelessWidget {
                                   color: scheme.tertiary,
                                 ),
                               ),
+                            // Language and presence shrink instead of pushing
+                            // the row past a narrow explorer width. The name
+                            // column above stays the dominant Expanded; these
+                            // only take leftover space and ellipsize.
                             if (showColumns && project.language.isNotEmpty)
-                              Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: Text(
-                                  project.language,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    color: muted,
+                              Flexible(
+                                child: Padding(
+                                  padding: const EdgeInsets.only(right: 8),
+                                  child: Text(
+                                    project.language,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.labelSmall
+                                        ?.copyWith(color: muted),
                                   ),
                                 ),
                               ),
                             if (showColumns && presenceLabel.isNotEmpty)
-                              Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: Text(
-                                  presenceLabel,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    color: muted,
+                              Flexible(
+                                child: Padding(
+                                  padding: const EdgeInsets.only(right: 8),
+                                  child: Text(
+                                    presenceLabel,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.labelSmall
+                                        ?.copyWith(color: muted),
                                   ),
                                 ),
                               ),

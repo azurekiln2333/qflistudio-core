@@ -31,7 +31,6 @@ const _legacy = {
   'pages/about_page': 'size/4 12',
   'pages/community/post_detail_page': '20',
   'pages/file_history_page': '12 8 6',
-  'pages/git/git_local_view': '10 20',
   'pages/local_stats_audit_pages': '8 4 3 2',
   'pages/offline_tool_pages': '10',
   'pages/profile_page': '8 2',

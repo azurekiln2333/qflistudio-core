@@ -538,6 +538,14 @@ void main() {
         Project.create(name: 'alpha-app', path: '/work/alpha-app'),
       ];
 
+      // True while the command-bar TextField's own focus node holds primary
+      // focus. Reads the node off the rendered field, so it tracks whichever
+      // widget Flutter puts under primaryFocus (Focus or EditableText).
+      bool fieldHasFocus(WidgetTester tester) {
+        final field = tester.widget<TextField>(find.byKey(CommandBar.fieldKey));
+        return field.focusNode?.hasPrimaryFocus ?? false;
+      }
+
       testWidgets('reopening focuses the field again', (tester) async {
         await tester.pumpWidget(_FocusHost(projects: fixture()));
         await tester.pumpAndSettle();
@@ -545,10 +553,7 @@ void main() {
         // Open.
         host.open();
         await tester.pump();
-        expect(
-          FocusManager.instance.primaryFocus?.context?.widget,
-          isA<TextField>(),
-        );
+        expect(fieldHasFocus(tester), isTrue);
         // Close with Escape.
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await tester.pump();
@@ -557,10 +562,7 @@ void main() {
         host.open();
         await tester.pump();
         await tester.pump();
-        expect(
-          FocusManager.instance.primaryFocus?.context?.widget,
-          isA<TextField>(),
-        );
+        expect(fieldHasFocus(tester), isTrue);
       });
 
       testWidgets('escape returns focus to the previous control', (
