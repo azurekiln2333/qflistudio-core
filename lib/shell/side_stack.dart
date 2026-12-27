@@ -230,60 +230,81 @@ class _RunningRow extends StatelessWidget {
   }
 }
 
-/// 「在哪跑」里的一行：在线点、主机名、在线状态文字。
+/// 「在哪跑」里的一行：设备图标、主机名，第二行在线时是 agent 数、
+/// 不在线时写「不在线」。离线整行变灰（照参考图）。
 class _HostRow extends StatelessWidget {
   const _HostRow({required this.host, required this.hub});
 
   final HarnessHost host;
   final HarnessHub hub;
 
+  IconData get _icon => switch (host.kind) {
+    HarnessHostKind.local => Icons.computer,
+    HarnessHostKind.remote => Icons.dns,
+    HarnessHostKind.studio => Icons.cloud_done,
+  };
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final l = StudioLocalizations.of(context);
     final state = hub.stateOf(host.id);
-    final (dot, label) = switch (state) {
-      HarnessHostState.online => (
-        const Color(0xFF22C55E),
-        l.isEnglish ? 'Online' : '在线',
-      ),
-      HarnessHostState.connecting => (
-        const Color(0xFFF59E0B),
-        l.isEnglish ? 'Connecting' : '正在连',
-      ),
-      HarnessHostState.offline => (
-        const Color(0xFF9CA3AF),
-        l.isEnglish ? 'Offline' : '不在线',
-      ),
-      HarnessHostState.unsupported => (
-        const Color(0xFF9CA3AF),
-        l.isEnglish ? 'Unavailable' : '不可用',
-      ),
-    };
-    return Row(
-      children: [
-        Container(
-          width: 8,
-          height: 8,
-          decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            host.label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.bodySmall,
+    final online = state == HarnessHostState.online;
+    // 在线时第二行是在这台主机上干活的 agent 数（真实数据）；
+    // 不在线时写状态。
+    final String subtitle;
+    if (online) {
+      final agents = hub.allSessions
+          .where(
+            (session) =>
+                session.hostId == host.id &&
+                session.status == HarnessSessionStatus.working,
+          )
+          .length;
+      subtitle = l.isEnglish
+          ? '$agents agent${agents == 1 ? '' : 's'}'
+          : '$agents 个 agent';
+    } else {
+      subtitle = switch (state) {
+        HarnessHostState.connecting => l.isEnglish ? 'Connecting' : '正在连',
+        HarnessHostState.offline => l.isEnglish ? 'Offline' : '不在线',
+        HarnessHostState.unsupported => l.isEnglish ? 'Unavailable' : '不可用',
+        HarnessHostState.online => '',
+      };
+    }
+    return Opacity(
+      opacity: online ? 1 : 0.55,
+      child: Row(
+        children: [
+          Icon(_icon, size: 19, color: scheme.onSurfaceVariant),
+          const SizedBox(width: 11),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  host.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+                ),
+                if (subtitle.isNotEmpty)
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+              ],
+            ),
           ),
-        ),
-        const SizedBox(width: 8),
-        Text(
-          label,
-          style: Theme.of(
-            context,
-          ).textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
