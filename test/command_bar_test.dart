@@ -580,10 +580,12 @@ void main() {
         host.open();
         await tester.pump();
         await tester.pump();
+        await tester.pump();
         expect(host.previousFocus.hasFocus, isFalse);
         // Close with Escape: focus returns to the outer field once the
         // return-focus request settles.
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
         await tester.pump();
         await tester.pump();
         expect(find.byKey(CommandBar.fieldKey), findsNothing);
