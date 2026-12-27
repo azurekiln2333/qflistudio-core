@@ -222,6 +222,10 @@ Future<void> _scene(
     await tester.pump();
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
+    // The page queues WorkspaceStore work inside the test's fake clock. The
+    // next fixture saves through the same singleton from the real clock and
+    // would wait on that queue forever, so drain it while pumping.
+    await _drainWorkspaces(tester, stem);
     await tester.runAsync(() async {
       fixture.settings.dispose();
       fixture.auth.dispose();
@@ -235,6 +239,20 @@ Future<void> _scene(
   }
 }
 
+Future<void> _drainWorkspaces(WidgetTester tester, String stem) async {
+  var settled = false;
+  WorkspaceStore.instance.settle().then((_) => settled = true);
+  for (var i = 0; i < 400 && !settled; i++) {
+    await tester.pump(const Duration(milliseconds: 25));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+  }
+  if (!settled) {
+    throw StateError('QFLI_SCREENSHOTS: $stem workspace store did not settle');
+  }
+}
+
 /// Bounded pump loop: progress indicators and the breathing ring may keep the
 /// tree alive, so settle with real delays rather than pumpAndSettle.
 Future<void> _wait(
@@ -242,6 +260,8 @@ Future<void> _wait(
   bool Function() ready,
   String scene,
 ) async {
+  // ignore: avoid_print
+  print('QFLI_SCREENSHOTS: waiting for $scene');
   for (var i = 0; i < 200; i++) {
     await tester.pump(const Duration(milliseconds: 25));
     expect(tester.takeException(), isNull, reason: 'Waiting for $scene');
