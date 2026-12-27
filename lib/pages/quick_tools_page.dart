@@ -66,7 +66,8 @@ class _FunctionsTabState extends State<FunctionsTab> {
         : ToolsGrid(
             onOpenTerminal: widget.onOpenTerminal,
             searchController: _search,
-            showSearch: _showSearch,
+            // 手机顶栏用按钮切换搜索框；电脑搜索框一直显示。
+            showSearch: largeScreen ? true : _showSearch,
             sections: [
               if (widget.onOpenContentTool != null)
                 ToolSection(

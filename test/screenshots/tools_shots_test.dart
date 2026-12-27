@@ -21,6 +21,7 @@ import 'package:qfli_studio_core/pages/quick_tools_page.dart';
 import 'package:qfli_studio_core/shell/large_screen_controller.dart';
 import 'package:qfli_studio_core/theme/app_theme.dart';
 import 'package:qfli_studio_core/theme/qfli_tokens.dart';
+import 'package:qfli_studio_core/tools/tool_audience.dart';
 
 const _rootKey = ValueKey('tools-screenshot-root');
 final _enabled = Platform.environment['QFLI_SCREENSHOTS'] == '1';
@@ -62,10 +63,15 @@ void main() {
 ///
 /// 手机直接渲染（无 LargeScreenScope → 手机顶栏布局）。电脑包一个
 /// [LargeScreenScope] 让 FunctionsTab 走大屏布局（顶部标题 + 宽屏网格）。
+/// 包一个主程序的 [ToolScope]，让页面显示主程序才有的移植工具和分类筛选，
+/// 和所有者打开工具页看到的同一套入口。
 Widget _frame({required bool desktop, required double width}) {
   const tokens = QfliTokens.light();
   final theme = AppTheme.light.copyWith(extensions: [tokens]);
-  const tab = FunctionsTab(onOpenTerminal: _noop);
+  const tab = ToolScope(
+    isMainApp: true,
+    child: FunctionsTab(onOpenTerminal: _noop),
+  );
   final Widget body = desktop
       ? LargeScreenScope(
           controller: LargeScreenController(),
