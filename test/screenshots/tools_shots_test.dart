@@ -48,9 +48,7 @@ void main() {
       await store.toggleFavorite('builtin:Base64');
       await store.recordRecent('builtin:Base64');
       await store.recordRecent('builtin:终端');
-      await tester.pumpWidget(
-        _frame(brightness, scale, _browserScene(store)),
-      );
+      await tester.pumpWidget(_frame(brightness, scale, _browserScene(store)));
       // 固定两帧：首帧布局 + 一帧绘制。不 pumpAndSettle。
       await tester.pump();
       expect(tester.takeException(), isNull);
