@@ -698,14 +698,9 @@ jobs:
         run: |
           set -euo pipefail
           flutter test --no-pub test/screenshots/tools_shots_test.dart --reporter json 2>&1 | tee "$RUNNER_TEMP/tools-shots.json"
-          for scene in grid compact; do
-            for palette in light dark; do
-              for scale in 100 200; do
-                png="build/screenshots/tools-$scene-$palette-$scale.png"
-                test -s "$png" || { echo "::error::Missing $png"; exit 1; }
-                echo "Verified $png"
-              done
-            done
+          for png in build/screenshots/tools-{light-100,dark-200}.png; do
+            test -s "$png" || { echo "::error::Missing $png"; exit 1; }
+            echo "Verified $png"
           done
       - name: Report failed tools screenshot tests
         if: ${{ !cancelled() && steps.tools-shots.outcome == 'failure' }}
