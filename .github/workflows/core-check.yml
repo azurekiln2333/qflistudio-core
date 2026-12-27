@@ -538,6 +538,33 @@ jobs:
         env:
           TEST_LOG: ${{ runner.temp }}/theme-shots.json
         run: *report-failed-tests
+      - name: Capture shared workbench component states
+        id: component-shots
+        env:
+          QFLI_SCREENSHOTS: '1'
+        run: |
+          set -euo pipefail
+          flutter test --no-pub test/screenshots/workbench_components_shots_test.dart --reporter json 2>&1 | tee "$RUNNER_TEMP/component-shots.json"
+          states=(
+            avatar-{static,ring,download,failed,small} row-{running,empty}
+            loopsteps-{mixed,empty,failed} plancard-{running,done,failed}
+            waiting-{screenshot,failure,options,processing,undoing}
+            running-{working,idle,exited,failed,empty}
+          )
+          for palette in light dark; do
+            for scale in 100 200; do
+              for state in "${states[@]}"; do
+                png="build/screenshots/workbench-components-$state-$palette-$scale.png"
+                test -s "$png" || { echo "::error::Missing $png"; exit 1; }
+                echo "Verified $png"
+              done
+            done
+          done
+      - name: Report failed component screenshot tests
+        if: ${{ !cancelled() && steps.component-shots.outcome == 'failure' }}
+        env:
+          TEST_LOG: ${{ runner.temp }}/component-shots.json
+        run: *report-failed-tests
       - name: Capture conversation timeline before and after screenshots
         id: timeline
         working-directory: qfli_studio_core
@@ -608,6 +635,7 @@ jobs:
             qfli_studio_core/build/screenshots/*.png
             ${{ runner.temp }}/workbench-screenshots.json
             ${{ runner.temp }}/theme-shots.json
+            ${{ runner.temp }}/component-shots.json
           if-no-files-found: warn
       - name: Upload paired conversation timeline screenshots
         id: timeline-artifact
