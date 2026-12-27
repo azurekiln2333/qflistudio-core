@@ -220,7 +220,11 @@ void main() {
       // 整个 `find.text(l10n.functions)`（会报 Too many elements），带 `.first` 又会在
       // 卡还没懒构建出来时抛 No element。改为手动滚动页面列表，直到至少一张
       // 「功能」卡构建出来，再点第一张。
-      for (var i = 0; i < 30 && find.text(l10n.functions).evaluate().isEmpty; i++) {
+      for (
+        var i = 0;
+        i < 30 && find.text(l10n.functions).evaluate().isEmpty;
+        i++
+      ) {
         await tester.drag(_pageList(), const Offset(0, -400));
         await tester.pump();
       }
