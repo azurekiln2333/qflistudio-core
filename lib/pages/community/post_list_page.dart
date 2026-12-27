@@ -4,6 +4,7 @@ import '../../community/community_widgets.dart';
 import '../../community/models.dart';
 import '../../services/api_client.dart';
 import '../../store/auth_store.dart';
+import '../../theme/qfli_tokens.dart';
 import 'post_detail_page.dart';
 import 'publish_page.dart';
 
@@ -223,9 +224,9 @@ class PostListPageState extends State<PostListPage> {
             : Text(
                 isTutorial ? '教程' : '讨论',
                 style: isTutorial
-                    ? Theme.of(
-                        context,
-                      ).textTheme.titleLarge?.copyWith(color: scheme.primary)
+                    ? Theme.of(context).textTheme.titleLarge?.copyWith(
+                        color: qfliTokens(context).runningText,
+                      )
                     : null,
               ),
         actions: [
