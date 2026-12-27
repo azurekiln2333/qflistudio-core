@@ -188,7 +188,12 @@ void main() {
       },
     );
     addTearDown(remote.dispose);
-    final hub = HarnessHub(hosts: [remote], desktop: true, ownsHosts: false);
+    final hub = HarnessHub(
+      hosts: [remote],
+      desktop: true,
+      initialHostId: 'remote:1',
+      ownsHosts: false,
+    );
     addTearDown(hub.dispose);
 
     await mount(tester, hub: hub);
@@ -268,6 +273,7 @@ void main() {
     final hub = HarnessHub(
       hosts: [remote1, remote2],
       desktop: true,
+      initialHostId: 'remote:1',
       ownsHosts: false,
     );
     addTearDown(hub.dispose);
@@ -323,7 +329,12 @@ void main() {
       ],
     );
     addTearDown(remote.dispose);
-    final hub = HarnessHub(hosts: [remote], desktop: true, ownsHosts: false);
+    final hub = HarnessHub(
+      hosts: [remote],
+      desktop: true,
+      initialHostId: 'remote:1',
+      ownsHosts: false,
+    );
     addTearDown(hub.dispose);
 
     await mount(tester, hub: hub);
@@ -370,7 +381,12 @@ void main() {
       },
     );
     addTearDown(remote.dispose);
-    final hub = HarnessHub(hosts: [remote], desktop: true, ownsHosts: false);
+    final hub = HarnessHub(
+      hosts: [remote],
+      desktop: true,
+      initialHostId: 'remote:1',
+      ownsHosts: false,
+    );
     addTearDown(hub.dispose);
     await tester.pump();
 
@@ -454,7 +470,6 @@ void main() {
     );
     await tester.pump();
     expect(opened, isEmpty);
-
     // 页面卸载后放行 open。另一个 owner 在 openSession 发布句柄时先认领它。
     await tester.pumpWidget(_wrapBare(const SizedBox.shrink()));
     openGate.complete();
