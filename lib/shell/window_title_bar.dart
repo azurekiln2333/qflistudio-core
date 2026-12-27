@@ -16,7 +16,7 @@ import '../theme/qfli_tokens.dart';
 /// 留系统红黄绿，Linux 按钮位置跟桌面设置，默认右上。
 ///
 /// 只接桌面平台（Windows / macOS / Linux）；移动与 Web 不显示这一行。
-class WindowTitleBar extends StatelessWidget implements PreferredSizeWidget {
+class WindowTitleBar extends StatefulWidget implements PreferredSizeWidget {
   const WindowTitleBar({super.key, this.center});
 
   /// 中间槽位，由接线方放搜索 / 命令输入框。
@@ -34,6 +34,43 @@ class WindowTitleBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Size get preferredSize => const Size.fromHeight(barHeight);
 
+  @override
+  State<WindowTitleBar> createState() => _WindowTitleBarState();
+}
+
+class _WindowTitleBarState extends State<WindowTitleBar> {
+  /// Linux 按钮在左边还是右边。跟 gtk-decoration-layout，默认右边。
+  bool _linuxButtonsLeft = false;
+
+  static const _platform = MethodChannel('qflistudio/platform');
+
+  @override
+  void initState() {
+    super.initState();
+    if (Platform.isLinux) _loadLinuxButtonLayout();
+  }
+
+  Future<void> _loadLinuxButtonLayout() async {
+    try {
+      final layout = await _platform.invokeMethod<String>('windowButtonLayout');
+      if (!mounted || layout == null) return;
+      // "menu:minimize,maximize,close" 冒号左边是左侧按钮，右边是右侧。
+      // 只要左侧段含 minimize/maximize/close 就认为按钮在左。
+      final colon = layout.indexOf(':');
+      final left = colon < 0 ? '' : layout.substring(0, colon);
+      setState(() {
+        _linuxButtonsLeft =
+            left.contains('close') ||
+            left.contains('minimize') ||
+            left.contains('maximize');
+      });
+    } on PlatformException {
+      // 通道没实现：默认右上。
+    } on MissingPluginException {
+      // 没有 Linux runner：默认右上。
+    }
+  }
+
   static bool get _isDesktop =>
       Platform.isWindows || Platform.isMacOS || Platform.isLinux;
 
@@ -42,27 +79,30 @@ class WindowTitleBar extends StatelessWidget implements PreferredSizeWidget {
     if (!_isDesktop) return const SizedBox.shrink();
     final tokens = qfliTokens(context);
     final isMac = Platform.isMacOS;
+    // Mac 留系统红黄绿在左；Linux 跟桌面设置，默认右；Windows 固定右。
+    final buttonsLeft = isMac || (Platform.isLinux && _linuxButtonsLeft);
+    final buttons = [
+      _WindowButton.minimize(tokens: tokens),
+      _MaximizeButtonSlot(tokens: tokens),
+      _WindowButton.close(tokens: tokens),
+      const SizedBox(width: 6),
+    ];
     return Material(
       color: tokens.bgDesktop,
       child: SizedBox(
-        height: barHeight,
+        height: WindowTitleBar.barHeight,
         child: Row(
           children: [
-            // Mac 保留系统红黄绿，左边让出按钮区；其他平台放标志。
-            if (isMac) const SizedBox(width: 76),
+            if (buttonsLeft) ...[
+              if (isMac) const SizedBox(width: 76) else ...buttons,
+            ],
             if (!isMac) ...[
               const SizedBox(width: 16),
               _Logo(tokens: tokens),
               const SizedBox(width: 12),
             ],
-            Expanded(child: center ?? const _DefaultCenterSlot()),
-            if (!isMac) ...[
-              _WindowButton.minimize(tokens: tokens),
-              _MaximizeButtonSlot(tokens: tokens),
-              _WindowButton.close(tokens: tokens),
-              const SizedBox(width: 6),
-            ] else
-              const SizedBox(width: 16),
+            Expanded(child: widget.center ?? const _DefaultCenterSlot()),
+            if (!buttonsLeft) ...buttons else const SizedBox(width: 16),
           ],
         ),
       ),
