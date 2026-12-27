@@ -11,6 +11,7 @@ import '../shell/large_screen_controller.dart';
 import '../store/auth_store.dart';
 import '../store/settings_store.dart';
 import '../store/project_store.dart';
+import '../theme/qfli_tokens.dart';
 import '../widgets/settings_section.dart';
 import 'audit_page.dart';
 import 'auth/login_page.dart';
@@ -47,10 +48,6 @@ class ProfileTab extends StatefulWidget {
 }
 
 class _ProfileTabState extends State<ProfileTab> {
-  static const _cardShape = RoundedRectangleBorder(
-    borderRadius: BorderRadius.all(Radius.circular(8)),
-  );
-
   int _avatarRevision = 0;
 
   Future<void> _refresh() async {
@@ -141,7 +138,6 @@ class _ProfileTabState extends State<ProfileTab> {
                     if (github != null)
                       SettingsSection(
                         title: 'GitHub',
-                        cardShape: _cardShape,
                         children: [
                           GitHubConnectionPanel(
                             controller: github,
@@ -152,7 +148,6 @@ class _ProfileTabState extends State<ProfileTab> {
                     if (!offlineOnly)
                       SettingsSection(
                         title: '签到与积分',
-                        cardShape: _cardShape,
                         children: [
                           _entry(
                             icon: Icons.task_alt_outlined,
@@ -179,7 +174,6 @@ class _ProfileTabState extends State<ProfileTab> {
                       ),
                     SettingsSection(
                       title: '数据管理',
-                      cardShape: _cardShape,
                       children: [
                         for (final kind in RecoveryKind.values)
                           _entry(
@@ -203,7 +197,6 @@ class _ProfileTabState extends State<ProfileTab> {
                     // has. qflistudio shows both these and its server pages.
                     SettingsSection(
                       title: '本机记录',
-                      cardShape: _cardShape,
                       children: [
                         _entry(
                           icon: Icons.insights_outlined,
@@ -227,7 +220,6 @@ class _ProfileTabState extends State<ProfileTab> {
                     ),
                     SettingsSection(
                       title: '偏好与支持',
-                      cardShape: _cardShape,
                       children: [
                         _entry(
                           icon: Icons.tune_rounded,
@@ -245,7 +237,6 @@ class _ProfileTabState extends State<ProfileTab> {
                     if (!offlineOnly && widget.auth.user?.isAdmin == true)
                       SettingsSection(
                         title: '管理',
-                        cardShape: _cardShape,
                         children: [
                           _entry(
                             icon: Icons.tune_outlined,
@@ -288,6 +279,7 @@ class _ProfileTabState extends State<ProfileTab> {
   Widget _profileHeader(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final tokens = qfliTokens(context);
     final user = widget.auth.user;
     final loggedIn = widget.auth.isLoggedIn;
     return InkWell(
@@ -306,11 +298,18 @@ class _ProfileTabState extends State<ProfileTab> {
                 size: 60,
               )
             else
-              CircleAvatar(
-                radius: 30,
-                backgroundColor: scheme.surfaceContainerHighest,
-                foregroundColor: scheme.onSurfaceVariant,
-                child: const Icon(Icons.person_outline, size: 32),
+              Container(
+                width: 60,
+                height: 60,
+                decoration: BoxDecoration(
+                  color: tokens.container,
+                  borderRadius: QfliTokens.radiusAll,
+                ),
+                child: Icon(
+                  Icons.person_outline,
+                  size: 32,
+                  color: tokens.mute,
+                ),
               ),
             const SizedBox(width: 16),
             Expanded(
@@ -333,7 +332,7 @@ class _ProfileTabState extends State<ProfileTab> {
                         Text(
                           'LV.${user!.growth.level}',
                           style: theme.textTheme.labelSmall?.copyWith(
-                            color: scheme.primary,
+                            color: tokens.runningText,
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -342,7 +341,7 @@ class _ProfileTabState extends State<ProfileTab> {
                             '${user.growth.levelExperience}/${user.growth.requiredExperience} 经验',
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.labelSmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
+                              color: tokens.mute,
                             ),
                           ),
                         ),
@@ -352,9 +351,9 @@ class _ProfileTabState extends State<ProfileTab> {
                     LinearProgressIndicator(
                       value: user.growth.progress,
                       minHeight: 4,
-                      borderRadius: BorderRadius.circular(2),
-                      backgroundColor: scheme.primaryContainer,
-                      color: scheme.primary,
+                      borderRadius: QfliTokens.radiusAll,
+                      backgroundColor: tokens.track,
+                      color: tokens.running,
                     ),
                   ],
                 ],
@@ -364,7 +363,7 @@ class _ProfileTabState extends State<ProfileTab> {
               IconButton(
                 tooltip: '编辑资料',
                 onPressed: _editProfile,
-                color: scheme.onSurfaceVariant,
+                color: tokens.mute,
                 icon: const Icon(Icons.edit_outlined),
               ),
           ],
@@ -373,31 +372,33 @@ class _ProfileTabState extends State<ProfileTab> {
     );
   }
 
-  Widget _icpFooter() => Center(
-    child: TextButton(
-      style: TextButton.styleFrom(
-        foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
-        textStyle: const TextStyle(fontSize: 11),
-        minimumSize: const Size(0, 32),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      ),
-      onPressed: () => Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => const AgreementPage(
-            title: '备案查询',
-            url: ComplianceConfig.icpQueryUrl,
+  Widget _icpFooter() {
+    final tokens = qfliTokens(context);
+    return Center(
+      child: TextButton(
+        style: TextButton.styleFrom(
+          foregroundColor: tokens.mute,
+          textStyle: const TextStyle(fontSize: 11),
+          minimumSize: const Size(0, 32),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        ),
+        onPressed: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => const AgreementPage(
+              title: '备案查询',
+              url: ComplianceConfig.icpQueryUrl,
+            ),
           ),
         ),
+        child: const Text(ComplianceConfig.icpRecord),
       ),
-      child: const Text(ComplianceConfig.icpRecord),
-    ),
-  );
+    );
+  }
 
   Widget _statistics(BuildContext context) {
     final user = widget.auth.user!;
     return Card.filled(
       margin: EdgeInsets.zero,
-      shape: _cardShape,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 8),
         child: Row(
@@ -430,6 +431,7 @@ class _ProfileTabState extends State<ProfileTab> {
     VoidCallback? onTap,
   }) {
     final theme = Theme.of(context);
+    final tokens = qfliTokens(context);
     return Expanded(
       child: InkWell(
         onTap: onTap,
@@ -439,9 +441,7 @@ class _ProfileTabState extends State<ProfileTab> {
             const SizedBox(height: 4),
             Text(
               label,
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
+              style: theme.textTheme.labelMedium?.copyWith(color: tokens.mute),
             ),
           ],
         ),
@@ -453,12 +453,15 @@ class _ProfileTabState extends State<ProfileTab> {
     required IconData icon,
     required String title,
     required VoidCallback onTap,
-  }) => ListTile(
-    leading: Icon(icon, color: Theme.of(context).colorScheme.primary),
-    title: Text(title),
-    trailing: const Icon(Icons.chevron_right),
-    onTap: onTap,
-  );
+  }) {
+    final tokens = qfliTokens(context);
+    return ListTile(
+      leading: Icon(icon, color: tokens.brand),
+      title: Text(title),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: onTap,
+    );
+  }
 
   Future<void> _confirmSignOut() async {
     final confirmed = await showDialog<bool>(
