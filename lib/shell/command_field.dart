@@ -237,6 +237,22 @@ class _CommandFieldState extends State<CommandField> {
                   minWidth: 32,
                   minHeight: 0,
                 ),
+                suffixIcon: Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: Center(
+                    widthFactor: 1,
+                    child: Text(
+                      'Ctrl K',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ),
+                suffixIconConstraints: const BoxConstraints(
+                  minWidth: 0,
+                  minHeight: 0,
+                ),
               ),
               onChanged: (value) {
                 setState(() => _highlighted = 0);
