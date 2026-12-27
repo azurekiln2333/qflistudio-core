@@ -100,27 +100,33 @@ class _Logo extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
+        Image.asset(
+          'assets/product_icons/studio.png',
+          package: 'qfli_studio_core',
           width: 26,
           height: 26,
-          decoration: BoxDecoration(
-            color: tokens.brand,
-            borderRadius: QfliTokens.radiusAll,
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            'Q',
-            style: TextStyle(
-              color: tokens.onBrand,
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              height: 1,
+          errorBuilder: (context, error, stackTrace) => Container(
+            width: 26,
+            height: 26,
+            decoration: BoxDecoration(
+              color: tokens.brand,
+              borderRadius: QfliTokens.radiusAll,
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              'Q',
+              style: TextStyle(
+                color: tokens.onBrand,
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                height: 1,
+              ),
             ),
           ),
         ),
         const SizedBox(width: 8),
         Text(
-          'QFLI',
+          'QFLIStudioN',
           style: TextStyle(
             color: tokens.ink,
             fontSize: 13.5,
