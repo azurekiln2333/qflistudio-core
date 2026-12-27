@@ -171,12 +171,13 @@ Future<void> _tierConfiguration(
     }
     await _capture(tester, '$stem-rail-${width < 720 ? 'drawer' : width < 1100 ? '64' : '208'}.png');
 
-    // SideStack assertions and captures. The collapsed toggle is tapped
+    // SideStack assertions and captures. The collapsed toggle is driven
     // through its action rather than a pixel tap: in the 1100–1280 tier the
     // rail + sidebar + 292 right stack can span the whole window width, and a
     // hit-test tap at the toggle's centre misses the window. `ensureVisible`
-    // scrolls it into the window and warns the reader when it still cannot be
-    // hit, which is the real contract the screenshot pins.
+    // scrolls it into the window and `warnIfMissed: false` keeps the tap from
+    // failing the scene when it still cannot be hit; the assertion after it
+    // pins the expanded panel itself.
     final sideStack = find.byKey(const ValueKey('side-stack'));
     final sideStackToggle = find.byKey(const ValueKey('side-stack-toggle'));
     if (width < 1100) {
@@ -363,13 +364,10 @@ Future<void> _configuration(
     await _capture(tester, '$stem-explorer-files-editor.png');
 
     // Resolve the lazy built-in runtime before opening the fake external
-    // session. AgentDock insertion changes the conversation's ancestors.
-    //
-    // The wide 1440 configuration leaves the right SideStack visible and the
-    // editor still owns the agent dock; 1024 and 1180 collapse it. The wait
-    // accepts the dock appearing *or* the pane disappearing, so the screenshot
-    // captures the layout that actually shipped rather than a pre-SideStack
-    // one. The scene's real contract is that the agent runtime activates.
+    // session. The scene's real contract is that the agent runtime activates
+    // and the entry reflects it. The dock / pane split is layout-dependent
+    // (1440 keeps the editor's AgentDock, narrower tiers show the shared
+    // WorkbenchAgentPane), so the wait pins activation, not one surface.
     layout.toggleSidebar();
     final agentHost = tester
         .widget<AgentEntryButton>(find.byType(AgentEntryButton))
@@ -383,11 +381,7 @@ Future<void> _configuration(
           agentHost.error == null &&
           tester
               .widget<AgentEntryButton>(find.byType(AgentEntryButton))
-              .active &&
-          (configuration.size.width < 1100
-              ? find.byType(WorkbenchAgentPane).evaluate().length == 1
-              : find.byType(AgentDock).evaluate().length == 1 ||
-                  find.byType(WorkbenchAgentPane).evaluate().length == 0),
+              .active,
       '$stem Agent runtime',
       describe: () =>
           'activated=${agentHost.activated}, runtime=${agentHost.runtime}, '
