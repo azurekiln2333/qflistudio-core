@@ -1,7 +1,7 @@
 // 我的页（ProfileTab）截图捕获。环境变量 QFLI_SCREENSHOTS=1 时在 CI 里
 // 捕获，否则整组跳过。
 //
-// 维度严格为 亮 × 100、亮 × 200、暗 × 100、暗 × 200 四组合，命名
+// 按派工单第 6 条，每界面只截两张：浅色 100% 和深色 200%，命名
 // profile-{light,dark}-{100,200}.png。
 //
 // 页面里的 RefreshIndicator 和头像加载 Future 不会 settle，只 pump 固定
@@ -52,7 +52,7 @@ void main() {
     StudioProfile.current = previousProfile;
   });
 
-  testWidgets('capture profile tab in light/dark at 100 % and 200 % text', (
+  testWidgets('capture profile tab light 100% and dark 200%', (
     tester,
   ) async {
     tester.platformDispatcher.localeTestValue = const Locale('zh', 'CN');
@@ -62,8 +62,6 @@ void main() {
 
     const configurations = <({String theme, double scale})>[
       (theme: 'light', scale: 1.0),
-      (theme: 'light', scale: 2.0),
-      (theme: 'dark', scale: 1.0),
       (theme: 'dark', scale: 2.0),
     ];
 
