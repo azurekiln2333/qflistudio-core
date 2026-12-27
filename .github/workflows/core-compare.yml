@@ -72,6 +72,8 @@ jobs:
               "$GITHUB_WORKSPACE/qflistudio/.trellis/tasks/12-26-workbench-ui/preview/index.html" \
               "$RUNNER_TEMP/mock"
           ls -l "$RUNNER_TEMP/mock"
+          mkdir -p build/compare
+          cp "$RUNNER_TEMP/mock"/*.png build/compare/
       - name: Capture the real phone home screenshot (390x844)
         id: phone-impl
         working-directory: qfli_studio_core
