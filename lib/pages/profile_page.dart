@@ -479,16 +479,15 @@ class _ProfileTabState extends State<ProfileTab> {
     final largeScreen = LargeScreenScope.maybeOf(context) != null;
     return ListTile(
       // 行内容上下居中，由外层 ConstrainedBox 保证最小行高。
-      contentPadding: EdgeInsets.symmetric(
-        horizontal: largeScreen ? 12 : 16,
-      ),
+      contentPadding: EdgeInsets.symmetric(horizontal: largeScreen ? 12 : 16),
       leading: Icon(icon, color: tokens.brand, size: 22),
       title: Text(
         title,
-        style: (largeScreen
-                ? theme.textTheme.bodyMedium
-                : theme.textTheme.bodyLarge)
-            ?.copyWith(color: tokens.ink, fontWeight: FontWeight.w500),
+        style:
+            (largeScreen
+                    ? theme.textTheme.bodyMedium
+                    : theme.textTheme.bodyLarge)
+                ?.copyWith(color: tokens.ink, fontWeight: FontWeight.w500),
       ),
       trailing: Icon(Icons.chevron_right, color: tokens.mute, size: 22),
       onTap: onTap,
