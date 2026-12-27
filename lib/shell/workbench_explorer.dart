@@ -535,6 +535,16 @@ class WorkbenchProjectRow extends StatelessWidget {
     this.showStatus = false,
     this.status,
   });
+  const WorkbenchProjectRow({
+    super.key,
+    required this.project,
+    required this.current,
+    required this.opened,
+    required this.onOpen,
+    required this.menuItems,
+    this.showStatus = false,
+    this.status,
+  });
 
   final Project project;
   final bool current;

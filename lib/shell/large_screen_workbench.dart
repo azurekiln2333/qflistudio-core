@@ -29,17 +29,24 @@ import '../services/studio_profile.dart';
 import '../store/auth_store.dart';
 import '../store/project_store.dart';
 import '../store/settings_store.dart';
-import 'large_screen_controller.dart';
 import 'command_bar.dart';
+import 'large_screen_controller.dart';
 import 'side_stack.dart';
 import 'workbench_chrome.dart';
-import 'workbench_explorer.dart';
 import 'workbench_herdr_workspace_view.dart';
+import 'workbench_sidebar.dart';
 import 'workbench_theme.dart';
 import 'window_title_bar.dart';
 
 /// One route for project selection and editing on desktop/tablet. Editors stay
 /// in their existing retained host; only the surrounding presentation differs.
+///
+/// Layout follows the owner's reorder directive (2026-12-28): a single 208
+/// wide left column (项目、会话、工具、教程、收藏、设置、我的), a top title bar
+/// with a persistent centred command field, the project home table in the
+/// main area, and a 292 wide right SideStack. Window widths follow design.md's
+/// four bands (drawer <720, icons 720–1100, labels 1100–1280, side stack
+/// 1280+).
 class LargeScreenWorkbench extends StatefulWidget {
   const LargeScreenWorkbench({
     super.key,
@@ -70,12 +77,12 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
   final _examples = ExampleCodeStore();
   final _pages = <WorkbenchActivity, Widget>{};
   final _scaffold = GlobalKey<ScaffoldMessengerState>();
+  final _scaffoldKey = GlobalKey<ScaffoldState>();
   ContentRepository? _content;
   HarnessHub? _agents;
   DesktopFolderDrop? _drop;
   String? _resumeSession;
   String? _visibleSession;
-  final _visitedFiles = <Object>{};
   late final Widget _editorHost;
   bool _commandBarVisible = false;
   bool _sideStackVisible = false;
@@ -255,8 +262,6 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
       ),
     ];
   }
-
-  double _railWidth(double windowWidth) => railWidthOf(windowWidth);
 
   bool _sideStackVisibleFor(double windowWidth) {
     if (windowWidth < Breakpoints.threePane) return false;
@@ -495,174 +500,13 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
                       SafeArea(
                         child: LayoutBuilder(
                           builder: (context, constraints) {
+                            final width = constraints.maxWidth;
                             final compact =
-                                constraints.maxWidth <
-                                Breakpoints.sidebarPersistent;
+                                width < Breakpoints.sidebarPersistent;
                             _layout.setCompact(compact);
                             return ListenableBuilder(
                               listenable: _layout,
-                              builder: (context, _) {
-                                final workspace = _layout.showsWorkspace;
-                                final railWidth = _railWidth(
-                                  constraints.maxWidth,
-                                );
-                                final availableSidebarWidth =
-                                    (constraints.maxWidth - railWidth).clamp(
-                                      0.0,
-                                      double.infinity,
-                                    );
-                                final dividerWidth =
-                                    LargeScreenScope.isDesktop(context)
-                                    ? WorkbenchSidebarDivider.desktopHitWidth
-                                    : WorkbenchSidebarDivider.touchHitWidth;
-                                final sideWidth = _layout.sidebarWidth
-                                    .clamp(
-                                      0.0,
-                                      availableSidebarWidth.clamp(
-                                        0.0,
-                                        LargeScreenController.maxSidebarWidth,
-                                      ),
-                                    )
-                                    .toDouble();
-                                final sideShown =
-                                    workspace && _layout.sidebarVisible;
-                                final sideStackVisible = _sideStackVisibleFor(
-                                  constraints.maxWidth,
-                                );
-                                _page(_layout.activity);
-                                return Row(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    ListenableBuilder(
-                                      listenable: widget.auth,
-                                      builder: (context, _) {
-                                        final user = widget.auth.user;
-                                        final avatar = user?.avatarUrl ?? '';
-                                        return WorkbenchActivityRail(
-                                          selected: _layout.activity,
-                                          onSelected: _select,
-                                          accountLabel: user?.nickname,
-                                          avatarImage: avatar.isEmpty
-                                              ? null
-                                              : NetworkImage(avatar),
-                                          width: railWidth,
-                                        );
-                                      },
-                                    ),
-                                    Expanded(
-                                      child: Stack(
-                                        children: [
-                                          Positioned.fill(
-                                            key: const ValueKey(
-                                              'workbench-center',
-                                            ),
-                                            left: !compact && sideShown
-                                                ? sideWidth
-                                                : 0,
-                                            right: sideStackVisible
-                                                ? Breakpoints.sideStackWidth
-                                                : 0,
-                                            child: _center(workspace),
-                                          ),
-                                          if (compact && sideShown)
-                                            Positioned.fill(
-                                              key: const ValueKey(
-                                                'workbench-scrim',
-                                              ),
-                                              child: GestureDetector(
-                                                onTap:
-                                                    _layout.closeCompactSidebar,
-                                                child: ColoredBox(
-                                                  color: Theme.of(context)
-                                                      .colorScheme
-                                                      .scrim
-                                                      .withValues(alpha: 0.25),
-                                                ),
-                                              ),
-                                            ),
-                                          Positioned(
-                                            key: const ValueKey(
-                                              'workbench-sidebar-slot',
-                                            ),
-                                            left: 0,
-                                            top: 0,
-                                            bottom: 0,
-                                            width: sideWidth,
-                                            child: _retain(
-                                              visible: sideShown,
-                                              child: _sidebar(),
-                                            ),
-                                          ),
-                                          if (!compact && sideShown)
-                                            Positioned(
-                                              key: const ValueKey(
-                                                'workbench-sidebar-divider-slot',
-                                              ),
-                                              left:
-                                                  sideWidth - dividerWidth / 2,
-                                              top: 0,
-                                              bottom: 0,
-                                              width: dividerWidth,
-                                              child: WorkbenchSidebarDivider(
-                                                controller: _layout,
-                                                touchLayout:
-                                                    !LargeScreenScope.isDesktop(
-                                                      context,
-                                                    ),
-                                              ),
-                                            ),
-                                          Positioned(
-                                            key: const ValueKey(
-                                              'workbench-side-stack-slot',
-                                            ),
-                                            right: 0,
-                                            top: 0,
-                                            bottom: 0,
-                                            width: sideStackVisible
-                                                ? Breakpoints.sideStackWidth
-                                                : 0,
-                                            child: SideStack(
-                                              visible: sideStackVisible,
-                                              onToggle: _toggleSideStack,
-                                              hub: _agentsHub(),
-                                            ),
-                                          ),
-                                          if (_commandBarVisible)
-                                            Positioned(
-                                              left: 0,
-                                              right: 0,
-                                              top: 0,
-                                              child: CommandBar(
-                                                visible: true,
-                                                onClose: _closeCommandBar,
-                                                projects: widget.store.projects
-                                                    .where(
-                                                      (project) =>
-                                                          !project.isCloud,
-                                                    )
-                                                    .toList(),
-                                                actions: _commandBarActions(
-                                                  context,
-                                                ),
-                                                onOpenProject: (project) {
-                                                  widget.editors.open(
-                                                    project: project,
-                                                    auth: widget.auth,
-                                                    store: widget.store,
-                                                    settings: widget.settings,
-                                                  );
-                                                  _layout.closeCenterOverlay();
-                                                  _layout.showFiles();
-                                                },
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                );
-                              },
+                              builder: (context, _) => _body(width, compact),
                             );
                           },
                         ),
@@ -701,6 +545,102 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
         Expanded(child: child),
       ],
     );
+  }
+
+  Widget _body(double width, bool compact) {
+    final workspace = _layout.showsWorkspace;
+    final railWidth = railWidthOf(width);
+    final sideStackVisible = _sideStackVisibleFor(width);
+    _page(_layout.activity);
+    final user = widget.auth.user;
+    final avatar = user?.avatarUrl ?? '';
+    final favorites = widget.store.favorites;
+
+    final sidebar = ListenableBuilder(
+      listenable: widget.auth,
+      builder: (context, _) => WorkbenchSidebar(
+        selected: _layout.activity,
+        onSelected: _select,
+        favorites: favorites,
+        onOpenFavorite: (project) =>
+            unawaited(_openProjectFromSidebar(project)),
+        accountLabel: user?.nickname,
+        avatarImage: avatar.isEmpty ? null : NetworkImage(avatar),
+        width: compact ? Breakpoints.sidebarExpandedWidth : railWidth,
+      ),
+    );
+
+    final mainArea = Stack(
+      children: [
+        Positioned.fill(
+          key: const ValueKey('workbench-center'),
+          right: sideStackVisible ? Breakpoints.sideStackWidth : 0,
+          child: _center(workspace),
+        ),
+        Positioned(
+          key: const ValueKey('workbench-side-stack-slot'),
+          right: 0,
+          top: 0,
+          bottom: 0,
+          width: sideStackVisible ? Breakpoints.sideStackWidth : 0,
+          child: SideStack(
+            visible: sideStackVisible,
+            onToggle: _toggleSideStack,
+            hub: _agentsHub(),
+          ),
+        ),
+        if (_commandBarVisible)
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            child: CommandBar(
+              visible: true,
+              onClose: _closeCommandBar,
+              projects: widget.store.projects
+                  .where((project) => !project.isCloud)
+                  .toList(),
+              actions: _commandBarActions(context),
+              onOpenProject: (project) {
+                widget.editors.open(
+                  project: project,
+                  auth: widget.auth,
+                  store: widget.store,
+                  settings: widget.settings,
+                );
+                _layout.closeCenterOverlay();
+                _layout.showFiles();
+              },
+            ),
+          ),
+      ],
+    );
+
+    if (compact) {
+      return Scaffold(
+        key: _scaffoldKey,
+        drawer: Drawer(child: sidebar),
+        body: mainArea,
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(width: railWidth, child: sidebar),
+        Expanded(child: mainArea),
+      ],
+    );
+  }
+
+  Future<void> _openProjectFromSidebar(Project project) async {
+    widget.editors.open(
+      project: project,
+      auth: widget.auth,
+      store: widget.store,
+      settings: widget.settings,
+    );
+    _layout.closeCenterOverlay();
+    _layout.showFiles();
   }
 
   Widget _center(bool workspace) => LayoutBuilder(
@@ -742,80 +682,6 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
       ),
     ),
   );
-
-  Widget _sidebar() => Builder(
-    builder: (context) => Theme(
-      data: Theme.of(context).copyWith(
-        snackBarTheme: Theme.of(context).snackBarTheme.copyWith(
-          width: _layout.sidebarWidth.clamp(0.0, 480.0).toDouble(),
-        ),
-      ),
-      child: _sidebarContent(),
-    ),
-  );
-
-  Widget _sidebarContent() {
-    final panels = _layout.filePanels;
-    _visitedFiles.removeWhere((owner) => !panels.containsKey(owner));
-    final filesShown =
-        _layout.activity == WorkbenchActivity.explorer &&
-        _layout.explorerPage == ExplorerPage.files;
-    if (filesShown) {
-      if (_layout.activeEditor case final owner?) {
-        _visitedFiles.add(owner);
-      }
-    }
-    // When the Files page is showing but no editor is active (the editor
-    // minimized or has not registered yet), keep the most recently visited
-    // panel as the visible one. Without this the Files page goes blank the
-    // moment activeEditor becomes null, and the retained tree loses its
-    // visibility state.
-    final Object? shownFilesOwner = filesShown
-        ? (_layout.activeEditor ??
-              _visitedFiles
-                  .where(panels.containsKey)
-                  .cast<Object?>()
-                  .firstOrNull)
-        : null;
-    return Material(
-      key: const ValueKey('workbench-shared-sidebar'),
-      color: Theme.of(context).colorScheme.surfaceContainerLow,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          if (_pages[WorkbenchActivity.explorer] case final projects?)
-            _retain(
-              key: const ValueKey('workbench-explorer'),
-              visible: _layout.activity == WorkbenchActivity.explorer,
-              child: WorkbenchExplorer(
-                controller: _layout,
-                projectName: widget.editors.activeProject?.name,
-                projects: projects,
-                files: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    for (final entry in panels.entries.where(
-                      (entry) => _visitedFiles.contains(entry.key),
-                    ))
-                      _retain(
-                        key: ObjectKey(entry.key),
-                        visible: identical(entry.key, shownFilesOwner),
-                        child: Builder(builder: entry.value),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          if (_pages[WorkbenchActivity.agents] case final agents?)
-            _retain(
-              key: const ValueKey('workbench-agents'),
-              visible: _layout.activity == WorkbenchActivity.agents,
-              child: agents,
-            ),
-        ],
-      ),
-    );
-  }
 
   Widget _retain({Key? key, required bool visible, required Widget child}) =>
       Offstage(

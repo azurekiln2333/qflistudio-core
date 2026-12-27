@@ -11,11 +11,6 @@ abstract final class Breakpoints {
   /// 侧栏展开为 208 宽并保留右栏的最小宽度。
   static const double sidebarExpanded = 1280;
 
-  /// 侧边栏常驻时的宽度。
-  ///
-  /// 300 而不是 280：280 下深层文件的文件名经常被截成省略号。
-  static const double sidebarWidth = 300;
-
   /// 侧栏展开时的宽度。
   static const double sidebarExpandedWidth = 208;
 
@@ -24,6 +19,12 @@ abstract final class Breakpoints {
 
   /// 右栏展开时的宽度。
   static const double sideStackWidth = 292;
+
+  /// 顶部标题栏的高度。左标志、中间输入框、右窗口按钮。
+  static const double titleBarHeight = 52;
+
+  /// 顶部常显输入框的高度。
+  static const double commandFieldHeight = 34;
 
   /// 宽屏下对话流栏的宽度。
   ///

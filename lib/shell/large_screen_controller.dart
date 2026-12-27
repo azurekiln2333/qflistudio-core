@@ -13,7 +13,7 @@ enum ExplorerPage { projects, files }
 class LargeScreenController extends ChangeNotifier {
   static const double minSidebarWidth = 220;
   static const double maxSidebarWidth = 480;
-  static const double defaultSidebarWidth = Breakpoints.sidebarWidth;
+  static const double defaultSidebarWidth = Breakpoints.sidebarExpandedWidth;
 
   WorkbenchActivity _activity = WorkbenchActivity.explorer;
   ExplorerPage _explorerPage = ExplorerPage.projects;
