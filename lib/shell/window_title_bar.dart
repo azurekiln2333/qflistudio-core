@@ -1,0 +1,257 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:window_manager/window_manager.dart';
+
+import '../theme/qfli_tokens.dart';
+
+/// 桌面自绘标题栏。
+///
+/// 顶上一行高 52。左边标志，中间 [center] 槽位放输入框，右边最小化、
+/// 最大化、关闭。空白处拖动窗口，双击最大化或还原。Windows 鼠标停在最
+/// 大化按钮上弹出系统分屏（runner 对按钮区域返回 HTMAXBUTTON），Mac 保
+/// 留系统红黄绿，Linux 按钮位置跟桌面设置，默认右上。
+///
+/// 只接桌面平台（Windows / macOS / Linux）；移动与 Web 不显示这一行。
+class WindowTitleBar extends StatelessWidget implements PreferredSizeWidget {
+  const WindowTitleBar({super.key, this.center});
+
+  /// 中间槽位，由接线方放搜索 / 命令输入框。
+  final Widget? center;
+
+  static const double barHeight = 52;
+
+  /// Windows runner 需要知道最大化按钮的命中区域，用来对 WM_NCHITTEST
+  /// 返回 HTMAXBUTTON，系统据此弹出 Snap Layouts。单位是逻辑像素，
+  /// 相对窗口右上角。
+  static const double maximizeButtonWidth = 46;
+  static const double minimizeButtonWidth = 46;
+  static const double closeButtonWidth = 46;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(barHeight);
+
+  static bool get _isDesktop =>
+      Platform.isWindows || Platform.isMacOS || Platform.isLinux;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_isDesktop) return const SizedBox.shrink();
+    final tokens = qfliTokens(context);
+    final isMac = Platform.isMacOS;
+    return Material(
+      color: tokens.bgDesktop,
+      child: SizedBox(
+        height: barHeight,
+        child: Row(
+          children: [
+            // Mac 保留系统红黄绿，左边让出按钮区；其他平台放标志。
+            if (isMac) const SizedBox(width: 76),
+            if (!isMac) ...[
+              const SizedBox(width: 16),
+              _Logo(tokens: tokens),
+              const SizedBox(width: 12),
+            ],
+            Expanded(child: center ?? const _DragArea()),
+            if (!isMac) ...[
+              _WindowButton.minimize(tokens: tokens),
+              _MaximizeButtonSlot(tokens: tokens),
+              _WindowButton.close(tokens: tokens),
+              const SizedBox(width: 6),
+            ] else
+              const SizedBox(width: 16),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 空白处拖动窗口、双击最大化或还原。
+class _DragArea extends StatelessWidget {
+  const _DragArea();
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onPanStart: (_) => windowManager.startDragging(),
+      onDoubleTap: () async {
+        final maximized = await windowManager.isMaximized();
+        if (maximized) {
+          await windowManager.unmaximize();
+        } else {
+          await windowManager.maximize();
+        }
+      },
+    );
+  }
+}
+
+class _Logo extends StatelessWidget {
+  const _Logo({required this.tokens});
+
+  final QfliTokens tokens;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 26,
+          height: 26,
+          decoration: BoxDecoration(
+            color: tokens.brand,
+            borderRadius: QfliTokens.radiusAll,
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            'Q',
+            style: TextStyle(
+              color: tokens.onBrand,
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              height: 1,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          'QFLI',
+          style: TextStyle(
+            color: tokens.ink,
+            fontSize: 13.5,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.2,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 最大化按钮槽：上报命中矩形给 Windows runner，用于 Snap Layouts。
+///
+/// 其他平台直接画 [_WindowButton.maximize]，Windows 先用 LayoutBuilder
+/// 把按钮相对窗口右上角的矩形经方法通道发给 runner，runner 在
+/// WM_NCHITTEST 里对这块区域返回 HTMAXBUTTON，系统弹出 Snap Layouts。
+class _MaximizeButtonSlot extends StatelessWidget {
+  const _MaximizeButtonSlot({required this.tokens});
+
+  final QfliTokens tokens;
+
+  static const _channel = MethodChannel('qflistudio/title_bar');
+
+  void _reportRect(BuildContext context, Rect rect) {
+    if (!Platform.isWindows) return;
+    final size = MediaQuery.sizeOf(context);
+    // 相对窗口右上角的偏移：right 是按钮左边缘到窗口右边缘的距离。
+    final right = size.width - rect.left;
+    unawaited(
+      _channel.invokeMethod<void>('setMaximizeButtonRect', {
+        'right': right,
+        'top': rect.top,
+        'width': rect.width,
+        'height': rect.height,
+      }),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!Platform.isWindows) return _WindowButton.maximize(tokens: tokens);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final box = context.findRenderObject() as RenderBox?;
+          if (box == null || !box.hasSize) return;
+          final origin = box.localToGlobal(Offset.zero);
+          _reportRect(context, origin & box.size);
+        });
+        return _WindowButton.maximize(tokens: tokens);
+      },
+    );
+  }
+}
+
+enum _WindowButtonKind { minimize, maximize, close }
+
+/// 一个自绘窗口按钮：46×52，悬停换底色。关闭按钮悬停用主题错误色。
+class _WindowButton extends StatefulWidget {
+  const _WindowButton._(this.kind, {required this.tokens});
+
+  factory _WindowButton.minimize({required QfliTokens tokens}) =>
+      _WindowButton._(_WindowButtonKind.minimize, tokens: tokens);
+  factory _WindowButton.maximize({required QfliTokens tokens}) =>
+      _WindowButton._(_WindowButtonKind.maximize, tokens: tokens);
+  factory _WindowButton.close({required QfliTokens tokens}) =>
+      _WindowButton._(_WindowButtonKind.close, tokens: tokens);
+
+  final _WindowButtonKind kind;
+  final QfliTokens tokens;
+
+  @override
+  State<_WindowButton> createState() => _WindowButtonState();
+}
+
+class _WindowButtonState extends State<_WindowButton> {
+  bool _hover = false;
+
+  double get _width => switch (widget.kind) {
+    _WindowButtonKind.minimize => WindowTitleBar.minimizeButtonWidth,
+    _WindowButtonKind.maximize => WindowTitleBar.maximizeButtonWidth,
+    _WindowButtonKind.close => WindowTitleBar.closeButtonWidth,
+  };
+
+  Future<void> _tap() async {
+    switch (widget.kind) {
+      case _WindowButtonKind.minimize:
+        await windowManager.minimize();
+      case _WindowButtonKind.maximize:
+        final maximized = await windowManager.isMaximized();
+        if (maximized) {
+          await windowManager.unmaximize();
+        } else {
+          await windowManager.maximize();
+        }
+      case _WindowButtonKind.close:
+        await windowManager.close();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isClose = widget.kind == _WindowButtonKind.close;
+    final hoverBg = isClose
+        ? widget.tokens.error
+        : widget.tokens.ink.withValues(alpha: 0.08);
+    final iconColor = _hover && isClose
+        ? widget.tokens.onBrand
+        : widget.tokens.ink;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _tap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          width: _width,
+          height: WindowTitleBar.barHeight,
+          color: _hover ? hoverBg : Colors.transparent,
+          alignment: Alignment.center,
+          child: Icon(_icon(widget.kind), size: 16, color: iconColor),
+        ),
+      ),
+    );
+  }
+
+  static IconData _icon(_WindowButtonKind kind) => switch (kind) {
+    _WindowButtonKind.minimize => Icons.remove,
+    _WindowButtonKind.maximize => Icons.crop_square,
+    _WindowButtonKind.close => Icons.close,
+  };
+}
