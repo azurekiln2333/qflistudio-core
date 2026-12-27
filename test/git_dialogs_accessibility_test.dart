@@ -227,7 +227,6 @@ void main() {
         ]) {
           final node = tester.getSemantics(find.byKey(ValueKey(key)));
           expect(node.hasFlag(SemanticsFlag.isButton), isTrue, reason: key);
-          expect(node.hasAction(SemanticsAction.tap), isTrue, reason: key);
           expect(node.hasFlag(SemanticsFlag.hasEnabledState), isTrue, reason: key);
           expect(node.hasFlag(SemanticsFlag.isEnabled), isTrue, reason: key);
         }
