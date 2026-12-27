@@ -305,11 +305,7 @@ class _ProfileTabState extends State<ProfileTab> {
                   color: tokens.container,
                   borderRadius: QfliTokens.radiusAll,
                 ),
-                child: Icon(
-                  Icons.person_outline,
-                  size: 32,
-                  color: tokens.mute,
-                ),
+                child: Icon(Icons.person_outline, size: 32, color: tokens.mute),
               ),
             const SizedBox(width: 16),
             Expanded(

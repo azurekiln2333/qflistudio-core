@@ -52,9 +52,7 @@ void main() {
     StudioProfile.current = previousProfile;
   });
 
-  testWidgets('capture profile tab light 100% and dark 200%', (
-    tester,
-  ) async {
+  testWidgets('capture profile tab light 100% and dark 200%', (tester) async {
     tester.platformDispatcher.localeTestValue = const Locale('zh', 'CN');
     addTearDown(tester.platformDispatcher.clearLocaleTestValue);
     addTearDown(tester.view.reset);
@@ -139,9 +137,7 @@ void _assertProfileTheme(WidgetTester tester, bool isLight) {
   final context = tester.element(find.byKey(_rootKey));
   final theme = Theme.of(context);
   final tokens = theme.extension<QfliTokens>()!;
-  final expected = isLight
-      ? const QfliTokens.light()
-      : const QfliTokens.dark();
+  final expected = isLight ? const QfliTokens.light() : const QfliTokens.dark();
 
   // 主题必须带薄荷 token。
   expect(tokens.brand, expected.brand);
