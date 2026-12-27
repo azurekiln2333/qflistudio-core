@@ -8,7 +8,6 @@ import '../content/asset_content_repository.dart';
 import '../content/content_repository.dart';
 import '../editor/retained_editor_host.dart';
 import '../harness/herdr/herdr_host.dart';
-import '../harness/hub/agents_index.dart';
 import '../harness/hub/harness_hub.dart';
 import '../harness/hub/harness_hosts.dart';
 import '../harness/ui/agent_session_details_page.dart';
@@ -191,6 +190,83 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
 
   void _toggleSideStack() {
     setState(() => _sideStackVisible = !_sideStackVisible);
+  }
+
+  /// 空查询时命令面板列出的真实入口。新建项目 / 打开文件夹 / 克隆走
+  /// HomeTab 绑定的同一套动作；页签切换走侧栏同一套 activity。
+  List<CommandBarAction> _commandBarActions() {
+    final l = StudioLocalizations.of(context);
+    return [
+      CommandBarAction(
+        id: 'create-project',
+        icon: Icons.create_new_folder_outlined,
+        label: l.createProject,
+        hint: 'Ctrl+Shift+N',
+        onRun: () {
+          _closeCommandBar();
+          _layout.createProject();
+        },
+      ),
+      CommandBarAction(
+        id: 'open-folder',
+        icon: Icons.folder_open_outlined,
+        label: l.addExistingProject,
+        hint: 'Ctrl+O',
+        onRun: () {
+          _closeCommandBar();
+          _layout.openFolder();
+        },
+      ),
+      if (StudioProfile.current?.offlineOnly != true)
+        CommandBarAction(
+          id: 'clone-repository',
+          icon: Icons.cloud_download_outlined,
+          label: l.isEnglish ? 'Clone repository' : '克隆仓库',
+          hint: 'Ctrl+Shift+G',
+          onRun: () {
+            _closeCommandBar();
+            _layout.cloneRepository();
+          },
+        ),
+      CommandBarAction(
+        id: 'agents',
+        icon: Icons.smart_toy_outlined,
+        label: l.agentsTab,
+        hint: 'Ctrl+Shift+A',
+        onRun: () {
+          _closeCommandBar();
+          _select(WorkbenchActivity.agents, toggle: false);
+        },
+      ),
+      CommandBarAction(
+        id: 'tools',
+        icon: Icons.handyman_outlined,
+        label: l.tools,
+        onRun: () {
+          _closeCommandBar();
+          _select(WorkbenchActivity.tools, toggle: false);
+        },
+      ),
+      CommandBarAction(
+        id: 'tutorial',
+        icon: Icons.menu_book_outlined,
+        label: l.tutorial,
+        onRun: () {
+          _closeCommandBar();
+          _select(WorkbenchActivity.tutorial, toggle: false);
+        },
+      ),
+      CommandBarAction(
+        id: 'settings',
+        icon: Icons.settings_outlined,
+        label: l.isEnglish ? 'Settings' : '设置',
+        hint: 'Ctrl+,',
+        onRun: () {
+          _closeCommandBar();
+          _select(WorkbenchActivity.settings, toggle: false);
+        },
+      ),
+    ];
   }
 
   double _railWidth(double windowWidth) => railWidthOf(windowWidth);
@@ -553,25 +629,10 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
                                           width: sideStackVisible
                                               ? Breakpoints.sideStackWidth
                                               : 0,
-                                          child: ListenableBuilder(
-                                            listenable: _agentsHub(),
-                                            builder: (context, _) =>
-                                                SideStack(
-                                                  visible: sideStackVisible,
-                                                  onToggle: _toggleSideStack,
-                                                  running:
-                                                      SideStack.runningOf(
-                                                        buildAgentsIndex(
-                                                          hosts: _agentsHub()
-                                                              .hosts,
-                                                          sessions:
-                                                              _agentsHub()
-                                                                  .allSessions,
-                                                          deviceOf:
-                                                              harnessDeviceOf,
-                                                        ),
-                                                      ),
-                                                ),
+                                          child: SideStack(
+                                            visible: sideStackVisible,
+                                            onToggle: _toggleSideStack,
+                                            hub: _agentsHub(),
                                           ),
                                         ),
                                         if (_commandBarVisible)
@@ -586,6 +647,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
                                                   .where((project) =>
                                                       !project.isCloud)
                                                   .toList(),
+                                              actions: _commandBarActions(),
                                               onOpenProject: (project) {
                                                 widget.editors.open(
                                                   project: project,
