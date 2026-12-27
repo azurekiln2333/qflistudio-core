@@ -420,8 +420,7 @@ class _ToolsBrowserState extends State<ToolsBrowser> {
                         subtitle: entry.subtitle,
                         onTap: () => _open(context, entry),
                         isFavorite: isFavorite,
-                        onToggleFavorite: () =>
-                            _state.toggleFavorite(entry.id),
+                        onToggleFavorite: () => _state.toggleFavorite(entry.id),
                         favoriteTooltip: isFavorite
                             ? strings.removeFavorite
                             : strings.addFavorite,
