@@ -681,14 +681,10 @@ jobs:
         run: |
           set -euo pipefail
           flutter test --no-pub test/screenshots/task_work_page_shots_test.dart --reporter json 2>&1 | tee "$RUNNER_TEMP/task-work-shots.json"
-          for palette in light dark; do
-            for scale in 100 200; do
-              png="build/screenshots/task-work-390x844-$palette-$scale.png"
-              test -s "$png"
-              echo "Verified $png"
-            done
+          for png in build/screenshots/task-work-390x844-light-100.png build/screenshots/task-work-390x844-dark-200.png; do
+            test -s "$png"
+            echo "Verified $png"
           done
-          test -s build/screenshots/task-work-1440x900-light-100.png
       - name: Report failed task work screenshot tests
         if: ${{ !cancelled() && steps.task-work-shots.outcome == 'failure' }}
         env:

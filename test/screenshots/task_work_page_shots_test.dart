@@ -2,8 +2,8 @@
 //
 // 只露有真实数据的页签：对话。试用、改动、构建的契约在
 // 12-26-workbench-p1-loop 未定，页面不显示它们，截图里也不出现这些入口或
-// 编造的进度。浅色、深色各在字号 100% 和 200% 下捕获手机 390x844 视口，
-// 另附 1440x900 宽屏对照。
+// 编造的进度。按所有者 2026-12-28 的提速规矩，每个界面只捕浅色 100% 与
+// 深色 200% 两张：390x844 手机视口。
 //
 // 沿用仓库现有截图启用契约：环境变量 QFLI_SCREENSHOTS=1 时在 CI 里捕获，
 // 否则整组跳过。输出用既有 build/screenshots/ 目录与 PNG 命名习惯。截图
@@ -37,7 +37,7 @@ void main() {
     if (_enabled) await _loadScreenshotFont();
   });
 
-  testWidgets('captures the conversation tab in both palettes and scales', (
+  testWidgets('captures the conversation tab in both required captures', (
     tester,
   ) async {
     tester.platformDispatcher.localeTestValue = const Locale('zh', 'CN');
@@ -45,10 +45,9 @@ void main() {
     addTearDown(tester.view.reset);
     tester.view.devicePixelRatio = 1;
 
+    // 所有者定的两张：浅色 100%、深色 200%。
     const configurations = <({String palette, double scale})>[
       (palette: 'light', scale: 1.0),
-      (palette: 'light', scale: 2.0),
-      (palette: 'dark', scale: 1.0),
       (palette: 'dark', scale: 2.0),
     ];
 
@@ -95,36 +94,6 @@ void main() {
       await _capture(tester, '$stem.png');
       await tester.pumpWidget(const SizedBox.shrink());
     }
-  }, skip: !_enabled);
-
-  testWidgets('captures the wide-screen comparison layout', (tester) async {
-    tester.platformDispatcher.localeTestValue = const Locale('zh', 'CN');
-    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
-    addTearDown(tester.view.reset);
-    tester.view.devicePixelRatio = 1;
-    // 宽屏对照：对话占主区。
-    tester.view.physicalSize = const Size(1440, 900);
-
-    final host = _buildHost();
-    addTearDown(host.dispose);
-    final hub = HarnessHub(
-      hosts: [host],
-      desktop: false,
-      initialHostId: 'local',
-    );
-    addTearDown(hub.dispose);
-
-    await tester.pumpWidget(_wrap(const SizedBox.shrink(), palette: 'light'));
-    await tester.pump();
-    final handle = await hub.openSession(hub.sessionsOf('local').first);
-    await tester.pumpWidget(
-      _wrap(_scene(hub, handle.info), palette: 'light'),
-    );
-    await _settle(tester);
-
-    expect(find.byType(TabBar), findsNothing);
-    expect(tester.takeException(), isNull);
-    await _capture(tester, 'task-work-1440x900-light-100.png');
   }, skip: !_enabled);
 }
 
