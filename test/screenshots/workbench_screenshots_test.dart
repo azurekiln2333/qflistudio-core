@@ -198,8 +198,13 @@ Future<void> _tierConfiguration(
       await _capture(tester, '$stem-sidestack-expanded.png');
     }
 
-    // CommandBar: open via Ctrl+K, capture empty and with query.
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyK, control: true);
+    // CommandBar: open via Ctrl+K (or ⌘K on macOS), capture empty and query.
+    final modifier = Platform.isMacOS
+        ? LogicalKeyboardKey.metaLeft
+        : LogicalKeyboardKey.controlLeft;
+    await tester.sendKeyDownEvent(modifier);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+    await tester.sendKeyUpEvent(modifier);
     await _settle(tester);
     final commandBar = find.byKey(const ValueKey('command-bar'));
     final commandBarField = find.byKey(const ValueKey('command-bar-field'));
