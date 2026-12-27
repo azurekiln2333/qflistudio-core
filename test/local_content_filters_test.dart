@@ -453,7 +453,7 @@ void main() {
           of: card,
           matching: find.text('JavaScript'),
         );
-        expect(tester.getSize(column).width, 168);
+        expect(tester.getSize(column).width, 176);
         expect(tester.getSize(column).height, greaterThan(104));
         expect(MediaQuery.textScalerOf(tester.element(title)).scale(16), 32);
         expect(language, findsOneWidget);

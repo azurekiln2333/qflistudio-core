@@ -16,6 +16,7 @@ import '../services/example_code_store.dart';
 import '../widgets/code_snippet.dart';
 import '../widgets/collapsed_search_field.dart';
 import '../widgets/language_badge.dart';
+import '../theme/qfli_tokens.dart';
 
 /// 离线语言 App 的第二页：从随包 JSON 加载入门教程。
 class LocalTutorialsTab extends StatefulWidget {
@@ -660,8 +661,7 @@ class _TutorialListState extends State<_TutorialList> {
             ),
           );
         }
-        return ListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+        return _ContentRowTile(
           leading: const Icon(Icons.menu_book_outlined),
           title: _ContentTitle(
             title: lesson.title,
@@ -826,8 +826,7 @@ class _ExampleCodeListState extends State<_ExampleCodeList> {
         }
         if (items.isEmpty) return _emptyResults(context);
         final example = items[index - 1];
-        return ListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+        return _ContentRowTile(
           leading: const Icon(Icons.code_outlined),
           title: _ContentTitle(
             title: example.title,
@@ -1123,6 +1122,44 @@ Widget _emptyResults(BuildContext context) => Padding(
   child: Text(_ContentLabels(context).noResults, textAlign: TextAlign.center),
 );
 
+/// One row of the mint list block: rounded 8 surface with a 2px gap between
+/// rows, replacing bare ListTiles on a plain background.
+class _ContentRowTile extends StatelessWidget {
+  const _ContentRowTile({
+    required this.leading,
+    required this.title,
+    required this.subtitle,
+    required this.trailing,
+    required this.onTap,
+  });
+
+  final Widget leading;
+  final Widget title;
+  final Widget subtitle;
+  final Widget trailing;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 1),
+      child: Material(
+        color: Theme.of(context).colorScheme.surfaceContainerLow,
+        borderRadius: QfliTokens.radiusAll,
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+          leading: leading,
+          title: title,
+          subtitle: subtitle,
+          trailing: trailing,
+          onTap: onTap,
+        ),
+      ),
+    );
+  }
+}
+
 class _ContentTitle extends StatelessWidget {
   const _ContentTitle({
     required this.title,
@@ -1137,6 +1174,8 @@ class _ContentTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final titleText = Text(title, maxLines: 2, overflow: TextOverflow.ellipsis);
+    // Small labels under 24dp read as plain mint text, not a capsule.
+    final badge = LanguageBadge(language: language, size: 22, filled: false);
     if (wrap) {
       return Wrap(
         spacing: 8,
@@ -1146,7 +1185,7 @@ class _ContentTitle extends StatelessWidget {
           if (language.isNotEmpty)
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              child: LanguageBadge(language: language),
+              child: badge,
             ),
           titleText,
         ],
@@ -1154,10 +1193,7 @@ class _ContentTitle extends StatelessWidget {
     }
     return Row(
       children: [
-        if (language.isNotEmpty) ...[
-          LanguageBadge(language: language),
-          const SizedBox(width: 8),
-        ],
+        if (language.isNotEmpty) ...[badge, const SizedBox(width: 8)],
         Expanded(child: titleText),
       ],
     );
@@ -1441,7 +1477,7 @@ Widget _largeScreenCardGrid({
 }) => SliverLayoutBuilder(
   builder: (context, constraints) {
     const minCardWidth = 280.0;
-    const spacing = 16.0;
+    const spacing = 12.0;
     final crossAxisCount =
         ((constraints.crossAxisExtent + spacing) / (minCardWidth + spacing))
             .floor()
@@ -1537,19 +1573,20 @@ class _LargeScreenContentGridCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final tokens = qfliTokens(context);
     return Card.filled(
       color: theme.colorScheme.surfaceContainerLow,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
-                  Icon(icon, color: theme.colorScheme.primary),
+                  Icon(icon, color: tokens.runningText),
                   const SizedBox(width: 8),
                   Expanded(
                     child: SingleChildScrollView(
