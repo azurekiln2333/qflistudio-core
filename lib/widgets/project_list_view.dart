@@ -54,14 +54,15 @@ class ProjectSelectionController extends ChangeNotifier {
 /// Builds one project row. When it is not supplied the list defaults to the
 /// shared [ProjectCard], wiring only the callbacks a workspace merge needs
 /// (open + remove are no-ops in that default, because Home owns the real ones).
-typedef ProjectRowBuilder = Widget Function(
-  BuildContext context,
-  Project project, {
-  required bool selectionMode,
-  required bool selected,
-  required VoidCallback? onToggleSelect,
-  required VoidCallback onLongPress,
-});
+typedef ProjectRowBuilder =
+    Widget Function(
+      BuildContext context,
+      Project project, {
+      required bool selectionMode,
+      required bool selected,
+      required VoidCallback? onToggleSelect,
+      required VoidCallback onLongPress,
+    });
 
 /// A single rounded block of project rows with long-press multi-select.
 ///
@@ -229,13 +230,16 @@ class ProjectListViewState extends State<ProjectListView> {
       // hit the scroll extent), advance by a full viewport so the row
       // eventually enters the cache extent and gets built.
       final position = _scrollController.position;
-      final estimate = _estimatedOffsetFor(index)
-          .clamp(0.0, position.maxScrollExtent);
+      final estimate = _estimatedOffsetFor(
+        index,
+      ).clamp(0.0, position.maxScrollExtent);
       final current = position.pixels;
       final target = estimate > current + position.viewportDimension * 0.5
           ? estimate
-          : (current + position.viewportDimension)
-              .clamp(0.0, position.maxScrollExtent);
+          : (current + position.viewportDimension).clamp(
+              0.0,
+              position.maxScrollExtent,
+            );
       if ((target - current).abs() < 1) {
         // Cannot advance further (already at the extent) yet the row is not
         // built: give up without spinning. The extent clamp means the row is
@@ -244,7 +248,11 @@ class ProjectListViewState extends State<ProjectListView> {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           final ctx = key.currentContext;
           if (mounted && ctx != null) {
-            Scrollable.ensureVisible(ctx, alignment: 0, duration: Duration.zero);
+            Scrollable.ensureVisible(
+              ctx,
+              alignment: 0,
+              duration: Duration.zero,
+            );
           }
         });
         return;
@@ -324,7 +332,9 @@ class ProjectListViewState extends State<ProjectListView> {
       if (error == null) {
         cancelSelection();
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error)));
       }
       return;
     }
@@ -406,7 +416,9 @@ class ProjectListViewState extends State<ProjectListView> {
                           minimumSize: const Size(0, 48),
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         ),
-                        onPressed: selectedProjects.isEmpty ? null : _mergeSelected,
+                        onPressed: selectedProjects.isEmpty
+                            ? null
+                            : _mergeSelected,
                         child: const FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Text('合成工作区', maxLines: 1),
@@ -440,13 +452,15 @@ class ProjectListViewState extends State<ProjectListView> {
                 physics: const AlwaysScrollableScrollPhysics(),
                 // Reserve room on the right for the A-to-Z bar so it never
                 // covers a row action. Only when the bar actually shows.
-                padding: widget.padding +
+                padding:
+                    widget.padding +
                     EdgeInsets.only(
                       right: HomeProjectIndex.isNeeded(widget.projects.length)
                           ? HomeProjectIndex.barWidth + 8
                           : 0,
                     ),
-                itemCount: widget.projects.length + (widget.header == null ? 0 : 1),
+                itemCount:
+                    widget.projects.length + (widget.header == null ? 0 : 1),
                 itemBuilder: (context, index) {
                   if (widget.header != null) {
                     if (index == 0) {
@@ -476,9 +490,14 @@ class ProjectListViewState extends State<ProjectListView> {
                     key: _rowKey(index),
                     children: [
                       if (index > 0)
-                        const SizedBox(key: ValueKey('project-list-gap'), height: 2),
+                        const SizedBox(
+                          key: ValueKey('project-list-gap'),
+                          height: 2,
+                        ),
                       ClipRRect(
-                        key: first ? const ValueKey('project-list-block') : null,
+                        key: first
+                            ? const ValueKey('project-list-block')
+                            : null,
                         borderRadius: BorderRadius.vertical(
                           top: first
                               ? const Radius.circular(QfliTokens.radius)
@@ -520,43 +539,47 @@ class ProjectListViewState extends State<ProjectListView> {
 }
 
 /// Creates a workspace from the selected rows. Cancellation preserves selection.
-Future<bool> saveProjectSelection(BuildContext context, WorkspaceStore store, List<Project> projects) async {
-    if (projects.isEmpty) return false;
-    var draft = '';
-    final name = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('给这个工作区起个名字'),
-        content: TextField(
-          onChanged: (value) => draft = value,
-          autofocus: true,
-          decoration: const InputDecoration(hintText: '工作区名称'),
-          onSubmitted: (value) => Navigator.of(context).pop(value),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(draft),
-            child: const Text('确认'),
-          ),
-        ],
+Future<bool> saveProjectSelection(
+  BuildContext context,
+  WorkspaceStore store,
+  List<Project> projects,
+) async {
+  if (projects.isEmpty) return false;
+  var draft = '';
+  final name = await showDialog<String>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('给这个工作区起个名字'),
+      content: TextField(
+        onChanged: (value) => draft = value,
+        autofocus: true,
+        decoration: const InputDecoration(hintText: '工作区名称'),
+        onSubmitted: (value) => Navigator.of(context).pop(value),
       ),
-    );
-    if (name == null) return false;
-    final result = await store.save(
-      name: name,
-      members: projects,
-      primary: projects.first,
-    );
-    if (!context.mounted) return false;
-    if (result.error != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(result.error!)),
-      );
-      return false;
-    }
-    return true;
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(draft),
+          child: const Text('确认'),
+        ),
+      ],
+    ),
+  );
+  if (name == null) return false;
+  final result = await store.save(
+    name: name,
+    members: projects,
+    primary: projects.first,
+  );
+  if (!context.mounted) return false;
+  if (result.error != null) {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(result.error!)));
+    return false;
   }
+  return true;
+}

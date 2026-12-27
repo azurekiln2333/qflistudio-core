@@ -27,9 +27,7 @@ void main() {
   }) {
     return tester.pumpWidget(
       MaterialApp(
-        theme: AppTheme.light.copyWith(
-          extensions: const [QfliTokens.light()],
-        ),
+        theme: AppTheme.light.copyWith(extensions: const [QfliTokens.light()]),
         home: MediaQuery(
           data: MediaQueryData(textScaler: TextScaler.linear(textScale)),
           child: Scaffold(
@@ -41,21 +39,13 @@ void main() {
   }
 
   testWidgets('50 个或更少项目时不渲染，不挡列表', (tester) async {
-    await pump(
-      tester,
-      HomeProjectIndex(projects: many(50), onJump: (_) {}),
-    );
-    expect(
-      find.byKey(const ValueKey('home-project-index-bar')),
-      findsNothing,
-    );
+    await pump(tester, HomeProjectIndex(projects: many(50), onJump: (_) {}));
+    expect(find.byKey(const ValueKey('home-project-index-bar')), findsNothing);
     expect(HomeProjectIndex.isNeeded(50), isFalse);
     expect(HomeProjectIndex.isNeeded(51), isTrue);
   });
 
-  testWidgets('超过 50 个：只列真实出现的字母，按 A 到 Z 排，# 在最后', (
-    tester,
-  ) async {
+  testWidgets('超过 50 个：只列真实出现的字母，按 A 到 Z 排，# 在最后', (tester) async {
     final projects = [
       ...many(51),
       project('Banana'),
@@ -63,10 +53,12 @@ void main() {
       project('字典'),
       project('1st'),
     ];
-    expect(
-      HomeProjectIndex.sectionsOf(projects).map((e) => e.key),
-      ['A', 'B', 'P', '#'],
-    );
+    expect(HomeProjectIndex.sectionsOf(projects).map((e) => e.key), [
+      'A',
+      'B',
+      'P',
+      '#',
+    ]);
   });
 
   testWidgets('点字母回调该字母在原清单里第一项的 index', (tester) async {
@@ -115,14 +107,11 @@ void main() {
 
   testWidgets('每个字母是可点的语义按钮', (tester) async {
     final projects = [...many(51), project('Beta')];
-    await pump(
-      tester,
-      HomeProjectIndex(projects: projects, onJump: (_) {}),
-    );
+    await pump(tester, HomeProjectIndex(projects: projects, onJump: (_) {}));
     final semantics = tester.getSemantics(
       find.byKey(const ValueKey('home-project-index-B')),
     );
-    expect(semantics.hasFlag(SemanticsFlag.isButton), isTrue);
+    expect(semantics.flagsCollection.isButton, isTrue);
     expect(semantics.label, contains('B'));
   });
 }

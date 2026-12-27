@@ -31,7 +31,7 @@ void main() {
   });
 
   testWidgets('rename updates the stored workspace name', (tester) async {
-    final workspace = await tester.runAsync(fixture.seed);
+    final workspace = (await tester.runAsync(fixture.seed))!;
     await fixture.mount(tester);
     await tester.tap(find.byIcon(Icons.more_vert).first);
     await tester.pumpAndSettle();
@@ -50,7 +50,7 @@ void main() {
   });
 
   testWidgets('set primary moves the flag to another member', (tester) async {
-    final workspace = await tester.runAsync(fixture.seed);
+    final workspace = (await tester.runAsync(fixture.seed))!;
     await fixture.mount(tester);
     await tester.tap(find.byIcon(Icons.more_vert).first);
     await tester.pumpAndSettle();
@@ -73,7 +73,7 @@ void main() {
   });
 
   testWidgets('edit members removes an unchecked member', (tester) async {
-    final workspace = await tester.runAsync(fixture.seed);
+    final workspace = (await tester.runAsync(fixture.seed))!;
     await fixture.mount(tester);
     await tester.tap(find.byIcon(Icons.more_vert).first);
     await tester.pumpAndSettle();
@@ -99,7 +99,7 @@ void main() {
   });
 
   testWidgets('edit members adds a checked registered project', (tester) async {
-    final workspace = await tester.runAsync(fixture.seed);
+    final workspace = (await tester.runAsync(fixture.seed))!;
     // Register a third project so the editor can add it.
     await tester.runAsync(() async {
       final dir = Directory(p.join(fixture.directory.path, 'go'));
@@ -132,55 +132,60 @@ void main() {
     );
   });
 
-  testWidgets('opening a workspace with a not-downloaded member shows guidance', (tester) async {
-    // Seed a workspace whose second member is a registered cloud project with
-    // no local checkout (not downloaded), plus one openable local member.
-    final workspace = await tester.runAsync(() async {
-      final dart = fixture.first;
-      final scope = CloudProjectScope(
-        origin: 'https://cloud.example.com',
-        accountId: 'acct-1',
-      );
-      final gen = fixture.store.invalidateCloudRefresh(scope);
-      final cloud = Project.create(
-        name: 'cloud-app',
-        path: p.join(fixture.directory.path, 'cloud-cache', 'cloud-app'),
-        cloudId: 'proj_cloudapp',
-        cloudOrigin: scope.origin,
-        cloudAccountId: scope.accountId,
-      );
-      await fixture.store.mergeCloudProjects(
-        [cloud],
-        scope: scope,
-        generation: gen,
-      );
-      final saved = await fixture.workspaceStore.save(
-        name: 'Mixed',
-        members: [dart, cloud],
-        primary: dart,
-      );
-      return saved.workspace!;
-    });
-    await fixture.mount(tester, waitFor: 'Mixed');
-    await tester.tap(find.byKey(ValueKey('workspace-${workspace.id}')));
-    // resolve() performs real filesystem IO; let the event loop finish it,
-    // then pump so the guidance dialog builds.
-    for (var attempt = 0; attempt < 80; attempt++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 10)),
-      );
-      await tester.pump(const Duration(milliseconds: 20));
-      if (find.text('有成员没下载').evaluate().isNotEmpty) break;
-    }
-    expect(find.text('有成员没下载'), findsOneWidget);
-    expect(find.textContaining('cloud-app'), findsWidgets);
-    expect(find.text('下载后打开'), findsOneWidget);
-    expect(find.text('先开已有的'), findsOneWidget);
-  });
+  testWidgets(
+    'opening a workspace with a not-downloaded member shows guidance',
+    (tester) async {
+      // Seed a workspace whose second member is a registered cloud project with
+      // no local checkout (not downloaded), plus one openable local member.
+      final workspace = (await tester.runAsync(() async {
+        final dart = fixture.first;
+        final scope = CloudProjectScope(
+          origin: 'https://cloud.example.com',
+          accountId: 'acct-1',
+        );
+        final gen = fixture.store.invalidateCloudRefresh(scope);
+        final cloud = Project.create(
+          name: 'cloud-app',
+          path: p.join(fixture.directory.path, 'cloud-cache', 'cloud-app'),
+          cloudId: 'proj_cloudapp',
+          cloudOrigin: scope.origin,
+          cloudAccountId: scope.accountId,
+        );
+        await fixture.store.mergeCloudProjects(
+          [cloud],
+          scope: scope,
+          generation: gen,
+        );
+        final saved = await fixture.workspaceStore.save(
+          name: 'Mixed',
+          members: [dart, cloud],
+          primary: dart,
+        );
+        return saved.workspace!;
+      }))!;
+      await fixture.mount(tester, waitFor: 'Mixed');
+      await tester.tap(find.byKey(ValueKey('workspace-${workspace.id}')));
+      // resolve() performs real filesystem IO; let the event loop finish it,
+      // then pump so the guidance dialog builds.
+      for (var attempt = 0; attempt < 80; attempt++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+        if (find.text('有成员没下载').evaluate().isNotEmpty) break;
+      }
+      expect(find.text('有成员没下载'), findsOneWidget);
+      expect(find.textContaining('cloud-app'), findsWidgets);
+      expect(find.text('下载后打开'), findsOneWidget);
+      expect(find.text('先开已有的'), findsOneWidget);
+    },
+  );
 
-  testWidgets('partial download failure preserves successes and offers retry', (tester) async {
+  testWidgets('partial download failure preserves successes and offers retry', (
+    tester,
+  ) async {
     // Two not-downloaded cloud members; the first downloads, the second fails.
-    final workspace = await tester.runAsync(() async {
+    final workspace = (await tester.runAsync(() async {
       final dart = fixture.first;
       final scope = CloudProjectScope(
         origin: 'https://cloud.example.com',
@@ -212,7 +217,7 @@ void main() {
         primary: dart,
       );
       return saved.workspace!;
-    });
+    }))!;
     // Override the downloader: cloud-a caches, cloud-b reports failed. A tiny
     // delay lets the live progress dialog build before each download resolves.
     fixture.downloadOverride = (project) async {
@@ -261,19 +266,23 @@ void main() {
     expect(find.text('重试没下完的'), findsOneWidget);
   });
 
-  testWidgets('all-missing re-add opens the member editor and keeps members', (tester) async {
+  testWidgets('all-missing re-add opens the member editor and keeps members', (
+    tester,
+  ) async {
     // Seed a two-member local workspace, then delete both project directories:
     // resolve() now reports every member missing, so opening shows the
     // all-missing prompt. The projects stay registered (local, not cloud), so
     // the member editor still lists them.
-    final workspace = await tester.runAsync(() async {
+    final workspace = (await tester.runAsync(() async {
       final saved = await fixture.seed();
-      Directory(p.join(fixture.directory.path, 'dart'))
-          .deleteSync(recursive: true);
-      Directory(p.join(fixture.directory.path, 'cpp'))
-          .deleteSync(recursive: true);
+      Directory(
+        p.join(fixture.directory.path, 'dart'),
+      ).deleteSync(recursive: true);
+      Directory(
+        p.join(fixture.directory.path, 'cpp'),
+      ).deleteSync(recursive: true);
       return saved;
-    });
+    }))!;
     await fixture.mount(tester);
     await tester.tap(find.byKey(ValueKey('workspace-${workspace.id}')));
     // resolve() runs real filesystem IO; let it finish so the prompt builds.
@@ -321,7 +330,7 @@ void main() {
   });
 
   testWidgets('delete removes the record after confirmation', (tester) async {
-    final workspace = await tester.runAsync(fixture.seed);
+    final workspace = (await tester.runAsync(fixture.seed))!;
     await fixture.mount(tester);
     await tester.tap(find.byIcon(Icons.more_vert).first);
     await tester.pumpAndSettle();
@@ -338,47 +347,52 @@ void main() {
     expect(fixture.workspaceStore.byId(workspace.id), isNull);
   });
 
-  testWidgets('workspace with a not-downloaded cloud member shows the real count', (tester) async {
-    // A workspace whose one cloud member has no local checkout: the summary
-    // line must report the real not-downloaded count from the filesystem.
-    await tester.runAsync(() async {
-      final dart = fixture.first;
-      final scope = CloudProjectScope(
-        origin: 'https://cloud.example.com',
-        accountId: 'acct-1',
-      );
-      final gen = fixture.store.invalidateCloudRefresh(scope);
-      final cloud = Project.create(
-        name: 'cloud-app',
-        path: p.join(fixture.directory.path, 'cloud-cache', 'cloud-app'),
-        cloudId: 'proj_cloudapp',
-        cloudOrigin: scope.origin,
-        cloudAccountId: scope.accountId,
-      );
-      await fixture.store.mergeCloudProjects(
-        [cloud],
-        scope: scope,
-        generation: gen,
-      );
-      await fixture.workspaceStore.save(
-        name: 'Mixed',
-        members: [dart, cloud],
-        primary: dart,
-      );
-    });
-    await fixture.mount(tester, waitFor: 'Mixed');
-    // The summary line appears after the background filesystem resolve.
-    for (var attempt = 0; attempt < 80; attempt++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 10)),
-      );
-      await tester.pump(const Duration(milliseconds: 20));
-      if (find.text('1 个未下载').evaluate().isNotEmpty) break;
-    }
-    expect(find.text('1 个未下载'), findsOneWidget);
-  });
+  testWidgets(
+    'workspace with a not-downloaded cloud member shows the real count',
+    (tester) async {
+      // A workspace whose one cloud member has no local checkout: the summary
+      // line must report the real not-downloaded count from the filesystem.
+      await tester.runAsync(() async {
+        final dart = fixture.first;
+        final scope = CloudProjectScope(
+          origin: 'https://cloud.example.com',
+          accountId: 'acct-1',
+        );
+        final gen = fixture.store.invalidateCloudRefresh(scope);
+        final cloud = Project.create(
+          name: 'cloud-app',
+          path: p.join(fixture.directory.path, 'cloud-cache', 'cloud-app'),
+          cloudId: 'proj_cloudapp',
+          cloudOrigin: scope.origin,
+          cloudAccountId: scope.accountId,
+        );
+        await fixture.store.mergeCloudProjects(
+          [cloud],
+          scope: scope,
+          generation: gen,
+        );
+        await fixture.workspaceStore.save(
+          name: 'Mixed',
+          members: [dart, cloud],
+          primary: dart,
+        );
+      });
+      await fixture.mount(tester, waitFor: 'Mixed');
+      // The summary line appears after the background filesystem resolve.
+      for (var attempt = 0; attempt < 80; attempt++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+        if (find.text('1 个未下载').evaluate().isNotEmpty) break;
+      }
+      expect(find.text('1 个未下载'), findsOneWidget);
+    },
+  );
 
-  testWidgets('local-only workspace shows no cache status line', (tester) async {
+  testWidgets('local-only workspace shows no cache status line', (
+    tester,
+  ) async {
     // The seeded workspace has two local members and no cloud member, so no
     // resolve runs and no cache line is ever shown.
     await tester.runAsync(fixture.seed);
@@ -393,7 +407,9 @@ void main() {
     expect(find.textContaining('个未下载'), findsNothing);
   });
 
-  testWidgets('busy cloud member shows the real in-download count', (tester) async {
+  testWidgets('busy cloud member shows the real in-download count', (
+    tester,
+  ) async {
     // Inject an isolated CloudCacheService that reports one member busy. The
     // card's third line must show the real in-download count.
     final busyCache = _FakeBusyCache();
@@ -435,7 +451,9 @@ void main() {
     expect(find.textContaining('1 个在下载'), findsOneWidget);
   });
 
-  testWidgets('new workspace entry creates a workspace from picked projects', (tester) async {
+  testWidgets('new workspace entry creates a workspace from picked projects', (
+    tester,
+  ) async {
     await tester.runAsync(fixture.seed);
     await fixture.mount(tester);
     await tester.tap(find.text('新建工作区'));
@@ -468,7 +486,13 @@ void main() {
 }
 
 class _Fixture {
-  _Fixture(this.directory, this.store, this.workspaceStore, this.first, this.second);
+  _Fixture(
+    this.directory,
+    this.store,
+    this.workspaceStore,
+    this.first,
+    this.second,
+  );
 
   final Directory directory;
   final ProjectStore store;

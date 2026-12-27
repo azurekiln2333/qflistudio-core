@@ -55,13 +55,7 @@ void main() {
     tester,
   ) async {
     await _mount(tester, _Fixture.create(root));
-    expect(_tabLabels(tester), [
-      '历史项目',
-      '全部项目',
-      '收藏项目',
-      '云端项目',
-      'Agents',
-    ]);
+    expect(_tabLabels(tester), ['历史项目', '全部项目', '收藏项目', '云端项目', 'Agents']);
   });
 
   testWidgets('launch opens the first tab of that order', (tester) async {
@@ -287,13 +281,7 @@ void main() {
       }),
     );
     await _mount(tester, _Fixture.create(root), backend: backend);
-    expect(_tabLabels(tester), [
-      '云端项目',
-      '收藏项目',
-      '历史项目',
-      '全部项目',
-      'Agents',
-    ]);
+    expect(_tabLabels(tester), ['云端项目', '收藏项目', '历史项目', '全部项目', 'Agents']);
   });
 
   testWidgets(
@@ -308,13 +296,7 @@ void main() {
       await _mount(tester, _Fixture.create(root), backend: backend);
       // Unknown and duplicate entries are dropped; the workspace entry is no
       // longer a tab; the rest is appended in default order.
-      expect(_tabLabels(tester), [
-        '云端项目',
-        '历史项目',
-        '全部项目',
-        '收藏项目',
-        'Agents',
-      ]);
+      expect(_tabLabels(tester), ['云端项目', '历史项目', '全部项目', '收藏项目', 'Agents']);
       expect(tester.takeException(), isNull);
     },
   );
@@ -325,22 +307,10 @@ void main() {
     final fixture = _Fixture.create(root);
     final backend = LocalMemoryBackend();
     await _mount(tester, fixture, backend: backend);
-    expect(_tabLabels(tester), [
-      '历史项目',
-      '全部项目',
-      '收藏项目',
-      '云端项目',
-      'Agents',
-    ]);
+    expect(_tabLabels(tester), ['历史项目', '全部项目', '收藏项目', '云端项目', 'Agents']);
 
     await _dragTab(tester, from: '全部项目', to: '收藏项目');
-    expect(_tabLabels(tester), [
-      '历史项目',
-      '收藏项目',
-      '全部项目',
-      '云端项目',
-      'Agents',
-    ]);
+    expect(_tabLabels(tester), ['历史项目', '收藏项目', '全部项目', '云端项目', 'Agents']);
 
     // The persisted order keeps the workspace scope in its old slot (after
     // history): it is no longer a tab, but its place in the saved order is
@@ -359,13 +329,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await _settle(tester);
     await _mount(tester, fixture, backend: backend);
-    expect(_tabLabels(tester), [
-      '历史项目',
-      '收藏项目',
-      '全部项目',
-      '云端项目',
-      'Agents',
-    ]);
+    expect(_tabLabels(tester), ['历史项目', '收藏项目', '全部项目', '云端项目', 'Agents']);
   });
 
   testWidgets('dragging a tab in front of the selected one keeps it selected', (
@@ -379,13 +343,7 @@ void main() {
     // 收藏项目 moves in front of the selected tab, so the selected scope stays
     // selected at the index it moved to rather than at the old index.
     await _dragTab(tester, from: '收藏项目', to: '历史项目');
-    expect(_tabLabels(tester), [
-      '收藏项目',
-      '历史项目',
-      '全部项目',
-      '云端项目',
-      'Agents',
-    ]);
+    expect(_tabLabels(tester), ['收藏项目', '历史项目', '全部项目', '云端项目', 'Agents']);
     expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 2);
     expect(
       find.byKey(const ValueKey('home-scope-page-all')).hitTestable(),
@@ -394,7 +352,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the segment switch enters the workspace segment', (tester) async {
+  testWidgets('the segment switch enters the workspace segment', (
+    tester,
+  ) async {
     await _mount(tester, _Fixture.create(root));
     // 项目段默认显示筛选子条与项目页。
     expect(find.byKey(const ValueKey('home-segment-switcher')), findsOneWidget);
@@ -428,13 +388,7 @@ void main() {
     );
     await _mount(tester, _Fixture.create(root), backend: backend);
     // The store could not read yet, so the default order is what is shown.
-    expect(_tabLabels(tester), [
-      '历史项目',
-      '全部项目',
-      '收藏项目',
-      '云端项目',
-      'Agents',
-    ]);
+    expect(_tabLabels(tester), ['历史项目', '全部项目', '收藏项目', '云端项目', 'Agents']);
 
     backend.release();
     await _dragTab(tester, from: '全部项目', to: '收藏项目');
@@ -453,13 +407,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await _settle(tester);
     await _mount(tester, _Fixture.create(root), backend: backend);
-    expect(_tabLabels(tester), [
-      '云端项目',
-      '收藏项目',
-      '全部项目',
-      '历史项目',
-      'Agents',
-    ]);
+    expect(_tabLabels(tester), ['云端项目', '收藏项目', '全部项目', '历史项目', 'Agents']);
   });
 
   testWidgets('the overflow menu no longer offers a new cloud project', (

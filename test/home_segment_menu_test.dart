@@ -155,7 +155,12 @@ void main() {
     tester,
   ) async {
     final backend = LocalMemoryBackend();
-    final fixture = await _mount(tester, root, loggedIn: true, backend: backend);
+    final fixture = await _mount(
+      tester,
+      root,
+      loggedIn: true,
+      backend: backend,
+    );
 
     // 切到工作区：写 workspaceSelected = true。
     await tester.tap(
@@ -187,7 +192,12 @@ void main() {
     final backend = LocalMemoryBackend(
       '{"version":1,"order":[],"workspaceSelected":true}',
     );
-    final fixture = await _mount(tester, root, loggedIn: true, backend: backend);
+    final fixture = await _mount(
+      tester,
+      root,
+      loggedIn: true,
+      backend: backend,
+    );
 
     // 恢复后停在工作区段：筛选子条不挂。
     expect(find.byKey(const ValueKey('home-segment-switcher')), findsOneWidget);

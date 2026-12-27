@@ -38,21 +38,34 @@ void main() {
     expect(find.byType(CheckboxListTile), findsNWidgets(3));
   });
 
-  testWidgets('confirm is disabled until at least one project is checked', (tester) async {
+  testWidgets('confirm needs a checked project and a non-empty name', (
+    tester,
+  ) async {
     await pump(tester);
-    final button = tester.widget<FilledButton>(
+    // Nothing checked, empty name: disabled.
+    var button = tester.widget<FilledButton>(
       find.widgetWithText(FilledButton, '合成工作区'),
     );
     expect(button.onPressed, isNull);
+    // Checked but still no name: the sheet requires both, so it stays disabled.
     await tester.tap(find.text('记账小本'));
     await tester.pump();
-    final enabled = tester.widget<FilledButton>(
+    button = tester.widget<FilledButton>(
       find.widgetWithText(FilledButton, '合成工作区'),
     );
-    expect(enabled.onPressed, isNotNull);
+    expect(button.onPressed, isNull);
+    // A non-empty name on top of the selection enables confirm.
+    await tester.enterText(find.byType(TextField), '桌面工具集');
+    await tester.pump();
+    button = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, '合成工作区'),
+    );
+    expect(button.onPressed, isNotNull);
   });
 
-  testWidgets('confirm is disabled until the name is non-empty', (tester) async {
+  testWidgets('confirm is disabled until the name is non-empty', (
+    tester,
+  ) async {
     await pump(tester);
     await tester.tap(find.text('记账小本'));
     await tester.pump();
@@ -73,7 +86,9 @@ void main() {
     expect(checkbox.value, isTrue);
   });
 
-  testWidgets('popping returns the checked projects and trimmed name', (tester) async {
+  testWidgets('popping returns the checked projects and trimmed name', (
+    tester,
+  ) async {
     final all = projects();
     WorkspacePickerResult? result;
     await tester.pumpWidget(
@@ -112,7 +127,10 @@ void main() {
         home: Builder(
           builder: (context) => FilledButton(
             onPressed: () async {
-              result = await showWorkspacePickerSheet(context, projects: projects());
+              result = await showWorkspacePickerSheet(
+                context,
+                projects: projects(),
+              );
             },
             child: const Text('go'),
           ),

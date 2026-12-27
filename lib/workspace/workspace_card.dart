@@ -214,6 +214,7 @@ class WorkspaceCard extends StatelessWidget {
       ],
     );
   }
+
   /// Honest member-cache text: only provable counts. Returns null when both
   /// are zero so the line collapses and never reserves space.
   String? _cacheStatusText() {

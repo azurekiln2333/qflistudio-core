@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../models/project.dart';
-import '../services/app_paths.dart';
 import '../theme/qfli_tokens.dart';
 import 'language_badge.dart';
 import 'project_avatar.dart';
@@ -28,7 +27,7 @@ Future<ProjectCardAction?> showProjectDetailSheet(
   // 宽窗口走 480 对话框；窄窗口（手机）走底部弹层。判断用窗口宽度而不是
   // 平台，折叠屏展开、桌面窗口拖窄都各得其所。
   final width = MediaQuery.sizeOf(context).width;
-  if (width >= 500 || AppPaths.isDesktop) {
+  if (width >= 500) {
     return showDialog<ProjectCardAction>(
       context: context,
       builder: (context) => Dialog(
@@ -158,10 +157,7 @@ class _ProjectDetailBody extends StatelessWidget {
                           ),
                           if (project.language.isNotEmpty) ...[
                             const SizedBox(width: 6),
-                            LanguageBadge(
-                              language: project.language,
-                              size: 26,
-                            ),
+                            LanguageBadge(language: project.language, size: 26),
                           ],
                         ],
                       ),
@@ -182,13 +178,14 @@ class _ProjectDetailBody extends StatelessWidget {
                 if (project.favorite)
                   IconButton(
                     tooltip: '取消收藏',
-                    onPressed: _actionEnabled(ProjectCardAction.favorite) == null
+                    onPressed:
+                        _actionEnabled(ProjectCardAction.favorite) != true
                         ? null
                         : () => _pop(context, ProjectCardAction.favorite),
                     icon: Icon(
                       Icons.star_rounded,
                       size: 22,
-                      color: _actionEnabled(ProjectCardAction.favorite) == null
+                      color: _actionEnabled(ProjectCardAction.favorite) != true
                           ? scheme.tertiary.withValues(alpha: 0.38)
                           : scheme.tertiary,
                     ),
@@ -196,21 +193,23 @@ class _ProjectDetailBody extends StatelessWidget {
                 else
                   IconButton(
                     tooltip: '收藏',
-                    onPressed: _actionEnabled(ProjectCardAction.favorite) == null
+                    onPressed:
+                        _actionEnabled(ProjectCardAction.favorite) != true
                         ? null
                         : () => _pop(context, ProjectCardAction.favorite),
                     icon: Icon(
                       Icons.star_outline_rounded,
                       size: 22,
-                      color: _actionEnabled(ProjectCardAction.favorite) == null
+                      color: _actionEnabled(ProjectCardAction.favorite) != true
                           ? scheme.onSurfaceVariant.withValues(alpha: 0.38)
                           : scheme.onSurfaceVariant,
                     ),
                   ),
                 if (dialog)
                   IconButton(
-                    tooltip:
-                        MaterialLocalizations.of(context).closeButtonTooltip,
+                    tooltip: MaterialLocalizations.of(
+                      context,
+                    ).closeButtonTooltip,
                     onPressed: () => Navigator.of(context).pop(),
                     icon: const Icon(Icons.close, size: 20),
                   ),
@@ -262,7 +261,7 @@ class _ProjectDetailBody extends StatelessWidget {
               value: branch ?? '没用 Git',
             ),
             _InfoRow(
-              icon: Icons.hard_drive_outlined,
+              icon: Icons.storage_outlined,
               label: '大小',
               value: _sizePlaceholder(project),
             ),
@@ -299,7 +298,8 @@ class _ProjectDetailBody extends StatelessWidget {
                     enabled: shareOn,
                     onTap: _pop,
                   ),
-                if (_actionEnabled(ProjectCardAction.export) case final exportOn?)
+                if (_actionEnabled(ProjectCardAction.export)
+                    case final exportOn?)
                   _BottomAction(
                     icon: Icons.inventory_2_outlined,
                     label: '导出',
@@ -307,7 +307,8 @@ class _ProjectDetailBody extends StatelessWidget {
                     enabled: exportOn,
                     onTap: _pop,
                   ),
-                if (_actionEnabled(ProjectCardAction.remove) case final removeOn?)
+                if (_actionEnabled(ProjectCardAction.remove)
+                    case final removeOn?)
                   _BottomAction(
                     icon: Icons.delete_outline,
                     label: '移除',

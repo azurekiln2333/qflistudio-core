@@ -36,35 +36,43 @@ void main() {
       expect(reader.workspaceSelected, isTrue);
     });
 
-    test('a payload without the field reads as projects (old payload)', () async {
-      final backend = LocalMemoryBackend(
-        jsonEncode({
-          'version': 1,
-          'order': ['history', 'all'],
-        }),
-      );
-      final store = HomeTabOrderStore(backend: backend);
-      await store.load();
-      expect(store.workspaceSelected, isFalse);
-      // The tab order still reads back; the new field does not break it.
-      expect(store.order, [ProjectScope.history, ProjectScope.all]);
-    });
-
-    test('a non-bool value reads as projects (unknown value tolerance)', () async {
-      for (final bad in ['yes', 1, 0, null]) {
+    test(
+      'a payload without the field reads as projects (old payload)',
+      () async {
         final backend = LocalMemoryBackend(
-          jsonEncode({'version': 1, 'order': <String>[], 'workspaceSelected': bad}),
+          jsonEncode({
+            'version': 1,
+            'order': ['history', 'all'],
+          }),
         );
         final store = HomeTabOrderStore(backend: backend);
         await store.load();
-        expect(store.workspaceSelected, isFalse, reason: 'value: $bad');
-      }
-    });
+        expect(store.workspaceSelected, isFalse);
+        // The tab order still reads back; the new field does not break it.
+        expect(store.order, [ProjectScope.history, ProjectScope.all]);
+      },
+    );
+
+    test(
+      'a non-bool value reads as projects (unknown value tolerance)',
+      () async {
+        for (final bad in ['yes', 1, 0, null]) {
+          final backend = LocalMemoryBackend(
+            jsonEncode({
+              'version': 1,
+              'order': <String>[],
+              'workspaceSelected': bad,
+            }),
+          );
+          final store = HomeTabOrderStore(backend: backend);
+          await store.load();
+          expect(store.workspaceSelected, isFalse, reason: 'value: $bad');
+        }
+      },
+    );
 
     test('a corrupt payload reads as projects, not an error', () async {
-      final store = HomeTabOrderStore(
-        backend: LocalMemoryBackend('{not json'),
-      );
+      final store = HomeTabOrderStore(backend: LocalMemoryBackend('{not json'));
       await store.load();
       expect(store.workspaceSelected, isFalse);
     });
@@ -96,7 +104,11 @@ void main() {
       // "workspaces" awaits the in-flight load first, then writes, so the
       // final in-memory and on-disk value is the saved one, not the stale read.
       final backend = LocalMemoryBackend(
-        jsonEncode({'version': 1, 'order': <String>[], 'workspaceSelected': false}),
+        jsonEncode({
+          'version': 1,
+          'order': <String>[],
+          'workspaceSelected': false,
+        }),
       );
       final store = HomeTabOrderStore(backend: backend);
       await store.saveWorkspaceSelected(true);

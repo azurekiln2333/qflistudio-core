@@ -35,10 +35,8 @@ Future<MemberEditResult?> showWorkspaceMemberEditor(
 }) {
   return showDialog<MemberEditResult>(
     context: context,
-    builder: (context) => _MemberEditorDialog(
-      workspace: workspace,
-      projects: projects,
-    ),
+    builder: (context) =>
+        _MemberEditorDialog(workspace: workspace, projects: projects),
   );
 }
 
@@ -54,7 +52,8 @@ class _MemberEditorDialog extends StatefulWidget {
 
 class _MemberEditorDialogState extends State<_MemberEditorDialog> {
   late final Set<String> _selected = {
-    for (final member in widget.workspace.members) workspacePathKey(member.path),
+    for (final member in widget.workspace.members)
+      workspacePathKey(member.path),
   };
 
   List<Project> get _localProjects => [
@@ -69,7 +68,8 @@ class _MemberEditorDialogState extends State<_MemberEditorDialog> {
 
   void _confirm() {
     final current = {
-      for (final member in widget.workspace.members) workspacePathKey(member.path),
+      for (final member in widget.workspace.members)
+        workspacePathKey(member.path),
     };
     final added = <String>[];
     final removed = <String>[];
@@ -138,9 +138,7 @@ class WorkspaceMemberEditor extends StatelessWidget {
     final theme = Theme.of(context);
     final selected =
         this.selected ??
-        {
-          for (final member in workspace.members) workspacePathKey(member.path),
-        };
+        {for (final member in workspace.members) workspacePathKey(member.path)};
     final primaryKey =
         this.primaryKey ??
         (workspace.primaryMember == null
@@ -148,17 +146,17 @@ class WorkspaceMemberEditor extends StatelessWidget {
             : workspacePathKey(workspace.primaryMember!.path));
     final localProjects =
         this.localProjects ??
-        [for (final project in projects) if (!project.isCloud) project];
+        [
+          for (final project in projects)
+            if (!project.isCloud) project,
+        ];
     return SizedBox(
       width: 380,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            '勾选加入工作区，取消勾选移出。不会删除任何项目文件夹。',
-            style: theme.textTheme.bodySmall,
-          ),
+          Text('勾选加入工作区，取消勾选移出。不会删除任何项目文件夹。', style: theme.textTheme.bodySmall),
           const SizedBox(height: 8),
           for (final project in localProjects)
             Padding(

@@ -254,7 +254,11 @@ class ProjectFilterChips extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final allLabel = StudioLocalizations.of(context).allLanguages;
-    Widget chip({required String label, required bool active, required String value}) {
+    Widget chip({
+      required String label,
+      required bool active,
+      required String value,
+    }) {
       return Padding(
         padding: const EdgeInsets.only(right: 4),
         child: FilterChip(
@@ -273,11 +277,7 @@ class ProjectFilterChips extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       child: Row(
         children: [
-          chip(
-            label: allLabel,
-            active: selected.isEmpty,
-            value: '',
-          ),
+          chip(label: allLabel, active: selected.isEmpty, value: ''),
           for (final language in languages)
             chip(
               label: language,
@@ -324,10 +324,7 @@ bool projectScopeHasOwnList(ProjectScope scope) {
 
 /// Folds the search box down to the projects whose name or path contains the
 /// (case-insensitive) keyword. A blank keyword keeps every project in order.
-List<Project> filterProjectsByQuery(
-  Iterable<Project> projects,
-  String query,
-) {
+List<Project> filterProjectsByQuery(Iterable<Project> projects, String query) {
   final needle = query.trim().toLowerCase();
   if (needle.isEmpty) return List.of(projects);
   return [

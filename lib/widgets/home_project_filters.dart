@@ -179,12 +179,15 @@ class _HomeProjectFiltersState extends State<HomeProjectFilters> {
     ];
     if (pending.isEmpty) return;
     final captured = _generation;
-    _inspector.inspectAll(pending).then((result) {
-      if (!mounted || captured != _generation) return;
-      setState(() => _statuses.addAll(result));
-    }).onError<Object>((_, __) {
-      // 保持未知。刷新或换账号后再读，避免在 build 中反复触发。
-    });
+    _inspector
+        .inspectAll(pending)
+        .then((result) {
+          if (!mounted || captured != _generation) return;
+          setState(() => _statuses.addAll(result));
+        })
+        .onError<Object>((_, __) {
+          // 保持未知。刷新或换账号后再读，避免在 build 中反复触发。
+        });
   }
 
   /// 取一个项目的状态；本地缺失时后台补，云项目用缓存折算。
@@ -290,11 +293,12 @@ class _HomeProjectFiltersState extends State<HomeProjectFilters> {
     void add(HomeProjectFilterId id, String label, Set<String> ids) {
       if (ids.isEmpty) return;
       filters[HomeProjectFilter(
-        id: id,
-        label: label,
-        count: ids.length,
-        accountLogin: id == HomeProjectFilterId.account ? label : null,
-      )] = ids;
+            id: id,
+            label: label,
+            count: ids.length,
+            accountLogin: id == HomeProjectFilterId.account ? label : null,
+          )] =
+          ids;
     }
 
     add(HomeProjectFilterId.unpushed, '没推送', unpushed);

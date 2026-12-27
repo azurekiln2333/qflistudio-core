@@ -41,9 +41,7 @@ void main() {
                     onRemove: () => log.removes++,
                     selectionMode: selectionMode,
                     selected: selected,
-                    onToggleSelect: selectable
-                        ? () => log.toggles++
-                        : null,
+                    onToggleSelect: selectable ? () => log.toggles++ : null,
                     onLongPress: () => log.longPresses++,
                   ),
                 ),

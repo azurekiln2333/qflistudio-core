@@ -61,7 +61,8 @@ class SavedWorkspacesTab extends StatefulWidget {
 }
 
 class _SavedWorkspacesTabState extends State<SavedWorkspacesTab> {
-  WorkspaceStore get _workspaces => widget.workspaceStore ?? WorkspaceStore.instance;
+  WorkspaceStore get _workspaces =>
+      widget.workspaceStore ?? WorkspaceStore.instance;
 
   /// The shared cache, listened to for live busy state. Reading busy state is
   /// scope-derived from each member (no login gate): a member is downloading
@@ -137,18 +138,21 @@ class _SavedWorkspacesTabState extends State<SavedWorkspacesTab> {
         _summaries.remove(workspace.id);
         continue;
       }
-      _workspaces.resolve(workspace, widget.store).then((resolution) {
-        if (!mounted || generation != _summaryGeneration) return;
-        setState(() {
-          _summaries[workspace.id] = _WorkspaceCacheSummary(
-            notDownloaded: resolution.notDownloaded.length,
-          );
-        });
-      }).catchError((_) {
-        // A resolve failure leaves no summary rather than a guessed count.
-        if (!mounted || generation != _summaryGeneration) return;
-        setState(() => _summaries.remove(workspace.id));
-      });
+      _workspaces
+          .resolve(workspace, widget.store)
+          .then((resolution) {
+            if (!mounted || generation != _summaryGeneration) return;
+            setState(() {
+              _summaries[workspace.id] = _WorkspaceCacheSummary(
+                notDownloaded: resolution.notDownloaded.length,
+              );
+            });
+          })
+          .catchError((_) {
+            // A resolve failure leaves no summary rather than a guessed count.
+            if (!mounted || generation != _summaryGeneration) return;
+            setState(() => _summaries.remove(workspace.id));
+          });
     }
   }
 
@@ -188,9 +192,9 @@ class _SavedWorkspacesTabState extends State<SavedWorkspacesTab> {
     if (latest == null) {
       await _refresh();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('该工作区记录已被删除，列表已刷新')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('该工作区记录已被删除，列表已刷新')));
       return;
     }
     final resolution = await _workspaces.resolve(latest, widget.store);
@@ -206,9 +210,9 @@ class _SavedWorkspacesTabState extends State<SavedWorkspacesTab> {
         final outcome = await _downloadMembers(resolution);
         if (!mounted) return;
         if (outcome.signedOut) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('请先登录云端账号，再下载这些项目')),
-          );
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(const SnackBar(content: Text('请先登录云端账号，再下载这些项目')));
           return;
         }
         if (outcome.failed.isNotEmpty) {
@@ -242,9 +246,9 @@ class _SavedWorkspacesTabState extends State<SavedWorkspacesTab> {
     final current = _workspaces.byId(workspace.id);
     if (current == null) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('该工作区记录已被删除，未打开')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('该工作区记录已被删除，未打开')));
       return;
     }
     widget.store.touch(primary);
@@ -310,8 +314,9 @@ class _SavedWorkspacesTabState extends State<SavedWorkspacesTab> {
     WorkspaceResolution resolution,
   ) async {
     final override = widget.downloadOverride;
-    final actions =
-        override == null ? CloudProjectActions(auth: widget.auth, store: widget.store) : null;
+    final actions = override == null
+        ? CloudProjectActions(auth: widget.auth, store: widget.store)
+        : null;
     final progress = ValueNotifier<_MemberDownload?>(null);
     final succeeded = <WorkspaceMember>[];
     final failed = <WorkspaceMember>[];
@@ -352,8 +357,9 @@ class _SavedWorkspacesTabState extends State<SavedWorkspacesTab> {
             }
           } on Object catch (error) {
             failed.add(member);
-            firstError ??=
-                error is CloudOperationException ? error.message : '$error';
+            firstError ??= error is CloudOperationException
+                ? error.message
+                : '$error';
           }
         }
       } finally {
@@ -366,7 +372,7 @@ class _SavedWorkspacesTabState extends State<SavedWorkspacesTab> {
       );
       // The progress dialog closes itself on progress==null; wait for it so
       // the result dialog does not stack on top.
-      if (dialogFuture != null) await dialogFuture;
+      await dialogFuture;
       return outcome;
     } finally {
       progress.dispose();
@@ -393,6 +399,7 @@ class _SavedWorkspacesTabState extends State<SavedWorkspacesTab> {
         Navigator.of(context, rootNavigator: true).pop();
       }
     }
+
     progress.addListener(closeWhenDone);
     // The download loop may have finished before the listener attached (a
     // synchronous override). Close immediately if so, without showing a dialog.
@@ -417,8 +424,9 @@ class _SavedWorkspacesTabState extends State<SavedWorkspacesTab> {
             if (current == null) {
               return const SizedBox.shrink();
             }
-            final status =
-                actions == null ? null : actions.status(current.project);
+            final status = actions == null
+                ? null
+                : actions.status(current.project);
             return AlertDialog(
               title: const Text('正在下载成员'),
               content: Column(
@@ -462,9 +470,7 @@ class _SavedWorkspacesTabState extends State<SavedWorkspacesTab> {
       builder: (context) => AlertDialog(
         title: const Text('有成员没下完'),
         content: SingleChildScrollView(
-          child: Text(
-            '这些项目没下载成功：\n$names$downloaded$reason',
-          ),
+          child: Text('这些项目没下载成功：\n$names$downloaded$reason'),
         ),
         actions: [
           TextButton(
@@ -508,9 +514,7 @@ class _SavedWorkspacesTabState extends State<SavedWorkspacesTab> {
       builder: (context) => AlertDialog(
         title: Text('$count 个项目找不到，会跳过'),
         content: SingleChildScrollView(
-          child: Text(
-            '以下项目已被移除、删除或无法访问：\n$names$fallback',
-          ),
+          child: Text('以下项目已被移除、删除或无法访问：\n$names$fallback'),
         ),
         actions: [
           TextButton(
@@ -553,9 +557,7 @@ class _SavedWorkspacesTabState extends State<SavedWorkspacesTab> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            stillThere
-                ? '成员全都找不到，无法仅移出；请改用「删除工作区」'
-                : '该工作区记录已被删除，列表已刷新',
+            stillThere ? '成员全都找不到，无法仅移出；请改用「删除工作区」' : '该工作区记录已被删除，列表已刷新',
           ),
         ),
       );
@@ -603,9 +605,9 @@ class _SavedWorkspacesTabState extends State<SavedWorkspacesTab> {
       final outcome = await _downloadMembers(resolution);
       if (!mounted) return;
       if (outcome.signedOut) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('请先登录云端账号，再下载这些项目')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('请先登录云端账号，再下载这些项目')));
         return;
       }
       if (outcome.failed.isNotEmpty) {
@@ -751,7 +753,11 @@ class _SavedWorkspacesTabState extends State<SavedWorkspacesTab> {
               child: Row(
                 children: [
                   if (member.primary)
-                    Icon(Icons.star, size: 18, color: Theme.of(context).colorScheme.primary)
+                    Icon(
+                      Icons.star,
+                      size: 18,
+                      color: Theme.of(context).colorScheme.primary,
+                    )
                   else
                     const SizedBox(width: 18),
                   const SizedBox(width: 8),
@@ -772,9 +778,9 @@ class _SavedWorkspacesTabState extends State<SavedWorkspacesTab> {
     final updated = await _workspaces.setPrimary(workspace.id, chosen);
     if (!mounted) return;
     if (updated == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('设主项目失败：成员或工作区记录不存在')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('设主项目失败：成员或工作区记录不存在')));
     }
   }
 
@@ -784,9 +790,9 @@ class _SavedWorkspacesTabState extends State<SavedWorkspacesTab> {
     if (!mounted) return;
     final latest = _workspaces.byId(workspace.id);
     if (latest == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('该工作区记录已被删除，列表已刷新')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('该工作区记录已被删除，列表已刷新')));
       return;
     }
     final result = await showWorkspaceMemberEditor(
@@ -825,9 +831,9 @@ class _SavedWorkspacesTabState extends State<SavedWorkspacesTab> {
         if (!project.isCloud) project,
     ];
     if (localProjects.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('还没有本地项目可加入工作区')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('还没有本地项目可加入工作区')));
       return;
     }
     final result = await showWorkspacePickerSheet(
@@ -843,9 +849,9 @@ class _SavedWorkspacesTabState extends State<SavedWorkspacesTab> {
     );
     if (!mounted) return;
     if (saved.error != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(saved.error!)),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(saved.error!)));
     }
   }
 
@@ -1074,7 +1080,11 @@ class _EmptyWorkspaces extends StatelessWidget {
               color: scheme.onSurfaceVariant.withValues(alpha: 0.6),
             ),
             const SizedBox(height: 16),
-            Text('把几个一起改的项目放成一个工作区', style: theme.textTheme.titleMedium, textAlign: TextAlign.center),
+            Text(
+              '把几个一起改的项目放成一个工作区',
+              style: theme.textTheme.titleMedium,
+              textAlign: TextAlign.center,
+            ),
             const SizedBox(height: 8),
             Text(
               '打开任意项目，在编辑器的文件树中点击工作区按钮，即可把多个项目保存为一个工作区。',

@@ -125,7 +125,9 @@ class HomeProjectSwipeState extends State<HomeProjectSwipe>
     final next = _dragExtent - (details.primaryDelta ?? 0);
     setState(() {
       _dragExtent = next.clamp(
-          0.0, HomeProjectSwipe.actionExtent * HomeProjectSwipe.overdragFactor);
+        0.0,
+        HomeProjectSwipe.actionExtent * HomeProjectSwipe.overdragFactor,
+      );
     });
   }
 
@@ -136,7 +138,8 @@ class HomeProjectSwipeState extends State<HomeProjectSwipe>
     } else if (vx >= HomeProjectSwipe.flingVelocity) {
       _animateTo(0); // 快右甩收起。
     } else {
-      final target = _dragExtent >=
+      final target =
+          _dragExtent >=
               HomeProjectSwipe.actionExtent * HomeProjectSwipe.openThreshold
           ? HomeProjectSwipe.actionExtent
           : 0.0;
@@ -206,8 +209,9 @@ class HomeProjectSwipeState extends State<HomeProjectSwipe>
     final reduceMotion = QfliMotion.reduceMotionOf(context);
 
     final favoriteLabel = widget.favorite ? '取消收藏' : '收藏';
-    final favoriteIcon =
-        widget.favorite ? Icons.star_rounded : Icons.star_outline_rounded;
+    final favoriteIcon = widget.favorite
+        ? Icons.star_rounded
+        : Icons.star_outline_rounded;
 
     return Semantics(
       container: true,
@@ -292,9 +296,7 @@ class _RowLayer extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onCollapse,
-      child: AbsorbPointer(
-        child: row,
-      ),
+      child: AbsorbPointer(child: row),
     );
   }
 }
@@ -421,9 +423,9 @@ class _ActionButton extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: foreground,
-                        fontWeight: FontWeight.w600,
-                      ),
+                    color: foreground,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ],
             ),

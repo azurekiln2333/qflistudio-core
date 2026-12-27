@@ -98,13 +98,7 @@ void main() {
         );
         await _mount(tester, root);
 
-        _expectScopeLabels(tester, [
-          '历史项目',
-          '全部项目',
-          '收藏项目',
-          '云端项目',
-          'Agents',
-        ]);
+        _expectScopeLabels(tester, ['历史项目', '全部项目', '收藏项目', '云端项目', 'Agents']);
         // R3/R7: legacy unscoped cloud rows remain registered but are not
         // attributed to a signed-out user or a different account.
         expect(_visibleProjectNames(tester), ['Zulu', 'Middle', 'Alpha']);

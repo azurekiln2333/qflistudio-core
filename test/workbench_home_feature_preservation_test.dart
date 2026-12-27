@@ -66,7 +66,6 @@ import 'package:qfli_studio_core/store/auth_store.dart';
 import 'package:qfli_studio_core/store/project_store.dart';
 import 'package:qfli_studio_core/store/settings_store.dart';
 import 'package:qfli_studio_core/theme/app_theme.dart';
-import 'package:qfli_studio_core/widgets/project_card.dart';
 import 'package:qfli_studio_core/workspace/workspace_store.dart';
 
 import 'support/fake_harness_host.dart';
@@ -92,7 +91,7 @@ void main() {
     StudioProfile.current = StudioProfile(
       id: 'studio',
       appTitle: 'QFLIStudioN',
-      templates: const [ProjectTemplate.java],
+      templates: const [ProjectTemplate.java, ProjectTemplate.python],
       productKey: StudioProductCatalog.qfliStudioKey,
     );
   });
@@ -107,27 +106,23 @@ void main() {
   });
 
   group('顶栏与搜索（screens.md 手机顶栏）', () {
-    testWidgets('标题顶栏：标题、搜索按钮、三点菜单；没有常显搜索框', (
-      tester,
-    ) async {
+    testWidgets('标题顶栏：标题、搜索按钮、三点菜单；没有常显搜索框', (tester) async {
       final fixture = await _mount(tester, root, withProjects: true);
       // 平时是标题 + 搜索按钮 + 三点菜单，不摆常显搜索栏（用户 2026-12-26
       // 19:41 定的）。
       expect(find.text('QFLIStudioN'), findsOneWidget);
       expect(find.byIcon(Icons.search), findsOneWidget);
-      expect(find.byIcon(Icons.more_vert), findsOneWidget);
+      expect(find.byKey(const ValueKey('home-actions-menu')), findsOneWidget);
       expect(
         find.byKey(const ValueKey('home-project-search-field')),
         findsNothing,
       );
       // 没打开搜索时主按钮「说件事」在。
       expect(find.text('说件事'), findsOneWidget);
-      fixture.dispose();
+      await fixture.unmount(tester);
     });
 
-    testWidgets('点搜索按钮：标题换搜索框、返回箭头与右侧关闭键出现、主按钮收起', (
-      tester,
-    ) async {
+    testWidgets('点搜索按钮：标题换搜索框、返回箭头与右侧关闭键出现、主按钮收起', (tester) async {
       final fixture = await _mount(tester, root, withProjects: true);
       await tester.tap(find.byIcon(Icons.search));
       await _settle(tester);
@@ -138,15 +133,12 @@ void main() {
       expect(find.byIcon(Icons.arrow_back), findsOneWidget);
       // 顶栏右侧的独立关闭键（home-search-close / Icons.close），与输入框内
       // 的清空键（Icons.clear）是两个键。
-      expect(
-        find.byKey(const ValueKey('home-search-close')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const ValueKey('home-search-close')), findsOneWidget);
       expect(find.text('QFLIStudioN'), findsNothing);
-      expect(find.byIcon(Icons.more_vert), findsNothing);
+      expect(find.byKey(const ValueKey('home-actions-menu')), findsNothing);
       // 搜索打开时主按钮收起（screens.md 手机顶栏）。
       expect(find.text('说件事'), findsNothing);
-      fixture.dispose();
+      await fixture.unmount(tester);
     });
 
     testWidgets('搜索真过滤清单；关掉后清空并恢复完整清单', (tester) async {
@@ -182,7 +174,7 @@ void main() {
       );
       expect(find.text('Alpha'), findsOneWidget);
       expect(find.text('Beta'), findsOneWidget);
-      fixture.dispose();
+      await fixture.unmount(tester);
     });
 
     testWidgets('搜不到时给「没有叫这个的项目」空态', (tester) async {
@@ -196,32 +188,22 @@ void main() {
       await _settle(tester);
       await _drainIo(tester);
       expect(find.text('未找到匹配的项目'), findsOneWidget);
-      fixture.dispose();
+      await fixture.unmount(tester);
     });
   });
 
   group('项目页签与分段', () {
-    testWidgets('默认显示历史/全部/收藏/云端/Agents，工作区只在分段不在页签', (
-      tester,
-    ) async {
+    testWidgets('默认显示历史/全部/收藏/云端/Agents，工作区只在分段不在页签', (tester) async {
       final fixture = await _mount(tester, root, withProjects: true);
       // TabBar 不再重复工作区（home_page._availableScopes 非 embedded 时过滤掉
       // ProjectScope.workspace），工作区只能从顶部分段按钮进。
-      expect(_tabTexts(tester), [
-        '历史项目',
-        '全部项目',
-        '收藏项目',
-        '云端项目',
-        'Agents',
-      ]);
+      expect(_tabTexts(tester), ['历史项目', '全部项目', '收藏项目', '云端项目', 'Agents']);
       expect(_tabTexts(tester), isNot(contains('工作区')));
       expect(_tabTexts(tester), isNot(contains('GitHub')));
-      fixture.dispose();
+      await fixture.unmount(tester);
     });
 
-    testWidgets('「项目 / 工作区」分段切换在工作区挂 SavedWorkspacesTab', (
-      tester,
-    ) async {
+    testWidgets('「项目 / 工作区」分段切换在工作区挂 SavedWorkspacesTab', (tester) async {
       final fixture = await _mount(tester, root, withProjects: true);
       final switcher = find.byKey(const ValueKey('home-segment-switcher'));
       expect(switcher, findsOneWidget);
@@ -238,7 +220,7 @@ void main() {
       await tester.tap(_segmentTab('项目'));
       await _settle(tester);
       expect(find.byType(TabBar), findsOneWidget);
-      fixture.dispose();
+      await fixture.unmount(tester);
     });
 
     testWidgets('切到工作区再切回，项目段停在切走前的筛选页签', (tester) async {
@@ -257,7 +239,7 @@ void main() {
       final controller = tabBar.controller!;
       final selectedText = _tabTexts(tester)[controller.index];
       expect(selectedText, '全部项目');
-      fixture.dispose();
+      await fixture.unmount(tester);
     });
   });
 
@@ -271,17 +253,19 @@ void main() {
       expect(find.text('Beta'), findsOneWidget);
 
       // 点 Python 芯片：只剩 Beta（Java 的 Alpha 被过滤掉）。
-      await tester.tap(find.text('Python'));
+      final python = find.widgetWithText(FilterChip, 'Python');
+      await tester.ensureVisible(python);
+      await tester.tap(python);
       await _settle(tester);
       expect(find.text('Alpha'), findsNothing);
       expect(find.text('Beta'), findsOneWidget);
 
       // 再点一次清掉：两个都回来。
-      await tester.tap(find.text('Python'));
+      await tester.tap(python);
       await _settle(tester);
       expect(find.text('Alpha'), findsOneWidget);
       expect(find.text('Beta'), findsOneWidget);
-      fixture.dispose();
+      await fixture.unmount(tester);
     });
 
     testWidgets('收藏页签只列收藏的项目', (tester) async {
@@ -294,14 +278,14 @@ void main() {
       await _drainIo(tester);
       expect(find.text('Alpha'), findsOneWidget);
       expect(find.text('Beta'), findsNothing);
-      fixture.dispose();
+      await fixture.unmount(tester);
     });
   });
 
   group('右上角菜单（screens.md「现有功能去哪了」）', () {
     testWidgets('菜单列出五项旧入口加刷新 / 选择 / 排序页签', (tester) async {
       final fixture = await _mount(tester, root, withProjects: true);
-      await tester.tap(find.byIcon(Icons.more_vert));
+      await tester.tap(find.byKey(const ValueKey('home-actions-menu')));
       await _settle(tester);
       // 新建项目从 FAB 挪进菜单后五项一个不少（测试进程按 Linux 桌面判定，
       // 「添加现有项目」在）。
@@ -315,16 +299,14 @@ void main() {
       expect(find.text('排序页签'), findsOneWidget);
       await tester.tapAt(const Offset(8, 8));
       await _settle(tester);
-      fixture.dispose();
+      await fixture.unmount(tester);
     });
 
-    testWidgets('菜单「选择」进入多选，与长按进的是同一份选择态', (
-      tester,
-    ) async {
+    testWidgets('菜单「选择」进入多选，与长按进的是同一份选择态', (tester) async {
       final fixture = await _mount(tester, root, withProjects: true);
       await _openTab(tester, '全部项目');
       await _drainIo(tester);
-      await tester.tap(find.byIcon(Icons.more_vert));
+      await tester.tap(find.byKey(const ValueKey('home-actions-menu')));
       await _settle(tester);
       await tester.tap(find.text('选择'));
       await _settle(tester);
@@ -336,19 +318,19 @@ void main() {
       );
       await tester.tap(find.text('取消'));
       await _settle(tester);
-      fixture.dispose();
+      await fixture.unmount(tester);
     });
 
     testWidgets('菜单「排序页签」给指引，不弹假的排序对话框', (tester) async {
       final fixture = await _mount(tester, root, withProjects: true);
-      await tester.tap(find.byIcon(Icons.more_vert));
+      await tester.tap(find.byKey(const ValueKey('home-actions-menu')));
       await _settle(tester);
       await tester.tap(find.text('排序页签'));
       await _settle(tester);
       expect(find.text('长按上面的筛选页签，拖动即可排序。'), findsOneWidget);
       // 只有一句指引，没有一个并不存在的排序对话框。
       expect(find.byType(AlertDialog), findsNothing);
-      fixture.dispose();
+      await fixture.unmount(tester);
     });
   });
 
@@ -366,17 +348,18 @@ void main() {
       await _drainIo(tester);
       // refresh 走 store._reload + notifyListeners，listener 至少收到一次。
       expect(notified, greaterThan(0));
-      fixture.dispose();
+      await fixture.unmount(tester);
     });
 
-    testWidgets('长按项目行进入多选，出现「已选 N 个 / 合成工作区」条', (
-      tester,
-    ) async {
+    testWidgets('长按项目行进入多选，出现「已选 N 个 / 合成工作区」条', (tester) async {
       final fixture = await _mount(tester, root, withProjects: true);
       await _openTab(tester, '全部项目');
       await _drainIo(tester);
       // 未进多选时没有选择条。
-      expect(find.byKey(const ValueKey('project-selection-count')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('project-selection-count')),
+        findsNothing,
+      );
 
       // 长按 Alpha 行进入多选并选中它。
       await tester.longPress(find.text('Alpha'));
@@ -402,7 +385,7 @@ void main() {
       );
       expect(tester.takeException(), isNull);
       expect(fixture.projects.projects, hasLength(2));
-      fixture.dispose();
+      await fixture.unmount(tester);
     });
 
     testWidgets('长按拖动筛选页签真的改顺序，选中项跟着走', (tester) async {
@@ -423,14 +406,12 @@ void main() {
 
       // 顺序真的变了：「全部项目」排到「历史项目」前面。
       expect(_tabTexts(tester).take(2).toList(), ['全部项目', '历史项目']);
-      fixture.dispose();
+      await fixture.unmount(tester);
     });
   });
 
   group('工作区入口', () {
-    testWidgets('空态「选项目」勾选并起名后真的写入 WorkspaceStore', (
-      tester,
-    ) async {
+    testWidgets('空态「选项目」勾选并起名后真的写入 WorkspaceStore', (tester) async {
       final fixture = await _mount(tester, root, withProjects: true);
       final workspaceStore = fixture.workspaceStore;
       // 切到工作区段，空态给「选项目」入口。工作区只能从顶部分段按钮进
@@ -463,7 +444,7 @@ void main() {
         ),
         isTrue,
       );
-      fixture.dispose();
+      await fixture.unmount(tester);
     });
   });
 
@@ -474,12 +455,10 @@ void main() {
       await _drainIo(tester);
       expect(find.text('Alpha'), findsNothing);
       expect(find.text('Beta'), findsNothing);
-      fixture.dispose();
+      await fixture.unmount(tester);
     });
 
-    testWidgets('登录后云项目行列出缓存/清理/分享，不列本地导出与资源管理器', (
-      tester,
-    ) async {
+    testWidgets('登录后云项目行列出缓存/清理/分享，不列本地导出与资源管理器', (tester) async {
       final fixture = await _mount(tester, root);
       await _signIn(fixture, tester);
       await tester.runAsync(() async {
@@ -511,12 +490,10 @@ void main() {
       expect(find.text('导出并分享 ZIP'), findsOneWidget);
       expect(find.text('压缩导出项目'), findsNothing);
       expect(find.text('在资源管理器中显示'), findsNothing);
-      fixture.dispose();
+      await fixture.unmount(tester);
     });
 
-    testWidgets('断网产品（offlineOnly）不显示云端项目页签与克隆菜单项', (
-      tester,
-    ) async {
+    testWidgets('断网产品（offlineOnly）不显示云端项目页签与克隆菜单项', (tester) async {
       StudioProfile.current = StudioProfile(
         id: 'java',
         appTitle: 'QFLIJVMX',
@@ -526,21 +503,19 @@ void main() {
       );
       final fixture = await _mount(tester, root, withProjects: true);
       expect(_tabTexts(tester), isNot(contains('云端项目')));
-      await tester.tap(find.byIcon(Icons.more_vert));
+      await tester.tap(find.byKey(const ValueKey('home-actions-menu')));
       await _settle(tester);
       expect(find.text('克隆 Git 仓库'), findsNothing);
       expect(find.text('新建项目'), findsOneWidget);
       expect(find.text('导入项目（.qsz）'), findsOneWidget);
       await tester.tapAt(const Offset(8, 8));
       await _settle(tester);
-      fixture.dispose();
+      await fixture.unmount(tester);
     });
   });
 
   group('管理员可见性', () {
-    testWidgets('管理员登录不改变 Home 入口（无 admin 专属页签或菜单）', (
-      tester,
-    ) async {
+    testWidgets('管理员登录不改变 Home 入口（无 admin 专属页签或菜单）', (tester) async {
       final fixture = await _mount(tester, root, withProjects: true);
       await tester.runAsync(
         () => fixture.auth.signIn(
@@ -561,20 +536,14 @@ void main() {
       await _settle(tester);
       // 与未登录一致的页签集合：没有任何 admin 专属入口出现在 Home。TabBar
       // 不含工作区（工作区只在顶部分段按钮）。
-      expect(_tabTexts(tester), [
-        '历史项目',
-        '全部项目',
-        '收藏项目',
-        '云端项目',
-        'Agents',
-      ]);
-      await tester.tap(find.byIcon(Icons.more_vert));
+      expect(_tabTexts(tester), ['历史项目', '全部项目', '收藏项目', '云端项目', 'Agents']);
+      await tester.tap(find.byKey(const ValueKey('home-actions-menu')));
       await _settle(tester);
       expect(find.text('新建项目'), findsOneWidget);
       expect(find.text('添加现有项目'), findsOneWidget);
       await tester.tapAt(const Offset(8, 8));
       await _settle(tester);
-      fixture.dispose();
+      await fixture.unmount(tester);
     });
   });
 
@@ -594,7 +563,7 @@ void main() {
       expect(find.text('导出并分享 ZIP'), findsOneWidget);
       expect(find.text('删除'), findsOneWidget);
       expect(find.text('缓存项目'), findsNothing);
-      fixture.dispose();
+      await fixture.unmount(tester);
     });
 
     testWidgets('点「收藏」真的改 ProjectStore 收藏位', (tester) async {
@@ -612,14 +581,12 @@ void main() {
       await tester.tap(find.text('收藏'));
       await _settle(tester);
       expect(alpha.favorite, isTrue);
-      fixture.dispose();
+      await fixture.unmount(tester);
     });
   });
 
   group('编辑器导航', () {
-    testWidgets('点项目卡片真的调 RetainedEditorController.open', (
-      tester,
-    ) async {
+    testWidgets('点项目卡片真的调 RetainedEditorController.open', (tester) async {
       final fixture = await _mount(tester, root, withProjects: true);
       await _openAllProjects(fixture, tester);
       expect(fixture.editorController.sessionInfos, isEmpty);
@@ -635,12 +602,10 @@ void main() {
         ),
         isTrue,
       );
-      fixture.dispose();
+      await fixture.unmount(tester);
     });
 
-    testWidgets('Agents 会话行 cwd 命中已注册项目走编辑器路由，不弹说明框', (
-      tester,
-    ) async {
+    testWidgets('Agents 会话行 cwd 命中已注册项目走编辑器路由，不弹说明框', (tester) async {
       final fixture = await _mount(tester, root, withProjects: true);
       final alphaPath = fixture.projects.projects
           .firstWhere((project) => project.name == 'Alpha')
@@ -663,16 +628,18 @@ void main() {
       );
       final hub = HarnessHub(hosts: [host], desktop: false, ownsHosts: false);
       addTearDown(hub.shutdown);
-      // 重挂一个带 hub 的 fixture，共享同一个 controller。
       await tester.pumpWidget(const SizedBox.shrink());
-      fixture.dispose();
-      final fixture2 = await _mount(
-        tester,
-        root,
-        withProjects: true,
-        harnessHub: hub,
-        editorController: fixture.editorController,
+      await tester.pumpWidget(
+        _buildHome(
+          fixture.projects,
+          fixture.auth,
+          fixture.settings,
+          fixture.workspaceStore,
+          fixture.editorController,
+          hub,
+        ),
       );
+      await _settle(tester);
       await _openTab(tester, 'Agents');
       await _drainIo(tester);
       expect(find.text('修构建'), findsOneWidget);
@@ -684,14 +651,14 @@ void main() {
       // 「先打开一个项目」，RetainedEditorController 记录该会话目标。
       expect(find.text('先打开一个项目'), findsNothing);
       expect(tester.takeException(), isNull);
-      expect(fixture2.editorController.sessionInfos, isNotEmpty);
+      expect(fixture.editorController.sessionInfos, isNotEmpty);
       expect(
-        fixture2.editorController.sessionInfos.any(
+        fixture.editorController.sessionInfos.any(
           (session) => session.project.name == 'Alpha',
         ),
         isTrue,
       );
-      fixture2.dispose();
+      await fixture.unmount(tester);
     });
   });
 }
@@ -787,12 +754,9 @@ class _Fixture {
   /// Alpha 项目的真实目录（withProjects 为 true 时存在）。
   String get alphaPath => p.join(directory.path, 'Alpha');
 
-  void dispose() {
-    projects.dispose();
-    auth.dispose();
-    settings.dispose();
-    workspaceStore.dispose();
-    // editorController 归调用方保留，便于跨 fixture 断言；由 addTearDown 释放。
+  Future<void> unmount(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(workspaceStore.settle);
   }
 }
 
@@ -800,8 +764,6 @@ Future<_Fixture> _mount(
   WidgetTester tester,
   Directory root, {
   bool withProjects = false,
-  HarnessHub? harnessHub,
-  RetainedEditorController? editorController,
 }) async {
   tester.view.physicalSize = const Size(700, 900);
   tester.view.devicePixelRatio = 1;
@@ -828,12 +790,14 @@ Future<_Fixture> _mount(
   final registry = File(p.join(directory.path, 'projects.json'))
     ..writeAsStringSync(jsonEncode({'version': 1, 'projects': projects}));
   final store = ProjectStore(storageFile: registry);
-  final auth = AuthStore(storageFile: File(p.join(directory.path, 'auth.json')));
+  final auth = AuthStore(
+    storageFile: File(p.join(directory.path, 'auth.json')),
+  );
   final settings = SettingsStore();
   final workspaceStore = WorkspaceStore(
     root: Directory(p.join(directory.path, 'workspaces')),
   );
-  final controller = editorController ?? RetainedEditorController();
+  final controller = RetainedEditorController();
   addTearDown(() async {
     await tester.pumpWidget(const SizedBox.shrink());
     store.dispose();
@@ -848,31 +812,41 @@ Future<_Fixture> _mount(
   });
 
   await tester.pumpWidget(
-    MaterialApp(
-      theme: AppTheme.light,
-      locale: const Locale('zh', 'CN'),
-      supportedLocales: const [Locale('zh', 'CN'), Locale('en')],
-      localizationsDelegates: const [
-        StudioLocalizations.delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
-      home: RetainedEditorScope(
-        controller: controller,
-        child: HomeTab(
-          store: store,
-          auth: auth,
-          settings: settings,
-          harnessHub: harnessHub,
-          tabOrderStore: HomeTabOrderStore(backend: LocalMemoryBackend()),
-        ),
-      ),
-    ),
+    _buildHome(store, auth, settings, workspaceStore, controller, null),
   );
   await _settle(tester);
   return _Fixture(directory, store, auth, settings, workspaceStore, controller);
 }
+
+Widget _buildHome(
+  ProjectStore store,
+  AuthStore auth,
+  SettingsStore settings,
+  WorkspaceStore workspaceStore,
+  RetainedEditorController controller,
+  HarnessHub? harnessHub,
+) => MaterialApp(
+  theme: AppTheme.light,
+  locale: const Locale('zh', 'CN'),
+  supportedLocales: const [Locale('zh', 'CN'), Locale('en')],
+  localizationsDelegates: const [
+    StudioLocalizations.delegate,
+    GlobalMaterialLocalizations.delegate,
+    GlobalWidgetsLocalizations.delegate,
+    GlobalCupertinoLocalizations.delegate,
+  ],
+  home: RetainedEditorScope(
+    controller: controller,
+    child: HomeTab(
+      store: store,
+      auth: auth,
+      settings: settings,
+      harnessHub: harnessHub,
+      workspaceStore: workspaceStore,
+      tabOrderStore: HomeTabOrderStore(backend: LocalMemoryBackend()),
+    ),
+  ),
+);
 
 class _TemporaryPaths extends PathProviderPlatform {
   _TemporaryPaths(this.root);

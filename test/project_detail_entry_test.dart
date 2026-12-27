@@ -5,6 +5,7 @@
 // row mirrors the caller menu's share/export/remove availability. Do not run
 // locally.
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfli_studio_core/i18n/studio_localizations.dart';
 import 'package:qfli_studio_core/models/project.dart';
@@ -23,7 +24,12 @@ void main() {
 
   MaterialApp wrap(Widget home) => MaterialApp(
     locale: const Locale('zh', 'CN'),
-    localizationsDelegates: StudioLocalizations.localizationsDelegates,
+    localizationsDelegates: const [
+      StudioLocalizations.delegate,
+      GlobalMaterialLocalizations.delegate,
+      GlobalWidgetsLocalizations.delegate,
+      GlobalCupertinoLocalizations.delegate,
+    ],
     supportedLocales: StudioLocalizations.supportedLocales,
     home: home,
   );
@@ -57,7 +63,10 @@ void main() {
             ),
           ),
         )
-        .then((_) => () => opens);
+        .then(
+          (_) =>
+              () => opens,
+        );
   }
 
   /// The overflow button opens the detail sheet directly (no intermediate
@@ -85,9 +94,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('favourite entry shows when a callback is wired', (
-    tester,
-  ) async {
+  testWidgets('favourite entry shows when a callback is wired', (tester) async {
     await mountRow(tester, local(), favourite: true);
     await tester.pump();
 
@@ -97,24 +104,28 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the overflow button opens the sheet and the sheet 打开 opens the project', (
-    tester,
-  ) async {
-    final opens = await mountRow(tester, local());
-    await tester.pump();
+  testWidgets(
+    'the overflow button opens the sheet and the sheet 打开 opens the project',
+    (tester) async {
+      final opens = await mountRow(tester, local());
+      await tester.pump();
 
-    await openSheet(tester);
+      await openSheet(tester);
 
-    // The sheet is up: its 进项目 button carries the stable key.
-    expect(find.byKey(const ValueKey('project-detail-enter')), findsOneWidget);
+      // The sheet is up: its 进项目 button carries the stable key.
+      expect(
+        find.byKey(const ValueKey('project-detail-enter')),
+        findsOneWidget,
+      );
 
-    // 进项目 pops `open`, which the row routes to onOpen.
-    await tester.tap(find.byKey(const ValueKey('project-detail-enter')));
-    await tester.pumpAndSettle();
+      // 进项目 pops `open`, which the row routes to onOpen.
+      await tester.tap(find.byKey(const ValueKey('project-detail-enter')));
+      await tester.pumpAndSettle();
 
-    expect(opens(), 1);
-    expect(tester.takeException(), isNull);
-  });
+      expect(opens(), 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('a plain tap still opens the project, not the sheet', (
     tester,

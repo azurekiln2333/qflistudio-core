@@ -164,22 +164,25 @@ void main() {
 
   testWidgets('WorkspaceCard keeps the single corner radius', (tester) async {
     // Regression: the card must keep QfliTokens.radius (8) and no gradient or
-    // second radius. Drive a plain card to confirm the decoration shape.
+    // second radius. The card subtree holds more than one Material (the row's
+    // own plus the menu button's), so match the one that carries a borderRadius
+    // instead of asking the descendant finder for a single Material.
     await tester.runAsync(() async {
       await fixture.seed('Workbench');
     });
     await fixture.mount(tester);
     await pumpUntil(tester, () => find.text('Workbench').evaluate().isNotEmpty);
-    final material = tester.widget<Material>(
+    final materials = tester.widgetList<Material>(
       find.descendant(
         of: find.byType(WorkspaceCard).first,
-        matching: find.byType(Material),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Material && widget.borderRadius != null,
+        ),
       ),
     );
-    final radius = material.borderRadius;
-    expect(radius, isNotNull);
+    expect(materials, isNotEmpty);
     // All corners use the same single radius (8). No stadium/circle shape.
-    expect(radius, BorderRadius.circular(8));
+    expect(materials.first.borderRadius, BorderRadius.circular(8));
   });
 }
 
@@ -212,7 +215,9 @@ class _Fixture {
   }
 
   Future<SavedWorkspace> seed(String name) async {
-    final dart = store.projects.singleWhere((project) => project.name == 'dart');
+    final dart = store.projects.singleWhere(
+      (project) => project.name == 'dart',
+    );
     final cpp = store.projects.singleWhere((project) => project.name == 'cpp');
     final result = await workspaceStore.save(
       name: name,
