@@ -1,0 +1,169 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:qfli_studio_core/i18n/studio_localizations.dart';
+import 'package:qfli_studio_core/layout/app_form_factor.dart';
+import 'package:qfli_studio_core/models/project.dart';
+import 'package:qfli_studio_core/shell/command_bar.dart';
+import 'package:qfli_studio_core/shell/command_field.dart';
+import 'package:qfli_studio_core/shell/workbench_theme.dart';
+
+Widget _host(Widget child, {Size size = const Size(1200, 800)}) => MaterialApp(
+  localizationsDelegates: const [
+    StudioLocalizations.delegate,
+    GlobalMaterialLocalizations.delegate,
+    GlobalWidgetsLocalizations.delegate,
+    GlobalCupertinoLocalizations.delegate,
+  ],
+  supportedLocales: StudioLocalizations.supportedLocales,
+  theme: WorkbenchTheme.from(
+    ThemeData(useMaterial3: true),
+    formFactor: AppFormFactor.desktop,
+  ),
+  home: Scaffold(
+    body: MediaQuery(
+      data: MediaQueryData(size: size),
+      child: SizedBox(width: size.width, height: size.height, child: child),
+    ),
+  ),
+);
+
+void main() {
+  group('CommandField', () {
+    List<Project> projects() => [
+      Project.create(name: 'alpha-app', path: '/work/alpha-app'),
+      Project.create(name: 'beta-site', path: '/work/beta-site'),
+    ];
+
+    List<CommandBarAction> actions(Map<String, int> runs) => [
+      CommandBarAction(
+        id: 'create',
+        icon: Icons.add,
+        label: 'New project',
+        onRun: () => runs['create'] = (runs['create'] ?? 0) + 1,
+      ),
+      CommandBarAction(
+        id: 'settings',
+        icon: Icons.settings_outlined,
+        label: 'Settings',
+        onRun: () => runs['settings'] = (runs['settings'] ?? 0) + 1,
+      ),
+    ];
+
+    testWidgets('is always visible with the placeholder', (tester) async {
+      await tester.pumpWidget(_host(const CommandField()));
+      await tester.pumpAndSettle();
+      expect(find.byKey(CommandField.fieldKey), findsOneWidget);
+      expect(
+        find.text('Find a project, or say something to do'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('no overlay until focused', (tester) async {
+      final runs = <String, int>{};
+      await tester.pumpWidget(_host(CommandField(actions: actions(runs))));
+      await tester.pumpAndSettle();
+      expect(find.byKey(CommandField.overlayKey), findsNothing);
+    });
+
+    testWidgets('focusing lists the actions', (tester) async {
+      final runs = <String, int>{};
+      await tester.pumpWidget(_host(CommandField(actions: actions(runs))));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(CommandField.fieldKey));
+      await tester.pump();
+      expect(find.byKey(CommandField.overlayKey), findsOneWidget);
+      expect(find.text('New project'), findsOneWidget);
+      expect(find.text('Settings'), findsOneWidget);
+    });
+
+    testWidgets('typing matches projects before actions', (tester) async {
+      final runs = <String, int>{};
+      Project? opened;
+      await tester.pumpWidget(
+        _host(
+          CommandField(
+            projects: projects(),
+            onOpenProject: (project) => opened = project,
+            actions: actions(runs),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(CommandField.fieldKey), 'beta');
+      await tester.pump();
+      expect(find.text('beta-site'), findsOneWidget);
+      expect(find.text('alpha-app'), findsNothing);
+      // Enter opens the highlighted project.
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      expect(opened?.name, 'beta-site');
+      // After running an entry the field clears and the overlay closes.
+      expect(find.byKey(CommandField.overlayKey), findsNothing);
+    });
+
+    testWidgets('enter on an action runs it and dismisses', (tester) async {
+      final runs = <String, int>{};
+      await tester.pumpWidget(_host(CommandField(actions: actions(runs))));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(CommandField.fieldKey));
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      expect(runs['settings'], 1);
+      expect(find.byKey(CommandField.overlayKey), findsNothing);
+    });
+
+    testWidgets('escape clears the text and unfocuses', (tester) async {
+      final runs = <String, int>{};
+      await tester.pumpWidget(_host(CommandField(actions: actions(runs))));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(CommandField.fieldKey), 'alpha');
+      await tester.pump();
+      expect(find.byKey(CommandField.overlayKey), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(find.byKey(CommandField.overlayKey), findsNothing);
+      final field = tester.widget<TextField>(find.byKey(CommandField.fieldKey));
+      expect(field.controller?.text, isEmpty);
+      expect(field.focusNode?.hasFocus, isFalse);
+    });
+
+    testWidgets('with no match enter falls back to onSubmit', (tester) async {
+      String? submitted;
+      await tester.pumpWidget(
+        _host(
+          CommandField(
+            projects: projects(),
+            onOpenProject: (_) {},
+            onSubmit: (value) => submitted = value,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(CommandField.fieldKey), 'zzz-nomatch');
+      await tester.pump();
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      expect(submitted, 'zzz-nomatch');
+    });
+
+    testWidgets('uses the 8 radius and no gradient', (tester) async {
+      final runs = <String, int>{};
+      await tester.pumpWidget(_host(CommandField(actions: actions(runs))));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(CommandField.fieldKey));
+      await tester.pump();
+      final overlay = tester.widget<Container>(
+        find.byKey(CommandField.overlayKey),
+      );
+      final decoration = overlay.decoration as BoxDecoration;
+      expect(decoration.gradient, isNull);
+      expect(decoration.borderRadius, BorderRadius.circular(8));
+    });
+  });
+}

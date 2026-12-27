@@ -1,3 +1,5 @@
+import 'dart:ui' show FontFeature;
+
 import 'package:flutter/material.dart';
 
 import '../harness/harness_host.dart';
@@ -308,6 +310,118 @@ class _Card extends StatelessWidget {
           const SizedBox(height: 8),
           child,
         ],
+      ),
+    );
+  }
+}
+
+/// 1100–1280 宽度下的右栏：收成右上角一个按钮，点开是浮层。
+///
+/// 按钮显示在跑的会话数（真实数据，来自 [HarnessHub]；没有在跑的会话就只
+/// 显示图标）。点开浮层就是 [SideStack] 的完整内容，宽 292，从右上角浮出。
+/// 接线方把它放在右上角的槽位（Positioned 顶层），窗口 >=1280 时换回常驻
+/// 的 [SideStack]。
+class SideStackOverlay extends StatefulWidget {
+  const SideStackOverlay({super.key, required this.hub});
+
+  /// 会话数据来源。null 时按钮只显示图标，浮层只留一张空进度卡。
+  final HarnessHub? hub;
+
+  static const ValueKey<String> buttonKey = ValueKey<String>(
+    'side-stack-overlay-button',
+  );
+  static const ValueKey<String> panelKey = ValueKey<String>(
+    'side-stack-overlay-panel',
+  );
+
+  @override
+  State<SideStackOverlay> createState() => _SideStackOverlayState();
+}
+
+class _SideStackOverlayState extends State<SideStackOverlay> {
+  bool _open = false;
+
+  void _toggle() => setState(() => _open = !_open);
+  void _close() {
+    if (_open) setState(() => _open = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final l = StudioLocalizations.of(context);
+    final hub = widget.hub;
+    return Stack(
+      children: [
+        // 按钮固定在右上角。
+        Positioned(
+          top: 4,
+          right: 8,
+          child: hub == null
+              ? _button(l, running: 0)
+              : ListenableBuilder(
+                  listenable: hub,
+                  builder: (context, _) => _button(
+                    l,
+                    running: hub.allSessions
+                        .where(
+                          (session) =>
+                              session.status == HarnessSessionStatus.working,
+                        )
+                        .length,
+                  ),
+                ),
+        ),
+        if (_open) ...[
+          // 点外面收起。
+          Positioned.fill(
+            child: GestureDetector(
+              onTap: _close,
+              child: ColoredBox(color: scheme.scrim.withValues(alpha: 0.12)),
+            ),
+          ),
+          Positioned(
+            key: SideStackOverlay.panelKey,
+            top: 40,
+            right: 0,
+            bottom: 0,
+            width: SideStack.width,
+            child: SideStack(visible: true, onToggle: _close, hub: widget.hub),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _button(StudioLocalizations l, {required int running}) {
+    return Tooltip(
+      message: l.isEnglish ? 'Side panel' : '右栏',
+      child: Material(
+        color: Theme.of(context).colorScheme.surfaceContainer,
+        borderRadius: QfliTokens.radiusAll,
+        child: InkWell(
+          key: SideStackOverlay.buttonKey,
+          borderRadius: QfliTokens.radiusAll,
+          onTap: _toggle,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.view_sidebar_outlined, size: 18),
+                if (running > 0) ...[
+                  const SizedBox(width: 4),
+                  Text(
+                    '$running',
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
