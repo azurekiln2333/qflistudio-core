@@ -101,13 +101,14 @@ Future<void> _open(WidgetTester tester, String title) async {
 void main() {
   late StudioProfile? previousProfile;
 
-  setUp(() {
+  setUp(() async {
     previousProfile = StudioProfile.current;
     StudioProfile.current = null;
     // The shared store keeps recents across tests; opening the nine shared
     // tools in one test would push the terminal card off the small viewport
-    // in the large-text test. Reset the shared instance to a clean slate.
-    ToolStateStore.instance.clearRecent();
+    // in the large-text test. Reset the shared instance to a clean slate and
+    // wait for the write so a rebuilt page cannot load the stale recents.
+    await ToolStateStore.instance.clearRecent();
   });
 
   tearDown(() {

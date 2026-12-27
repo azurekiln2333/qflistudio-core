@@ -8,6 +8,7 @@ import 'package:qfli_studio_core/pages/quick_tools_page.dart';
 import 'package:qfli_studio_core/services/studio_profile.dart';
 import 'package:qfli_studio_core/services/tutorial_service.dart';
 import 'package:qfli_studio_core/store/project_store.dart';
+import 'package:qfli_studio_core/tools/tool_state_store.dart';
 
 /// 工具页的页面列表。
 ///
@@ -27,7 +28,7 @@ void main() {
 
   late StudioProfile? previousProfile;
 
-  setUp(() {
+  setUp(() async {
     previousProfile = StudioProfile.current;
     StudioProfile.current = const StudioProfile(
       id: 'c',
@@ -36,6 +37,9 @@ void main() {
       isOffline: true,
     );
     TutorialService.clearCache();
+    // 点终端或「功能」卡都会写「最近使用」，而工具页构建时会从共享实例重新
+    // 加载。等清空的写入落盘，避免前一个测试的最近记录让终端卡多显示一次。
+    await ToolStateStore.instance.clearRecent();
   });
 
   tearDown(() {
