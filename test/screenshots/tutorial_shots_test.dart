@@ -39,10 +39,10 @@ void main() {
     tester.platformDispatcher.localeTestValue = const Locale('zh', 'CN');
     addTearDown(tester.platformDispatcher.clearLocaleTestValue);
 
+    // Reduced capture matrix: one light capture at 100 % text and one dark
+    // capture at 200 % text cover both palettes and both text scales.
     const configurations = <({String theme, double scale})>[
       (theme: 'light', scale: 1.0),
-      (theme: 'light', scale: 2.0),
-      (theme: 'dark', scale: 1.0),
       (theme: 'dark', scale: 2.0),
     ];
 

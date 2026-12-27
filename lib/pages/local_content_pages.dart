@@ -94,7 +94,10 @@ class _LocalTutorialsTabState extends State<LocalTutorialsTab> {
           ? null
           : AppBar(
               centerTitle: false,
-              title: Text(l10n.tutorial, style: _contentAppBarTitleStyle(context)),
+              title: Text(
+                l10n.tutorial,
+                style: _contentAppBarTitleStyle(context),
+              ),
             ),
       body: _largeScreenPageBody(context, l10n.tutorial, content),
     );
@@ -490,7 +493,10 @@ class _ExampleCodeTabState extends State<ExampleCodeTab> {
           ? null
           : AppBar(
               centerTitle: false,
-              title: Text(l10n.examples, style: _contentAppBarTitleStyle(context)),
+              title: Text(
+                l10n.examples,
+                style: _contentAppBarTitleStyle(context),
+              ),
             ),
       body: _largeScreenPageBody(context, l10n.examples, content),
     );

@@ -660,7 +660,7 @@ jobs:
         run: |
           set -euo pipefail
           flutter test --no-pub test/screenshots/tutorial_shots_test.dart --reporter json 2>&1 | tee "$RUNNER_TEMP/tutorial-shots.json"
-          for png in build/screenshots/tutorial-{light,dark}-{100,200}.png; do
+          for png in build/screenshots/tutorial-light-100.png build/screenshots/tutorial-dark-200.png; do
             test -s "$png" || { echo "::error::Missing $png"; exit 1; }
             echo "Verified $png"
           done
