@@ -15,6 +15,7 @@ export 'protocol_types.dart'
         ProtocolTransport,
         ProtocolTransportFactory,
         ProtocolTransportRequestIds,
+        ProtocolTurnRequestTransport,
         ProtocolFrameTooLargeException,
         ProtocolProcessExitException,
         ProtocolRpcException,
@@ -121,7 +122,10 @@ class SupervisedProtocolTransportFactory implements ProtocolTransportFactory {
 /// Bounded source-ordered JSONL over one app-owned child. Raw records remain
 /// inside this transport/adapter boundary and are never logged or persisted.
 class ProtocolJsonLineTransport
-    implements ProtocolTransport, ProtocolTransportRequestIds {
+    implements
+        ProtocolTransport,
+        ProtocolTransportRequestIds,
+        ProtocolTurnRequestTransport {
   ProtocolJsonLineTransport._(
     this._process, {
     required this.maxFrameBytes,
@@ -234,7 +238,21 @@ class ProtocolJsonLineTransport
   }
 
   @override
-  Future<Object?> request(String method, {Object? params}) {
+  Future<Object?> request(String method, {Object? params}) =>
+      _request(method, params: params, timeout: requestTimeout);
+
+  /// No local deadline: a turn settles only on its matching response/error,
+  /// transport close or owned-child exit. Cancellation is a separate frame and
+  /// never fabricates a successful turn result.
+  @override
+  Future<Object?> requestTurn(String method, {Object? params}) =>
+      _request(method, params: params, timeout: null);
+
+  Future<Object?> _request(
+    String method, {
+    Object? params,
+    required Duration? timeout,
+  }) {
     _ensureOpen();
     if (_pending.length >= maxPendingRequests) {
       return Future<Object?>.error(
@@ -245,14 +263,16 @@ class ProtocolJsonLineTransport
     final key = wireId.correlationKey;
     final pending = _PendingRpc();
     _pending[key] = pending;
-    pending.timer = Timer(requestTimeout, () {
-      if (identical(_pending[key], pending)) {
-        _pending.remove(key);
-        pending.completeError(
-          TimeoutException('Protocol request timed out.', requestTimeout),
-        );
-      }
-    });
+    if (timeout != null) {
+      pending.timer = Timer(timeout, () {
+        if (identical(_pending[key], pending)) {
+          _pending.remove(key);
+          pending.completeError(
+            TimeoutException('Protocol request timed out.', timeout),
+          );
+        }
+      });
+    }
     unawaited(
       send(<String, Object?>{
         'jsonrpc': '2.0',

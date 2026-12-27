@@ -1197,6 +1197,99 @@ void main() {
     );
 
     test(
+      'consumed approvals and questions retire once even when response writes fail',
+      () async {
+        for (final kind in <String>['command', 'file', 'question']) {
+          for (final id in <Object>[1, '1']) {
+            for (final failWrite in <bool>[false, true]) {
+              final harness = _CodexHarness();
+              addTearDown(harness.adapter.dispose);
+              final ref = (await harness.adapter.listSessions(
+                cwd: '/work',
+              )).sessions.single;
+              final session = await harness.adapter.resumeSession(ref);
+              final transport = harness.transportFor(1);
+              final events = <ProtocolEvent>[];
+              final subscription = session.events.listen(events.add);
+              final frame = kind == 'question'
+                  ? _question(id: id)
+                  : _approval(id: id, itemId: 'command');
+              if (kind == 'file') {
+                frame['method'] = 'item/fileChange/requestApproval';
+              }
+              transport.emit(frame);
+              await pumpEventQueue();
+              final request = events.single;
+              final decision = ProtocolPermissionDecision(
+                requestId: request.transcriptEvent!.requestId!,
+                decision: kind == 'question' ? 'Keep' : 'accept',
+              );
+              await session.respond(
+                ProtocolPermissionDecision(
+                  requestId: decision.requestId,
+                  decision: 'not-advertised',
+                ),
+              );
+              expect(events, hasLength(1));
+              transport.beforeSend = (_) {
+                // Every observer sees the exact control retired before I/O,
+                // even if that write then throws or remains in flight.
+                expect(events, hasLength(2));
+                final resolved = events.last;
+                expect(
+                  resolved.conversationEvent.id,
+                  request.conversationEvent.id,
+                );
+                expect(
+                  resolved.conversationEvent.at,
+                  request.conversationEvent.at,
+                );
+                expect(
+                  resolved.conversationEvent.text,
+                  request.conversationEvent.text,
+                );
+                expect(
+                  resolved.conversationEvent.status,
+                  AgentEventStatus.completed,
+                );
+                expect(resolved.transcriptEvent!.requestId, isNull);
+                expect(resolved.transcriptEvent!.options, isEmpty);
+                expect(resolved.permissionRequest, isNull);
+                expect(resolved.questionRequest, isNull);
+                expect(resolved.hasMatchingTranscriptProjection, isTrue);
+              };
+              if (failWrite) transport.sendError = StateError('write failed');
+              final responding = session.respond(decision);
+              if (failWrite) {
+                await expectLater(responding, throwsStateError);
+              } else {
+                await responding;
+              }
+              expect(events, hasLength(2));
+              transport.emit(<String, Object?>{
+                'method': 'serverRequest/resolved',
+                'params': <String, Object?>{
+                  'threadId': 'thread-1',
+                  'requestId': id,
+                },
+              });
+              await session.respond(decision);
+              await pumpEventQueue();
+              expect(events, hasLength(2));
+              final responses = transport.sent
+                  .where((value) => value.containsKey('result'))
+                  .toList(growable: false);
+              expect(responses, hasLength(1));
+              expect(responses.single['id'], id);
+              expect(responses.single['id'].runtimeType, id.runtimeType);
+              await subscription.cancel();
+            }
+          }
+        }
+      },
+    );
+
+    test(
       'rejects cross-session requests and one-time approval escalation',
       () async {
         final harness = _CodexHarness();
@@ -1363,11 +1456,29 @@ void main() {
         transport.emit(_approval(id: 1, itemId: 'number'));
         transport.emit(_approval(id: '1', itemId: 'string'));
         await pumpEventQueue();
+        // On the next frame the UI must retire only the numeric request.
+        final requests = List<ProtocolEvent>.of(events);
+        transport.emit(<String, Object?>{
+          'method': 'serverRequest/resolved',
+          'params': <String, Object?>{'threadId': 'other', 'requestId': 1},
+        });
+        expect(events, hasLength(2));
         transport.emit(<String, Object?>{
           'method': 'serverRequest/resolved',
           'params': <String, Object?>{'threadId': 'thread-1', 'requestId': 1},
         });
-        for (final event in events) {
+        await pumpEventQueue();
+        final resolved = events.last;
+        expect(events, hasLength(3));
+        expect(
+          resolved.conversationEvent.id,
+          requests.first.conversationEvent.id,
+        );
+        expect(resolved.conversationEvent.status, AgentEventStatus.completed);
+        expect(resolved.transcriptEvent!.requestId, isNull);
+        expect(resolved.transcriptEvent!.options, isEmpty);
+        expect(resolved.hasMatchingTranscriptProjection, isTrue);
+        for (final event in requests) {
           await session.respond(
             ProtocolPermissionDecision(
               requestId: event.permissionRequest!.requestId,
@@ -1380,6 +1491,159 @@ void main() {
         );
         expect(replies, hasLength(1));
         expect(replies.single['id'], '1');
+        await subscription.cancel();
+      },
+    );
+
+    test(
+      'retires string file approvals without consuming numeric command requests',
+      () async {
+        final harness = _CodexHarness();
+        addTearDown(harness.adapter.dispose);
+        final ref = (await harness.adapter.listSessions(
+          cwd: '/work',
+        )).sessions.single;
+        final session = await harness.adapter.resumeSession(ref);
+        final transport = harness.transportFor(1);
+        final events = <ProtocolEvent>[];
+        final subscription = session.events.listen(events.add);
+        transport.emit(_approval(id: 1, itemId: 'number'));
+        final file = _approval(id: '1', itemId: 'file')
+          ..['method'] = 'item/fileChange/requestApproval';
+        transport.emit(file);
+        await pumpEventQueue();
+        final numberRequest = events.first.permissionRequest!;
+        final fileEvent = events.last;
+        transport.emit(<String, Object?>{
+          'method': 'serverRequest/resolved',
+          'params': <String, Object?>{'threadId': 'thread-1', 'requestId': '1'},
+        });
+        await pumpEventQueue();
+        expect(
+          events.last.conversationEvent.id,
+          fileEvent.conversationEvent.id,
+        );
+        expect(
+          events.last.conversationEvent.status,
+          AgentEventStatus.completed,
+        );
+        expect(events.last.conversationEvent.toolName, 'fileChange');
+        expect(events.last.transcriptEvent!.requestId, isNull);
+        final count = events.length;
+        transport.emit(<String, Object?>{
+          'method': 'serverRequest/resolved',
+          'params': <String, Object?>{'threadId': 'thread-1', 'requestId': '1'},
+        });
+        await pumpEventQueue();
+        expect(events, hasLength(count));
+        await session.respond(
+          ProtocolPermissionDecision(
+            requestId: fileEvent.permissionRequest!.requestId,
+            decision: 'accept',
+          ),
+        );
+        expect(
+          transport.sent.where((frame) => frame.containsKey('result')),
+          isEmpty,
+        );
+        await session.respond(
+          ProtocolPermissionDecision(
+            requestId: numberRequest.requestId,
+            decision: 'decline',
+          ),
+        );
+        final reply = transport.sent.singleWhere(
+          (frame) => frame.containsKey('result'),
+        );
+        expect(reply['id'], 1);
+        expect(reply['result'], <String, Object?>{'decision': 'decline'});
+        await subscription.cancel();
+      },
+    );
+
+    test(
+      'turn completion retires pending controls on their original event rows',
+      () async {
+        final harness = _CodexHarness();
+        addTearDown(harness.adapter.dispose);
+        final ref = (await harness.adapter.listSessions(
+          cwd: '/work',
+        )).sessions.single;
+        final session = await harness.adapter.resumeSession(ref);
+        final transport = harness.transportFor(1);
+        final events = <ProtocolEvent>[];
+        final subscription = session.events.listen(events.add);
+        transport.emit(_approval(id: 1, itemId: 'pending'));
+        await pumpEventQueue();
+        final request = events.single;
+        transport.emit(<String, Object?>{
+          'method': 'turn/completed',
+          'params': <String, Object?>{
+            'threadId': 'thread-1',
+            'turn': <String, Object?>{'id': 'turn-1', 'status': 'interrupted'},
+          },
+        });
+        await pumpEventQueue();
+        expect(events, hasLength(3));
+        expect(events[1].conversationEvent.id, request.conversationEvent.id);
+        expect(events[1].conversationEvent.status, AgentEventStatus.completed);
+        expect(events[1].transcriptEvent!.requestId, isNull);
+        expect(
+          events.last.conversationEvent.status,
+          AgentEventStatus.cancelled,
+        );
+        await session.respond(
+          ProtocolPermissionDecision(
+            requestId: request.permissionRequest!.requestId,
+            decision: 'accept',
+          ),
+        );
+        expect(
+          transport.sent.where((frame) => frame.containsKey('result')),
+          isEmpty,
+        );
+        await subscription.cancel();
+      },
+    );
+
+    test(
+      'publishes acknowledged turn activity and interrupts that exact thread and turn',
+      () async {
+        final harness = _CodexHarness();
+        addTearDown(harness.adapter.dispose);
+        final ref = (await harness.adapter.listSessions(
+          cwd: '/work',
+        )).sessions.single;
+        final session = await harness.adapter.resumeSession(ref);
+        final transport = harness.transportFor(1);
+        final events = <ProtocolEvent>[];
+        final subscription = session.events.listen(events.add);
+        await session.sendPrompt('continue this thread');
+        final started = events.single.conversationEvent;
+        expect(started.kind, AgentEventKind.system);
+        expect(started.status, AgentEventStatus.running);
+        expect(started.turnId, 'turn-running');
+        await session.interrupt();
+        expect(transport.calls.last.method, 'turn/interrupt');
+        expect(transport.calls.last.params, <String, Object?>{
+          'threadId': 'thread-1',
+          'turnId': 'turn-running',
+        });
+        transport.emit(<String, Object?>{
+          'method': 'turn/completed',
+          'params': <String, Object?>{
+            'threadId': 'thread-1',
+            'turn': <String, Object?>{
+              'id': 'turn-running',
+              'status': 'interrupted',
+            },
+          },
+        });
+        expect(events.last.conversationEvent.id, started.id);
+        expect(
+          events.last.conversationEvent.status,
+          AgentEventStatus.cancelled,
+        );
         await subscription.cancel();
       },
     );
@@ -1790,6 +2054,8 @@ class _FakeTransport implements ProtocolTransport {
   bool closed = false;
   int closeCalls = 0;
   Object? closeError;
+  Object? sendError;
+  void Function(Object jsonValue)? beforeSend;
   FutureOr<Object?> Function(String method, Object? params)? handleRequest;
   void Function(String method, Object? params)? beforeRequest;
 
@@ -1805,6 +2071,9 @@ class _FakeTransport implements ProtocolTransport {
   @override
   Future<void> send(Object jsonValue) async {
     sent.add(Map<String, Object?>.from(jsonValue as Map));
+    beforeSend?.call(jsonValue);
+    final error = sendError;
+    if (error != null) throw error;
   }
 
   @override

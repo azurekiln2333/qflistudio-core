@@ -187,6 +187,11 @@ class _ProtocolEntry {
       resumable: adapter.capabilities.supports(
         ProtocolCapability.resumeSession,
       ),
+      // ACP resume never replays history, so a list row cannot promise a
+      // transcript before the peer negotiation of an actual launch is known.
+      history: adapter is AcpProtocolAdapter
+          ? _ProtocolHistoryScope.unknown
+          : _ProtocolHistoryScope.available,
     ),
     updatedAt: reference.updatedAt,
     sourceRef: reference.sourceRef ?? reference.sessionId,
@@ -211,11 +216,18 @@ class _ProtocolSelection {
   final String? version;
 }
 
+/// History scope of one negotiated launch, decided before the first replay.
+///
+/// [unknown] is a list row: ACP resume replays nothing, so the transcript
+/// capability is promised only by a bound view whose peer advertised replay.
+enum _ProtocolHistoryScope { available, unavailable, unknown }
+
 Set<HarnessCapability> _protocolHarnessCapabilities(
   ProtocolCapabilities capabilities, {
   bool resumable = true,
+  _ProtocolHistoryScope history = _ProtocolHistoryScope.available,
 }) => <HarnessCapability>{
-  HarnessCapability.transcript,
+  if (history == _ProtocolHistoryScope.available) HarnessCapability.transcript,
   if (resumable && capabilities.supports(ProtocolCapability.sendPrompt))
     HarnessCapability.prompt,
   if (resumable && capabilities.supports(ProtocolCapability.interrupt))
@@ -1391,6 +1403,16 @@ class LocalHarnessHost implements HarnessHost, HarnessSessionViewHost {
       rethrow;
     }
     final capabilities = lease.capabilities;
+    // ACP resume binds the exact session without replaying history. Probe the
+    // bound peer's history method before promising transcript access; only its
+    // explicit UnsupportedError means live-only. Other failures stay errors.
+    final _ProtocolHistoryScope historyScope;
+    try {
+      historyScope = await _negotiatedHistoryScope(entry, lease);
+    } on Object {
+      await lease.release();
+      rethrow;
+    }
     final info = HarnessSessionInfo(
       id: entry.info.id,
       hostId: hostId,
@@ -1398,7 +1420,10 @@ class LocalHarnessHost implements HarnessHost, HarnessSessionViewHost {
       title: reference.title,
       cwd: reference.cwd,
       status: HarnessSessionStatus.idle,
-      capabilities: _protocolHarnessCapabilities(capabilities),
+      capabilities: _protocolHarnessCapabilities(
+        capabilities,
+        history: historyScope,
+      ),
       updatedAt: reference.updatedAt,
       sourceRef: reference.sourceRef ?? reference.sessionId,
       source: entry.info.source,
@@ -1407,7 +1432,9 @@ class LocalHarnessHost implements HarnessHost, HarnessSessionViewHost {
       session: lease,
       reference: reference,
       info: info,
-      allowHistoryUnavailable: reference.providerId == 'claude',
+      allowHistoryUnavailable:
+          reference.providerId == 'claude' ||
+          historyScope == _ProtocolHistoryScope.unavailable,
       onRelease: (released) async {
         _viewHandles.remove(released);
         if (identical(_protocolHandles[info.id], released)) {
@@ -1427,6 +1454,22 @@ class LocalHarnessHost implements HarnessHost, HarnessSessionViewHost {
       _viewHandles.add(handle);
     }
     return handle;
+  }
+
+  /// Whether this bound session can provide replayed history.
+  Future<_ProtocolHistoryScope> _negotiatedHistoryScope(
+    _ProtocolEntry entry,
+    ProtocolSession session,
+  ) async {
+    if (entry.adapter is! AcpProtocolAdapter) {
+      return _ProtocolHistoryScope.available;
+    }
+    try {
+      await session.readRecentHistory(limit: 1);
+      return _ProtocolHistoryScope.available;
+    } on UnsupportedError {
+      return _ProtocolHistoryScope.unavailable;
+    }
   }
 
   void _ensureCurrentProtocolEntry(_ProtocolEntry entry) {

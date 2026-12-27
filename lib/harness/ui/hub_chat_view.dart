@@ -361,7 +361,14 @@ class _HubChatViewState extends State<HubChatView> {
 
   Future<void> _reply(TranscriptEvent event, String choice) async {
     final requestId = event.requestId;
-    if (requestId == null || _answered.contains(requestId)) return;
+    final current = _events[event.id];
+    if (requestId == null ||
+        current == null ||
+        current.requestId != requestId ||
+        !current.options.contains(choice) ||
+        _answered.contains(requestId)) {
+      return;
+    }
     final binding = _binding;
     final handle = widget.handle;
     setState(() => _answered.add(requestId));
@@ -449,18 +456,26 @@ class _HubChatViewState extends State<HubChatView> {
                   },
                 ),
         ),
-        HubComposer(
-          state: _composer,
-          onSend: _send,
-          sending: _sending,
-          onStop: widget.onStop,
-          enabled: widget.handle.info.capabilities.contains(
-            HarnessCapability.prompt,
+        ValueListenableBuilder<HarnessSessionStatus>(
+          valueListenable: widget.handle.status,
+          builder: (context, status, _) => HubComposer(
+            state: _composer,
+            onSend: _send,
+            sending: _sending,
+            running:
+                status == HarnessSessionStatus.working ||
+                status == HarnessSessionStatus.blocked,
+            onStop: widget.onStop,
+            enabled: widget.handle.info.capabilities.contains(
+              HarnessCapability.prompt,
+            ),
+            hintText:
+                widget.handle.info.capabilities.contains(
+                  HarnessCapability.prompt,
+                )
+                ? '给这个会话发一条消息…'
+                : '此会话只读',
           ),
-          hintText:
-              widget.handle.info.capabilities.contains(HarnessCapability.prompt)
-              ? '给这个会话发一条消息…'
-              : '此会话只读',
         ),
       ],
     );
@@ -565,6 +580,7 @@ class HubComposer extends StatefulWidget {
     required this.onSend,
     this.onStop,
     this.sending = false,
+    this.running = false,
     this.enabled = true,
     this.hintText = '给这个会话发一条消息…',
   });
@@ -573,6 +589,7 @@ class HubComposer extends StatefulWidget {
   final Future<bool> Function(String text, List<String> attachments) onSend;
   final VoidCallback? onStop;
   final bool sending;
+  final bool running;
   final bool enabled;
   final String hintText;
 
@@ -632,6 +649,7 @@ class _HubComposerState extends State<HubComposer> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final canSend = _input.text.trim().isNotEmpty && widget.enabled;
+    final canStop = (widget.sending || widget.running) && widget.onStop != null;
     return SafeArea(
       top: false,
       child: Padding(
@@ -669,7 +687,7 @@ class _HubComposerState extends State<HubComposer> {
                   SizedBox(
                     width: 36,
                     height: 36,
-                    child: widget.sending && widget.onStop != null
+                    child: canStop
                         ? IconButton.filled(
                             key: const ValueKey('hub-composer-stop'),
                             tooltip: '结束会话',

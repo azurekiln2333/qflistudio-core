@@ -397,6 +397,27 @@ class _AcpProtocolSession implements ProtocolSession {
         () => _transport.request(method, params: params).timeout(timeout),
       );
 
+  /// A turn keeps the reply pending for exactly as long as the peer does. The
+  /// outer termination race still ends it on close, failure or release.
+  /// A transport without the explicit turn capability fails here; it never
+  /// silently falls back to the short request bound for a live turn.
+  Future<Object?> _turnRequest(String method, Map<String, Object?> params) {
+    final transport = _transport;
+    if (transport is! ProtocolTurnRequestTransport) {
+      return Future<Object?>.error(
+        UnsupportedError(
+          'This transport cannot carry a long-lived protocol turn.',
+        ),
+      );
+    }
+    return _raceTermination(
+      () => (transport as ProtocolTurnRequestTransport).requestTurn(
+        method,
+        params: params,
+      ),
+    );
+  }
+
   Future<void> _send(Object value) =>
       _raceTermination(() => _transport.send(value));
 
@@ -547,7 +568,7 @@ class _AcpProtocolSession implements ProtocolSession {
     _ensureBound();
     if (text.trim().isEmpty) throw ArgumentError.value(text, 'text');
     _anonymousMessage = null;
-    await request('session/prompt', <String, Object?>{
+    await _turnRequest('session/prompt', <String, Object?>{
       'sessionId': identity.sessionId,
       'prompt': <Object?>[
         <String, Object?>{'type': 'text', 'text': text},
