@@ -62,7 +62,10 @@ class LanguageBadge extends StatelessWidget {
     );
     final text = Text(label, maxLines: 1, softWrap: false, style: textStyle);
     if (!filled) {
-      return Semantics(label: label, child: ExcludeSemantics(child: text));
+      return Semantics(
+        label: label,
+        child: ExcludeSemantics(child: text),
+      );
     }
     return Semantics(
       label: label,
