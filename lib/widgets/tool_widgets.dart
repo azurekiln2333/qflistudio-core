@@ -21,11 +21,15 @@ abstract final class ToolsTheme {
   /// the user's saved column count instead. Height and spacing match netrix.
   static const double cardMaxWidth = 360;
   static const double cardHeight = 176;
-  static const double cardSpacing = 14;
+
+  /// 卡间距：手机 8，电脑网格在 workbench 分支用 16。
+  static const double cardSpacing = 8;
 
   /// The single app corner radius (8). Do not introduce a second value.
   static const double cardRadius = QfliTokens.radius;
-  static const double cardPadding = 14;
+
+  /// 卡内边距：手机 16，电脑 12。按宽度选，600 以下是手机。
+  static double cardPadding(double width) => width < 600 ? 16 : 12;
 
   /// The card surface: flat, `card`-coloured, with a `line` hairline border.
   static BoxDecoration cardDecoration(QfliTokens tokens) => BoxDecoration(
@@ -135,7 +139,9 @@ class ToolCard extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.all(ToolsTheme.cardPadding),
+            padding: EdgeInsets.all(
+              ToolsTheme.cardPadding(MediaQuery.sizeOf(context).width),
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -190,9 +196,9 @@ class ToolCard extends StatelessWidget {
 
 /// 紧密显示（compact）下的一行工具。
 ///
-/// 布局与 netrix 的 `_ToolRow` 一致：左侧 40 宽的图标列、标题一行、
-/// `英文名 · 分类` 副标题一行、收藏按钮和打开按钮。整行高 68，外面再留
-/// 10 的间距（由调用方给出），与 netrix 的 78 槽位相同。
+/// 一个分组是一整块 8 圆角的面，行间只有 2 的缝。所以这一行自己不画
+/// 圆角和边，由 [_rowsSliver] 把整组包在一个面里。整行高 72，符合手机
+/// 列表行高至少 72 的规范。
 class ToolRow extends StatelessWidget {
   const ToolRow({
     super.key,
@@ -204,7 +210,6 @@ class ToolRow extends StatelessWidget {
     this.onToggleFavorite,
     this.favoriteTooltip,
     this.openTooltip,
-    this.margin = EdgeInsets.zero,
   });
 
   final IconData icon;
@@ -217,64 +222,56 @@ class ToolRow extends StatelessWidget {
   final VoidCallback? onToggleFavorite;
   final String? favoriteTooltip;
   final String? openTooltip;
-  final EdgeInsetsGeometry margin;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final tokens = qfliTokens(context);
     return SizedBox(
-      height: 68,
-      child: Card(
-        clipBehavior: Clip.antiAlias,
-        margin: margin,
-        color: tokens.card,
-        shape: RoundedRectangleBorder(
-          borderRadius: QfliTokens.radiusAll,
-          side: BorderSide(color: tokens.line),
-        ),
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Row(
-              children: [
-                SizedBox(width: 40, child: Icon(icon, color: tokens.brand)),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleSmall,
+      height: 72,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
+            children: [
+              SizedBox(width: 40, child: Icon(icon, color: tokens.brand)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                if (isFavorite != null && onToggleFavorite != null)
-                  IconButton(
-                    tooltip: favoriteTooltip,
-                    onPressed: onToggleFavorite,
-                    icon: Icon(isFavorite! ? Icons.star : Icons.star_border),
-                  ),
+              ),
+              if (isFavorite != null && onToggleFavorite != null)
                 IconButton(
-                  tooltip: openTooltip,
-                  onPressed: onTap,
-                  icon: const Icon(Icons.arrow_forward_outlined),
+                  tooltip: favoriteTooltip,
+                  onPressed: onToggleFavorite,
+                  icon: Icon(isFavorite! ? Icons.star : Icons.star_border),
                 ),
-              ],
-            ),
+              IconButton(
+                tooltip: openTooltip,
+                onPressed: onTap,
+                icon: const Icon(Icons.arrow_forward_outlined),
+              ),
+            ],
           ),
         ),
       ),

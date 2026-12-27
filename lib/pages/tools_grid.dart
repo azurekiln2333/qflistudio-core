@@ -119,6 +119,8 @@ class ToolsGrid extends StatefulWidget {
     this.onOpenTerminal,
     this.state,
     this.commonToolOverrides = const <String, ToolDefinition>{},
+    this.searchController,
+    this.showSearch = true,
   });
 
   final List<ToolSection> sections;
@@ -130,6 +132,13 @@ class ToolsGrid extends StatefulWidget {
   /// Replaces known common-tool slots without changing their persisted IDs or
   /// order. Unknown keys and contradictory replacement IDs fail at build time.
   final Map<String, ToolDefinition> commonToolOverrides;
+
+  /// 外部持有的搜索控制器。给了它，搜索框的文字由调用方管，顶栏的搜索
+  /// 按钮可以读写同一个框。null 时页面自己建一个。
+  final TextEditingController? searchController;
+
+  /// 是否显示搜索框。手机顶栏用按钮切换；电脑输入框一直在，恒为 true。
+  final bool showSearch;
 
   @override
   State<ToolsGrid> createState() => _ToolsGridState();
@@ -180,6 +189,8 @@ class _ToolsGridState extends State<ToolsGrid> {
     ];
     return ToolsBrowser(
       state: _state,
+      searchController: widget.searchController,
+      showSearch: widget.showSearch,
       sections: <ToolsBrowserSection>[
         for (final section in [
           if (widget.onOpenTerminal != null)

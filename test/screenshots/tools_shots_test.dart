@@ -108,7 +108,7 @@ List<ToolsBrowserSection> _sections() => <ToolsBrowserSection>[
   ),
 ];
 
-/// 完整工具页：搜索框、最近使用、两个分组、卡片网格。
+/// 完整工具页：手机顶栏（标题 + 搜索按钮）、最近使用、两个分组、卡片网格。
 ///
 /// CustomScrollView 需要固定高度：截图帧的 RepaintBoundary 高度无界时
 /// SliverFillRemaining 会触发 unbounded-height 断言。包一个固定高度盒子。
@@ -119,17 +119,30 @@ Widget _browserScene(ToolStateStore store) {
   );
 }
 
-/// 单场景捕获帧：一个 RepaintBoundary，铺满手机宽度的页面。
+/// 单场景捕获帧：手机顶栏 + 一个 RepaintBoundary，铺满手机宽度的页面。
 Widget _frame(Brightness brightness, double scale, Widget child) {
   final light = brightness == Brightness.light;
+  final tokens = light ? const QfliTokens.light() : const QfliTokens.dark();
   final theme = (light ? AppTheme.light : AppTheme.dark).copyWith(
-    extensions: [light ? const QfliTokens.light() : const QfliTokens.dark()],
+    extensions: [tokens],
   );
   return MaterialApp(
     theme: theme,
     home: MediaQuery(
       data: MediaQueryData(textScaler: TextScaler.linear(scale)),
       child: Scaffold(
+        appBar: AppBar(
+          title: Text(
+            '工具',
+            style: TextStyle(
+              color: tokens.runningText,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          actions: [
+            IconButton(onPressed: () {}, icon: const Icon(Icons.search)),
+          ],
+        ),
         body: RepaintBoundary(
           key: _rootKey,
           child: SafeArea(child: child),
