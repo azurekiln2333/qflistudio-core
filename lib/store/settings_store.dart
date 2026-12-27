@@ -10,6 +10,7 @@ import '../services/ai_service.dart';
 import '../editor/highlight_import.dart';
 import '../editor/textmate_grammar.dart';
 import '../editor/editor_fonts.dart';
+import '../theme/qfli_glass_preference.dart';
 
 ImportedHighlightTheme _parseHighlightTheme(
   ({String source, String name}) input,
@@ -97,6 +98,38 @@ class SettingsStore extends ChangeNotifier {
   /// 外观主题：system / light / dark。
   String themeMode = 'system';
 
+  /// 玻璃效果：auto / on / off，默认 auto。
+  ///
+  /// auto 跟随系统能力与无障碍开关，HarmonyOS 上按关处理；on 强制开；
+  /// off 任何设备都用纯色。取值与 `QfliGlassPreference` 的 name 一一对应。
+  String glassPreference = 'auto';
+
+  /// 减弱动态效果，默认关。
+  ///
+  /// 与系统的「减弱动态效果」开关并列：系统开关走 `MediaQuery.disableAnimationsOf`，
+  /// 这个开关是应用内的同效设置。开启后所有动效按 `QfliMotion.tap` 淡入淡出处理，
+  /// 并且玻璃强制纯色（见 [effectiveGlassPreference]）。
+  bool reduceMotion = false;
+
+  /// 动效是否处于减弱状态：应用内开关或系统开关任一成立。
+  ///
+  /// 系统侧由 `MediaQuery.disableAnimationsOf` 在各 widget 处读取，
+  /// 这里只汇总应用内开关。玻璃启用判定不读系统减弱动态——模糊本身
+  /// 不是动效——但应用内「减弱动态效果」会同时强制纯色，避免磨砂背景
+  /// 下的内容淡入淡出显得粘滞。
+  bool get motionReduced => reduceMotion;
+
+  /// 实际生效的玻璃偏好。
+  ///
+  /// 减弱动态效果开启时强制 [QfliGlassPreference.off]，否则跟随
+  /// [glassPreference] 存储值。系统的「降低透明度」「高对比度」
+  /// 不在此合并——它们由 `QfliGlassEnabledBuilder` / `resolveQfliGlassEnabled`
+  /// 在 widget 层合并，本 getter 只管应用内设置。
+  QfliGlassPreference get effectiveGlassPreference {
+    if (motionReduced) return QfliGlassPreference.off;
+    return QfliGlassPreference.values.byName(glassPreference);
+  }
+
   bool syntaxHighlighting = true;
   bool textMateEnabled = true;
   String highlightTheme = 'system';
@@ -176,6 +209,11 @@ class SettingsStore extends ChangeNotifier {
               : true;
           editorItalic = data['editorItalic'] as bool? ?? false;
           themeMode = data['themeMode'] as String? ?? themeMode;
+          final glass = data['glassPreference'];
+          if (glass is String && const {'auto', 'on', 'off'}.contains(glass)) {
+            glassPreference = glass;
+          }
+          reduceMotion = data['reduceMotion'] == true;
           syntaxHighlighting = data['syntaxHighlighting'] as bool? ?? true;
           textMateEnabled = data['textMateEnabled'] as bool? ?? true;
           final selectedTheme = data['highlightTheme'];
@@ -257,6 +295,8 @@ class SettingsStore extends ChangeNotifier {
       'editorBoldDefaultVersion': 1,
       'editorItalic': editorItalic,
       'themeMode': themeMode,
+      'glassPreference': glassPreference,
+      'reduceMotion': reduceMotion,
       'syntaxHighlighting': syntaxHighlighting,
       'textMateEnabled': textMateEnabled,
       'highlightTheme': highlightTheme,
@@ -381,6 +421,28 @@ class SettingsStore extends ChangeNotifier {
   Future<void> setThemeMode(String value) async {
     if (themeMode == value) return;
     themeMode = value;
+    await _persist();
+    notifyListeners();
+  }
+
+  /// 设置玻璃效果偏好。只接受 auto / on / off。
+  Future<void> setGlassPreference(String value) async {
+    if (!const {'auto', 'on', 'off'}.contains(value)) {
+      throw ArgumentError.value(value, 'value', '无效的玻璃效果偏好');
+    }
+    if (glassPreference == value) return;
+    glassPreference = value;
+    await _persist();
+    notifyListeners();
+  }
+
+  /// 设置应用内「减弱动态效果」开关。
+  ///
+  /// 开启后玻璃强制纯色，动效时长在 widget 层按 `QfliMotion.tap`
+  /// 淡入淡出处理（与系统「减弱动态效果」同效，见 design.md 动效表）。
+  Future<void> setReduceMotion(bool value) async {
+    if (reduceMotion == value) return;
+    reduceMotion = value;
     await _persist();
     notifyListeners();
   }

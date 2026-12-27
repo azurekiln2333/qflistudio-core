@@ -78,7 +78,12 @@ class _QfliAppState extends State<QfliApp> {
   bool _githubRestored = false;
   late final SettingsStore _fallbackSettings = SettingsStore();
   late final ValueNotifier<
-    ({ThemeMode theme, bool ready, AppRestoreStatus? restoreStatus})
+    ({
+      ThemeMode theme,
+      bool ready,
+      bool reduceMotion,
+      AppRestoreStatus? restoreStatus,
+    })
   >
   _appearance;
 
@@ -97,6 +102,7 @@ class _QfliAppState extends State<QfliApp> {
     _appearance = ValueNotifier((
       theme: _settings.themeModeValue,
       ready: widget.ready?.value ?? true,
+      reduceMotion: _settings.reduceMotion,
       restoreStatus: AppRestoreGate.status.value,
     ));
     _settings.addListener(_updateAppearance);
@@ -145,6 +151,7 @@ class _QfliAppState extends State<QfliApp> {
     _appearance.value = (
       theme: _settings.themeModeValue,
       ready: widget.ready?.value ?? true,
+      reduceMotion: _settings.reduceMotion,
       restoreStatus: AppRestoreGate.status.value,
     );
   }
@@ -190,23 +197,39 @@ class _QfliAppState extends State<QfliApp> {
   Widget build(BuildContext context) {
     final settings = _settings;
     return ValueListenableBuilder<
-      ({ThemeMode theme, bool ready, AppRestoreStatus? restoreStatus})
+      ({
+        ThemeMode theme,
+        bool ready,
+        bool reduceMotion,
+        AppRestoreStatus? restoreStatus,
+      })
     >(
       valueListenable: _appearance,
       builder: (context, appearance, _) => MaterialApp(
         navigatorKey: widget.navigatorKey,
         navigatorObservers: [_editors.navigatorObserver],
-        builder: (context, child) => UiZoom(
-          settings: settings,
-          enabled: _formFactor != null && _formFactor != AppFormFactor.phone,
-          mouseWheelEnabled: _formFactor == AppFormFactor.desktop,
-          child: GitHubScope(
-            controller: _github,
-            child: _formFactor == AppFormFactor.phone
-                ? RetainedEditorHost(controller: _editors, child: child!)
-                : child!,
-          ),
-        ),
+        builder: (context, child) {
+          // 应用内「减弱动态效果」与系统开关叠加（逻辑或），不覆盖系统值。
+          // 高对比度等其他 MediaQuery 字段原样透传。
+          final media = MediaQuery.of(context);
+          final disableAnimations =
+              media.disableAnimations || appearance.reduceMotion;
+          return MediaQuery(
+            data: media.copyWith(disableAnimations: disableAnimations),
+            child: UiZoom(
+              settings: settings,
+              enabled:
+                  _formFactor != null && _formFactor != AppFormFactor.phone,
+              mouseWheelEnabled: _formFactor == AppFormFactor.desktop,
+              child: GitHubScope(
+                controller: _github,
+                child: _formFactor == AppFormFactor.phone
+                    ? RetainedEditorHost(controller: _editors, child: child!)
+                    : child!,
+              ),
+            ),
+          );
+        },
         title:
             StudioProfile.current?.appTitle ?? StudioProductCatalog.qfliStudio,
         debugShowCheckedModeBanner: false,
