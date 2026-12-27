@@ -68,13 +68,24 @@ void main() {
   });
 
   HarnessHub buildHub() =>
-      HarnessHub(hosts: [local], desktop: false, initialHostId: 'local');
+      HarnessHub(hosts: [local], desktop: true, initialHostId: 'local');
+
+  /// main 的 HarnessHub 按需订阅会话列表：先订阅，等首帧到了再读
+  /// [HarnessHub.sessionsOf]。
+  Future<HarnessSessionInfo> firstLocalSession(
+    WidgetTester tester,
+    HarnessHub hub,
+  ) async {
+    hub.ensureListening('local');
+    await tester.pump();
+    return hub.sessionsOf('local').first;
+  }
 
   testWidgets('conversation tab wires the real HubChatView', (tester) async {
     final hub = buildHub();
     addTearDown(hub.dispose);
     await tester.pump();
-    final handle = await hub.openSession(hub.sessionsOf('local').first);
+    final handle = await hub.openSession(await firstLocalSession(tester, hub));
     await tester.pumpWidget(
       _wrap(TaskWorkPage(hub: hub, session: handle.info)),
     );
@@ -98,7 +109,7 @@ void main() {
     final hub = buildHub();
     addTearDown(hub.dispose);
     await tester.pump();
-    final handle = await hub.openSession(hub.sessionsOf('local').first);
+    final handle = await hub.openSession(await firstLocalSession(tester, hub));
     await tester.pumpWidget(
       _wrap(TaskWorkPage(hub: hub, session: handle.info)),
     );
@@ -115,7 +126,7 @@ void main() {
     final hub = buildHub();
     addTearDown(hub.dispose);
     await tester.pump();
-    final handle = await hub.openSession(hub.sessionsOf('local').first);
+    final handle = await hub.openSession(await firstLocalSession(tester, hub));
     await tester.pumpWidget(
       _wrap(TaskWorkPage(hub: hub, session: handle.info)),
     );
@@ -143,7 +154,7 @@ void main() {
     final hub = buildHub();
     addTearDown(hub.dispose);
     await tester.pump();
-    final handle = await hub.openSession(hub.sessionsOf('local').first);
+    final handle = await hub.openSession(await firstLocalSession(tester, hub));
     await tester.pumpWidget(
       _wrap(TaskWorkPage(hub: hub, session: handle.info)),
     );
@@ -186,10 +197,12 @@ void main() {
       },
     );
     addTearDown(remote.dispose);
-    final hub = HarnessHub(hosts: [remote], desktop: false, ownsHosts: false);
+    final hub = HarnessHub(hosts: [remote], desktop: true, ownsHosts: false);
     addTearDown(hub.dispose);
     await tester.pump();
 
+    hub.ensureListening('remote:1');
+    await tester.pump();
     final sessionA = hub
         .sessionsOf('remote:1')
         .firstWhere((s) => s.id == 's-a');
@@ -279,10 +292,12 @@ void main() {
 
     final hub = HarnessHub(
       hosts: [host],
-      desktop: false,
+      desktop: true,
       initialHostId: 'local',
     );
     addTearDown(hub.dispose);
+    await tester.pump();
+    hub.ensureListening('local');
     await tester.pump();
     await tester.pumpWidget(
       _wrap(TaskWorkPage(hub: hub, session: hub.sessionsOf('local').first)),

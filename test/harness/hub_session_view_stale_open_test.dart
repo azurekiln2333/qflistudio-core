@@ -78,7 +78,7 @@ void main() {
       },
     );
     addTearDown(host.dispose);
-    final hub = HarnessHub(hosts: [host], desktop: false, initialHostId: 'local');
+    final hub = HarnessHub(hosts: [host], desktop: true, initialHostId: 'local');
     addTearDown(hub.dispose);
     await tester.pump();
 
@@ -122,7 +122,7 @@ void main() {
       },
     );
     addTearDown(host.dispose);
-    final hub = HarnessHub(hosts: [host], desktop: false, initialHostId: 'local');
+    final hub = HarnessHub(hosts: [host], desktop: true, initialHostId: 'local');
     addTearDown(hub.dispose);
     await tester.pump();
 
@@ -158,7 +158,7 @@ void main() {
       },
     );
     addTearDown(host2.dispose);
-    final hub2 = HarnessHub(hosts: [host2], desktop: false, initialHostId: 'local');
+    final hub2 = HarnessHub(hosts: [host2], desktop: true, initialHostId: 'local');
     addTearDown(hub2.dispose);
     await tester.pump();
 

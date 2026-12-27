@@ -61,7 +61,7 @@ void main() {
       addTearDown(host.dispose);
       final hub = HarnessHub(
         hosts: [host],
-        desktop: false,
+        desktop: true,
         initialHostId: 'local',
       );
       addTearDown(hub.dispose);

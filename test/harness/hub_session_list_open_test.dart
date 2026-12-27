@@ -66,7 +66,13 @@ void main() {
   });
 
   HarnessHub buildHub() =>
-      HarnessHub(hosts: [local], desktop: false, initialHostId: 'local');
+      HarnessHub(hosts: [local], desktop: true, initialHostId: 'local');
+
+  /// main 的 HarnessHub 按需订阅会话列表：订阅后等首帧，分组才可见。
+  Future<void> loadSessions(WidgetTester tester, HarnessHub hub) async {
+    hub.ensureListening('local');
+    await tester.pump();
+  }
 
   testWidgets('tapping a row with no onSelect opens TaskWorkPage', (
     tester,
@@ -74,6 +80,7 @@ void main() {
     final hub = buildHub();
     addTearDown(hub.dispose);
     await tester.pump();
+    await loadSessions(tester, hub);
     await tester.pumpWidget(_wrap(HubSessionGroups(hub: hub)));
     await _settle(tester);
 
@@ -127,8 +134,10 @@ void main() {
     );
     addTearDown(host.dispose);
 
-    final hub = HarnessHub(hosts: [host], desktop: false, initialHostId: 'local');
+    final hub = HarnessHub(hosts: [host], desktop: true, initialHostId: 'local');
     addTearDown(hub.dispose);
+    await tester.pump();
+    hub.ensureListening('local');
     await tester.pump();
     await tester.pumpWidget(_wrap(HubSessionGroups(hub: hub)));
     await _settle(tester);
@@ -154,6 +163,7 @@ void main() {
     final hub = buildHub();
     addTearDown(hub.dispose);
     await tester.pump();
+    await loadSessions(tester, hub);
 
     HarnessSessionInfo? selected;
     await tester.pumpWidget(
