@@ -588,7 +588,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     style: TextStyle(
                       fontSize: 13.5,
                       height: 20 / 13.5,
-                      fontWeight: FontWeight.w550,
+                      fontWeight: FontWeight.w600,
                       color: _selectedCategory == entry.$3
                           ? tokens.onTonal
                           : tokens.ink,
