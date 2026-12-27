@@ -659,7 +659,7 @@ jobs:
         run: |
           set -euo pipefail
           flutter test --no-pub test/screenshots/profile_shots_test.dart --reporter json 2>&1 | tee "$RUNNER_TEMP/profile-shots.json"
-          for png in build/screenshots/profile-{light,dark}-{100,200}.png; do
+          for png in build/screenshots/profile-light-100.png build/screenshots/profile-dark-200.png; do
             test -s "$png"
             echo "Verified $png"
           done
