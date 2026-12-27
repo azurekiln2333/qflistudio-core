@@ -13,7 +13,6 @@ import '../store/auth_store.dart';
 import '../store/project_store.dart';
 import '../store/settings_store.dart';
 import '../services/example_code_store.dart';
-import '../theme/qfli_tokens.dart';
 import '../widgets/code_snippet.dart';
 import '../widgets/collapsed_search_field.dart';
 import '../widgets/language_badge.dart';
@@ -96,22 +95,14 @@ class _LocalTutorialsTabState extends State<LocalTutorialsTab> {
               centerTitle: false,
               title: Text(
                 l10n.tutorial,
-                style: _contentAppBarTitleStyle(context),
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  color: Theme.of(context).colorScheme.primary,
+                ),
               ),
             ),
       body: _largeScreenPageBody(context, l10n.tutorial, content),
     );
   }
-}
-
-/// Top-bar title style shared by the local tutorial and example pages: the
-/// phone title is 22/28 w600 in the running-mint text colour, matching the
-/// home top bar (design.md typography table).
-TextStyle? _contentAppBarTitleStyle(BuildContext context) {
-  final theme = Theme.of(context);
-  return theme.textTheme.titleLarge?.copyWith(
-    color: qfliTokens(context).runningText,
-  );
 }
 
 /// 教程与示例代码的合并页（R6）。
@@ -331,7 +322,9 @@ class _TutorialCenterPageState extends State<TutorialCenterPage>
                     )
                   : Text(
                       l10n.tutorial,
-                      style: _contentAppBarTitleStyle(context),
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
                     ),
               actions: _searchOpen
                   ? const [SizedBox(width: 8)]
@@ -495,7 +488,9 @@ class _ExampleCodeTabState extends State<ExampleCodeTab> {
               centerTitle: false,
               title: Text(
                 l10n.examples,
-                style: _contentAppBarTitleStyle(context),
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  color: Theme.of(context).colorScheme.primary,
+                ),
               ),
             ),
       body: _largeScreenPageBody(context, l10n.examples, content),
@@ -599,7 +594,7 @@ class _TutorialListState extends State<_TutorialList> {
                   child: Text(
                     entry.chapter.title,
                     style: theme.textTheme.titleSmall?.copyWith(
-                      color: qfliTokens(context).mute,
+                      color: theme.colorScheme.primary,
                     ),
                   ),
                 ),
@@ -660,7 +655,7 @@ class _TutorialListState extends State<_TutorialList> {
             child: Text(
               row.chapter.title,
               style: theme.textTheme.titleSmall?.copyWith(
-                color: qfliTokens(context).mute,
+                color: theme.colorScheme.primary,
               ),
             ),
           );
@@ -1142,30 +1137,16 @@ class _ContentTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final titleText = Text(title, maxLines: 2, overflow: TextOverflow.ellipsis);
-    final theme = Theme.of(context);
-    // Language labels under 24 px carry no filled background: colour alone
-    // marks the language (design.md radius rules for small labels).
-    final label = language.isEmpty
-        ? null
-        : Text(
-            languageLabel(language),
-            maxLines: 1,
-            softWrap: false,
-            style: theme.textTheme.labelSmall?.copyWith(
-              fontWeight: FontWeight.w600,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          );
     if (wrap) {
       return Wrap(
         spacing: 8,
         runSpacing: 4,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          if (label != null)
+          if (language.isNotEmpty)
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              child: label,
+              child: LanguageBadge(language: language),
             ),
           titleText,
         ],
@@ -1173,7 +1154,10 @@ class _ContentTitle extends StatelessWidget {
     }
     return Row(
       children: [
-        if (label != null) ...[label, const SizedBox(width: 8)],
+        if (language.isNotEmpty) ...[
+          LanguageBadge(language: language),
+          const SizedBox(width: 8),
+        ],
         Expanded(child: titleText),
       ],
     );
@@ -1457,8 +1441,7 @@ Widget _largeScreenCardGrid({
 }) => SliverLayoutBuilder(
   builder: (context, constraints) {
     const minCardWidth = 280.0;
-    // Desktop card gap follows the design spacing table (12).
-    const spacing = 12.0;
+    const spacing = 16.0;
     final crossAxisCount =
         ((constraints.crossAxisExtent + spacing) / (minCardWidth + spacing))
             .floor()
@@ -1556,19 +1539,17 @@ class _LargeScreenContentGridCard extends StatelessWidget {
     final theme = Theme.of(context);
     return Card.filled(
       color: theme.colorScheme.surfaceContainerLow,
-      // Single-radius rule: every rounded rectangle uses QfliTokens.radius.
-      shape: QfliTokens.shape,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
-                  Icon(icon, color: qfliTokens(context).runningText),
+                  Icon(icon, color: theme.colorScheme.primary),
                   const SizedBox(width: 8),
                   Expanded(
                     child: SingleChildScrollView(
