@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../theme/qfli_tokens.dart';
 import 'models.dart';
 import 'netrix_localizations.dart';
 
@@ -70,7 +71,7 @@ class ToolResultView extends StatelessWidget {
               DecoratedBox(
                 decoration: BoxDecoration(
                   border: Border.all(color: theme.colorScheme.outlineVariant),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: QfliTokens.radiusAll,
                 ),
                 child: Column(
                   children: result.rows
@@ -159,7 +160,7 @@ class _TextPanel extends StatelessWidget {
             color: theme.colorScheme.surfaceContainerHighest.withValues(
               alpha: 0.45,
             ),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: QfliTokens.radiusAll,
           ),
           child: SingleChildScrollView(
             child: SelectableText(

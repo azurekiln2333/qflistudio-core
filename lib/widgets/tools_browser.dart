@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../shell/large_screen_controller.dart';
@@ -413,7 +415,10 @@ class _ToolsBrowserState extends State<ToolsBrowser> {
   }
 
   /// 打开一个条目：既有工具用自带页面或回调，移植工具用 netrix 详情页。
+  /// 打开前记入最近使用，供「最近使用」分组读取。
   void _open(BuildContext context, ToolsBrowserEntry entry) {
+    // 记录最近使用。异步落盘，内存立即生效。
+    unawaited(_state.recordRecent(entry.id));
     if (entry.onTap != null) {
       entry.onTap!();
       return;

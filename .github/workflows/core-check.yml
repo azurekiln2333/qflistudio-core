@@ -690,6 +690,28 @@ jobs:
         env:
           TEST_LOG: ${{ runner.temp }}/task-work-shots.json
         run: *report-failed-tests
+      - name: Capture tools page screenshots
+        id: tools-shots
+        working-directory: qfli_studio_core
+        env:
+          QFLI_SCREENSHOTS: '1'
+        run: |
+          set -euo pipefail
+          flutter test --no-pub test/screenshots/tools_shots_test.dart --reporter json 2>&1 | tee "$RUNNER_TEMP/tools-shots.json"
+          for scene in grid compact; do
+            for palette in light dark; do
+              for scale in 100 200; do
+                png="build/screenshots/tools-$scene-$palette-$scale.png"
+                test -s "$png" || { echo "::error::Missing $png"; exit 1; }
+                echo "Verified $png"
+              done
+            done
+          done
+      - name: Report failed tools screenshot tests
+        if: ${{ !cancelled() && steps.tools-shots.outcome == 'failure' }}
+        env:
+          TEST_LOG: ${{ runner.temp }}/tools-shots.json
+        run: *report-failed-tests
       - name: Capture conversation timeline before and after screenshots
         id: timeline
         working-directory: qfli_studio_core
@@ -763,6 +785,7 @@ jobs:
             ${{ runner.temp }}/component-shots.json
             ${{ runner.temp }}/tutorial-shots.json
             ${{ runner.temp }}/task-work-shots.json
+            ${{ runner.temp }}/tools-shots.json
           if-no-files-found: warn
       - name: Upload paired conversation timeline screenshots
         id: timeline-artifact

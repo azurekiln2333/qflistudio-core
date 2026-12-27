@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme/qfli_tokens.dart';
 import '../tools/offline_tools.dart';
 import '../widgets/tool_widgets.dart';
 
@@ -578,7 +579,7 @@ class _ColorToolPageState extends State<ColorToolPage> {
                 height: 56,
                 decoration: BoxDecoration(
                   color: Color(info.argb),
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: QfliTokens.radiusAll,
                   border: Border.all(
                     color: Theme.of(context).colorScheme.outlineVariant,
                   ),
