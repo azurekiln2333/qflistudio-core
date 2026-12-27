@@ -192,6 +192,64 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
     setState(() => _sideStackVisible = !_sideStackVisible);
   }
 
+  /// The seven entries listed in an empty command bar. Each routes to the
+  /// real workbench entry; there is no placeholder action.
+  List<CommandBarAction> _commandBarActions(BuildContext context) {
+    final l = StudioLocalizations.of(context);
+    final offline = StudioProfile.current?.offlineOnly == true;
+    void to(WorkbenchActivity activity) => _select(activity, toggle: false);
+    return [
+      CommandBarAction(
+        id: 'create',
+        icon: Icons.add,
+        label: l.createProject,
+        hint: 'Ctrl Shift N',
+        onRun: _layout.createProject,
+      ),
+      CommandBarAction(
+        id: 'open-folder',
+        icon: Icons.folder_open,
+        label: l.isEnglish ? 'Open folder' : '打开文件夹',
+        hint: 'Ctrl O',
+        onRun: _layout.openFolder,
+      ),
+      if (!offline)
+        CommandBarAction(
+          id: 'clone',
+          icon: Icons.cloud_download_outlined,
+          label: l.isEnglish ? 'Clone repository' : '克隆仓库',
+          hint: 'Ctrl Shift G',
+          onRun: _layout.cloneRepository,
+        ),
+      CommandBarAction(
+        id: 'sessions',
+        icon: Icons.forum_outlined,
+        label: l.agentsTitle,
+        hint: 'Ctrl Shift A',
+        onRun: () => to(WorkbenchActivity.agents),
+      ),
+      CommandBarAction(
+        id: 'tools',
+        icon: Icons.build_outlined,
+        label: l.tools,
+        onRun: () => to(WorkbenchActivity.tools),
+      ),
+      CommandBarAction(
+        id: 'tutorial',
+        icon: Icons.school_outlined,
+        label: l.tutorial,
+        onRun: () => to(WorkbenchActivity.tutorial),
+      ),
+      CommandBarAction(
+        id: 'settings',
+        icon: Icons.settings_outlined,
+        label: l.isEnglish ? 'Settings' : '设置',
+        hint: 'Ctrl ,',
+        onRun: () => to(WorkbenchActivity.settings),
+      ),
+    ];
+  }
+
   double _railWidth(double windowWidth) => railWidthOf(windowWidth);
 
   bool _sideStackVisibleFor(double windowWidth) {
@@ -574,6 +632,9 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
                                                         !project.isCloud,
                                                   )
                                                   .toList(),
+                                              actions: _commandBarActions(
+                                                context,
+                                              ),
                                               onOpenProject: (project) {
                                                 widget.editors.open(
                                                   project: project,
