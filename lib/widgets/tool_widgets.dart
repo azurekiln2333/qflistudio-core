@@ -239,10 +239,7 @@ class ToolRow extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Row(
               children: [
-                SizedBox(
-                  width: 40,
-                  child: Icon(icon, color: tokens.brand),
-                ),
+                SizedBox(width: 40, child: Icon(icon, color: tokens.brand)),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Column(

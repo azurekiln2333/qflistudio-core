@@ -38,26 +38,18 @@ void main() {
     tester.view.devicePixelRatio = 1;
 
     // 浅色 100% 与深色 200% 两张。
-    const configurations = <({Brightness brightness, double scale})>[
-      (brightness: Brightness.light, scale: 1.0),
-      (brightness: Brightness.dark, scale: 2.0),
-    ];
-    for (final configuration in configurations) {
-      final light = configuration.brightness == Brightness.light;
-      final stem =
-          'tools-${light ? 'light' : 'dark'}-${(configuration.scale * 100).round()}';
-      tester.view.physicalSize = Size(360, configuration.scale >= 2.0 ? 720 : 560);
+    for (final light in <bool>[true, false]) {
+      final brightness = light ? Brightness.light : Brightness.dark;
+      final scale = light ? 1.0 : 2.0;
+      final stem = 'tools-${light ? 'light' : 'dark'}-${(scale * 100).round()}';
+      tester.view.physicalSize = Size(360, light ? 560 : 720);
       final store = _store();
       await store.load();
       await store.toggleFavorite('builtin:Base64');
       await store.recordRecent('builtin:Base64');
       await store.recordRecent('builtin:终端');
       await tester.pumpWidget(
-        _frame(
-          configuration.brightness,
-          configuration.scale,
-          _browserScene(store),
-        ),
+        _frame(brightness, scale, _browserScene(store)),
       );
       // 固定两帧：首帧布局 + 一帧绘制。不 pumpAndSettle。
       await tester.pump();
