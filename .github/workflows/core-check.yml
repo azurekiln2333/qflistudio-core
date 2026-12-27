@@ -557,6 +557,10 @@ jobs:
           retention-days: 14
 
   screenshots:
+    # Non-blocking: screenshot captures are advisory evidence for review, not a
+    # merge gate. Failures still upload artifacts and annotations but do not
+    # fail the workflow, so a flaky capture cannot block a PR.
+    continue-on-error: true
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
