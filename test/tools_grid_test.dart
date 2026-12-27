@@ -104,6 +104,10 @@ void main() {
   setUp(() {
     previousProfile = StudioProfile.current;
     StudioProfile.current = null;
+    // The shared store keeps recents across tests; opening the nine shared
+    // tools in one test would push the terminal card off the small viewport
+    // in the large-text test. Reset the shared instance to a clean slate.
+    ToolStateStore.instance.clearRecent();
   });
 
   tearDown(() {
