@@ -534,10 +534,7 @@ class _FilterChipWidget extends StatelessWidget {
         child: Container(
           height: 34,
           padding: const EdgeInsets.symmetric(horizontal: 14),
-          decoration: BoxDecoration(
-            borderRadius: QfliTokens.radiusAll,
-            border: selected ? null : Border.all(color: scheme.outline),
-          ),
+          decoration: BoxDecoration(borderRadius: QfliTokens.radiusAll),
           alignment: Alignment.center,
           child: Text(
             filter.isAll ? filter.label : '${filter.label} ${filter.count}',
