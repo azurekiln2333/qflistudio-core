@@ -72,7 +72,8 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
   final _visitedFiles = <Object>{};
   late final Widget _editorHost;
   bool _commandBarVisible = false;
-  bool _sideStackVisible = false;
+  // 1280+ 默认展开右栏；用户收起后换成右上角的浮层按钮叫回。
+  bool _sideStackVisible = true;
 
   @override
   void initState() {
@@ -253,9 +254,15 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
   double _railWidth(double windowWidth) => railWidthOf(windowWidth);
 
   bool _sideStackVisibleFor(double windowWidth) {
+    // 1280+ 常驻 292，除非用户收起。1100–1280 不由这里决定，走右上角的
+    // SideStackOverlay。
+    return windowWidth >= Breakpoints.sidebarExpanded && _sideStackVisible;
+  }
+
+  /// 右栏收成右上角一个按钮浮层：1100–1280，或 1280+ 被用户收起后。
+  bool _sideStackOverlayFor(double windowWidth) {
     if (windowWidth < Breakpoints.threePane) return false;
-    if (windowWidth < Breakpoints.sidebarExpanded) return _sideStackVisible;
-    return true;
+    return windowWidth < Breakpoints.sidebarExpanded || !_sideStackVisible;
   }
 
   Widget _agentsPanel() {
@@ -521,6 +528,9 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
                               final sideStackVisible = _sideStackVisibleFor(
                                 constraints.maxWidth,
                               );
+                              final sideStackOverlay = _sideStackOverlayFor(
+                                constraints.maxWidth,
+                              );
                               _page(_layout.activity);
                               return Row(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -618,6 +628,17 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
                                             hub: _agentsHub(),
                                           ),
                                         ),
+                                        // 1100–1280：右栏收成主区右上角一个
+                                        // 按钮，点开浮层。按钮可见可点。
+                                        if (sideStackOverlay)
+                                          Positioned.fill(
+                                            key: const ValueKey(
+                                              'workbench-side-stack-overlay',
+                                            ),
+                                            child: SideStackOverlay(
+                                              hub: _agentsHub(),
+                                            ),
+                                          ),
                                         if (_commandBarVisible)
                                           Positioned(
                                             left: 0,
