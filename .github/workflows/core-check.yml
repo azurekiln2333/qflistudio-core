@@ -26,7 +26,192 @@ defaults:
     working-directory: qfli_studio_core
 
 jobs:
+  changes:
+    # Always runs (cheap) so dependent jobs are never blocked by a skipped
+    # need. On pull requests it detects whether non-UI sources changed so the
+    # interop jobs can be skipped for interface-only edits. On push and
+    # workflow_dispatch the filter step is skipped and the interop jobs run
+    # unconditionally via their own event check.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      interop: ${{ steps.filter.outputs.interop }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: dorny/paths-filter@de90cc6fb38fc0963ad72b210f1f284cd68cea36
+        id: filter
+        if: ${{ github.event_name == 'pull_request' }}
+        with:
+          filters: |
+            interop:
+              - 'interop/**'
+              - 'tool/**'
+              - 'test/interop_arkts_contract_test.dart'
+              - 'test/interop_fixture_roots_test.dart'
+              - 'test/support/interop_fixture_roots.dart'
+              - 'pubspec.yaml'
+              - 'pubspec.lock'
+              - 'analysis_options.yaml'
+              - '.github/**'
+
+  test:
+    # Flutter test suite split into 4 parallel shards. Coverage is unchanged:
+    # every test file still runs exactly once across the shard indices. This job
+    # owns the shared &report-failed-tests YAML anchor referenced by later jobs.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # flutter test --shard-index is 0-based; indices 0..3 cover all 4 shards.
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: qfli_studio_core
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: azurekiln2333/qflistudio-next
+          ref: ${{ env.APP_REF }}
+          path: qflistudio
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: azurekiln2333/qflistudio-java
+          ref: ${{ env.JAVA_REF }}
+          path: qfli_java
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ${{ runner.temp }}/flutter_ohos
+            ~/.pub-cache
+          key: core-ohos-${{ env.FLUTTER_OHOS_REVISION }}-${{ hashFiles('qfli_studio_core/pubspec.lock') }}
+          restore-keys: core-ohos-${{ env.FLUTTER_OHOS_REVISION }}-
+      - name: Install the pinned OHOS Flutter SDK
+        run: |
+          bash ../qflistudio/tool/ci/setup_flutter.sh "$RUNNER_TEMP/flutter_ohos" "$FLUTTER_OHOS_TAG" "$FLUTTER_OHOS_REVISION" --ohos
+          echo "$RUNNER_TEMP/flutter_ohos/bin" >> "$GITHUB_PATH"
+      - name: Resolve packages
+        id: packages
+        run: |
+          flutter config --no-analytics
+          flutter config --no-enable-ohos
+          flutter pub get
+      - name: Run test shard ${{ matrix.shard }} of 4
+        id: tests
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        run: flutter test --no-pub --total-shards 4 --shard-index ${{ matrix.shard }} --reporter json 2>&1 | tee "$RUNNER_TEMP/core-test.json"
+      - name: Report failed tests
+        if: ${{ !cancelled() && steps.tests.outcome == 'failure' }}
+        env:
+          TEST_LOG: ${{ runner.temp }}/core-test.json
+        run: &report-failed-tests |
+          python3 - "$TEST_LOG" <<'PY'
+          import json, re, sys
+          from collections import deque
+          suites, tests, errors, stacks, prints = {}, {}, {}, {}, {}
+          failures, tail = [], deque(maxlen=40)
+          ROOT = re.compile(r'file:///\S*?/qfli_studio_core/')
+
+          def escape(text):
+              return text.replace('%', '%25').replace('\r', '').replace('\n', '%0A')
+
+          def frames(text):
+              # Keep only frames from our own sources and tests.
+              out = []
+              for f in text.splitlines():
+                  f = ROOT.sub('', f.strip())
+                  if ('package:qfli_studio_core/' in f or re.search(r'(^|[ (/])test/', f)) and f not in out:
+                      out.append(f)
+              return out[:8]
+
+          def detail(tid):
+              # Collapse adjacent copies before the annotation budget is applied.
+              lines = errors.get(tid, '').strip().splitlines()[1:8]
+              blocks = []
+              for msg in prints.get(tid, []):
+                  if 'EXCEPTION CAUGHT' not in msg:
+                      continue
+                  for block in re.split(r'(?m)^.*EXCEPTION CAUGHT[^\n]*(?:\n|$)', msg)[1:]:
+                      kept = []
+                      for line in block.splitlines():
+                          if line.startswith(('When the exception was thrown', 'The relevant error-causing')):
+                              break
+                          if line.strip() and not line.startswith('══'):
+                              kept.append(line.rstrip())
+                      own_frames = frames(block)
+                      key = (tuple(kept), tuple(own_frames))
+                      if blocks and blocks[-1][0] == key:
+                          blocks[-1][2] += 1
+                      else:
+                          blocks.append([key, kept[:14] + own_frames, 1])
+              for _, block, count in blocks:
+                  lines += block
+                  if count > 1:
+                      lines.append(f'[same exception repeated {count} times consecutively]')
+              return lines + frames(stacks.get(tid, ''))
+
+          try:
+              log = open(sys.argv[1], encoding='utf-8', errors='replace')
+          except OSError as error:
+              print(f'::error title=All failed tests::{escape(str(error))[:60000]}')
+              sys.exit(0)
+
+          for line in log:
+              tail.append(line.rstrip())
+              line = line.strip()
+              if not line.startswith('{'):
+                  continue
+              try:
+                  e = json.loads(line)
+              except ValueError:
+                  continue
+              kind = e.get('type')
+              if kind == 'suite':
+                  suites[e['suite']['id']] = e['suite'].get('path') or ''
+              elif kind == 'testStart':
+                  t = e['test']
+                  tests[t['id']] = (suites.get(t.get('suiteID'), ''), t.get('name', '?'))
+              elif kind == 'error':
+                  errors.setdefault(e['testID'], e.get('error') or '')
+                  stacks.setdefault(e['testID'], e.get('stackTrace') or '')
+              elif kind == 'print':
+                  prints.setdefault(e.get('testID'), []).append(e.get('message') or '')
+              elif kind == 'testDone' and e.get('result') in ('failure', 'error'):
+                  path, name = tests.get(e['testID'], ('', '?'))
+                  lines = errors.get(e['testID'], '').strip().splitlines()
+                  first = lines[0] if lines else e.get('result', '')
+                  head = ' '.join(f'{path} :: {name} :: {first}'.split())
+                  failures.append(head)
+                  # Reserve error slot ten for the complete failure inventory.
+                  number = len(failures)
+                  level = 'error' if number <= 9 else 'warning' if number <= 19 else 'notice'
+                  if number <= 29:
+                      body = ['    ' + l.strip()[:240] for l in detail(e['testID']) if l.strip()]
+                      text = escape('\n'.join([head] + body)[:4000])
+                      print(f'::{level} title=Failed test::{text}')
+          log.close()
+          summary = '\n'.join(failures) if failures else (
+              'Test command failed without completed failure events. Last output:\n' + '\n'.join(tail)
+          )
+          print(f'::error title=All failed tests::{escape(summary)[:60000]}')
+          PY
+      - name: Upload shard ${{ matrix.shard }} test log
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: core-test-shard-${{ matrix.shard }}-${{ github.sha }}
+          path: ${{ runner.temp }}/core-test.json
+          if-no-files-found: ignore
+
   interop-arkts:
+    needs: changes
+    if: ${{ github.event_name != 'pull_request' || needs.changes.outputs.interop == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -187,105 +372,6 @@ jobs:
       - name: Analyze
         if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
         run: flutter analyze --no-pub --no-fatal-infos 2>&1 | tee "$RUNNER_TEMP/core-analyze.log"
-      - name: Run the complete test suite
-        id: tests
-        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
-        run: flutter test --no-pub --reporter json 2>&1 | tee "$RUNNER_TEMP/core-test.json"
-      - name: Report failed tests
-        if: ${{ !cancelled() && steps.tests.outcome == 'failure' }}
-        env:
-          TEST_LOG: ${{ runner.temp }}/core-test.json
-        run: &report-failed-tests |
-          python3 - "$TEST_LOG" <<'PY'
-          import json, re, sys
-          from collections import deque
-          suites, tests, errors, stacks, prints = {}, {}, {}, {}, {}
-          failures, tail = [], deque(maxlen=40)
-          ROOT = re.compile(r'file:///\S*?/qfli_studio_core/')
-
-          def escape(text):
-              return text.replace('%', '%25').replace('\r', '').replace('\n', '%0A')
-
-          def frames(text):
-              # Keep only frames from our own sources and tests.
-              out = []
-              for f in text.splitlines():
-                  f = ROOT.sub('', f.strip())
-                  if ('package:qfli_studio_core/' in f or re.search(r'(^|[ (/])test/', f)) and f not in out:
-                      out.append(f)
-              return out[:8]
-
-          def detail(tid):
-              # Collapse adjacent copies before the annotation budget is applied.
-              lines = errors.get(tid, '').strip().splitlines()[1:8]
-              blocks = []
-              for msg in prints.get(tid, []):
-                  if 'EXCEPTION CAUGHT' not in msg:
-                      continue
-                  for block in re.split(r'(?m)^.*EXCEPTION CAUGHT[^\n]*(?:\n|$)', msg)[1:]:
-                      kept = []
-                      for line in block.splitlines():
-                          if line.startswith(('When the exception was thrown', 'The relevant error-causing')):
-                              break
-                          if line.strip() and not line.startswith('══'):
-                              kept.append(line.rstrip())
-                      own_frames = frames(block)
-                      key = (tuple(kept), tuple(own_frames))
-                      if blocks and blocks[-1][0] == key:
-                          blocks[-1][2] += 1
-                      else:
-                          blocks.append([key, kept[:14] + own_frames, 1])
-              for _, block, count in blocks:
-                  lines += block
-                  if count > 1:
-                      lines.append(f'[same exception repeated {count} times consecutively]')
-              return lines + frames(stacks.get(tid, ''))
-
-          try:
-              log = open(sys.argv[1], encoding='utf-8', errors='replace')
-          except OSError as error:
-              print(f'::error title=All failed tests::{escape(str(error))[:60000]}')
-              sys.exit(0)
-
-          for line in log:
-              tail.append(line.rstrip())
-              line = line.strip()
-              if not line.startswith('{'):
-                  continue
-              try:
-                  e = json.loads(line)
-              except ValueError:
-                  continue
-              kind = e.get('type')
-              if kind == 'suite':
-                  suites[e['suite']['id']] = e['suite'].get('path') or ''
-              elif kind == 'testStart':
-                  t = e['test']
-                  tests[t['id']] = (suites.get(t.get('suiteID'), ''), t.get('name', '?'))
-              elif kind == 'error':
-                  errors.setdefault(e['testID'], e.get('error') or '')
-                  stacks.setdefault(e['testID'], e.get('stackTrace') or '')
-              elif kind == 'print':
-                  prints.setdefault(e.get('testID'), []).append(e.get('message') or '')
-              elif kind == 'testDone' and e.get('result') in ('failure', 'error'):
-                  path, name = tests.get(e['testID'], ('', '?'))
-                  lines = errors.get(e['testID'], '').strip().splitlines()
-                  first = lines[0] if lines else e.get('result', '')
-                  head = ' '.join(f'{path} :: {name} :: {first}'.split())
-                  failures.append(head)
-                  # Reserve error slot ten for the complete failure inventory.
-                  number = len(failures)
-                  level = 'error' if number <= 9 else 'warning' if number <= 19 else 'notice'
-                  if number <= 29:
-                      body = ['    ' + l.strip()[:240] for l in detail(e['testID']) if l.strip()]
-                      text = escape('\n'.join([head] + body)[:4000])
-                      print(f'::{level} title=Failed test::{text}')
-          log.close()
-          summary = '\n'.join(failures) if failures else (
-              'Test command failed without completed failure events. Last output:\n' + '\n'.join(tail)
-          )
-          print(f'::error title=All failed tests::{escape(summary)[:60000]}')
-          PY
       - name: Upload verification logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -294,10 +380,11 @@ jobs:
           path: |
             ${{ runner.temp }}/core-format.patch
             ${{ runner.temp }}/core-analyze.log
-            ${{ runner.temp }}/core-test.json
           if-no-files-found: ignore
 
   interop-path-contract:
+    needs: changes
+    if: ${{ github.event_name != 'pull_request' || needs.changes.outputs.interop == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
