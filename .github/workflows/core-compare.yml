@@ -1,0 +1,124 @@
+name: core-compare
+
+# Renders the reference preview mock (qflistudio-next
+# .trellis/tasks/12-26-workbench-ui/preview/index.html) with Playwright/Chromium
+# and places it side by side with the real implementation screenshots produced
+# by this PR. The owner reviews these before approving any interface PR for
+# merge (rearrangement directive items 6, 10, 11).
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: core-compare-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_OHOS_TAG: 3.41.10-ohos-1.0.1
+  FLUTTER_OHOS_REVISION: adaf911c35c9136a7d18fc424d714c9ec7724e60
+  APP_REF: 69656b4ab14e706e85907ef4c4205d8cd35a1338
+  NODE_VERSION: '22.14.0'
+
+defaults:
+  run:
+    shell: bash
+    working-directory: qfli_studio_core
+
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: qfli_studio_core
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Checkout qflistudio-next for the preview mock and CI helpers
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: azurekiln2333/qflistudio-next
+          path: qflistudio
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Install Playwright and Chromium
+        working-directory: qfli_studio_core
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/compare-tools" --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright@1.49.1
+          PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/compare-browsers" "$RUNNER_TEMP/compare-tools/node_modules/.bin/playwright" install chromium
+      - name: Install CJK fonts for the mock render
+        working-directory: qfli_studio_core
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fonts-noto-cjk
+      - name: Install Pillow for image composition
+        working-directory: qfli_studio_core
+        run: python3 -m pip install --quiet Pillow
+      - name: Render the reference mock with Playwright
+        working-directory: qfli_studio_core
+        run: |
+          set -euo pipefail
+          PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/compare-browsers" \
+          NODE_PATH="$RUNNER_TEMP/compare-tools/node_modules" \
+            node tool/ci/capture_preview_mock.js \
+              "$GITHUB_WORKSPACE/qflistudio/.trellis/tasks/12-26-workbench-ui/preview/index.html" \
+              "$RUNNER_TEMP/mock"
+          ls -l "$RUNNER_TEMP/mock"
+      - name: Capture the real phone home screenshot (390x844)
+        id: phone-impl
+        working-directory: qfli_studio_core
+        env:
+          QFLI_SCREENSHOTS: '1'
+        run: |
+          set -euo pipefail
+          if [ -f test/screenshots/formal_phone_home_shots_test.dart ]; then
+            bash ../qflistudio/tool/ci/setup_flutter.sh "$RUNNER_TEMP/flutter_ohos" "$FLUTTER_OHOS_TAG" "$FLUTTER_OHOS_REVISION" --ohos
+            echo "$RUNNER_TEMP/flutter_ohos/bin" >> "$GITHUB_PATH"
+            flutter config --no-analytics
+            flutter config --no-enable-ohos
+            flutter pub get
+            flutter test --no-pub test/screenshots/formal_phone_home_shots_test.dart --reporter expanded
+            shot="$(ls build/screenshots/*-projects.png | head -n1)"
+            cp "$shot" "$RUNNER_TEMP/impl-phone-390x844.png"
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "formal_phone_home_shots_test.dart not present on this ref; skipping phone implementation capture"
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Compose the phone comparison (390x844)
+        if: steps.phone-impl.outputs.available == 'true'
+        working-directory: qfli_studio_core
+        run: |
+          set -euo pipefail
+          mkdir -p build/compare
+          python3 tool/ci/compose_compare.py \
+            "$RUNNER_TEMP/mock/mock-phone-390x844.png" \
+            "$RUNNER_TEMP/impl-phone-390x844.png" \
+            build/compare/compare-phone-390x844.png \
+            "Reference mock" "Implementation (this PR)"
+      - name: Upload comparison images
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: compare-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            qfli_studio_core/build/compare/*.png
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Note desktop comparison status
+        working-directory: qfli_studio_core
+        run: |
+          {
+            echo '## Interface comparison'
+            echo "- Phone 390x844: composed when formal_phone_home_shots_test.dart is present."
+            echo '- Desktop 1360x860 and 1200x860: pending a full-page desktop home capture (rearrangement directive items 6 and 10).'
+            echo '- Artifact: compare-${{ github.sha }}-${{ github.run_attempt }}.'
+          } >> "$GITHUB_STEP_SUMMARY"
