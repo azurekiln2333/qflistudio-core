@@ -114,7 +114,7 @@ class WorkbenchActivityRail extends StatelessWidget {
                         key: activityKey(activity),
                         cursor: SystemMouseCursors.click,
                         child: Tooltip(
-                          message: _tooltipFor(activity, l),
+                          message: tooltipFor(activity, l),
                           child: Icon(_iconFor(activity), size: 24),
                         ),
                       ),
@@ -122,7 +122,7 @@ class WorkbenchActivityRail extends StatelessWidget {
                         key: activityKey(activity),
                         cursor: SystemMouseCursors.click,
                         child: Tooltip(
-                          message: _tooltipFor(activity, l),
+                          message: tooltipFor(activity, l),
                           child: Icon(_iconFor(activity), size: 24),
                         ),
                       ),
@@ -131,7 +131,7 @@ class WorkbenchActivityRail extends StatelessWidget {
                           : SizedBox(
                               width: width - 16,
                               child: Text(
-                                _labelFor(activity, l),
+                                labelFor(activity, l),
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 textAlign: width == expandedWidth
@@ -148,7 +148,7 @@ class WorkbenchActivityRail extends StatelessWidget {
               activity: WorkbenchActivity.settings,
               selected: selected == WorkbenchActivity.settings,
               onPressed: onSelected,
-              label: _tooltipFor(WorkbenchActivity.settings, l),
+              label: tooltipFor(WorkbenchActivity.settings, l),
               icon: _iconFor(WorkbenchActivity.settings),
               railWidth: width,
             ),
@@ -156,7 +156,7 @@ class WorkbenchActivityRail extends StatelessWidget {
               key: avatarKey,
               selected: selected == WorkbenchActivity.profile,
               onPressed: () => onSelected(WorkbenchActivity.profile),
-              label: _labelFor(WorkbenchActivity.profile, l),
+              label: labelFor(WorkbenchActivity.profile, l),
               accountLabel: accountLabel,
               avatarImage: avatarImage,
               railWidth: width,
@@ -177,7 +177,7 @@ class WorkbenchActivityRail extends StatelessWidget {
     WorkbenchActivity.profile => Icons.account_circle_outlined,
   };
 
-  static String _labelFor(WorkbenchActivity activity, StudioLocalizations l) {
+  static String labelFor(WorkbenchActivity activity, StudioLocalizations l) {
     switch (activity) {
       case WorkbenchActivity.explorer:
         return l.isEnglish
@@ -192,24 +192,24 @@ class WorkbenchActivityRail extends StatelessWidget {
       case WorkbenchActivity.tutorial:
         return l.tutorial;
       case WorkbenchActivity.settings:
-        return _settingsLabel(l);
+        return settingsLabel(l);
       case WorkbenchActivity.profile:
         return l.profile;
     }
   }
 
-  static String _tooltipFor(WorkbenchActivity activity, StudioLocalizations l) {
+  static String tooltipFor(WorkbenchActivity activity, StudioLocalizations l) {
     final keys = switch (activity) {
       WorkbenchActivity.explorer => 'Ctrl+Shift+E',
       WorkbenchActivity.agents => 'Ctrl+Shift+A',
       WorkbenchActivity.settings => 'Ctrl+,',
       _ => null,
     };
-    final label = _labelFor(activity, l);
+    final label = labelFor(activity, l);
     return keys == null ? label : '$label (${shortcutLabel(keys)})';
   }
 
-  static String _settingsLabel(StudioLocalizations l) => l.isEnglish
+  static String settingsLabel(StudioLocalizations l) => l.isEnglish
       ? 'Settings'
       : l.isTraditionalChinese
       ? '設定'
