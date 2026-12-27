@@ -33,7 +33,6 @@ const _legacy = {
   'pages/git/git_local_view': '10 20',
   'pages/home_page': '8',
   'pages/local_stats_audit_pages': '8 4 3 2',
-  'pages/offline_tool_pages': '10',
   'pages/profile_page': '8 2',
   'pages/settings_page': '28',
   'remote_control/pages/herdr_screen': '16 12 12 12 12',

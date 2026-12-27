@@ -215,8 +215,11 @@ void main() {
       await tester.pump();
       expect(terminalTaps, 1);
 
+      // 点过终端后多了「最近使用」分组，「功能」卡第一次不在视口里，所以
+      // 这里不能用 `.first`：finder 为空时 `.first` 会直接抛错，scrollUntilVisible
+      // 无法继续滚动把懒加载的卡构建出来。用整个 finder 让它滚到卡出现。
       await tester.scrollUntilVisible(
-        find.text(l10n.functions).first,
+        find.text(l10n.functions),
         200,
         scrollable: _pageList(),
       );

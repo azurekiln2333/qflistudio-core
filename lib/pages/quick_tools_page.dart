@@ -108,7 +108,7 @@ class _FunctionsTabState extends State<FunctionsTab> {
               title: Text(
                 l10n.tools,
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  color: tokens.runningText,
+                  color: tokens.running,
                   fontWeight: FontWeight.w600,
                 ),
               ),
