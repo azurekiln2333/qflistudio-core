@@ -54,7 +54,7 @@ void main() {
       StudioProfile.current = _profile(offlineOnly: true, showHomeTabs: false);
       final fixture = await _mount(tester, root);
 
-      _expectScopeLabels(tester, ['历史项目', '工作区', '全部项目', '收藏项目', 'Agents']);
+      _expectScopeLabels(tester, ['历史项目', '全部项目', '收藏项目', 'Agents']);
       expect(find.text('云端项目'), findsNothing);
       // Launch opens the first tab of the default order. The registry is
       // deliberately not in name or recency order, and history must keep
@@ -100,7 +100,6 @@ void main() {
 
         _expectScopeLabels(tester, [
           '历史项目',
-          '工作区',
           '全部项目',
           '收藏项目',
           '云端项目',

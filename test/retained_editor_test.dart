@@ -227,7 +227,7 @@ void main() {
     ),
   ]) {
     testWidgets(
-      'phone restore avoids create project at ${layout.size.width.toInt()}dp '
+      'phone restore avoids the home action at ${layout.size.width.toInt()}dp '
       'with ${layout.textScale}x text and ${layout.multiple ? "multiple sessions" : "safe areas"}',
       (tester) async {
         const longName = '这是一个用于验证窄屏恢复控件的很长很长的工程名称';
@@ -267,15 +267,14 @@ void main() {
         final restoreSurface = find
             .ancestor(of: restoreButton, matching: find.byType(Material))
             .first;
-        final createButton = find.byType(FloatingActionButton);
-        expect(createButton, findsOneWidget);
+        final launchButton = find.byType(FloatingActionButton);
+        expect(launchButton, findsOneWidget);
         final restoreRect = tester.getRect(restoreSurface);
-        final createRect = tester.getRect(createButton);
+        final launchRect = tester.getRect(launchButton);
         expect(
-          restoreRect.overlaps(createRect),
+          restoreRect.overlaps(launchRect),
           isFalse,
-          reason:
-              'Restore $restoreRect must leave Create Project $createRect tappable.',
+          reason: 'Restore $restoreRect must leave $launchRect tappable.',
         );
         final safeRect = Rect.fromLTRB(
           layout.padding.left,
@@ -291,9 +290,20 @@ void main() {
           expect(find.byTooltip('切换编辑器'), findsOneWidget);
         }
 
-        // Both controls must work through their actual hit targets, while the
-        // retained editor remains mounted behind Home and this modal route.
-        await tester.tap(createButton);
+        // Both root modals must preserve the same editor and its dirty buffer.
+        await tester.tap(launchButton);
+        await _pumpFrames(tester);
+        final launchSheet = find.byKey(const ValueKey('home-say-sheet'));
+        expect(launchSheet, findsOneWidget);
+        expect(find.textContaining('返回编辑器 ·'), findsNothing);
+        expect(find.byTooltip('切换编辑器'), findsNothing);
+        await _back(tester);
+        expect(launchSheet, findsNothing);
+        expect(find.textContaining('返回编辑器 ·'), findsOneWidget);
+
+        await tester.tap(find.byKey(const ValueKey('home-actions-menu')));
+        await _pumpFrames(tester);
+        await tester.tap(find.text('新建项目').hitTestable());
         await _pumpFrames(tester);
         final dialog = find.byType(AlertDialog);
         expect(dialog, findsOneWidget);
