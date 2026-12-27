@@ -30,6 +30,8 @@ import '../store/auth_store.dart';
 import '../store/project_store.dart';
 import '../store/settings_store.dart';
 import 'large_screen_controller.dart';
+import 'command_bar.dart';
+import 'side_stack.dart';
 import 'workbench_chrome.dart';
 import 'workbench_explorer.dart';
 import 'workbench_herdr_workspace_view.dart';
@@ -69,6 +71,8 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
   String? _visibleSession;
   final _visitedFiles = <Object>{};
   late final Widget _editorHost;
+  bool _commandBarVisible = false;
+  bool _sideStackVisible = false;
 
   @override
   void initState() {
@@ -174,6 +178,26 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
     } else {
       _layout.toggleSidebar();
     }
+  }
+
+  void _toggleCommandBar() {
+    setState(() => _commandBarVisible = !_commandBarVisible);
+  }
+
+  void _closeCommandBar() {
+    if (_commandBarVisible) setState(() => _commandBarVisible = false);
+  }
+
+  void _toggleSideStack() {
+    setState(() => _sideStackVisible = !_sideStackVisible);
+  }
+
+  double _railWidth(double windowWidth) => railWidthOf(windowWidth);
+
+  bool _sideStackVisibleFor(double windowWidth) {
+    if (windowWidth < Breakpoints.threePane) return false;
+    if (windowWidth < Breakpoints.sidebarExpanded) return _sideStackVisible;
+    return true;
   }
 
   Widget _agentsPanel() {
@@ -347,6 +371,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
               _shortcut(LogicalKeyboardKey.keyG, shift: true):
                   const _ProjectCommandIntent(_ProjectCommand.clone),
             _shortcut(LogicalKeyboardKey.keyB): const _ToggleSidebarIntent(),
+            _shortcut(LogicalKeyboardKey.keyK): const _ToggleCommandBarIntent(),
             _shortcut(LogicalKeyboardKey.keyE, shift: true):
                 const _SelectActivityIntent(WorkbenchActivity.explorer),
             _shortcut(LogicalKeyboardKey.keyA, shift: true):
@@ -376,6 +401,12 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
                   return null;
                 },
               ),
+              _ToggleCommandBarIntent: CallbackAction<_ToggleCommandBarIntent>(
+                onInvoke: (_) {
+                  _toggleCommandBar();
+                  return null;
+                },
+              ),
               _SelectActivityIntent: CallbackAction<_SelectActivityIntent>(
                 onInvoke: (intent) {
                   _select(intent.activity, toggle: false);
@@ -402,9 +433,11 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
                             listenable: _layout,
                             builder: (context, _) {
                               final workspace = _layout.showsWorkspace;
+                              final railWidth = _railWidth(
+                                constraints.maxWidth,
+                              );
                               final availableSidebarWidth =
-                                  (constraints.maxWidth -
-                                          WorkbenchActivityRail.width)
+                                  (constraints.maxWidth - railWidth)
                                       .clamp(0.0, double.infinity);
                               final dividerWidth =
                                   LargeScreenScope.isDesktop(context)
@@ -421,6 +454,9 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
                                   .toDouble();
                               final sideShown =
                                   workspace && _layout.sidebarVisible;
+                              final sideStackVisible = _sideStackVisibleFor(
+                                constraints.maxWidth,
+                              );
                               _page(_layout.activity);
                               return Row(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -437,6 +473,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
                                         avatarImage: avatar.isEmpty
                                             ? null
                                             : NetworkImage(avatar),
+                                        width: railWidth,
                                       );
                                     },
                                   ),
@@ -449,6 +486,9 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
                                           ),
                                           left: !compact && sideShown
                                               ? sideWidth
+                                              : 0,
+                                          right: sideStackVisible
+                                              ? Breakpoints.sideStackWidth
                                               : 0,
                                           child: _center(workspace),
                                         ),
@@ -496,6 +536,45 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
                                                   !LargeScreenScope.isDesktop(
                                                     context,
                                                   ),
+                                            ),
+                                          ),
+                                        Positioned(
+                                          key: const ValueKey(
+                                            'workbench-side-stack-slot',
+                                          ),
+                                          right: 0,
+                                          top: 0,
+                                          bottom: 0,
+                                          width: sideStackVisible
+                                              ? Breakpoints.sideStackWidth
+                                              : 0,
+                                          child: SideStack(
+                                            visible: sideStackVisible,
+                                            onToggle: _toggleSideStack,
+                                          ),
+                                        ),
+                                        if (_commandBarVisible)
+                                          Positioned(
+                                            left: 0,
+                                            right: 0,
+                                            top: 0,
+                                            child: CommandBar(
+                                              visible: true,
+                                              onClose: _closeCommandBar,
+                                              projects: widget.store.projects
+                                                  .where((project) =>
+                                                      !project.isCloud)
+                                                  .toList(),
+                                              onOpenProject: (project) {
+                                                widget.editors.open(
+                                                  project: project,
+                                                  auth: widget.auth,
+                                                  store: widget.store,
+                                                  settings: widget.settings,
+                                                );
+                                                _layout.closeCenterOverlay();
+                                                _layout.showFiles();
+                                              },
                                             ),
                                           ),
                                       ],
@@ -580,12 +659,26 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
   Widget _sidebarContent() {
     final panels = _layout.filePanels;
     _visitedFiles.removeWhere((owner) => !panels.containsKey(owner));
-    if (_layout.activity == WorkbenchActivity.explorer &&
-        _layout.explorerPage == ExplorerPage.files) {
+    final filesShown =
+        _layout.activity == WorkbenchActivity.explorer &&
+        _layout.explorerPage == ExplorerPage.files;
+    if (filesShown) {
       if (_layout.activeEditor case final owner?) {
         _visitedFiles.add(owner);
       }
     }
+    // When the Files page is showing but no editor is active (the editor
+    // minimized or has not registered yet), keep the most recently visited
+    // panel as the visible one. Without this the Files page goes blank the
+    // moment activeEditor becomes null, and the retained tree loses its
+    // visibility state.
+    final Object? shownFilesOwner = filesShown
+        ? (_layout.activeEditor ??
+              _visitedFiles
+                  .where(panels.containsKey)
+                  .cast<Object?>()
+                  .firstOrNull)
+        : null;
     return Material(
       key: const ValueKey('workbench-shared-sidebar'),
       color: Theme.of(context).colorScheme.surfaceContainerLow,
@@ -608,7 +701,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
                     ))
                       _retain(
                         key: ObjectKey(entry.key),
-                        visible: identical(entry.key, _layout.activeEditor),
+                        visible: identical(entry.key, shownFilesOwner),
                         child: Builder(builder: entry.value),
                       ),
                   ],
@@ -652,6 +745,10 @@ class _ProjectCommandIntent extends Intent {
 
 class _ToggleSidebarIntent extends Intent {
   const _ToggleSidebarIntent();
+}
+
+class _ToggleCommandBarIntent extends Intent {
+  const _ToggleCommandBarIntent();
 }
 
 class _SelectActivityIntent extends Intent {

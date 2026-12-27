@@ -95,6 +95,141 @@ void main() {
       }
     }
   }, skip: !_enabled);
+
+  testWidgets('capture responsive tiers and new shell components', (
+    tester,
+  ) async {
+    const tiers = <({Size size, String name, AppFormFactor factor})>[
+      (size: Size(1400, 900), name: '1400x900', factor: AppFormFactor.desktop),
+      (size: Size(1200, 800), name: '1200x800', factor: AppFormFactor.desktop),
+      (size: Size(900, 700), name: '900x700', factor: AppFormFactor.desktop),
+      (size: Size(600, 800), name: '600x800', factor: AppFormFactor.desktop),
+    ];
+    tester.platformDispatcher.localeTestValue = const Locale('zh', 'CN');
+    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
+    addTearDown(tester.view.reset);
+    for (final tier in tiers) {
+      for (final theme in ['light', 'dark']) {
+        await _tierConfiguration(tester, root!, tier, theme);
+      }
+    }
+  }, skip: !_enabled);
+}
+
+Future<void> _tierConfiguration(
+  WidgetTester tester,
+  Directory root,
+  ({Size size, String name, AppFormFactor factor}) tier,
+  String theme,
+) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = tier.size;
+  final stem = '${tier.name}-$theme';
+  final fixture = (await tester.runAsync(() => _fixture(root, theme)))!;
+  try {
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: _screenshotRoot,
+        child: QfliApp(
+          store: fixture.store,
+          auth: fixture.auth,
+          settings: fixture.settings,
+          formFactor: tier.factor,
+          githubController: fixture.github,
+        ),
+      ),
+    );
+    await _wait(
+      tester,
+      () =>
+          find.byType(LargeScreenWorkbench).evaluate().length == 1 &&
+          find.byType(HomeTab).evaluate().length == 1,
+      '$stem workbench',
+    );
+    final context = tester.element(find.byType(HomeTab, skipOffstage: false));
+    expect(
+      LargeScreenScope.isDesktop(context),
+      tier.factor == AppFormFactor.desktop,
+    );
+    final width = tier.size.width;
+    final rail = find.byType(WorkbenchActivityRail);
+    expect(rail, findsOneWidget);
+    final railWidth = tester.getSize(rail).width;
+
+    // Assert rail width matches the expected tier before capturing.
+    if (width < 720) {
+      expect(railWidth, 0, reason: '$stem rail should be hidden (drawer mode)');
+    } else if (width < 1100) {
+      expect(railWidth, 64, reason: '$stem rail should be collapsed');
+    } else {
+      expect(railWidth, 208, reason: '$stem rail should be expanded');
+    }
+    await _capture(tester, '$stem-rail-${width < 720 ? 'drawer' : width < 1100 ? '64' : '208'}.png');
+
+    // SideStack assertions and captures.
+    final sideStack = find.byKey(const ValueKey('side-stack'));
+    final sideStackToggle = find.byKey(const ValueKey('side-stack-toggle'));
+    if (width < 1100) {
+      expect(sideStack, findsNothing, reason: '$stem no SideStack below 1100');
+      expect(sideStackToggle, findsNothing, reason: '$stem no SideStack toggle below 1100');
+      await _capture(tester, '$stem-sidestack-absent.png');
+    } else if (width < 1280) {
+      // 1100-1280: SideStack is collapsed by default, tap toggle to expand.
+      expect(sideStack, findsNothing, reason: '$stem SideStack should be hidden by default');
+      expect(sideStackToggle, findsOneWidget, reason: '$stem SideStack toggle should be visible');
+      await _capture(tester, '$stem-sidestack-collapsed.png');
+      await _tap(tester, sideStackToggle);
+      expect(sideStack, findsOneWidget, reason: '$stem SideStack should be expanded');
+      expect(tester.getSize(sideStack).width, 292);
+      await _capture(tester, '$stem-sidestack-expanded.png');
+      // Restore for next scene.
+      await _tap(tester, find.byIcon(Icons.chevron_right));
+      expect(sideStack, findsNothing, reason: '$stem SideStack should be hidden after collapse');
+    } else {
+      // >=1280: SideStack is always visible, no toggle.
+      expect(sideStack, findsOneWidget, reason: '$stem SideStack should be visible');
+      expect(tester.getSize(sideStack).width, 292);
+      expect(sideStackToggle, findsNothing, reason: '$stem no SideStack toggle at 1280+');
+      await _capture(tester, '$stem-sidestack-expanded.png');
+    }
+
+    // CommandBar: open via Ctrl+K, capture empty and with query.
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyK, control: true);
+    await _settle(tester);
+    final commandBar = find.byKey(const ValueKey('command-bar'));
+    final commandBarField = find.byKey(const ValueKey('command-bar-field'));
+    expect(commandBar, findsOneWidget, reason: '$stem CommandBar should open');
+    expect(commandBarField, findsOneWidget);
+    await _capture(tester, '$stem-commandbar-open.png');
+    await tester.enterText(commandBarField, 'example');
+    await _settle(tester);
+    await _capture(tester, '$stem-commandbar-query.png');
+    // Close CommandBar before moving on.
+    await tester.tap(find.byIcon(Icons.close));
+    await _settle(tester);
+    expect(commandBar, findsNothing, reason: '$stem CommandBar should close');
+
+    expect(tester.takeException(), isNull);
+  } finally {
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    await tester.runAsync(() async {
+      await fixture.hub.shutdown();
+      await fixture.runtime.sessions.flush();
+    });
+    resetStudioAgentRuntime();
+    fixture.runtime.sessions.dispose();
+    fixture.github.dispose();
+    fixture.settings.dispose();
+    fixture.auth.dispose();
+    fixture.store.dispose();
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      await fixture.directory.delete(recursive: true);
+    });
+  }
 }
 
 Future<void> _configuration(

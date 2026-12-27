@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../i18n/studio_localizations.dart';
 import '../models/project.dart';
+import '../theme/qfli_tokens.dart';
 import 'large_screen_controller.dart';
 import 'shortcut_label.dart';
 import 'workbench_theme.dart';
@@ -28,7 +29,8 @@ enum WorkbenchActivity {
 /// MD3 navigation rail for the six workbench destinations.
 ///
 /// The four primary destinations use NavigationRail. Settings and the account
-/// avatar stay anchored at the bottom of the same 80dp rail.
+/// avatar stay anchored at the bottom of the same rail. The rail width follows
+/// the workbench layout: 208 expanded, 64 icon-only, or 80 default.
 class WorkbenchActivityRail extends StatelessWidget {
   const WorkbenchActivityRail({
     super.key,
@@ -36,14 +38,18 @@ class WorkbenchActivityRail extends StatelessWidget {
     required this.onSelected,
     this.avatarImage,
     this.accountLabel,
+    this.width = 80,
   });
 
   final WorkbenchActivity selected;
   final ValueChanged<WorkbenchActivity> onSelected;
   final ImageProvider? avatarImage;
   final String? accountLabel;
+  final double width;
 
-  static const double width = 80;
+  static const double defaultWidth = 80;
+  static const double expandedWidth = 208;
+  static const double collapsedWidth = 64;
   static const double touchTarget = 48;
   static const List<WorkbenchActivity> primary = <WorkbenchActivity>[
     WorkbenchActivity.explorer,
@@ -89,11 +95,13 @@ class WorkbenchActivityRail extends StatelessWidget {
                 selectedIndex: index < 0 ? null : index,
                 onDestinationSelected: (value) =>
                     onSelected(_railActivities[value]),
-                labelType: NavigationRailLabelType.all,
+                labelType: width == collapsedWidth
+                    ? NavigationRailLabelType.none
+                    : NavigationRailLabelType.all,
                 scrollable: true,
                 useIndicator: true,
                 indicatorColor: scheme.secondaryContainer,
-                indicatorShape: const StadiumBorder(),
+                indicatorShape: QfliTokens.shape,
                 selectedLabelTextStyle: Theme.of(context).textTheme.labelMedium,
                 unselectedLabelTextStyle: Theme.of(
                   context,
@@ -118,15 +126,19 @@ class WorkbenchActivityRail extends StatelessWidget {
                           child: Icon(_iconFor(activity), size: 24),
                         ),
                       ),
-                      label: SizedBox(
-                        width: 72,
-                        child: Text(
-                          _labelFor(activity, l),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
+                      label: width == collapsedWidth
+                          ? const SizedBox.shrink()
+                          : SizedBox(
+                              width: width - 16,
+                              child: Text(
+                                _labelFor(activity, l),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: width == expandedWidth
+                                    ? TextAlign.left
+                                    : TextAlign.center,
+                              ),
+                            ),
                     ),
                 ],
               ),
@@ -138,6 +150,7 @@ class WorkbenchActivityRail extends StatelessWidget {
               onPressed: onSelected,
               label: _tooltipFor(WorkbenchActivity.settings, l),
               icon: _iconFor(WorkbenchActivity.settings),
+              railWidth: width,
             ),
             _AvatarButton(
               key: avatarKey,
@@ -146,6 +159,7 @@ class WorkbenchActivityRail extends StatelessWidget {
               label: _labelFor(WorkbenchActivity.profile, l),
               accountLabel: accountLabel,
               avatarImage: avatarImage,
+              railWidth: width,
             ),
             const SizedBox(height: 6),
           ],
@@ -210,6 +224,7 @@ class _RailButton extends StatelessWidget {
     required this.onPressed,
     required this.label,
     required this.icon,
+    required this.railWidth,
   });
 
   final WorkbenchActivity activity;
@@ -217,6 +232,7 @@ class _RailButton extends StatelessWidget {
   final ValueChanged<WorkbenchActivity> onPressed;
   final String label;
   final IconData icon;
+  final double railWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -231,7 +247,7 @@ class _RailButton extends StatelessWidget {
           child: Tooltip(
             message: label,
             child: SizedBox(
-              width: WorkbenchActivityRail.width,
+              width: railWidth,
               height: WorkbenchActivityRail.touchTarget,
               child: Material(
                 color: Colors.transparent,
@@ -245,7 +261,7 @@ class _RailButton extends StatelessWidget {
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color: selected ? scheme.secondaryContainer : null,
-                        borderRadius: BorderRadius.circular(20),
+                        borderRadius: QfliTokens.radiusAll,
                       ),
                       child: Icon(
                         icon,
@@ -317,6 +333,7 @@ class _AvatarButton extends StatelessWidget {
     required this.label,
     required this.accountLabel,
     required this.avatarImage,
+    required this.railWidth,
   });
 
   final bool selected;
@@ -324,6 +341,7 @@ class _AvatarButton extends StatelessWidget {
   final String label;
   final String? accountLabel;
   final ImageProvider? avatarImage;
+  final double railWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -337,7 +355,7 @@ class _AvatarButton extends StatelessWidget {
         child: Tooltip(
           message: label,
           child: SizedBox(
-            width: WorkbenchActivityRail.width,
+            width: railWidth,
             height: WorkbenchActivityRail.touchTarget,
             child: Material(
               color: Colors.transparent,

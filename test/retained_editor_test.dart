@@ -196,7 +196,7 @@ void main() {
       final avatar = tester.getRect(
         find.byKey(WorkbenchActivityRail.avatarKey),
       );
-      expect(avatar.left, lessThan(WorkbenchActivityRail.width));
+      expect(avatar.left, lessThan(WorkbenchActivityRail.expandedWidth));
       expect(avatar.bottom, greaterThan(800));
       await _workbenchClose(tester);
       expect(find.text('有未保存的更改'), findsOneWidget);

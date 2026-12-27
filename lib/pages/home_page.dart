@@ -21,6 +21,7 @@ import '../harness/hub/harness_hosts.dart';
 import '../harness/ui/agent_session_details_page.dart';
 import '../harness/ui/agents_entry.dart';
 import '../harness/ui/home_agents_tab.dart';
+import '../layout/breakpoints.dart';
 import '../models/project.dart';
 import '../config/api_config.dart';
 import '../services/cloud_project_actions.dart';
@@ -42,6 +43,7 @@ import '../store/settings_store.dart';
 import '../theme/qfli_tokens.dart';
 import '../theme/qfli_motion.dart';
 import '../workbench/account_project_store.dart';
+import '../workbench/local_copy.dart';
 import '../widgets/home_project_filters.dart';
 import '../widgets/home_project_swipe.dart';
 import '../widgets/project_activity_sections.dart';
@@ -58,6 +60,8 @@ import '../i18n/studio_localizations.dart';
 import 'community/post_list_page.dart';
 import '../widgets/home_git_clone_tasks.dart';
 import '../widgets/project_card.dart';
+import '../widgets/project_card_action.dart';
+import '../widgets/project_detail_sheet.dart';
 import '../widgets/project_dialogs.dart';
 import '../widgets/project_list_view.dart';
 import '../widgets/retained_page.dart';
@@ -419,6 +423,8 @@ class _HomeTabState extends State<HomeTab>
   int _gitRefreshRevision = 0;
   RetainedEditorController? _retainedEditor;
   LargeScreenController? _workbenchLayout;
+  LocalCopyResolver? _localCopies;
+  int _localCopiesGeneration = 0;
   bool _retainedEditorVisible = false;
   String? _archiveBusyLabel;
   final Map<int, _HomeCloneTaskState> _cloneTasks = {};
@@ -749,6 +755,7 @@ class _HomeTabState extends State<HomeTab>
       task.cancellation.cancel();
     }
     _workbenchLayout?.unbindProjectActions(this);
+    _localCopies?.dispose();
     _retainedEditor?.removeListener(_onRetainedEditorChanged);
     _homeGeneration++;
     _cloudActions.removeListener(_onCloudChanged);
@@ -1213,180 +1220,202 @@ class _HomeTabState extends State<HomeTab>
               .where((project) => project.language == _languageFilter)
               .toList();
         }
+        // Resolve real on-this-computer state for the 「这台电脑」 column once
+        // per project set + refresh revision. The resolver owns the background
+        // LocalCopyInspector pass and the cloud cache listen; the table only
+        // reads the already-resolved map. Missing ids leave the column blank.
+        final resolverGeneration = Object.hash(
+          _gitRefreshRevision,
+          projects.length,
+          Object.hashAll(projects.map((project) => project.id)),
+        );
+        if (_localCopies == null ||
+            _localCopiesGeneration != resolverGeneration) {
+          _localCopies?.dispose();
+          _localCopiesGeneration = resolverGeneration;
+          _localCopies = LocalCopyResolver(
+            projects: projects,
+            revision: _gitRefreshRevision,
+            cloudActions: _cloudActions,
+          );
+        }
         final current = _retainedEditor?.activeProject;
         final opened = _retainedEditor?.sessionInfos;
         final special =
             scope == ProjectScope.workspace || scope == ProjectScope.github;
-        return WorkbenchProjectsPanel(
-          searchController: _searchController,
-          onSearchChanged: (value) => setState(() => _query = value),
-          onCreate: layout.createProject,
-          onOpenFolder: AppPaths.isDesktop ? () => layout.openFolder() : null,
-          onClone: StudioProfile.current?.offlineOnly == true
-              ? null
-              : () => layout.cloneRepository(),
-          filterItems: [
-            for (final value in _orderedScopes)
-              MenuItemButton(
-                leadingIcon: Icon(
-                  scope == value ? Icons.check : null,
-                  size: 18,
+        return ListenableBuilder(
+          listenable: _localCopies!,
+          builder: (context, _) => WorkbenchProjectsPanel(
+            searchController: _searchController,
+            onSearchChanged: (value) => setState(() => _query = value),
+            onCreate: layout.createProject,
+            onOpenFolder: AppPaths.isDesktop ? () => layout.openFolder() : null,
+            onClone: StudioProfile.current?.offlineOnly == true
+                ? null
+                : () => layout.cloneRepository(),
+            filterItems: [
+              for (final value in _orderedScopes)
+                MenuItemButton(
+                  leadingIcon: Icon(
+                    scope == value ? Icons.check : null,
+                    size: 18,
+                  ),
+                  onPressed: () {
+                    _projectTabs.index = _orderedScopes.indexOf(value);
+                    setState(() {});
+                  },
+                  child: Text(scopeLabel(value)),
                 ),
-                onPressed: () {
-                  _projectTabs.index = _orderedScopes.indexOf(value);
-                  setState(() {});
-                },
-                child: Text(scopeLabel(value)),
-              ),
-            const Divider(),
-            MenuItemButton(
-              onPressed: () => setState(() => _languageFilter = ''),
-              child: Text(l.allLanguages),
-            ),
-            for (final language in _languageChips)
+              const Divider(),
               MenuItemButton(
-                leadingIcon: Icon(
-                  _languageFilter == language ? Icons.check : null,
-                  size: 18,
-                ),
-                onPressed: () => setState(() => _languageFilter = language),
-                child: Text(language),
+                onPressed: () => setState(() => _languageFilter = ''),
+                child: Text(l.allLanguages),
               ),
-          ],
-          moreItems: [
-            MenuItemButton(
-              onPressed: () => unawaited(_refreshProjects(scope)),
-              leadingIcon: const Icon(Icons.refresh, size: 18),
-              child: Text(l.refresh),
-            ),
-            MenuItemButton(
-              onPressed: _archiveBusyLabel == null
-                  ? () => unawaited(_importProjectArchive())
-                  : null,
-              child: Text(l.isEnglish ? 'Import project (.qsz)' : '导入项目（.qsz）'),
-            ),
-            MenuItemButton(
-              onPressed: () => unawaited(_removeMissingProjects(context)),
-              child: Text(l.removeMissingProjects),
-            ),
-          ],
-          progress: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (_archiveBusyLabel case final message?)
-                Padding(padding: const EdgeInsets.all(8), child: Text(message)),
-              HomeGitCloneTasks(
-                maxHeight: 140,
-                tasks: [
-                  for (final task in _cloneTasks.values)
-                    HomeGitCloneTask(
-                      id: task.id,
-                      name: task.name,
-                      progress: task.progress,
-                      cancelling: task.cancelling,
-                      onCancel: () => _cancelClone(task.id),
-                    ),
-                ],
+              for (final language in _languageChips)
+                MenuItemButton(
+                  leadingIcon: Icon(
+                    _languageFilter == language ? Icons.check : null,
+                    size: 18,
+                  ),
+                  onPressed: () => setState(() => _languageFilter = language),
+                  child: Text(language),
+                ),
+            ],
+            moreItems: [
+              MenuItemButton(
+                onPressed: () => unawaited(_refreshProjects(scope)),
+                leadingIcon: const Icon(Icons.refresh, size: 18),
+                child: Text(l.refresh),
+              ),
+              MenuItemButton(
+                onPressed: _archiveBusyLabel == null
+                    ? () => unawaited(_importProjectArchive())
+                    : null,
+                child: Text(
+                  l.isEnglish ? 'Import project (.qsz)' : '导入项目（.qsz）',
+                ),
+              ),
+              MenuItemButton(
+                onPressed: () => unawaited(_removeMissingProjects(context)),
+                child: Text(l.removeMissingProjects),
               ),
             ],
-          ),
-          body: special
-              ? _buildScopePage(context, scope)
-              : projects.isEmpty
-              ? Center(
-                  child: Text(
-                    query.isEmpty
-                        ? l.noProjects
-                        : l.isEnglish
-                        ? 'No matching projects'
-                        : '没有匹配的项目',
+            progress: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (_archiveBusyLabel case final message?)
+                  Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Text(message),
                   ),
-                )
-              : ListView.builder(
-                  padding: EdgeInsets.zero,
-                  itemCount: projects.length,
-                  itemBuilder: (context, index) {
-                    final project = projects[index];
-                    return WorkbenchProjectRow(
-                      project: project,
-                      current:
-                          current != null && _sameProjectPath(current, project),
-                      opened:
-                          opened?.any(
-                            (session) =>
-                                _sameProjectPath(session.project, project),
-                          ) ??
-                          false,
-                      onOpen: () => unawaited(_openProject(context, project)),
-                      menuItems: [
+                HomeGitCloneTasks(
+                  maxHeight: 140,
+                  tasks: [
+                    for (final task in _cloneTasks.values)
+                      HomeGitCloneTask(
+                        id: task.id,
+                        name: task.name,
+                        progress: task.progress,
+                        cancelling: task.cancelling,
+                        onCancel: () => _cancelClone(task.id),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+            body: special
+                ? _buildScopePage(context, scope)
+                : projects.isEmpty
+                ? Center(
+                    child: Text(
+                      query.isEmpty
+                          ? l.noProjects
+                          : l.isEnglish
+                          ? 'No matching projects'
+                          : '没有匹配的项目',
+                    ),
+                  )
+                : WorkbenchProjectTable(
+                    projects: projects,
+                    currentId: current?.id,
+                    openedIds: {
+                      for (final session in opened ?? const []) session.project.id,
+                    },
+                    onOpen: (project) =>
+                        unawaited(_openProject(context, project)),
+                    onDetails: (project) =>
+                        unawaited(_openWorkbenchDetails(context, project)),
+                    statuses: _localCopies!.statuses,
+                    narrow: MediaQuery.sizeOf(context).width <
+                        Breakpoints.sidebarPersistent,
+                    menuBuilder: (project) => [
+                      MenuItemButton(
+                        onPressed: () => widget.store.setFavorite(
+                          project,
+                          !project.favorite,
+                        ),
+                        child: Text(
+                          project.favorite
+                              ? (l.isEnglish ? 'Unfavorite' : '取消收藏')
+                              : l.favoriteProjects,
+                        ),
+                      ),
+                      if (AppPaths.isDesktop && !project.isCloud)
                         MenuItemButton(
-                          onPressed: () => widget.store.setFavorite(
-                            project,
-                            !project.favorite,
+                          onPressed: () => unawaited(
+                            FileService.revealInFileManager(project.path),
                           ),
                           child: Text(
-                            project.favorite
-                                ? (l.isEnglish ? 'Unfavorite' : '取消收藏')
-                                : l.favoriteProjects,
+                            l.isEnglish
+                                ? 'Show in file manager'
+                                : '在资源管理器中显示',
                           ),
                         ),
-                        if (AppPaths.isDesktop && !project.isCloud)
-                          MenuItemButton(
-                            onPressed: () => unawaited(
-                              FileService.revealInFileManager(project.path),
-                            ),
-                            child: Text(
-                              l.isEnglish
-                                  ? 'Show in file manager'
-                                  : '在资源管理器中显示',
-                            ),
-                          ),
-                        if (!project.isCloud)
-                          MenuItemButton(
-                            onPressed: () =>
-                                unawaited(_exportProjectArchive(project)),
-                            child: Text(
-                              l.isEnglish ? 'Export project' : '压缩导出项目',
-                            ),
-                          ),
+                      if (!project.isCloud)
                         MenuItemButton(
-                          onPressed:
-                              !project.isCloud || !_cloudActions.isBusy(project)
-                              ? () => unawaited(_shareProject(project))
-                              : null,
-                          child: Text(l.shareProjectZip),
+                          onPressed: () =>
+                              unawaited(_exportProjectArchive(project)),
+                          child: Text(
+                            l.isEnglish ? 'Export project' : '压缩导出项目',
+                          ),
                         ),
-                        if (project.isCloud) ...[
-                          MenuItemButton(
-                            onPressed: !_cloudActions.isBusy(project)
-                                ? () => unawaited(_cacheProject(project))
-                                : null,
-                            child: Text(l.updateProjectCache),
-                          ),
-                          MenuItemButton(
-                            onPressed: !_cloudActions.isBusy(project)
-                                ? () => unawaited(_clearProjectCache(project))
-                                : null,
-                            child: Text(l.clearProjectCache),
-                          ),
-                        ],
-                        const Divider(),
+                      MenuItemButton(
+                        onPressed:
+                            !project.isCloud || !_cloudActions.isBusy(project)
+                            ? () => unawaited(_shareProject(project))
+                            : null,
+                        child: Text(l.shareProjectZip),
+                      ),
+                      if (project.isCloud) ...[
                         MenuItemButton(
-                          onPressed:
-                              !project.isCloud ||
-                                  (!_cloudActions.isBusy(project) &&
-                                      !_deletingCloudProjects.contains(
-                                        project.id,
-                                      ))
-                              ? () =>
-                                    unawaited(_deleteProject(context, project))
+                          onPressed: !_cloudActions.isBusy(project)
+                              ? () => unawaited(_cacheProject(project))
                               : null,
-                          child: Text(l.isEnglish ? 'Delete' : '删除'),
+                          child: Text(l.updateProjectCache),
+                        ),
+                        MenuItemButton(
+                          onPressed: !_cloudActions.isBusy(project)
+                              ? () => unawaited(_clearProjectCache(project))
+                              : null,
+                          child: Text(l.clearProjectCache),
                         ),
                       ],
-                    );
-                  },
-                ),
+                      const Divider(),
+                      MenuItemButton(
+                        onPressed:
+                            !project.isCloud ||
+                                (!_cloudActions.isBusy(project) &&
+                                    !_deletingCloudProjects.contains(
+                                      project.id,
+                                    ))
+                            ? () =>
+                                  unawaited(_deleteProject(context, project))
+                            : null,
+                        child: Text(l.isEnglish ? 'Delete' : '删除'),
+                      ),
+                    ],
+                  ),
+          ),
         );
       },
     );
@@ -2381,6 +2410,141 @@ class _HomeTabState extends State<HomeTab>
     return Platform.isWindows
         ? first.toLowerCase() == second.toLowerCase()
         : first == second;
+  }
+
+  /// Opens the project detail sheet for the workbench table's 空格 / detail
+  /// entry. The sheet reuses the same eight real actions as the row menu, so
+  /// no second menu is written. 进项目 opens the same editor as a row tap.
+  Future<void> _openWorkbenchDetails(
+    BuildContext context,
+    Project project,
+  ) async {
+    final l10n = StudioLocalizations.of(context);
+    final result = await showProjectDetailSheet(
+      context,
+      project: project,
+      actions: [
+        PopupMenuItem(
+          value: ProjectCardAction.favorite,
+          child: Row(
+            children: [
+              Icon(
+                project.favorite
+                    ? Icons.star_rounded
+                    : Icons.star_outline_rounded,
+                size: 20,
+              ),
+              const SizedBox(width: 12),
+              Text(project.favorite ? '取消收藏' : '收藏'),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: ProjectCardAction.open,
+          child: Row(
+            children: [
+              Icon(Icons.open_in_new, size: 20),
+              SizedBox(width: 12),
+              Text(l10n.isEnglish ? 'Open project' : '打开项目'),
+            ],
+          ),
+        ),
+        if (AppPaths.isDesktop && !project.isCloud)
+          PopupMenuItem(
+            value: ProjectCardAction.reveal,
+            child: Row(
+              children: [
+                Icon(Icons.launch_outlined, size: 20),
+                SizedBox(width: 12),
+                Text(l10n.isEnglish ? 'Show in file manager' : '在资源管理器中显示'),
+              ],
+            ),
+          ),
+        if (!project.isCloud)
+          PopupMenuItem(
+            value: ProjectCardAction.export,
+            child: Row(
+              children: [
+                Icon(Icons.archive_outlined, size: 20),
+                SizedBox(width: 12),
+                Text(l10n.isEnglish ? 'Export project' : '压缩导出项目'),
+              ],
+            ),
+          ),
+        PopupMenuItem(
+          value: ProjectCardAction.share,
+          enabled: !project.isCloud || !_cloudActions.isBusy(project),
+          child: Row(
+            children: [
+              const Icon(Icons.share_outlined, size: 20),
+              const SizedBox(width: 12),
+              Flexible(child: Text(l10n.shareProjectZip)),
+            ],
+          ),
+        ),
+        if (project.isCloud) ...[
+          PopupMenuItem(
+            value: ProjectCardAction.cache,
+            enabled: !_cloudActions.isBusy(project),
+            child: Row(
+              children: [
+                const Icon(Icons.download_outlined, size: 20),
+                const SizedBox(width: 12),
+                Flexible(child: Text(l10n.updateProjectCache)),
+              ],
+            ),
+          ),
+          PopupMenuItem(
+            value: ProjectCardAction.clearCache,
+            enabled: !_cloudActions.isBusy(project),
+            child: Row(
+              children: [
+                const Icon(Icons.cleaning_services_outlined, size: 20),
+                const SizedBox(width: 12),
+                Flexible(child: Text(l10n.clearProjectCache)),
+              ],
+            ),
+          ),
+        ],
+        PopupMenuItem(
+          value: ProjectCardAction.remove,
+          enabled:
+              !project.isCloud ||
+              (!_cloudActions.isBusy(project) &&
+                  !_deletingCloudProjects.contains(project.id)),
+          child: Row(
+            children: [
+              Icon(Icons.delete_outline, size: 20),
+              SizedBox(width: 12),
+              Text(l10n.isEnglish ? 'Delete' : '删除'),
+            ],
+          ),
+        ),
+      ],
+    );
+    if (!mounted || result == null || result == ProjectCardAction.detail) {
+      return;
+    }
+    switch (result) {
+      case ProjectCardAction.open:
+        unawaited(_openProject(context, project));
+      case ProjectCardAction.reveal:
+        unawaited(FileService.revealInFileManager(project.path));
+      case ProjectCardAction.remove:
+        unawaited(_deleteProject(context, project));
+      case ProjectCardAction.favorite:
+        await widget.store.setFavorite(project, !project.favorite);
+      case ProjectCardAction.export:
+        unawaited(_exportProjectArchive(project));
+      case ProjectCardAction.share:
+        unawaited(_shareProject(project));
+      case ProjectCardAction.cache:
+        unawaited(_cacheProject(project));
+      case ProjectCardAction.clearCache:
+        unawaited(_clearProjectCache(project));
+      case ProjectCardAction.detail:
+        break;
+    }
   }
 
   // R5/R6: capture the account generation before download/ZIP/native handoff.

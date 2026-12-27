@@ -497,8 +497,13 @@ void main() {
           );
           expect(ScaffoldMessenger.of(tester.element(notice)), same(messenger));
           final centralRect = tester.getRect(center);
+          final railWidth = width < 720
+              ? 0.0
+              : width < 1100
+                  ? WorkbenchActivityRail.collapsedWidth
+                  : WorkbenchActivityRail.expandedWidth;
           final centerLeft =
-              WorkbenchActivityRail.width +
+              railWidth +
               (!fixture.layout.compact && sidebarVisible
                   ? fixture.layout.sidebarWidth
                   : 0);
