@@ -215,15 +215,15 @@ void main() {
       await tester.pump();
       expect(terminalTaps, 1);
 
-      // 点过终端后多了「最近使用」分组，「功能」卡第一次不在视口里，所以
-      // 这里不能用 `.first`：finder 为空时 `.first` 会直接抛错，scrollUntilVisible
-      // 无法继续滚动把懒加载的卡构建出来。用整个 finder 让它滚到卡出现。
-      await tester.scrollUntilVisible(
-        find.text(l10n.functions),
-        200,
-        scrollable: _pageList(),
-      );
-      await tester.pump();
+      // 点过终端后多了「最近使用」分组，「功能」卡第一次不在视口里，而且页上有
+      // 三个同名「功能」分组卡。scrollUntilVisible 要求单元素 finder，不能直接给它
+      // 整个 `find.text(l10n.functions)`（会报 Too many elements），带 `.first` 又会在
+      // 卡还没懒构建出来时抛 No element。改为手动滚动页面列表，直到至少一张
+      // 「功能」卡构建出来，再点第一张。
+      for (var i = 0; i < 30 && find.text(l10n.functions).evaluate().isEmpty; i++) {
+        await tester.drag(_pageList(), const Offset(0, -400));
+        await tester.pump();
+      }
       expect(find.text(l10n.functions), findsWidgets);
       await tester.tap(find.text(l10n.functions).first);
       await tester.pump();

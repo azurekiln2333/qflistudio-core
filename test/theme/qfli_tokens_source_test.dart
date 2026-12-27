@@ -53,14 +53,12 @@ const _legacy = {
   'terminal/widgets/shortcut_bar': 'LinearGradient 10',
   'terminal/widgets/terminal_output': '1 6',
   'terminal/widgets/terminal_tabs': '20',
-  'tools/ported/netrix_common': '12 12',
   'trellis/trellis_task_panel_view': '8 4',
   'vibe_coding/vibe_coding_panel': '20',
   'vibe_coding/vibe_coding_widgets': '12 12',
   'widgets/code_snippet': '8 8',
   'widgets/language_badge': 'size/2',
   'widgets/project_card': '16 16 12',
-  'widgets/tool_widgets': 'cardRadius ToolsTheme.cardRadius',
   'workspace/saved_workspaces_tab': '12',
 };
 
