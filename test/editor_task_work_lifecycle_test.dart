@@ -158,7 +158,10 @@ void main() {
         GlobalCupertinoLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
       ],
-      theme: ThemeData(useMaterial3: true, splashFactory: NoSplash.splashFactory),
+      theme: ThemeData(
+        useMaterial3: true,
+        splashFactory: NoSplash.splashFactory,
+      ),
       home: Scaffold(body: child),
     );
   }

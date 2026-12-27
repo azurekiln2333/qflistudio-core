@@ -134,7 +134,11 @@ void main() {
     );
     addTearDown(host.dispose);
 
-    final hub = HarnessHub(hosts: [host], desktop: true, initialHostId: 'local');
+    final hub = HarnessHub(
+      hosts: [host],
+      desktop: true,
+      initialHostId: 'local',
+    );
     addTearDown(hub.dispose);
     await tester.pump();
     hub.ensureListening('local');

@@ -12,6 +12,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../../chat/composer_state.dart';
 import '../../shell/large_screen_controller.dart';
@@ -69,7 +70,17 @@ class _TaskWorkPageState extends State<TaskWorkPage> {
   @override
   void initState() {
     super.initState();
-    unawaited(_open());
+    _scheduleOpen();
+  }
+
+  /// hub.openSession 在没有活跃会话时会先 closeActiveSession，那里无条件
+  /// notifyListeners；initState 里同步调会撞「build 中 markNeedsBuild」。
+  /// 推到首帧后再打开，与 HubSessionView 依赖「mount 时 active 已是目标
+  /// 会话」的既有用法不同，本页是被 push 进来的新路由。
+  void _scheduleOpen() {
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_open());
+    });
   }
 
   @override
@@ -88,7 +99,7 @@ class _TaskWorkPageState extends State<TaskWorkPage> {
         final hub = oldWidget.hub;
         scheduleMicrotask(() => _release(hub, previous));
       }
-      unawaited(_open());
+      _scheduleOpen();
     }
   }
 

@@ -89,7 +89,10 @@ void main() {
       for (final tab in ['试用', '改动', '构建']) {
         expect(find.text(tab), findsNothing, reason: '$tab 页签不露入口');
       }
-      expect(find.byKey(const ValueKey('task-work-open-terminal')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('task-work-open-terminal')),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
       await _capture(tester, '$stem.png');
       await tester.pumpWidget(const SizedBox.shrink());
