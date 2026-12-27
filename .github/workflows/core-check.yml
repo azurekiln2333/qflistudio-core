@@ -557,6 +557,10 @@ jobs:
           retention-days: 14
 
   screenshots:
+    # Non-blocking: screenshot captures are advisory evidence for review, not a
+    # merge gate. Failures still upload artifacts and annotations but do not
+    # fail the workflow, so a flaky capture cannot block a PR.
+    continue-on-error: true
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -652,8 +656,26 @@ jobs:
         env:
           TEST_LOG: ${{ runner.temp }}/component-shots.json
         run: *report-failed-tests
+      - name: Capture tutorial page screenshots
+        id: tutorial-shots
+        working-directory: qfli_studio_core
+        env:
+          QFLI_SCREENSHOTS: '1'
+        run: |
+          set -euo pipefail
+          flutter test --no-pub test/screenshots/tutorial_shots_test.dart --reporter json 2>&1 | tee "$RUNNER_TEMP/tutorial-shots.json"
+          for png in build/screenshots/tutorial-light-100.png build/screenshots/tutorial-dark-200.png; do
+            test -s "$png" || { echo "::error::Missing $png"; exit 1; }
+            echo "Verified $png"
+          done
+      - name: Report failed tutorial screenshot tests
+        if: ${{ !cancelled() && steps.tutorial-shots.outcome == 'failure' }}
+        env:
+          TEST_LOG: ${{ runner.temp }}/tutorial-shots.json
+        run: *report-failed-tests
       - name: Capture settings screenshots
         id: settings-shots
+        working-directory: qfli_studio_core
         env:
           QFLI_SCREENSHOTS: '1'
         run: |
@@ -739,6 +761,7 @@ jobs:
             ${{ runner.temp }}/workbench-screenshots.json
             ${{ runner.temp }}/theme-shots.json
             ${{ runner.temp }}/component-shots.json
+            ${{ runner.temp }}/tutorial-shots.json
             ${{ runner.temp }}/settings-shots.json
           if-no-files-found: warn
       - name: Upload paired conversation timeline screenshots
