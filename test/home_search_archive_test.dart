@@ -97,13 +97,27 @@ void main() {
       await tester.enterText(field, 'no-match');
       await _settle(tester);
       expect(find.byType(ProjectCard).hitTestable(), findsNothing);
-      await tester.tap(find.byIcon(Icons.close));
+      // 输入框内的清空钮是 Icons.clear，点了清空但保持搜索开着。
+      await tester.tap(
+        find.descendant(of: field, matching: find.byIcon(Icons.clear)),
+      );
       await _settle(tester);
       expect(find.byType(ProjectCard).hitTestable(), findsOneWidget);
+      expect(field, findsOneWidget);
+      // 右侧的关闭钮（home-search-close，Icons.close）关掉整个搜索。
+      await tester.tap(find.byKey(const ValueKey('home-search-close')));
+      await _settle(tester);
+      expect(field, findsNothing);
+      // 关搜索回到分段首页：分段按钮与「全部项目」scope 页签都显示该文案。
+      expect(find.text('全部项目'), findsWidgets);
+      // 左箭头同样关闭搜索：重开后点箭头回到首页。
+      await tester.tap(find.byIcon(Icons.search));
+      await _settle(tester);
+      expect(field, findsOneWidget);
       await tester.tap(find.byIcon(Icons.arrow_back));
       await _settle(tester);
       expect(field, findsNothing);
-      expect(find.text('全部项目'), findsOneWidget);
+      expect(find.text('全部项目'), findsWidgets);
       expect(tester.takeException(), isNull);
     },
   );
@@ -196,8 +210,10 @@ void main() {
         expect(extensions, ['qsz']);
         expect(find.text('Imported').hitTestable(), findsOneWidget);
         // The imported project is unstarred, so it can only be on screen if the
-        // flow really switched to the all-projects scope.
-        expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 2);
+        // flow really switched to the all-projects scope. 工作区已拆成独立分段，
+        // TabBar 不再有重复的 workspace，默认历史=0、全部项目=1（见
+        // screens.md §1）：全部项目 scope 现在在 index 1。
+        expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 1);
         expect(
           find.byKey(const ValueKey('home-scope-page-all')).hitTestable(),
           findsOneWidget,
@@ -472,10 +488,19 @@ void main() {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 20)),
       );
-      await tester.tap(find.byTooltip('更多操作'));
+      // 行尾 project-card-more 直接出详情；云端/缺失目录不提供导出。
+      await tester.tap(find.byKey(const ValueKey('project-card-more')));
+      await _settle(tester);
+      // 底排「导出」按钮不出现（菜单里无对应项）。
+      expect(find.text('导出'), findsNothing);
+      // 更多键 project-detail-more 的菜单里也没有「压缩导出项目」。
+      await tester.tap(find.byKey(const ValueKey('project-detail-more')));
       await _settle(tester);
       expect(find.text('压缩导出项目'), findsNothing);
       await tester.tapAt(const Offset(10, 500));
+      await _settle(tester);
+      // 关掉详情弹层，进入下一张卡。
+      await tester.tapAt(const Offset(10, 300));
       await _settle(tester);
     }
     expect(tester.takeException(), isNull);
@@ -487,12 +512,24 @@ Future<void> _share(WidgetTester tester) async {
     () => Future<void>.delayed(const Duration(milliseconds: 20)),
   );
   await tester.pump();
+  await _openDetailSheet(tester);
+  // 详情底排「分享」直接 pop ProjectCardAction.share（pT：行尾键出详情，
+  // 底排导出/分享，更多键 project-detail-more 保留全部条件）。
+  await tester.tap(find.text('分享'));
+  await _settle(tester);
+}
+
+/// 行尾 project-card-more 直接出详情弹层（不再先弹一份 PopupMenu）。
+Future<void> _openDetailSheet(WidgetTester tester) async {
   await tester.tap(
-    find.byType(PopupMenuButton<ProjectCardAction>).hitTestable().first,
+    find.byKey(const ValueKey('project-card-more')).hitTestable().first,
   );
   await _settle(tester);
-  await tester.tap(find.text('导出并分享 ZIP'));
-  await _settle(tester);
+  expect(
+    find.byKey(const ValueKey('project-detail-more')),
+    findsOneWidget,
+    reason: '行尾 project-card-more 必须直接出详情弹层',
+  );
 }
 
 Future<_Fixture> _mount(
@@ -572,9 +609,9 @@ Project _makeProject(Directory root, String name) {
 }
 
 Future<void> _export(WidgetTester tester) async {
-  await tester.tap(find.byTooltip('更多操作').hitTestable().first);
-  await _settle(tester);
-  await tester.tap(find.text('压缩导出项目'));
+  await _openDetailSheet(tester);
+  // 详情底排「导出」直接 pop ProjectCardAction.export。
+  await tester.tap(find.text('导出'));
   await _settle(tester);
 }
 

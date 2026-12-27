@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
 
 import '../git/git_backend.dart';
 import '../host/remote_identity.dart';
@@ -80,10 +81,17 @@ class LocalCopyInspector {
     if (!await Directory(project.path).exists()) {
       return LocalCopyStatus.notDownloaded;
     }
-    final files =
-        project.placeholder || (project.isDevice && !project.filesPulled)
-        ? LocalCopyPhase.partial
-        : LocalCopyPhase.complete;
+    // Skip spawning a Git child for a folder that has no `.git` entry of its
+    // own. The snapshot probe forks a real `git rev-parse` process; for a
+    // plain folder that is wasted work, and inside a fake-async test clock the
+    // child never reports an exit code, which leaves the 2-minute timeout
+    // timer pending. A `.git` entry is a directory for a normal clone and a
+    // file for a linked worktree, so accept either before touching Git.
+    final gitMarker = p.join(project.path, '.git');
+    final isGitCheckout =
+        await Directory(gitMarker).exists() || await File(gitMarker).exists();
+    if (!isGitCheckout) return LocalCopyStatus(phase: _filesPhase(project));
+    final files = _filesPhase(project);
     GitBackend? git;
     try {
       git = _openGit(project.path);
@@ -113,6 +121,11 @@ class LocalCopyInspector {
       await git?.dispose();
     }
   }
+
+  LocalCopyPhase _filesPhase(Project project) =>
+      project.placeholder || (project.isDevice && !project.filesPulled)
+      ? LocalCopyPhase.partial
+      : LocalCopyPhase.complete;
 
   /// Inspects many folders, at most [concurrency] at a time.
   Future<Map<String, LocalCopyStatus>> inspectAll(

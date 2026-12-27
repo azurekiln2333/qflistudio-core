@@ -16,11 +16,13 @@ typedef CreateProjectResult = ({Project project, String? openFile});
 /// 显示“新建项目”对话框；成功创建后返回结果，取消返回 null。
 Future<CreateProjectResult?> showCreateProjectDialog(
   BuildContext context,
-  ProjectStore store,
-) {
+  ProjectStore store, {
+  String initialName = '',
+}) {
   return showDialog<CreateProjectResult>(
     context: context,
-    builder: (_) => _CreateProjectDialog(store: store),
+    builder: (_) =>
+        _CreateProjectDialog(store: store, initialName: initialName),
   );
 }
 
@@ -177,16 +179,17 @@ Future<bool> showDeleteEntryConfirm(
 }
 
 class _CreateProjectDialog extends StatefulWidget {
-  const _CreateProjectDialog({required this.store});
+  const _CreateProjectDialog({required this.store, required this.initialName});
 
   final ProjectStore store;
+  final String initialName;
 
   @override
   State<_CreateProjectDialog> createState() => _CreateProjectDialogState();
 }
 
 class _CreateProjectDialogState extends State<_CreateProjectDialog> {
-  final _nameController = TextEditingController();
+  late final _nameController = TextEditingController(text: widget.initialName);
   final _locationController = TextEditingController();
   String? _error;
   bool _creating = false;

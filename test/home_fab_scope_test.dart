@@ -7,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:qfli_studio_core/community/models.dart';
+import 'package:qfli_studio_core/harness/harness_host.dart';
+import 'package:qfli_studio_core/harness/hub/harness_hub.dart';
 import 'package:qfli_studio_core/i18n/studio_localizations.dart';
 import 'package:qfli_studio_core/models/project.dart';
 import 'package:qfli_studio_core/pages/home_page.dart';
@@ -20,10 +22,11 @@ import 'package:qfli_studio_core/store/project_store.dart';
 import 'package:qfli_studio_core/store/settings_store.dart';
 import 'package:qfli_studio_core/theme/app_theme.dart';
 
-/// The home FAB creates what the visible tab implies (R1).
-///
-/// On the cloud scope it opens the cloud project dialog the overflow menu used
-/// to own; on every other scope it keeps opening the local project dialog.
+import 'support/fake_harness_host.dart';
+
+/// The home FAB is now 「说件事」; project creation moved into the overflow
+/// menu (R1 keeps its scope-aware dialog there). The FAB opens the real agent
+/// launch sheet, so these tests inject a fake-backed hub.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -59,17 +62,34 @@ void main() {
     if (root.existsSync()) root.deleteSync(recursive: true);
   });
 
-  for (final scope in ['全部项目', '历史项目', '收藏项目', '工作区']) {
-    testWidgets('on $scope the FAB opens the local project dialog', (
+  // 项目范围从项目子条选；「工作区」是一个分段，从分段开关进（项目子条
+  // 不再重复 workspace）。每个范围都验：FAB 开「说件事」，菜单本地新建。
+  for (final MapEntry(key: scope, value: fromSegment) in {
+    '全部项目': false,
+    '历史项目': false,
+    '收藏项目': false,
+    '工作区': true,
+  }.entries) {
+    testWidgets('on $scope the FAB opens 说件事, the menu creates locally', (
       tester,
     ) async {
       final fixture = await _mount(tester, root, loggedIn: true);
-      await _selectScope(tester, scope);
-      await tester.tap(find.byType(FloatingActionButton));
+      await _selectScope(tester, scope, fromSegment: fromSegment);
+
+      // FAB 是「说件事」：打开真实发起层，不再是新建对话框。
+      await tester.tap(find.byKey(const ValueKey('home-say-fab')));
+      await _settle(tester);
+      expect(find.text('谁来做'), findsOneWidget);
+      expect(find.text('新建项目'), findsNothing);
+      // 关掉发起层。
+      await tester.binding.handlePopRoute();
       await _settle(tester);
 
-      // The local dialog names the project and picks a type; the cloud dialog
-      // uploads instead and has no type selector.
+      // 新建挪进了菜单，沿用原来那个 scope 感知的本地项目对话框。
+      await tester.tap(find.byKey(const ValueKey('home-actions-menu')));
+      await _settle(tester);
+      await tester.tap(find.text('新建项目'));
+      await _settle(tester);
       expect(find.byType(AlertDialog), findsOneWidget);
       expect(
         find.descendant(
@@ -85,12 +105,14 @@ void main() {
     });
   }
 
-  testWidgets('on the cloud scope the FAB opens the cloud project dialog', (
+  testWidgets('on the cloud scope the menu creates a cloud project', (
     tester,
   ) async {
     final fixture = await _mount(tester, root, loggedIn: true);
     await _selectScope(tester, '云端项目');
-    await tester.tap(find.byType(FloatingActionButton));
+    await tester.tap(find.byKey(const ValueKey('home-actions-menu')));
+    await _settle(tester);
+    await tester.tap(find.text('新建项目'));
     await _settle(tester);
 
     expect(find.byType(AlertDialog), findsOneWidget);
@@ -100,14 +122,16 @@ void main() {
     fixture.dispose();
   });
 
-  testWidgets('the cloud scope FAB asks for a session instead of creating', (
+  testWidgets('the cloud scope menu asks for a session instead of creating', (
     tester,
   ) async {
     // A cloud scope with no session is possible: the scope is decided by the
     // product, not by whether someone has signed in yet.
     final fixture = await _mount(tester, root);
     await _selectScope(tester, '云端项目');
-    await tester.tap(find.byType(FloatingActionButton));
+    await tester.tap(find.byKey(const ValueKey('home-actions-menu')));
+    await _settle(tester);
+    await tester.tap(find.text('新建项目'));
     await _settle(tester);
 
     expect(find.byType(AlertDialog), findsNothing);
@@ -117,10 +141,25 @@ void main() {
   });
 }
 
-Future<void> _selectScope(WidgetTester tester, String label) async {
-  await tester.tap(
-    find.descendant(of: find.byType(TabBar), matching: find.text(label)),
-  );
+/// 选一个范围：项目范围点项目子条里对应的页签；「工作区」是分段，点
+/// 分段开关里的「工作区」段，不假设项目子条里还有 workspace 页签。
+Future<void> _selectScope(
+  WidgetTester tester,
+  String label, {
+  bool fromSegment = false,
+}) async {
+  if (fromSegment) {
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('home-segment-switcher')),
+        matching: find.text(label),
+      ),
+    );
+  } else {
+    await tester.tap(
+      find.descendant(of: find.byType(TabBar), matching: find.text(label)),
+    );
+  }
   await _settle(tester);
 }
 
@@ -137,6 +176,17 @@ Future<_Fixture> _mount(
   });
   final fixture = _Fixture.create(root);
   await tester.runAsync(fixture.projects.load);
+  // FAB 是「说件事」：注入假 hub，发起层列真实 provider，不碰真主机。
+  final host = FakeHarnessHost(
+    id: 'studio',
+    label: '内置 AI',
+    kind: HarnessHostKind.studio,
+    providerList: const [
+      HarnessProviderInfo(id: 'pi', label: 'Pi', available: true),
+    ],
+  );
+  final hub = HarnessHub(hosts: [host], desktop: false);
+  addTearDown(hub.shutdown);
   if (loggedIn) {
     await tester.runAsync(
       () => fixture.auth.signIn(
@@ -170,6 +220,7 @@ Future<_Fixture> _mount(
         store: fixture.projects,
         auth: fixture.auth,
         settings: fixture.settings,
+        harnessHub: hub,
         tabOrderStore: HomeTabOrderStore(backend: LocalMemoryBackend()),
       ),
     ),
