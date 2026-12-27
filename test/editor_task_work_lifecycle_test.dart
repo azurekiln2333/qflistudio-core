@@ -24,6 +24,7 @@ import 'package:qfli_studio_core/community/models.dart';
 import 'package:qfli_studio_core/editor/editor_page.dart';
 import 'package:qfli_studio_core/harness/harness_host.dart';
 import 'package:qfli_studio_core/harness/hub/harness_hub.dart';
+import 'package:qfli_studio_core/harness/ui/hub_chat_view.dart';
 import 'package:qfli_studio_core/harness/ui/legacy_session_owners.dart';
 import 'package:qfli_studio_core/harness/ui/hub_session_view.dart';
 import 'package:qfli_studio_core/harness/ui/task_work_page.dart';
