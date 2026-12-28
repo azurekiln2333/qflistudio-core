@@ -23,12 +23,12 @@ enum PaneFit { fits, shrinkRight, shrinkLeft, collapse }
 
 class DesktopPaneLayout extends ChangeNotifier {
   /// 用户拖过的宽度。窗口限宽不改这两个值，所以窗口变宽能恢复。
-  double _leftUser = Breakpoints.sidebarDefaultWidth;
-  double _rightUser = Breakpoints.sideStackDefaultWidth;
+  double _leftUser = Breakpoints.railDefault;
+  double _rightUser = Breakpoints.sideDefault;
 
   /// 当前窗口下实际显示的宽度，由 [_applyWindowWidth] 算出。
-  double _left = Breakpoints.sidebarDefaultWidth;
-  double _right = Breakpoints.sideStackDefaultWidth;
+  double _left = Breakpoints.railDefault;
+  double _right = Breakpoints.sideDefault;
   double _windowWidth = 0;
 
   SettingsStore? _store;
@@ -87,16 +87,16 @@ class DesktopPaneLayout extends ChangeNotifier {
 
   /// 双击左栏分隔线恢复默认宽度。
   void resetLeft() {
-    if ((_leftUser - Breakpoints.sidebarDefaultWidth).abs() < 0.1) return;
-    _leftUser = Breakpoints.sidebarDefaultWidth;
+    if ((_leftUser - Breakpoints.railDefault).abs() < 0.1) return;
+    _leftUser = Breakpoints.railDefault;
     _applyWindowWidth(_windowWidth);
     _persist();
   }
 
   /// 双击右栏分隔线恢复默认宽度。
   void resetRight() {
-    if ((_rightUser - Breakpoints.sideStackDefaultWidth).abs() < 0.1) return;
-    _rightUser = Breakpoints.sideStackDefaultWidth;
+    if ((_rightUser - Breakpoints.sideDefault).abs() < 0.1) return;
+    _rightUser = Breakpoints.sideDefault;
     _applyWindowWidth(_windowWidth);
     _persist();
   }
@@ -119,7 +119,7 @@ class DesktopPaneLayout extends ChangeNotifier {
       final limitedLeft = _limitLeftForCenter(left, right: right);
       if (limitedLeft < left - 0.1) fit = PaneFit.shrinkLeft;
       left = limitedLeft;
-      if (windowWidth - left - right < Breakpoints.centerMinWidth) {
+      if (windowWidth - left - right < Breakpoints.mainMin) {
         fit = PaneFit.collapse;
       }
     }
@@ -135,30 +135,30 @@ class DesktopPaneLayout extends ChangeNotifier {
   }
 
   double _clampLeft(double width) =>
-      width.clamp(Breakpoints.sidebarMinWidth, Breakpoints.sidebarMaxWidth);
+      width.clamp(Breakpoints.railMin, Breakpoints.railMax);
 
   double _clampRight(double width) =>
-      width.clamp(Breakpoints.sideStackMinWidth, Breakpoints.sideStackMaxWidth);
+      width.clamp(Breakpoints.sideMin, Breakpoints.sideMax);
 
   /// 不让右栏把主区压到 640 以下。窗口未知时不限；窗口过窄（连最小都放不
   /// 下）时保持最小，由 [PaneFit.collapse] 交给接线方收起。
   double _limitRightForCenter(double width, {double? left}) {
     if (_windowWidth <= 0) return width;
     final l = left ?? _leftUser;
-    final maxRight = (_windowWidth - l - Breakpoints.centerMinWidth)
-        .clamp(Breakpoints.sideStackMinWidth, double.infinity)
+    final maxRight = (_windowWidth - l - Breakpoints.mainMin)
+        .clamp(Breakpoints.sideMin, double.infinity)
         .toDouble();
-    return width.clamp(Breakpoints.sideStackMinWidth, maxRight).toDouble();
+    return width.clamp(Breakpoints.sideMin, maxRight).toDouble();
   }
 
   /// 不让左栏把主区压到 640 以下。窗口未知时不限；窗口过窄时保持最小。
   double _limitLeftForCenter(double width, {double? right}) {
     if (_windowWidth <= 0) return width;
     final r = right ?? _rightUser;
-    final maxLeft = (_windowWidth - r - Breakpoints.centerMinWidth)
-        .clamp(Breakpoints.sidebarMinWidth, double.infinity)
+    final maxLeft = (_windowWidth - r - Breakpoints.mainMin)
+        .clamp(Breakpoints.railMin, double.infinity)
         .toDouble();
-    return width.clamp(Breakpoints.sidebarMinWidth, maxLeft).toDouble();
+    return width.clamp(Breakpoints.railMin, maxLeft).toDouble();
   }
 
   void _persist() {

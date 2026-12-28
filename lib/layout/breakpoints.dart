@@ -28,20 +28,30 @@ abstract final class Breakpoints {
   // ---- 左右栏拖宽（所有者第 13 条）。数值只放这里。 ----
 
   /// 左栏可拖宽度：最小、默认、最大。
-  static const double sidebarMinWidth = 180;
-  static const double sidebarDefaultWidth = 208;
-  static const double sidebarMaxWidth = 320;
+  static const double railMin = 180;
+  static const double railDefault = 208;
+  static const double railMax = 320;
 
   /// 右栏可拖宽度：最小、默认、最大。
-  static const double sideStackMinWidth = 260;
-  static const double sideStackDefaultWidth = 292;
-  static const double sideStackMaxWidth = 420;
+  static const double sideMin = 260;
+  static const double sideDefault = 292;
+  static const double sideMax = 420;
 
   /// 中间主区最小宽度。拖到它之前任何栏都先停住。
-  static const double centerMinWidth = 640;
+  static const double mainMin = 640;
 
   /// 分隔线可抓的宽度（悬停命中区）。
   static const double paneDividerHitWidth = 6;
+
+  // ---- 四档窗口宽度（values live here）。 ----
+  // tier4 >=1280：rail + center + right；tier3 1100–1280：rail + center，
+  // 右栏收成右上角按钮；tier2 720–1100：rail 收成 64 图标条；tier1 <720：
+  // rail 变抽屉。边界沿用上面的 sidebarPersistent / threePane /
+  // sidebarExpanded，不另写数值。
+  static const double tier1Max = sidebarPersistent; // <720
+  static const double tier2Max = threePane; // 720–1100
+  static const double tier3Max = sidebarExpanded; // 1100–1280
+  // tier4：>= sidebarExpanded
 
   /// 宽屏下对话流栏的宽度。
   ///
