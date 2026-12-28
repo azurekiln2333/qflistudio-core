@@ -23,6 +23,7 @@ import '../shell/shortcut_label.dart';
 import '../store/auth_store.dart';
 import '../store/settings_store.dart';
 import '../store/project_store.dart';
+import '../theme/qfli_tokens.dart';
 import '../widgets/settings_section.dart';
 import 'auth/agreement_page.dart';
 import 'command_line_tools_page.dart';
@@ -555,10 +556,11 @@ class _SettingsPageState extends State<SettingsPage> {
         ('设备与远程', Icons.devices_other_outlined, 5),
       ('数据与存储', Icons.storage_outlined, 6),
     ];
+    final tokens = qfliTokens(context);
     return SizedBox(
       width: 240,
       child: Material(
-        color: theme.colorScheme.surfaceContainerLow,
+        color: tokens.panel,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(12, 20, 12, 16),
           children: [
@@ -573,25 +575,26 @@ class _SettingsPageState extends State<SettingsPage> {
                 child: ListTile(
                   dense: true,
                   selected: _selectedCategory == entry.$3,
-                  selectedTileColor: theme.colorScheme.secondaryContainer,
+                  selectedTileColor: tokens.tonal,
                   leading: Icon(
                     entry.$2,
                     size: 20,
                     color: _selectedCategory == entry.$3
-                        ? theme.colorScheme.onSecondaryContainer
-                        : null,
+                        ? tokens.onTonal
+                        : tokens.mute,
                   ),
                   title: Text(
                     entry.$1,
-                    style: _selectedCategory == entry.$3
-                        ? TextStyle(
-                            color: theme.colorScheme.onSecondaryContainer,
-                          )
-                        : null,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      height: 20 / 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: _selectedCategory == entry.$3
+                          ? tokens.onTonal
+                          : tokens.ink,
+                    ),
                   ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(28),
-                  ),
+                  shape: QfliTokens.shape,
                   onTap: () {
                     if (_selectedCategory == entry.$3) return;
                     setState(() => _selectedCategory = entry.$3);
