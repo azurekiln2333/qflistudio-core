@@ -125,24 +125,35 @@ jobs:
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import glob, os
           from PIL import Image
+
+          frames = []
+          for p in sorted(glob.glob("build/screenshots/*.png")):
+              try:
+                  with Image.open(p) as im:
+                      frames.append((p, im.size[0], im.size[1]))
+              except Exception:
+                  pass
+
           def find(w, h, prefer):
               best = None
-              for p in sorted(glob.glob("build/screenshots/*.png")):
-                  try:
-                      with Image.open(p) as im:
-                          if im.size == (w, h):
-                              if any(k in os.path.basename(p).lower() for k in prefer):
-                                  return p
-                              best = best or p
-                  except Exception:
-                      pass
-              return best
-          phone = find(390, 844, ["project", "home"])
-          desk = find(1360, 860, ["home", "desktop", "workbench", "project"])
-          narrow = find(1200, 860, ["home", "desktop", "workbench", "project"])
-          print(f"phone={phone or ''}")
-          print(f"desktop={desk or ''}")
-          print(f"narrow={narrow or ''}")
+              for p, pw, ph in frames:
+                  if pw == w and ph == h:
+                      if any(k in os.path.basename(p).lower() for k in prefer):
+                          return p
+                      best = best or p
+              return best or ""
+
+          # Desktop frames at each breakpoint plus the widest-rail capture.
+          desktop = [(p, w, h) for p, w, h in frames if w >= 900 and h >= 560]
+          widest = max(desktop, key=lambda f: f[1], default=("", 0, 0))[0] if desktop else ""
+
+          print(f"phone={find(390, 844, ['project', 'home'])}")
+          print(f"desktop_1360={find(1360, 860, ['home', 'desktop', 'workbench', 'project'])}")
+          print(f"desktop_1200={find(1200, 860, ['home', 'desktop', 'workbench', 'project'])}")
+          print(f"desktop_1100={find(1100, 700, ['home', 'desktop', 'workbench', 'project'])}")
+          print(f"desktop_900={find(900, 560, ['home', 'desktop', 'workbench', 'project'])}")
+          print(f"desktop_1920={find(1920, 1080, ['home', 'desktop', 'workbench', 'project'])}")
+          print(f"widest={widest}")
           PY
       - name: Compose comparisons
         if: steps.flutter.outputs.ready == 'true'
@@ -158,14 +169,22 @@ jobs:
               echo "skip $out (no implementation frame)"
             fi
           }
+          # True mocks exist only for the 1360x860 desktop and 390x844 phone.
           compose "$RUNNER_TEMP/mock/mock-phone-390x844.png" "${{ steps.pick.outputs.phone }}" \
             build/compare/compare-phone-390x844.png "Reference mock" "Implementation (this PR)"
-          compose "$RUNNER_TEMP/mock/mock-desktop-1360x860.png" "${{ steps.pick.outputs.desktop }}" \
+          compose "$RUNNER_TEMP/mock/mock-desktop-1360x860.png" "${{ steps.pick.outputs.desktop_1360 }}" \
             build/compare/compare-desktop-1360x860.png "Reference mock" "Implementation (this PR)"
-          # The 1200x860 narrow-window comparison uses the desktop mock scaled
-          # to the 1200 reference width until a dedicated 1200 mock exists.
-          compose "$RUNNER_TEMP/mock/mock-desktop-1360x860.png" "${{ steps.pick.outputs.narrow }}" \
-            build/compare/compare-desktop-1200x860.png "Reference mock (1360 base)" "Implementation 1200x860 (this PR)"
+          # Breakpoint captures have no preview mock; the left panel is annotated.
+          compose NONE "${{ steps.pick.outputs.desktop_1200 }}" \
+            build/compare/compare-desktop-1200x860.png "Breakpoint 1200x860 (rail collapsed)" "Implementation (this PR)"
+          compose NONE "${{ steps.pick.outputs.desktop_1100 }}" \
+            build/compare/compare-desktop-1100x700.png "Breakpoint 1100x700" "Implementation (this PR)"
+          compose NONE "${{ steps.pick.outputs.desktop_900 }}" \
+            build/compare/compare-desktop-900x560.png "Breakpoint 900x560 (minimum window)" "Implementation (this PR)"
+          compose NONE "${{ steps.pick.outputs.desktop_1920 }}" \
+            build/compare/compare-desktop-1920x1080.png "Breakpoint 1920x1080" "Implementation (this PR)"
+          compose NONE "${{ steps.pick.outputs.widest }}" \
+            build/compare/compare-desktop-rails-widest.png "Both rails dragged widest" "Implementation (this PR)"
       - name: Upload comparison images
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -185,11 +204,19 @@ jobs:
             echo '| Comparison | Status |'
             echo '| --- | --- |'
             phone='${{ steps.pick.outputs.phone }}'
-            desk='${{ steps.pick.outputs.desktop }}'
-            narrow='${{ steps.pick.outputs.narrow }}'
-            echo "| Phone home 390x844 | ${phone:+composed}${phone:-no implementation frame} |"
-            echo "| Desktop home 1360x860 | ${desk:+composed}${desk:-no implementation frame} |"
-            echo "| Desktop home 1200x860 (rail collapsed) | ${narrow:+composed}${narrow:-no implementation frame} |"
+            d1360='${{ steps.pick.outputs.desktop_1360 }}'
+            d1200='${{ steps.pick.outputs.desktop_1200 }}'
+            d1100='${{ steps.pick.outputs.desktop_1100 }}'
+            d900='${{ steps.pick.outputs.desktop_900 }}'
+            d1920='${{ steps.pick.outputs.desktop_1920 }}'
+            widest='${{ steps.pick.outputs.widest }}'
+            echo "| Phone home 390x844 (mock) | ${phone:+composed}${phone:-no implementation frame} |"
+            echo "| Desktop home 1360x860 (mock) | ${d1360:+composed}${d1360:-no implementation frame} |"
+            echo "| Desktop 1200x860 rail-collapsed | ${d1200:+captured}${d1200:-no implementation frame} |"
+            echo "| Desktop 1100x700 | ${d1100:+captured}${d1100:-no implementation frame} |"
+            echo "| Desktop 900x560 minimum window | ${d900:+captured}${d900:-no implementation frame} |"
+            echo "| Desktop 1920x1080 | ${d1920:+captured}${d1920:-no implementation frame} |"
+            echo "| Both rails dragged widest | ${widest:+captured}${widest:-no implementation frame} |"
             echo ''
             echo "Artifact: \`compare-${{ github.sha }}-${{ github.run_attempt }}\`."
           } >> "$GITHUB_STEP_SUMMARY"

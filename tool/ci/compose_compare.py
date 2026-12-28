@@ -33,8 +33,22 @@ def main():
     left_label = sys.argv[4] if len(sys.argv) > 4 else "Reference mock"
     right_label = sys.argv[5] if len(sys.argv) > 5 else "Implementation"
 
-    mock = Image.open(mock_path).convert("RGB")
     impl = Image.open(impl_path).convert("RGB")
+
+    if mock_path.upper() == "NONE":
+        # No reference mock exists for this breakpoint. Place an annotated
+        # placeholder on the left at the implementation's size so the layout
+        # regression is still reviewable side by side.
+        mock = Image.new("RGB", (impl.width, impl.height), (250, 251, 252))
+        ph_draw = ImageDraw.Draw(mock)
+        note_font = load_font(max(18, impl.width // 28))
+        note = "No preview mock for this size"
+        bbox = ph_draw.textbbox((0, 0), note, font=note_font)
+        ph_draw.text(
+            ((impl.width - (bbox[2] - bbox[0])) // 2, (impl.height - (bbox[3] - bbox[1])) // 2),
+            note, fill=(110, 122, 130), font=note_font)
+    else:
+        mock = Image.open(mock_path).convert("RGB")
 
     target_h = max(mock.height, impl.height)
 
