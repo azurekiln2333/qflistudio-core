@@ -4,7 +4,6 @@ import '../i18n/studio_localizations.dart';
 import '../services/studio_profile.dart';
 import '../shell/large_screen_controller.dart';
 import '../store/project_store.dart';
-import '../theme/qfli_tokens.dart';
 import 'content_tools_pages.dart';
 import 'terminax_terminal_page.dart';
 import 'tools_grid.dart';
@@ -53,7 +52,6 @@ class _FunctionsTabState extends State<FunctionsTab> {
   @override
   Widget build(BuildContext context) {
     final l10n = StudioLocalizations.of(context);
-    final tokens = qfliTokens(context);
     final inlineTools =
         widget.toolsTabBuilder ?? StudioProfile.current?.toolsTabBuilder;
     assert(
@@ -109,7 +107,7 @@ class _FunctionsTabState extends State<FunctionsTab> {
               title: Text(
                 l10n.tools,
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  color: tokens.running,
+                  color: Theme.of(context).colorScheme.primary,
                   fontWeight: FontWeight.w600,
                 ),
               ),
