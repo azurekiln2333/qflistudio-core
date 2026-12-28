@@ -18,11 +18,19 @@ async function main() {
   fs.mkdirSync(outDir, { recursive: true });
   const url = pathToFileURL(path.resolve(preview)).href;
 
+  // Hide the preview page's own chrome (the header and the glass/solid toggle)
+  // so only the device frame is captured. The toggle buttons would otherwise
+  // float over the desktop frame's input field.
+  const hideChrome = async (page) => {
+    await page.addStyleTag({ content: '.hd, .pick { display: none !important; }' });
+  };
+
   const browser = await chromium.launch();
   try {
     // Phone mock: the first .ph element (light home) is 390x844.
     const phonePage = await browser.newPage({ viewport: { width: 480, height: 960 }, deviceScaleFactor: 1 });
     await phonePage.goto(url, { waitUntil: 'networkidle' });
+    await hideChrome(phonePage);
     await phonePage.waitForSelector('.ph', { timeout: 30000 });
     const ph = phonePage.locator('.ph').first();
     await ph.screenshot({ path: path.join(outDir, 'mock-phone-390x844.png') });
@@ -31,6 +39,7 @@ async function main() {
     // Desktop mock: the first .pc element (light) is 1360x860.
     const pcPage = await browser.newPage({ viewport: { width: 1440, height: 940 }, deviceScaleFactor: 1 });
     await pcPage.goto(url, { waitUntil: 'networkidle' });
+    await hideChrome(pcPage);
     await pcPage.waitForSelector('.pc', { timeout: 30000 });
     const pc = pcPage.locator('.pc').first();
     await pc.screenshot({ path: path.join(outDir, 'mock-desktop-1360x860.png') });
