@@ -8,6 +8,7 @@ import 'package:qfli_studio_core/pages/quick_tools_page.dart';
 import 'package:qfli_studio_core/services/studio_profile.dart';
 import 'package:qfli_studio_core/services/tutorial_service.dart';
 import 'package:qfli_studio_core/store/project_store.dart';
+import 'package:qfli_studio_core/tools/tool_state_store.dart';
 
 /// 工具页的页面列表。
 ///
@@ -27,7 +28,7 @@ void main() {
 
   late StudioProfile? previousProfile;
 
-  setUp(() {
+  setUp(() async {
     previousProfile = StudioProfile.current;
     StudioProfile.current = const StudioProfile(
       id: 'c',
@@ -36,6 +37,9 @@ void main() {
       isOffline: true,
     );
     TutorialService.clearCache();
+    // 点终端或「功能」卡都会写「最近使用」，而工具页构建时会从共享实例重新
+    // 加载。等清空的写入落盘，避免前一个测试的最近记录让终端卡多显示一次。
+    await ToolStateStore.instance.clearRecent();
   });
 
   tearDown(() {
@@ -215,12 +219,19 @@ void main() {
       await tester.pump();
       expect(terminalTaps, 1);
 
-      await tester.scrollUntilVisible(
-        find.text(l10n.functions).first,
-        200,
-        scrollable: _pageList(),
-      );
-      await tester.pump();
+      // 点过终端后多了「最近使用」分组，「功能」卡第一次不在视口里，而且页上有
+      // 三个同名「功能」分组卡。scrollUntilVisible 要求单元素 finder，不能直接给它
+      // 整个 `find.text(l10n.functions)`（会报 Too many elements），带 `.first` 又会在
+      // 卡还没懒构建出来时抛 No element。改为手动滚动页面列表，直到至少一张
+      // 「功能」卡构建出来，再点第一张。
+      for (
+        var i = 0;
+        i < 30 && find.text(l10n.functions).evaluate().isEmpty;
+        i++
+      ) {
+        await tester.drag(_pageList(), const Offset(0, -400));
+        await tester.pump();
+      }
       expect(find.text(l10n.functions), findsWidgets);
       await tester.tap(find.text(l10n.functions).first);
       await tester.pump();

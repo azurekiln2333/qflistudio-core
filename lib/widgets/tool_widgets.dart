@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../theme/qfli_tokens.dart';
+
 /// Design tokens shared by offline tool cards and detail pages.
 ///
-/// Mirrors the visual language of the sibling `netrix` tool app: Material 3
-/// `ColorScheme`, flat cards with a hairline outline, 12 px radii, and a
-/// section heading built from a primary-coloured icon plus a title/subtitle
-/// pair. Kept in one place so the grid and the details cannot drift apart.
+/// Uses the mint QfliTokens palette and the single app radius. Cards are flat,
+/// `card`-coloured surfaces with a hairline `line` border; the section heading
+/// pairs a primary-coloured icon with a title/subtitle. Kept in one place so
+/// the grid and the details cannot drift apart.
 abstract final class ToolsTheme {
   /// Horizontal page padding: tight on phones, wider on tablets.
   static double horizontalPadding(double width) =>
@@ -19,17 +21,21 @@ abstract final class ToolsTheme {
   /// the user's saved column count instead. Height and spacing match netrix.
   static const double cardMaxWidth = 360;
   static const double cardHeight = 176;
-  static const double cardSpacing = 14;
 
-  static const double cardRadius = 12;
-  static const double cardPadding = 14;
+  /// 卡间距：手机 8，电脑网格在 workbench 分支用 16。
+  static const double cardSpacing = 8;
 
-  /// The card surface: flat, outlined, and tinted from the scheme so it works
-  /// in light and dark without hard-coded colours.
-  static BoxDecoration cardDecoration(ColorScheme scheme) => BoxDecoration(
-    color: scheme.surfaceContainerLow,
-    borderRadius: BorderRadius.circular(cardRadius),
-    border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.7)),
+  /// The single app corner radius (8). Do not introduce a second value.
+  static const double cardRadius = QfliTokens.radius;
+
+  /// 卡内边距：手机 16，电脑 12。按宽度选，600 以下是手机。
+  static double cardPadding(double width) => width < 600 ? 16 : 12;
+
+  /// The card surface: flat, `card`-coloured, with a `line` hairline border.
+  static BoxDecoration cardDecoration(QfliTokens tokens) => BoxDecoration(
+    color: tokens.card,
+    borderRadius: QfliTokens.radiusAll,
+    border: Border.all(color: tokens.line),
   );
 }
 
@@ -52,12 +58,13 @@ class ToolsSectionHeading extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final tokens = qfliTokens(context);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
           padding: const EdgeInsets.only(top: 2),
-          child: Icon(icon, size: 20, color: theme.colorScheme.primary),
+          child: Icon(icon, size: 20, color: tokens.brand),
         ),
         const SizedBox(width: 8),
         Expanded(
@@ -117,23 +124,31 @@ class ToolCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final tokens = qfliTokens(context);
     return Semantics(
       button: true,
       label: title,
       child: Card(
         clipBehavior: Clip.antiAlias,
         margin: EdgeInsets.zero,
+        color: tokens.card,
+        shape: RoundedRectangleBorder(
+          borderRadius: QfliTokens.radiusAll,
+          side: BorderSide(color: tokens.line),
+        ),
         child: InkWell(
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.all(ToolsTheme.cardPadding),
+            padding: EdgeInsets.all(
+              ToolsTheme.cardPadding(MediaQuery.sizeOf(context).width),
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 LayoutBuilder(
                   builder: (context, constraints) => Row(
                     children: [
-                      Icon(icon, color: theme.colorScheme.primary),
+                      Icon(icon, color: tokens.brand),
                       const Spacer(),
                       if (isFavorite != null && onToggleFavorite != null)
                         IconButton(
@@ -181,9 +196,9 @@ class ToolCard extends StatelessWidget {
 
 /// 紧密显示（compact）下的一行工具。
 ///
-/// 布局与 netrix 的 `_ToolRow` 一致：左侧 40 宽的图标列、标题一行、
-/// `英文名 · 分类` 副标题一行、收藏按钮和打开按钮。整行高 68，外面再留
-/// 10 的间距（由调用方给出），与 netrix 的 78 槽位相同。
+/// 一个分组是一整块 8 圆角的面，行间只有 2 的缝。所以这一行自己不画
+/// 圆角和边，由 [_rowsSliver] 把整组包在一个面里。整行高 72，符合手机
+/// 列表行高至少 72 的规范。
 class ToolRow extends StatelessWidget {
   const ToolRow({
     super.key,
@@ -195,7 +210,6 @@ class ToolRow extends StatelessWidget {
     this.onToggleFavorite,
     this.favoriteTooltip,
     this.openTooltip,
-    this.margin = EdgeInsets.zero,
   });
 
   final IconData icon;
@@ -208,61 +222,56 @@ class ToolRow extends StatelessWidget {
   final VoidCallback? onToggleFavorite;
   final String? favoriteTooltip;
   final String? openTooltip;
-  final EdgeInsetsGeometry margin;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final tokens = qfliTokens(context);
     return SizedBox(
-      height: 68,
-      child: Card(
-        clipBehavior: Clip.antiAlias,
-        margin: margin,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 40,
-                  child: Icon(icon, color: theme.colorScheme.primary),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleSmall,
+      height: 72,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
+            children: [
+              SizedBox(width: 40, child: Icon(icon, color: tokens.brand)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                if (isFavorite != null && onToggleFavorite != null)
-                  IconButton(
-                    tooltip: favoriteTooltip,
-                    onPressed: onToggleFavorite,
-                    icon: Icon(isFavorite! ? Icons.star : Icons.star_border),
-                  ),
+              ),
+              if (isFavorite != null && onToggleFavorite != null)
                 IconButton(
-                  tooltip: openTooltip,
-                  onPressed: onTap,
-                  icon: const Icon(Icons.arrow_forward_outlined),
+                  tooltip: favoriteTooltip,
+                  onPressed: onToggleFavorite,
+                  icon: Icon(isFavorite! ? Icons.star : Icons.star_border),
                 ),
-              ],
-            ),
+              IconButton(
+                tooltip: openTooltip,
+                onPressed: onTap,
+                icon: const Icon(Icons.arrow_forward_outlined),
+              ),
+            ],
           ),
         ),
       ),
@@ -486,16 +495,11 @@ class ToolResultCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final tokens = qfliTokens(context);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(ToolsTheme.cardRadius),
-        border: Border.all(
-          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.7),
-        ),
-      ),
+      decoration: ToolsTheme.cardDecoration(tokens),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

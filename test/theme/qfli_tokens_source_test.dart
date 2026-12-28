@@ -33,7 +33,6 @@ const _legacy = {
   'pages/git/git_local_view': '10 20',
   'pages/home_page': '8',
   'pages/local_stats_audit_pages': '8 4 3 2',
-  'pages/offline_tool_pages': '10',
   'pages/profile_page': '8 2',
   'pages/settings_page': '28',
   'remote_control/pages/herdr_screen': '16 12 12 12 12',
@@ -54,14 +53,12 @@ const _legacy = {
   'terminal/widgets/shortcut_bar': 'LinearGradient 10',
   'terminal/widgets/terminal_output': '1 6',
   'terminal/widgets/terminal_tabs': '20',
-  'tools/ported/netrix_common': '12 12',
   'trellis/trellis_task_panel_view': '8 4',
   'vibe_coding/vibe_coding_panel': '20',
   'vibe_coding/vibe_coding_widgets': '12 12',
   'widgets/code_snippet': '8 8',
   'widgets/language_badge': 'size/2',
   'widgets/project_card': '16 16 12',
-  'widgets/tool_widgets': 'cardRadius ToolsTheme.cardRadius',
   'workspace/saved_workspaces_tab': '12',
 };
 

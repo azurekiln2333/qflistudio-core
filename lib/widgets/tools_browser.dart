@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../shell/large_screen_controller.dart';
+import '../theme/qfli_tokens.dart';
 import '../tools/ported/models.dart' as netrix;
 import '../tools/ported/netrix_localizations.dart';
 import '../tools/ported/netrix_tool_page.dart';
@@ -99,6 +102,8 @@ class ToolsBrowser extends StatefulWidget {
     required this.sections,
     required this.state,
     this.isMainApp,
+    this.searchController,
+    this.showSearch = true,
   });
 
   /// 既有工具分组，标题和顺序由调用方给出。
@@ -110,13 +115,23 @@ class ToolsBrowser extends StatefulWidget {
   /// 可见范围覆盖，仅供测试；null 时按 `StudioProfile.current` 判定。
   final bool? isMainApp;
 
+  /// 外部持有的搜索控制器。给了它，搜索框的文字由调用方管，顶栏的搜索
+  /// 按钮可以读写同一个框。null 时页面自己建一个。
+  final TextEditingController? searchController;
+
+  /// 是否显示搜索框。手机顶栏用按钮切换；电脑输入框一直在，恒为 true。
+  final bool showSearch;
+
   @override
   State<ToolsBrowser> createState() => _ToolsBrowserState();
 }
 
 class _ToolsBrowserState extends State<ToolsBrowser> {
-  final TextEditingController _search = TextEditingController();
+  TextEditingController? _ownedSearch;
   netrix.ToolCategory? _category;
+
+  TextEditingController get _search =>
+      widget.searchController ?? (_ownedSearch ??= TextEditingController());
 
   ToolStateStore get _state => widget.state;
 
@@ -134,14 +149,17 @@ class _ToolsBrowserState extends State<ToolsBrowser> {
       oldWidget.state.removeListener(_refresh);
       _state.addListener(_refresh);
     }
+    if (oldWidget.searchController != widget.searchController) {
+      (oldWidget.searchController ?? _ownedSearch)?.removeListener(_refresh);
+      _search.addListener(_refresh);
+    }
   }
 
   @override
   void dispose() {
     _state.removeListener(_refresh);
-    _search
-      ..removeListener(_refresh)
-      ..dispose();
+    _search.removeListener(_refresh);
+    _ownedSearch?.dispose();
     super.dispose();
   }
 
@@ -224,6 +242,7 @@ class _ToolsBrowserState extends State<ToolsBrowser> {
           sliver: SliverToBoxAdapter(
             child: _ToolsBrowserHeader(
               searchController: _search,
+              showSearch: widget.showSearch,
               category: _category,
               categories: _categoryKeys(all),
               density: _state.density,
@@ -368,37 +387,53 @@ class _ToolsBrowserState extends State<ToolsBrowser> {
     );
   }
 
-  /// 紧密显示：每行一个工具，与 netrix 的紧凑行一致。
+  /// 紧密显示：每行一个工具。整组是一块 8 圆角的面，行间只有 2 的缝。
   Widget _rowsSliver(List<ToolsBrowserEntry> entries) {
     final strings = NetrixLocalizations.of(context);
+    final tokens = qfliTokens(context);
     final textTheme = Theme.of(context).textTheme;
     final scaler = MediaQuery.textScalerOf(context);
     final extraTextHeight =
         _extraLineHeight(scaler, textTheme.titleSmall, 14) +
         _extraLineHeight(scaler, textTheme.bodySmall, 12);
-    return SliverList(
-      delegate: SliverChildBuilderDelegate((context, index) {
-        final entry = entries[index];
-        final isFavorite = _state.favorites.contains(entry.id);
-        return SizedBox(
-          height: 78 + extraTextHeight,
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: ToolRow(
-              icon: entry.icon,
-              title: entry.title,
-              subtitle: entry.subtitle,
-              onTap: () => _open(context, entry),
-              isFavorite: isFavorite,
-              onToggleFavorite: () => _state.toggleFavorite(entry.id),
-              favoriteTooltip: isFavorite
-                  ? strings.removeFavorite
-                  : strings.addFavorite,
-              openTooltip: strings.openTool,
-            ),
+    final rowHeight = 72 + extraTextHeight;
+    return SliverToBoxAdapter(
+      child: ClipRRect(
+        borderRadius: QfliTokens.radiusAll,
+        child: Container(
+          decoration: ToolsTheme.cardDecoration(tokens),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              for (var index = 0; index < entries.length; index++) ...<Widget>[
+                if (index > 0)
+                  Divider(height: 2, thickness: 2, color: tokens.line),
+                SizedBox(
+                  height: rowHeight,
+                  child: Builder(
+                    builder: (context) {
+                      final entry = entries[index];
+                      final isFavorite = _state.favorites.contains(entry.id);
+                      return ToolRow(
+                        icon: entry.icon,
+                        title: entry.title,
+                        subtitle: entry.subtitle,
+                        onTap: () => _open(context, entry),
+                        isFavorite: isFavorite,
+                        onToggleFavorite: () => _state.toggleFavorite(entry.id),
+                        favoriteTooltip: isFavorite
+                            ? strings.removeFavorite
+                            : strings.addFavorite,
+                        openTooltip: strings.openTool,
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ],
           ),
-        );
-      }, childCount: entries.length),
+        ),
+      ),
     );
   }
 
@@ -413,7 +448,10 @@ class _ToolsBrowserState extends State<ToolsBrowser> {
   }
 
   /// 打开一个条目：既有工具用自带页面或回调，移植工具用 netrix 详情页。
+  /// 打开前记入最近使用，供「最近使用」分组读取。
   void _open(BuildContext context, ToolsBrowserEntry entry) {
+    // 记录最近使用。异步落盘，内存立即生效。
+    unawaited(_state.recordRecent(entry.id));
     if (entry.onTap != null) {
       entry.onTap!();
       return;
@@ -427,6 +465,7 @@ class _ToolsBrowserState extends State<ToolsBrowser> {
 class _ToolsBrowserHeader extends StatelessWidget {
   const _ToolsBrowserHeader({
     required this.searchController,
+    required this.showSearch,
     required this.category,
     required this.categories,
     required this.density,
@@ -439,6 +478,7 @@ class _ToolsBrowserHeader extends StatelessWidget {
   });
 
   final TextEditingController searchController;
+  final bool showSearch;
   final netrix.ToolCategory? category;
   final List<netrix.ToolCategory> categories;
   final ToolCardDensity density;
@@ -451,18 +491,27 @@ class _ToolsBrowserHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = qfliTokens(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        TextField(
-          controller: searchController,
-          decoration: InputDecoration(
-            prefixIcon: const Icon(Icons.search),
-            hintText: strings.searchTools,
+        if (showSearch)
+          TextField(
+            controller: searchController,
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search),
+              hintText: strings.searchTools,
+              isDense: true,
+              filled: true,
+              fillColor: tokens.container,
+              border: OutlineInputBorder(
+                borderRadius: QfliTokens.radiusAll,
+                borderSide: BorderSide.none,
+              ),
+            ),
           ),
-        ),
         if (categories.isNotEmpty) ...<Widget>[
-          const SizedBox(height: 14),
+          if (showSearch) const SizedBox(height: 14),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(

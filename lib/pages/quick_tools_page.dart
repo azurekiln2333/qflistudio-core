@@ -9,7 +9,7 @@ import 'terminax_terminal_page.dart';
 import 'tools_grid.dart';
 
 /// 主页的功能页。
-class FunctionsTab extends StatelessWidget {
+class FunctionsTab extends StatefulWidget {
   const FunctionsTab({
     super.key,
     this.store,
@@ -29,21 +29,45 @@ class FunctionsTab extends StatelessWidget {
   toolsTabBuilder;
 
   @override
+  State<FunctionsTab> createState() => _FunctionsTabState();
+}
+
+class _FunctionsTabState extends State<FunctionsTab> {
+  final TextEditingController _search = TextEditingController();
+  bool _showSearch = false;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _toggleSearch() {
+    setState(() {
+      _showSearch = !_showSearch;
+      if (!_showSearch) _search.clear();
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l10n = StudioLocalizations.of(context);
     final inlineTools =
-        toolsTabBuilder ?? StudioProfile.current?.toolsTabBuilder;
+        widget.toolsTabBuilder ?? StudioProfile.current?.toolsTabBuilder;
     assert(
-      inlineTools == null || store != null,
+      inlineTools == null || widget.store != null,
       'FunctionsTab requires a ProjectStore when toolsTabBuilder is provided.',
     );
     final largeScreen = LargeScreenScope.maybeOf(context) != null;
     final body = inlineTools != null
-        ? inlineTools(store!, onOpenTerminal)
+        ? inlineTools(widget.store!, widget.onOpenTerminal)
         : ToolsGrid(
-            onOpenTerminal: onOpenTerminal,
+            onOpenTerminal: widget.onOpenTerminal,
+            searchController: _search,
+            // 手机顶栏用按钮切换搜索框；电脑搜索框一直显示。
+            showSearch: largeScreen ? true : _showSearch,
             sections: [
-              if (onOpenContentTool != null)
+              if (widget.onOpenContentTool != null)
                 ToolSection(
                   title: '专用',
                   icon: Icons.build_outlined,
@@ -70,7 +94,7 @@ class FunctionsTab extends StatelessWidget {
                         StudioProductCatalog.sqlabKey => l10n.executeQuery,
                         _ => l10n.functions,
                       },
-                      onTap: onOpenContentTool!,
+                      onTap: widget.onOpenContentTool!,
                     ),
                   ],
                 ),
@@ -84,8 +108,16 @@ class FunctionsTab extends StatelessWidget {
                 l10n.tools,
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
                   color: Theme.of(context).colorScheme.primary,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
+              actions: [
+                IconButton(
+                  tooltip: l10n.tools,
+                  onPressed: _toggleSearch,
+                  icon: Icon(_showSearch ? Icons.close : Icons.search),
+                ),
+              ],
             ),
       body: largeScreen
           ? Column(
