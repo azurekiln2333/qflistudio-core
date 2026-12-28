@@ -12,9 +12,8 @@ class LoginGateScope extends InheritedWidget {
 
   final AuthStore auth;
 
-  static AuthStore? maybeAuthOf(BuildContext context) => context
-      .dependOnInheritedWidgetOfExactType<LoginGateScope>()
-      ?.auth;
+  static AuthStore? maybeAuthOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<LoginGateScope>()?.auth;
 
   static AuthStore authOf(BuildContext context) {
     final auth = maybeAuthOf(context);
@@ -35,9 +34,9 @@ Future<bool> ensureLoggedIn(BuildContext context) async {
   final auth = LoginGateScope.maybeAuthOf(context);
   if (auth == null) return false;
   if (auth.isLoggedIn) return true;
-  final signedIn = await Navigator.of(context).push<bool>(
-    MaterialPageRoute(builder: (_) => LoginPage(auth: auth)),
-  );
+  final signedIn = await Navigator.of(
+    context,
+  ).push<bool>(MaterialPageRoute(builder: (_) => LoginPage(auth: auth)));
   return signedIn == true && auth.isLoggedIn;
 }
 

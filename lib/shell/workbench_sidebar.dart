@@ -4,7 +4,6 @@ import '../i18n/studio_localizations.dart';
 import '../layout/breakpoints.dart';
 import '../models/project.dart';
 import '../theme/qfli_tokens.dart';
-import 'shortcut_label.dart';
 import 'workbench_chrome.dart';
 
 /// The single 208-wide left column of the desktop shell.
@@ -91,9 +90,9 @@ class WorkbenchSidebar extends StatelessWidget {
                       : '收藏',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.labelMedium?.copyWith(color: scheme.onSurfaceVariant),
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
                 ),
               ),
               const SizedBox(height: 4),
@@ -110,13 +109,7 @@ class WorkbenchSidebar extends StatelessWidget {
               ),
             ] else
               const Spacer(),
-            _entry(
-              context,
-              WorkbenchActivity.settings,
-              l,
-              scheme,
-              iconOnly,
-            ),
+            _entry(context, WorkbenchActivity.settings, l, scheme, iconOnly),
             _avatarEntry(context, l, scheme, iconOnly),
             const SizedBox(height: 6),
           ],
@@ -323,9 +316,9 @@ class WorkbenchSidebar extends StatelessWidget {
                     project.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: scheme.onSurface,
-                    ),
+                    style: Theme.of(
+                      context,
+                    ).textTheme.labelMedium?.copyWith(color: scheme.onSurface),
                   ),
                 ),
               ],
@@ -420,7 +413,11 @@ class WorkbenchSidebar extends StatelessWidget {
 
   Widget _avatarFallback(ColorScheme scheme, String initial) {
     if (initial.isEmpty) {
-      return Icon(Icons.person_outline, size: 14, color: scheme.onSurfaceVariant);
+      return Icon(
+        Icons.person_outline,
+        size: 14,
+        color: scheme.onSurfaceVariant,
+      );
     }
     return Center(
       child: Text(
