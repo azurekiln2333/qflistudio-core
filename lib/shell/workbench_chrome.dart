@@ -75,6 +75,9 @@ class WorkbenchActivityRail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 抽屉档（宽度 < 720）railWidthOf 返回 0，整条导航不渲染，
+    // NavigationRail 的 minWidth 必须大于 0。
+    if (width <= 0) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
     final l = StudioLocalizations.of(context);
     final index = _railActivities.indexOf(selected);
@@ -90,8 +93,8 @@ class WorkbenchActivityRail extends StatelessWidget {
           children: [
             Expanded(
               child: NavigationRail(
-                minWidth: width,
-                minExtendedWidth: width,
+                minWidth: width < 1 ? 1 : width,
+                minExtendedWidth: width < 1 ? 1 : width,
                 selectedIndex: index < 0 ? null : index,
                 onDestinationSelected: (value) =>
                     onSelected(_railActivities[value]),
