@@ -6,62 +6,62 @@ void main() {
   group('DesktopPaneLayout', () {
     test('starts at the default widths', () {
       final layout = DesktopPaneLayout();
-      expect(layout.leftWidth, Breakpoints.sidebarDefaultWidth);
-      expect(layout.rightWidth, Breakpoints.sideStackDefaultWidth);
+      expect(layout.leftWidth, Breakpoints.railDefault);
+      expect(layout.rightWidth, Breakpoints.sideDefault);
     });
 
     test('drag clamps at the minimum width', () {
       final layout = DesktopPaneLayout()..applyWindowWidth(1920);
       layout.dragLeftBy(-1000);
-      expect(layout.leftWidth, Breakpoints.sidebarMinWidth);
+      expect(layout.leftWidth, Breakpoints.railMin);
       layout.dragRightBy(-1000);
-      expect(layout.rightWidth, Breakpoints.sideStackMinWidth);
+      expect(layout.rightWidth, Breakpoints.sideMin);
     });
 
     test('drag clamps at the maximum width', () {
       final layout = DesktopPaneLayout()..applyWindowWidth(1920);
       layout.dragLeftBy(1000);
-      expect(layout.leftWidth, Breakpoints.sidebarMaxWidth);
+      expect(layout.leftWidth, Breakpoints.railMax);
       layout.dragRightBy(1000);
-      expect(layout.rightWidth, Breakpoints.sideStackMaxWidth);
+      expect(layout.rightWidth, Breakpoints.sideMax);
     });
 
     test('drag past the limit stops at the limit, not beyond', () {
       final layout = DesktopPaneLayout()..applyWindowWidth(1920);
       layout.dragLeftBy(200);
-      expect(layout.leftWidth, Breakpoints.sidebarMaxWidth);
+      expect(layout.leftWidth, Breakpoints.railMax);
       // One more pull does not move past the max.
       expect(layout.dragLeftBy(200), isFalse);
-      expect(layout.leftWidth, Breakpoints.sidebarMaxWidth);
+      expect(layout.leftWidth, Breakpoints.railMax);
     });
 
     test('double tap restores the default width', () {
       final layout = DesktopPaneLayout()..applyWindowWidth(1920);
       layout.dragLeftBy(80);
-      expect(layout.leftWidth, greaterThan(Breakpoints.sidebarDefaultWidth));
+      expect(layout.leftWidth, greaterThan(Breakpoints.railDefault));
       layout.resetLeft();
-      expect(layout.leftWidth, Breakpoints.sidebarDefaultWidth);
+      expect(layout.leftWidth, Breakpoints.railDefault);
       layout.dragRightBy(80);
       layout.resetRight();
-      expect(layout.rightWidth, Breakpoints.sideStackDefaultWidth);
+      expect(layout.rightWidth, Breakpoints.sideDefault);
     });
 
     test('narrowing the window shrinks the right rail first, then the left', () {
       final layout = DesktopPaneLayout()..applyWindowWidth(1600);
       layout.dragLeftBy(112); // left at max 320
       layout.dragRightBy(128); // right at max 420
-      expect(layout.leftWidth, Breakpoints.sidebarMaxWidth);
-      expect(layout.rightWidth, Breakpoints.sideStackMaxWidth);
+      expect(layout.leftWidth, Breakpoints.railMax);
+      expect(layout.rightWidth, Breakpoints.sideMax);
       // Shrink past 320+420+640=1380: the right rail gives first.
       layout.applyWindowWidth(1350);
-      expect(layout.rightWidth, lessThan(Breakpoints.sideStackMaxWidth));
-      expect(layout.leftWidth, Breakpoints.sidebarMaxWidth);
+      expect(layout.rightWidth, lessThan(Breakpoints.sideMax));
+      expect(layout.leftWidth, Breakpoints.railMax);
       // Keep shrinking: the right rail stops at its min, then the left shrinks.
       layout.applyWindowWidth(1100);
-      expect(layout.rightWidth, Breakpoints.sideStackMinWidth);
+      expect(layout.rightWidth, Breakpoints.sideMin);
       expect(
         layout.leftWidth,
-        1100 - Breakpoints.sideStackMinWidth - Breakpoints.centerMinWidth,
+        1100 - Breakpoints.sideMin - Breakpoints.mainMin,
       );
     });
 
@@ -101,9 +101,7 @@ void main() {
       layout.applyWindowWidth(1100);
       expect(
         layout.rightWidth,
-        lessThanOrEqual(
-          1100 - Breakpoints.sidebarMinWidth - Breakpoints.centerMinWidth,
-        ),
+        lessThanOrEqual(1100 - Breakpoints.railMin - Breakpoints.mainMin),
       );
     });
   });
