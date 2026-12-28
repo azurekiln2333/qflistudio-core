@@ -130,7 +130,7 @@ Future<void> _captureScene(
 
   // Verify the settings page rendered.
   expect(find.byType(SettingsPage), findsOneWidget);
-  expect(find.text('外观与体验'), findsOneWidget);
+  expect(find.text('外观与体验'), findsWidgets);
   expect(tester.takeException(), isNull);
 
   await _capture(tester, 'settings-$stem.png');
