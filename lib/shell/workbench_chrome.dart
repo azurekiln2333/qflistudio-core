@@ -90,8 +90,9 @@ class WorkbenchActivityRail extends StatelessWidget {
           children: [
             Expanded(
               child: NavigationRail(
-                minWidth: width,
-                minExtendedWidth: width,
+                // MD3 requires minWidth >= 72; the 64 icon band clamps up.
+                minWidth: width < 72 ? 72 : width,
+                minExtendedWidth: width < 72 ? 72 : width,
                 selectedIndex: index < 0 ? null : index,
                 onDestinationSelected: (value) =>
                     onSelected(_railActivities[value]),
