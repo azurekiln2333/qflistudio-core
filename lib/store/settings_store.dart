@@ -153,6 +153,11 @@ class SettingsStore extends ChangeNotifier {
   /// 快捷符号栏：语言 → 空格分隔的符号串（用户自定义后覆盖默认）。
   Map<String, String> symbolBars = {};
 
+  /// 电脑工作台左右栏用户拖过的宽度。读出后由 DesktopPaneLayout 按当前窗口
+  /// 重新限一遍。默认与 Breakpoints 的默认值一致。
+  double paneSidebarWidth = 208;
+  double paneSideStackWidth = 292;
+
   /// AI 接口（OpenAI 兼容）：地址 / 密钥 / 模型。
   String aiBaseUrl = '';
   String aiApiKey = '';
@@ -256,6 +261,14 @@ class SettingsStore extends ChangeNotifier {
               e as String,
           ];
           backupEnabled = data['backupEnabled'] as bool? ?? backupEnabled;
+          final paneSidebar = data['paneSidebarWidth'];
+          if (paneSidebar is num && paneSidebar.isFinite) {
+            paneSidebarWidth = paneSidebar.toDouble();
+          }
+          final paneSideStack = data['paneSideStackWidth'];
+          if (paneSideStack is num && paneSideStack.isFinite) {
+            paneSideStackWidth = paneSideStack.toDouble();
+          }
           if (data['symbolBars'] is Map) {
             symbolBars = Map<String, String>.from(
               (data['symbolBars'] as Map).map(
@@ -318,6 +331,8 @@ class SettingsStore extends ChangeNotifier {
       'customFileExts': customFileExts,
       'backupEnabled': backupEnabled,
       'symbolBars': symbolBars,
+      'paneSidebarWidth': paneSidebarWidth,
+      'paneSideStackWidth': paneSideStackWidth,
     });
     Future<void> write() async {
       await file.parent.create(recursive: true);
@@ -468,6 +483,20 @@ class SettingsStore extends ChangeNotifier {
     symbolBars = {...symbolBars, language: tokens};
     await _persist();
     notifyListeners();
+  }
+
+  /// 存左右栏用户拖过的宽度。null 的一边不动。限宽在 DesktopPaneLayout。
+  Future<void> setPaneWidths({double? sidebar, double? sideStack}) async {
+    if ((sidebar == null || sidebar == paneSidebarWidth) &&
+        (sideStack == null || sideStack == paneSideStackWidth)) {
+      return;
+    }
+    if (sidebar != null && sidebar.isFinite) paneSidebarWidth = sidebar;
+    if (sideStack != null && sideStack.isFinite) {
+      paneSideStackWidth = sideStack;
+    }
+    notifyListeners();
+    await _persist();
   }
 
   Future<void> saveAi({

@@ -149,11 +149,12 @@ void main() {
       expect(find.text('Deploy preview'), findsOneWidget);
       // The done session is not listed as running.
       expect(find.text('Old chat'), findsNothing);
-      // Both hosts appear under Where it runs.
+      // Both hosts appear under Where it runs, each online with one working
+      // agent, so each shows its name plus the agent count.
       expect(find.text('Where it runs'), findsOneWidget);
       expect(find.text('This PC'), findsOneWidget);
       expect(find.text('My VPS'), findsOneWidget);
-      expect(find.text('Online'), findsNWidgets(2));
+      expect(find.text('1 agent'), findsNWidgets(2));
       // Real data present: the empty card is not rendered.
       expect(find.text('No active task'), findsNothing);
     });

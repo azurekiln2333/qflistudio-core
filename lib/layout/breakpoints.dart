@@ -26,6 +26,24 @@ abstract final class Breakpoints {
   /// 顶部常显输入框的高度。
   static const double commandFieldHeight = 34;
 
+  // ---- 左右栏拖宽（所有者第 13 条）。数值只放这里。 ----
+
+  /// 左栏可拖宽度：最小、默认、最大。
+  static const double sidebarMinWidth = 180;
+  static const double sidebarDefaultWidth = 208;
+  static const double sidebarMaxWidth = 320;
+
+  /// 右栏可拖宽度：最小、默认、最大。
+  static const double sideStackMinWidth = 260;
+  static const double sideStackDefaultWidth = 292;
+  static const double sideStackMaxWidth = 420;
+
+  /// 中间主区最小宽度。拖到它之前任何栏都先停住。
+  static const double centerMinWidth = 640;
+
+  /// 分隔线可抓的宽度（悬停命中区）。
+  static const double paneDividerHitWidth = 6;
+
   /// 宽屏下对话流栏的宽度。
   ///
   /// 400 而不是 360：360 时输入卡片的权限与推理强度只剩图标。
