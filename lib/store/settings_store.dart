@@ -170,6 +170,12 @@ class SettingsStore extends ChangeNotifier {
   /// 旧设置文件没有这个字段，按 false 读取。
   bool aiThinking = false;
 
+  /// 上次桌面窗口的位置与大小（逻辑像素）。下次打开时落回屏幕内。
+  double? windowLeft;
+  double? windowTop;
+  double? windowWidth;
+  double? windowHeight;
+
   bool get loaded => _loaded;
 
   Future<void> load() async {
@@ -251,6 +257,10 @@ class SettingsStore extends ChangeNotifier {
           aiModel = data['aiModel'] as String? ?? aiModel;
           aiProtocol = AiProtocol.parse(data['aiProtocol'] as String?);
           aiThinking = data['aiThinking'] == true;
+          windowLeft = (data['windowLeft'] as num?)?.toDouble();
+          windowTop = (data['windowTop'] as num?)?.toDouble();
+          windowWidth = (data['windowWidth'] as num?)?.toDouble();
+          windowHeight = (data['windowHeight'] as num?)?.toDouble();
           customFileExts = [
             for (final e in (data['customFileExts'] as List? ?? []))
               e as String,
@@ -315,6 +325,10 @@ class SettingsStore extends ChangeNotifier {
       'aiModel': aiModel,
       'aiProtocol': aiProtocol.id,
       'aiThinking': aiThinking,
+      if (windowLeft != null) 'windowLeft': windowLeft,
+      if (windowTop != null) 'windowTop': windowTop,
+      if (windowWidth != null) 'windowWidth': windowWidth,
+      if (windowHeight != null) 'windowHeight': windowHeight,
       'customFileExts': customFileExts,
       'backupEnabled': backupEnabled,
       'symbolBars': symbolBars,
@@ -489,6 +503,20 @@ class SettingsStore extends ChangeNotifier {
     aiThinking = value;
     await _persist();
     notifyListeners();
+  }
+
+  /// 记住上次桌面窗口的位置与大小，下次打开时落回屏幕内。
+  Future<void> setWindowPlacement({
+    double? left,
+    double? top,
+    double? width,
+    double? height,
+  }) async {
+    windowLeft = left;
+    windowTop = top;
+    windowWidth = width;
+    windowHeight = height;
+    await _persist();
   }
 
   Future<void> setLargeScreenSymbolBar(bool value) async {
