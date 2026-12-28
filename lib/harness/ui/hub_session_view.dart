@@ -6,6 +6,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../../chat/composer_state.dart';
 import '../../shell/retained_session_body.dart';
@@ -14,6 +15,7 @@ import '../hub/harness_hub.dart';
 import 'hub_chat_view.dart';
 import 'hub_status.dart';
 import 'hub_terminal_view.dart';
+import 'legacy_session_owners.dart';
 
 /// 会话详情视图。
 class HubSessionView extends StatefulWidget {
@@ -47,7 +49,6 @@ class HubSessionView extends StatefulWidget {
 }
 
 class _HubSessionViewState extends State<HubSessionView> {
-  static final Expando<Object> _legacyOwners = Expando<Object>();
   final Object _owner = Object();
   HarnessSessionHandle? _handle;
   Object? _error;
@@ -61,7 +62,8 @@ class _HubSessionViewState extends State<HubSessionView> {
   void _syncActivity() {
     final handle = _handle;
     if (handle case final HarnessSessionActivityHandle activity) {
-      if (widget.independent || identical(_legacyOwners[activity], _owner)) {
+      if (widget.independent ||
+          identical(legacySessionOwners[activity], _owner)) {
         activity.setViewActive(widget.active && _parentActive);
       }
     }
@@ -80,7 +82,16 @@ class _HubSessionViewState extends State<HubSessionView> {
     // hub 已经打开过这个会话时直接接上：第一帧就画出页头与内容，不再闪一次
     // 转圈，也不再跟异步打开抢帧。
     if (_adoptActiveHandle()) return;
-    unawaited(_open());
+    _scheduleOpen();
+  }
+
+  /// hub.openSession 在没有活跃会话时会先 closeActiveSession，那里无条件
+  /// notifyListeners；initState 里同步调会撞「build 中 markNeedsBuild」。
+  /// 与 TaskWorkPage 一致：推到首帧后再打开。
+  void _scheduleOpen() {
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_open());
+    });
   }
 
   /// 这个会话已经是 hub 的当前视图时，同步拿它的句柄。
@@ -95,7 +106,7 @@ class _HubSessionViewState extends State<HubSessionView> {
       return false;
     }
     _handle = active;
-    _legacyOwners[active] = _owner;
+    legacySessionOwners[active] = _owner;
     return true;
   }
 
@@ -125,7 +136,7 @@ class _HubSessionViewState extends State<HubSessionView> {
         _syncActivity();
         return;
       }
-      unawaited(_open());
+      _scheduleOpen();
     }
     _syncActivity();
   }
@@ -169,10 +180,14 @@ class _HubSessionViewState extends State<HubSessionView> {
       if (!mounted || token != _openToken) {
         // An independent result is our lease. A legacy cached result may
         // already belong to a newer mounted view, so never claim it here.
-        if (independent) await _release(hub, handle, true);
+        if (independent) {
+          await _release(hub, handle, true);
+        } else {
+          await _releaseStale(hub, handle);
+        }
         return;
       }
-      if (!independent) _legacyOwners[handle] = _owner;
+      if (!independent) legacySessionOwners[handle] = _owner;
       setState(() => _handle = handle);
       _syncActivity();
     } on Object catch (error) {
@@ -180,6 +195,27 @@ class _HubSessionViewState extends State<HubSessionView> {
       setState(() => _error = error);
     } finally {
       if (token == _openToken) _opening = false;
+    }
+  }
+
+  /// 释放一个本视图 openSession 得到、但已过期（stale）的 legacy 句柄。
+  ///
+  /// 与 TaskWorkPage._releaseStale 同语义：只处理「本视图新开、还没任何 owner
+  /// 认领、且正占着 hub activeHandle」的句柄，closeActiveSession 只释放视图不
+  /// 结束会话。查的是两个视图共用的 [legacySessionOwners]：若 TaskWorkPage 或
+  /// 另一个 HubSessionView 已认领它（legacySessionOwners[handle] 非空），本视图
+  /// 绝不动；没占 activeHandle 的句柄也不碰。
+  Future<void> _releaseStale(
+    HarnessHub hub,
+    HarnessSessionHandle handle,
+  ) async {
+    try {
+      if (legacySessionOwners[handle] == null &&
+          identical(hub.activeHandle, handle)) {
+        await hub.closeActiveSession();
+      }
+    } on Object {
+      // Releasing this view must not stop a session or close another owner.
     }
   }
 
@@ -194,9 +230,9 @@ class _HubSessionViewState extends State<HubSessionView> {
           activity.setViewActive(false);
         }
         await handle.detach();
-      } else if (identical(_legacyOwners[handle], _owner) &&
+      } else if (identical(legacySessionOwners[handle], _owner) &&
           identical(hub.activeHandle, handle)) {
-        _legacyOwners[handle] = null;
+        legacySessionOwners[handle] = null;
         await hub.closeActiveSession();
       }
     } on Object {

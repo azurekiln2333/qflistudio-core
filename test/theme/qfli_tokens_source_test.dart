@@ -24,7 +24,6 @@ const _legacy = {
   'harness/ui/home_agents_tab': '8 8',
   'harness/ui/hub_chat_view': '12 16',
   'harness/ui/hub_host_switcher': '999 999 999 999 999 999',
-  'harness/ui/hub_session_list': '8 8',
   'harness/ui/hub_status': '999',
   'interop/interop_run_dialog': '8',
   'interop/ohos_runtime_guide': '12 8',

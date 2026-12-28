@@ -96,6 +96,7 @@ import '../harness/hub/default_harness_hosts.dart';
 import '../harness/studio/studio_agent_host.dart';
 import '../harness/ui/hub_agents_surface.dart';
 import '../harness/ui/hub_session_list.dart';
+import '../harness/ui/task_work_page.dart';
 import '../pages/devices_remote_page.dart';
 
 enum _BottomPanel {
@@ -2139,10 +2140,20 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
   }
 
   /// 点选会话：Agent 面板显示它，窄屏切分段并关抽屉。
+  /// 稳定的外部会话工作页选中态。
+  ///
+  /// 不依赖 [HarnessHub.activeSession] 的瞬时值：打开终端路由时工作页会先
+  /// detach（closeActiveSession 把 activeSession 清空），若显示条件只看
+  /// activeSession，编辑器会在慢 detach 期间把工作页卸载，终端 push 被跳过、
+  /// 返回也无法复开。改为由编辑器记住「正在用工作页看哪条外部会话」，只在
+  /// 返回列表、换主机、选了别的会话或选了内置会话时清除。
+  HarnessSessionInfo? _taskWorkSession;
+
   void _selectAgentSession(String sessionId) {
     final host = _agentHost;
     if (host == null) return;
     // 选内置 Agent 的会话时先摘掉外部主机视图，两个面板不会同时占着右栅。
+    _taskWorkSession = null;
     unawaited(_harnessHub?.closeActiveSession());
     host.selectSession(sessionId);
     final layout = layoutOf(MediaQuery.sizeOf(context).width);
@@ -2351,16 +2362,65 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
       auth: widget.auth,
       child: hub == null
           ? studioPane
-          : HubAgentsSurface(
-              hub: hub,
-              studioPane: studioPane,
-              projectRoot: widget.project.path,
-              openRemoteHost: openRemoteHarnessHost,
-              compact:
-                  layoutOf(MediaQuery.sizeOf(context).width) ==
-                  WorkbenchLayout.narrow,
-              onAddComputer: () =>
-                  openDevicesRemotePage(context, auth: widget.auth),
+          : AnimatedBuilder(
+              animation: hub,
+              builder: (context, _) {
+                // 普通外部会话：路由到一件事工作页（真实会话对话 + 独立可见的
+                // 终端动作）。显示条件看编辑器持有的稳定选中态
+                // [_taskWorkSession]，不看 hub.activeSession 的瞬时值，因此终端
+                // 路由打开期间（工作页先 detach、activeSession 被清空）工作页仍
+                // 挂载。内置 Agent 会话与外部空态/主机条仍走 HubAgentsSurface。
+                final host = hub.currentHost;
+                // 用户在列表里选了另一条外部会话：跟随最新的 activeSession。
+                final active = hub.activeSession;
+                if (active != null &&
+                    host != null &&
+                    host.kind != HarnessHostKind.studio &&
+                    (active.id != _taskWorkSession?.id ||
+                        active.hostId != _taskWorkSession?.hostId)) {
+                  _taskWorkSession = active;
+                }
+                // 换主机后旧选中态失效。
+                final selected = _taskWorkSession;
+                final showTaskWork =
+                    selected != null &&
+                    host != null &&
+                    host.kind != HarnessHostKind.studio &&
+                    host.id == selected.hostId;
+                if (!showTaskWork &&
+                    selected != null &&
+                    (host == null || host.id != selected.hostId)) {
+                  // 主机关掉或切走：清掉旧选中态，下次回到列表。
+                  _taskWorkSession = null;
+                }
+                if (showTaskWork) {
+                  return TaskWorkPage(
+                    key: ValueKey(
+                      'task-work-${selected.hostId}-${selected.id}',
+                    ),
+                    hub: hub,
+                    session: selected,
+                    onClose: _closeTaskWork,
+                    // 工作页保留可见的主机选择与添加电脑入口。切到另一台主机后
+                    // hub.selectHost 触发上面的换主机清理，回到该主机的
+                    // HubAgentsSurface。
+                    onAddComputer: () =>
+                        openDevicesRemotePage(context, auth: widget.auth),
+                    onOpenRemote: () => unawaited(_openTaskWorkRemote()),
+                  );
+                }
+                return HubAgentsSurface(
+                  hub: hub,
+                  studioPane: studioPane,
+                  projectRoot: widget.project.path,
+                  openRemoteHost: openRemoteHarnessHost,
+                  compact:
+                      layoutOf(MediaQuery.sizeOf(context).width) ==
+                      WorkbenchLayout.narrow,
+                  onAddComputer: () =>
+                      openDevicesRemotePage(context, auth: widget.auth),
+                );
+              },
             ),
     );
   }
@@ -2375,11 +2435,43 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
       host.state.showMainPane(MainPane.agent);
       host.state.setAgentPaneCollapsed(false);
     }
+    // 记住正在用工作页看这条外部会话：显示条件不依赖 hub.activeSession 的
+    // 瞬时值，终端路由打开期间工作页不会被卸载。
+    _taskWorkSession = session;
     try {
       await hub.openSession(session);
     } on Object catch (error) {
       if (mounted) _showSnack('打不开这个会话：$error');
     }
+  }
+
+  /// 返回会话列表：清掉工作页选中态并释放当前外部会话视图（不结束会话）。
+  void _closeTaskWork() {
+    _taskWorkSession = null;
+    final hub = _harnessHub;
+    if (hub != null) unawaited(hub.closeActiveSession());
+  }
+
+  /// 工作页里点「已绑定电脑」：打开远程存储并把主机交给 hub，成功后选到
+  /// 那台电脑。与 HubAgentsSurface._openRemote 同一条路径。
+  Future<void> _openTaskWorkRemote() async {
+    final hub = _harnessHub;
+    if (hub == null) return;
+    if (hub.hosts.any((host) => host.kind == HarnessHostKind.remote)) return;
+    HarnessHost? host;
+    try {
+      host = await openRemoteHarnessHost();
+    } on Object {
+      host = null;
+    }
+    if (!mounted) {
+      if (host != null) await host.dispose();
+      return;
+    }
+    if (host == null) return;
+    hub.addHost(host);
+    if (hub.hostById(host.id) == null) return;
+    hub.selectHost(host.id);
   }
 
   /// 相对项目根的路径现在是否还是一个文件。文件卡片据此决定可不可点。
