@@ -74,6 +74,9 @@ class WaitingCard extends StatelessWidget {
     this.onSecondary,
     this.secondaryLabel,
     this.maxWidth = 560,
+    this.leading,
+    this.trailing,
+    this.statusColor,
   });
 
   /// 等你什么：「等你试试」「选个方向」「构建没过」。
@@ -122,6 +125,16 @@ class WaitingCard extends StatelessWidget {
   /// 卡片最大宽度。手机整行宽。
   final double maxWidth;
 
+  /// 标题行左侧的前置件（可选）。等你卡片区放带环头像。
+  final Widget? leading;
+
+  /// 标题行右侧的尾件（可选）。等你卡片区放相对时间。
+  final String? trailing;
+
+  /// 内容区状态字的颜色（可选）。缺省用 onSurfaceVariant。
+  /// 等你卡片区用 waitText / runningText / errorText。
+  final Color? statusColor;
+
   /// 撤销窗口秒数。
   static const int undoWindowSeconds = 6;
 
@@ -153,24 +166,36 @@ class WaitingCard extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
                 child: Row(
                   children: [
-                    Icon(
-                      state == WaitingCardState.undoing
-                          ? Icons.history
-                          : Icons.hourglass_top_outlined,
-                      size: 16,
-                      color: colors.waitText,
-                    ),
-                    const SizedBox(width: 6),
+                    if (leading != null) ...[
+                      leading!,
+                      const SizedBox(width: 10),
+                    ] else ...[
+                      Icon(
+                        state == WaitingCardState.undoing
+                            ? Icons.history
+                            : Icons.hourglass_top_outlined,
+                        size: 16,
+                        color: colors.waitText,
+                      ),
+                      const SizedBox(width: 6),
+                    ],
                     Expanded(
                       child: Text(
                         title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          color: colors.waitText,
-                        ),
+                        style: theme.textTheme.labelLarge,
                       ),
                     ),
+                    if (trailing != null) ...[
+                      const SizedBox(width: 8),
+                      Text(
+                        trailing!,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -228,7 +253,7 @@ class WaitingCard extends StatelessWidget {
                           child: Text(
                             body!,
                             style: theme.textTheme.bodySmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
+                              color: statusColor ?? scheme.onSurfaceVariant,
                             ),
                           ),
                         ),
