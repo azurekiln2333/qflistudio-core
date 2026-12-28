@@ -610,38 +610,50 @@ class _DesktopDeviceCell extends StatelessWidget {
     if (unpushed != null && unpushed > 0 && onPush != null) {
       return Align(
         alignment: Alignment.centerLeft,
-        child: _DesktopPushChip(count: unpushed, onPressed: onPush!),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: _DesktopPushChip(count: unpushed, onPressed: onPush!),
+        ),
       );
     }
     if (status.phase == LocalCopyPhase.downloading) {
       final progress = status.progress;
       final percent = progress == null ? null : (progress * 100).round();
-      return Row(
-        children: [
-          SizedBox(
-            width: 62,
-            height: 4,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(2),
-              child: LinearProgressIndicator(
-                value: progress,
-                backgroundColor: tokens.track,
-                valueColor: AlwaysStoppedAnimation<Color>(tokens.running),
-                minHeight: 4,
+      return FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: SizedBox(
+          height: 20,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: 62,
+                height: 4,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(2),
+                  child: LinearProgressIndicator(
+                    value: progress,
+                    backgroundColor: tokens.track,
+                    valueColor: AlwaysStoppedAnimation<Color>(tokens.running),
+                    minHeight: 4,
+                  ),
+                ),
               ),
-            ),
+              if (percent != null) ...[
+                const SizedBox(width: 8),
+                Text(
+                  '$percent%',
+                  maxLines: 1,
+                  style: mutedStyle?.copyWith(
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ],
           ),
-          if (percent != null) ...[
-            const SizedBox(width: 8),
-            Text(
-              '$percent%',
-              maxLines: 1,
-              style: mutedStyle?.copyWith(
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-          ],
-        ],
+        ),
       );
     }
     final behind = status.behind;
@@ -727,37 +739,44 @@ class _DesktopRowActions extends StatelessWidget {
     final canDownload =
         onDownload != null &&
         (status?.phase == LocalCopyPhase.notDownloaded || project.isCloud);
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.end,
-      children: [
-        _actionIcon(
-          key: const ValueKey('desktop-row-action-terminal'),
-          icon: Icons.terminal,
-          tooltip: '终端',
-          color: tokens.ink,
-          onPressed: canTerminal ? () => onOpenSession!(session!) : null,
-        ),
-        const SizedBox(width: 9),
-        _actionIcon(
-          key: const ValueKey('desktop-row-action-download'),
-          icon: Icons.download,
-          tooltip: '下载',
-          color: tokens.ink,
-          onPressed: canDownload ? onDownload : null,
-        ),
-        const SizedBox(width: 9),
-        MenuAnchor(
-          key: const ValueKey('desktop-row-action-more'),
-          menuChildren: menuItems,
-          builder: (context, controller, _) => _actionIcon(
-            icon: Icons.more_horiz,
-            tooltip: '更多',
+    // 列宽按 preview 比例分配，在 1360 窗口时只有 60 多像素，三个 22 像素
+    // 图标加间距略超；scaleDown 向内收，不报溢出。
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerRight,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          _actionIcon(
+            key: const ValueKey('desktop-row-action-terminal'),
+            icon: Icons.terminal,
+            tooltip: '终端',
             color: tokens.ink,
-            onPressed: () =>
-                controller.isOpen ? controller.close() : controller.open(),
+            onPressed: canTerminal ? () => onOpenSession!(session!) : null,
           ),
-        ),
-      ],
+          const SizedBox(width: 9),
+          _actionIcon(
+            key: const ValueKey('desktop-row-action-download'),
+            icon: Icons.download,
+            tooltip: '下载',
+            color: tokens.ink,
+            onPressed: canDownload ? onDownload : null,
+          ),
+          const SizedBox(width: 9),
+          MenuAnchor(
+            key: const ValueKey('desktop-row-action-more'),
+            menuChildren: menuItems,
+            builder: (context, controller, _) => _actionIcon(
+              icon: Icons.more_horiz,
+              tooltip: '更多',
+              color: tokens.ink,
+              onPressed: () =>
+                  controller.isOpen ? controller.close() : controller.open(),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
