@@ -123,5 +123,10 @@ void main() {
       const Duration(seconds: 3),
     );
     expect(find.byType(NavigationBar), findsOneWidget);
+    // 主页有防抖写盘（统计/快照类的短定时器），pumpAndSettle 只在有帧
+    // 调度时才推进假时钟，定时器到期前测试就结束了。这里把假时钟拨过
+    // 去让它们触发完，免得拆树时还挂着 pending Timer。
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
   });
 }
