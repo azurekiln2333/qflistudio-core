@@ -174,6 +174,10 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     if (activity != WorkbenchActivity.agents) {
       _layout.closeCenterOverlay();
     }
+    // An open SideStack overlay is dismissed by a left-rail switch too: leaving
+    // its Positioned.fill scrim mounted over the new page swallows every tap
+    // there while the rail itself stays clickable (a "frozen" main area).
+    if (!same) _closeSideStackOverlay();
     // Clicking 项目 again while an editor is open returns cleanly to the
     // desktop project home table without hiding the sidebar.
     if (same &&
@@ -314,29 +318,40 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
 
   Widget _agentsPanel() {
     final hub = _agentsHub();
-    return Builder(
-      builder: (context) => HomeAgentsTab(
-        auth: widget.auth,
-        store: widget.store,
-        settings: widget.settings,
-        harnessHub: hub,
-        onOpenHerdrWorkspace: hub.hosts.any((host) => host is HerdrHost)
-            ? () => _openHerdrWorkspace(hub)
-            : null,
-        onOpenSession: (row) => unawaited(
-          openAgentSession(
-            context,
-            row: row,
-            auth: widget.auth,
-            store: widget.store,
-            settings: widget.settings,
-            harnessHub: hub,
+    // ListenableBuilder 订阅 _layout：面板被 `_retain` 切到后台时 activity 变
+    // 化会重建这里，把 isActive=false 传给 HomeAgentsTab，它随即暂停 hub 的
+    // 主机订阅，不在隐藏时继续轮询。返回的组件实例保持同一类型与键，
+    // HomeAgentsTab 的 State（订阅、快照、搜索词）跨切换保留。
+    return ListenableBuilder(
+      listenable: _layout,
+      builder: (context, _) {
+        final active = _layout.activity == WorkbenchActivity.agents;
+        return HomeAgentsTab(
+          auth: widget.auth,
+          store: widget.store,
+          settings: widget.settings,
+          harnessHub: hub,
+          isActive: active,
+          onOpenHerdrWorkspace: hub.hosts.any((host) => host is HerdrHost)
+              ? () => _openHerdrWorkspace(hub)
+              : null,
+          onOpenSession: (row) => unawaited(
+            openAgentSession(
+              context,
+              row: row,
+              auth: widget.auth,
+              store: widget.store,
+              settings: widget.settings,
+              harnessHub: hub,
+            ),
           ),
-        ),
-        onOpenDetails: (row) => Navigator.of(context).push<void>(
-          MaterialPageRoute(builder: (_) => AgentSessionDetailsPage(row: row)),
-        ),
-      ),
+          onOpenDetails: (row) => Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) => AgentSessionDetailsPage(row: row),
+            ),
+          ),
+        );
+      },
     );
   }
 

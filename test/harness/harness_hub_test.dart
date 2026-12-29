@@ -195,6 +195,58 @@ void main() {
     hub.dispose();
   });
 
+  test('pauseAll stops every host subscription; resumeAll restores them', () async {
+    final hub = buildHub();
+    await pumpEventQueue();
+    // 让多台主机进入订阅，模拟聚合面板一次显示多台。
+    hub.listenAll();
+    await pumpEventQueue();
+    expect(hub.isListening('studio'), isTrue);
+    expect(hub.isListening('local'), isTrue);
+    expect(hub.isListening('remote-pc'), isTrue);
+
+    // 隐藏：全部订阅停掉，已读列表清空，不再吃主机轮询。
+    hub.pauseAll();
+    await pumpEventQueue();
+    expect(hub.isListening('studio'), isFalse);
+    expect(hub.isListening('local'), isFalse);
+    expect(hub.isListening('remote-pc'), isFalse);
+    expect(hub.allSessions, isEmpty);
+
+    // 恢复：当前主机与曾订阅的主机重新拉起，会话列表回来了。
+    hub.resumeAll();
+    await pumpEventQueue();
+    expect(hub.isListening('studio'), isTrue);
+    expect(hub.isListening('local'), isTrue);
+    expect(hub.isListening('remote-pc'), isTrue);
+    expect(hub.allSessions, isNotEmpty);
+    hub.dispose();
+  });
+
+  test('setHostsSessionsEnabled gates polling without touching the list', () async {
+    final hub = buildHub();
+    await pumpEventQueue();
+    hub.listenAll();
+    await pumpEventQueue();
+    expect(hub.allSessions, isNotEmpty);
+
+    // 停轮询：支持开关的主机被关掉，订阅与已读列表原样保留。
+    hub.setHostsSessionsEnabled(false);
+    expect(local.sessionsEnabled, isFalse);
+    expect(herdr.sessionsEnabled, isFalse);
+    expect(remote.sessionsEnabled, isFalse);
+    expect(hub.isListening('local'), isTrue);
+    expect(hub.allSessions, isNotEmpty);
+
+    // 再开：主机轮询拉回，订阅始终没动。
+    hub.setHostsSessionsEnabled(true);
+    expect(local.sessionsEnabled, isTrue);
+    expect(herdr.sessionsEnabled, isTrue);
+    expect(remote.sessionsEnabled, isTrue);
+    expect(hub.isListening('local'), isTrue);
+    hub.dispose();
+  });
+
   test(
     'merged sessions come from every visited host with their host id',
     () async {

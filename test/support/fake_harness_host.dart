@@ -93,7 +93,8 @@ class FakeSessionHandle implements HarnessSessionHandle {
 }
 
 /// 假主机：一个可变的会话列表和固定的 provider 列表。
-class FakeHarnessHost implements HarnessHost, HarnessHostHint {
+class FakeHarnessHost
+    implements HarnessHost, HarnessHostHint, HarnessSessionSubscriptionHost {
   FakeHarnessHost({
     required this.id,
     required this.label,
@@ -146,6 +147,17 @@ class FakeHarnessHost implements HarnessHost, HarnessHostHint {
   List<HarnessSessionInfo> _current;
   final List<String> opened = <String>[];
   int disposeCount = 0;
+
+  /// setSessionsEnabled 被调的次数与最近一次的值，测试据此断言面板隐藏时
+  /// 主机的轮询被停掉。
+  int setSessionsEnabledCalls = 0;
+  bool sessionsEnabled = true;
+
+  @override
+  void setSessionsEnabled(bool enabled) {
+    setSessionsEnabledCalls++;
+    sessionsEnabled = enabled;
+  }
 
   List<HarnessSessionInfo> get sessions => _current;
 

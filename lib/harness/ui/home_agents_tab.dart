@@ -45,6 +45,7 @@ class HomeAgentsTab extends StatefulWidget {
     this.sessionRoot,
     this.deviceInfo,
     this.runtime,
+    this.isActive = true,
     this.onOpenSession,
     this.onOpenDetails,
     this.onOpenHerdrWorkspace,
@@ -58,6 +59,11 @@ class HomeAgentsTab extends StatefulWidget {
 
   /// Local PC/tablet workspace entry, supplied by the existing shell owner.
   final VoidCallback? onOpenHerdrWorkspace;
+
+  /// 面板当前是否可见。被宿主（工作台 `_retain` / TabBarView）保活在后台时
+  /// 传 false：本页随即暂停 hub 的主机订阅，不在隐藏时继续轮询与重建。
+  /// 默认 true，保持未接线的旧调用方行为不变。
+  final bool isActive;
 
   final AuthStore auth;
   final ProjectStore store;
@@ -145,6 +151,34 @@ class HomeAgentsTabState extends State<HomeAgentsTab> {
           desktop: AppPaths.isDesktop,
           hostBuildError: HarnessHosts.lastBuildError,
         );
+    // 初始就不可见（工作台先建面板、马上被 retain 隐藏）不起订阅。
+    if (widget.isActive) unawaited(_start());
+  }
+
+  @override
+  void didUpdateWidget(covariant HomeAgentsTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isActive == widget.isActive) return;
+    if (widget.isActive) {
+      _resume();
+    } else {
+      _suspend();
+    }
+  }
+
+  /// 隐藏：停掉主机的会话轮询。
+  ///
+  /// hub 是共享的（右栏「在跑/在哪跑」卡片也在读），不能把订阅退掉、把列表
+  /// 清空，所以这里只停主机的轮询：订阅与已读列表保留，面板回到前台再开。
+  /// 快照里的旧行留在 [_stale] 供恢复时顶首屏，避免回到前台先闪空白。
+  void _suspend() {
+    _hub.setHostsSessionsEnabled(false);
+  }
+
+  /// 回到前台：重新拉起主机轮询并重读内置索引。
+  void _resume() {
+    if (_disposed) return;
+    _hub.setHostsSessionsEnabled(true);
     unawaited(_start());
   }
 
@@ -190,11 +224,16 @@ class HomeAgentsTabState extends State<HomeAgentsTab> {
     }
     _hub.addHost(host);
     if (_disposed) return;
+    // 隐藏期间补接上的主机保持未订阅：可见时才拉起轮询，与 [_suspend] 一致。
+    if (!widget.isActive) return;
     _hub.listenAll();
     _rebuild();
   }
 
-  void _onHubSessions(List<HarnessSessionInfo> _) => _rebuild();
+  void _onHubSessions(List<HarnessSessionInfo> _) {
+    if (!widget.isActive) return;
+    _rebuild();
+  }
 
   /// 读内置会话索引。目录拿不到就当作没有内置会话。
   Future<void> _loadStudioSessions() async {
@@ -255,7 +294,7 @@ class HomeAgentsTabState extends State<HomeAgentsTab> {
   }
 
   void _onRuntimeChanged() {
-    if (_disposed) return;
+    if (_disposed || !widget.isActive) return;
     final runtime = _liveRuntime;
     if (runtime == null) return;
     _studioSessions = <HarnessSessionInfo>[
@@ -327,10 +366,10 @@ class HomeAgentsTabState extends State<HomeAgentsTab> {
         ...staleRows,
       ]),
     );
-    setState(() {
-      _rows = rows;
-      _loading = false;
-    });
+    _rows = rows;
+    _loading = false;
+    // 隐藏时不触发重建：行数据已更新，恢复可见那一帧自然重画。
+    if (widget.isActive && mounted) setState(() {});
     _writer.schedule(rows);
   }
 
