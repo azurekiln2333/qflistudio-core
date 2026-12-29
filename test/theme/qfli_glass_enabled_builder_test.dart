@@ -121,19 +121,21 @@ void main() {
   }
 
   group('三态与全局回退', () {
-    testWidgets('auto/on 启用、off 纯色', (tester) async {
+    testWidgets('auto/on/off 三态（本测试在桌面平台，恒关）', (tester) async {
+      // 桌面端磨砂已停用（t15）：Platform.operatingSystem 是桌面时任何偏好
+      // 都纯色。移动端的 auto/on 启用由 preference 纯函数测试锁定。
       mockHealthy(tester);
       final settings = await newSettings(tester, 'tri');
 
       final log = <bool>[];
       await setGlass(tester, settings, 'auto');
       await mount(tester, settings, log);
-      expect(log.last, isTrue, reason: 'auto');
+      expect(log.last, isFalse, reason: 'auto（桌面恒关）');
 
       log.clear();
       await setGlass(tester, settings, 'on');
       await tester.pumpAndSettle();
-      expect(log.last, isTrue, reason: 'on');
+      expect(log.last, isFalse, reason: 'on（桌面恒关）');
 
       log.clear();
       await setGlass(tester, settings, 'off');
@@ -178,38 +180,38 @@ void main() {
   });
 
   group('didHaveMemoryPressure 降级', () {
-    testWidgets('内存压力触发后降级纯色，且本次挂载不再加回来', (tester) async {
+    testWidgets('内存压力触发后保持纯色（桌面恒关）', (tester) async {
+      // 桌面恒关（t15）：初始即纯色，内存压力不引入新的可见变化，本次
+      // 挂载也始终保持纯色。移动端的降级逻辑由 preference 纯函数测试锁定。
       mockHealthy(tester);
       final settings = await newSettings(tester, 'mp');
       final log = <bool>[];
       await setGlass(tester, settings, 'auto');
       await mount(tester, settings, log);
-      expect(log.last, isTrue, reason: '初始可模糊');
+      expect(log.last, isFalse, reason: '桌面恒关');
 
-      // 系统报内存压力：降级纯色。
+      // 系统报内存压力：仍为纯色。
       tester.binding.handleMemoryPressure();
       await tester.pumpAndSettle();
-      expect(log.last, isFalse, reason: '内存压力降级');
+      expect(log.last, isFalse, reason: '内存压力');
 
-      // 压力「过去」后没有恢复机制：本次挂载保持纯色。
-      // 再触发一次设置变化，确认不会借着重建加回来。
+      // 再触发一次设置变化，仍纯色。
       await setGlass(tester, settings, 'on');
       await tester.pumpAndSettle();
-      expect(log.last, isFalse, reason: '不自动加回来');
+      expect(log.last, isFalse, reason: '不变化');
     });
   });
 
   group('探针完成后的接线', () {
-    testWidgets('探针返回后非安卓平台按可模糊启用', (tester) async {
-      // 测试环境 Platform.operatingSystem 不是 android，SDK 值不进入判定；
-      // 验证 builder 在探针完成后把信号交给 resolve 并启用。真实安卓的
-      // API 门槛由 preference 纯函数测试锁定。
+    testWidgets('探针返回后桌面平台仍纯色（t15 桌面恒关）', (tester) async {
+      // 测试环境 Platform.operatingSystem 是桌面；桌面磨砂已停用，探针完成
+      // 后也不启用。移动端的可模糊接线由 preference 纯函数测试锁定。
       mockHealthy(tester);
       final settings = await newSettings(tester, 'wire');
       final log = <bool>[];
       await setGlass(tester, settings, 'auto');
       await mount(tester, settings, log);
-      expect(log.last, isTrue);
+      expect(log.last, isFalse);
     });
   });
 
@@ -247,12 +249,12 @@ void main() {
       reduceGate.complete(false);
       sdkGate.complete(35);
       await tester.pumpAndSettle();
-      expect(log.last, isTrue, reason: '探针完成后启用');
+      expect(log.last, isFalse, reason: '桌面恒关（t15）');
     });
   });
 
   group('运行时刷新', () {
-    testWidgets('高对比度运行中从关到开，enabled 变 false', (tester) async {
+    testWidgets('高对比度运行中切换，桌面保持纯色（t15）', (tester) async {
       mockHealthy(tester);
       final settings = await newSettings(tester, 'hc-live');
       await setGlass(tester, settings, 'auto');
@@ -290,7 +292,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(log.last, isTrue);
+      // 桌面恒关：初始与高对比度下都纯色。
+      expect(log.last, isFalse);
 
       await tester.tap(find.byKey(const ValueKey('toggle')));
       await tester.pumpAndSettle();
@@ -311,7 +314,8 @@ void main() {
       final log = <bool>[];
       await setGlass(tester, settings, 'auto');
       await mount(tester, settings, log);
-      expect(log.last, isTrue);
+      // 桌面恒关，但回前台仍要重探系统开关。
+      expect(log.last, isFalse);
       final callsAfterMount = reduceCalls;
 
       // 模拟回到前台：应再探一次。
@@ -369,7 +373,8 @@ void main() {
       await setGlass(tester, newer, 'auto');
       log.clear();
       await mount(tester, newer, log);
-      expect(log.last, isTrue);
+      // 桌面恒关：换实例后仍纯色（listener 迁移仍正常重建）。
+      expect(log.last, isFalse);
     });
   });
 }
