@@ -69,7 +69,8 @@ class DesktopPaneLayout extends ChangeNotifier {
     final limited = _limitLeftForCenter(next);
     if ((limited - _leftUser).abs() < 0.1) return false;
     _leftUser = limited;
-    _applyWindowWidth(_windowWidth);
+    // 用户手势必须立刻反映到界面上，这里要通知监听方重建。
+    _applyWindowWidth(_windowWidth, notify: true);
     _persist();
     return true;
   }
@@ -80,7 +81,8 @@ class DesktopPaneLayout extends ChangeNotifier {
     final limited = _limitRightForCenter(next);
     if ((limited - _rightUser).abs() < 0.1) return false;
     _rightUser = limited;
-    _applyWindowWidth(_windowWidth);
+    // 用户手势必须立刻反映到界面上，这里要通知监听方重建。
+    _applyWindowWidth(_windowWidth, notify: true);
     _persist();
     return true;
   }
@@ -89,7 +91,7 @@ class DesktopPaneLayout extends ChangeNotifier {
   void resetLeft() {
     if ((_leftUser - Breakpoints.railDefault).abs() < 0.1) return;
     _leftUser = Breakpoints.railDefault;
-    _applyWindowWidth(_windowWidth);
+    _applyWindowWidth(_windowWidth, notify: true);
     _persist();
   }
 
@@ -97,7 +99,7 @@ class DesktopPaneLayout extends ChangeNotifier {
   void resetRight() {
     if ((_rightUser - Breakpoints.sideDefault).abs() < 0.1) return;
     _rightUser = Breakpoints.sideDefault;
-    _applyWindowWidth(_windowWidth);
+    _applyWindowWidth(_windowWidth, notify: true);
     _persist();
   }
 

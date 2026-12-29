@@ -74,7 +74,7 @@ void main() {
       expect(find.text('Where it runs'), findsNothing);
     });
 
-    testWidgets('idle sessions are not running: no Running or host cards', (
+    testWidgets('idle sessions stay listed but do not count as active', (
       tester,
     ) async {
       final host = FakeHarnessHost(
@@ -88,6 +88,12 @@ void main() {
             title: 'Idle chat',
             status: HarnessSessionStatus.idle,
           ),
+          fakeSession(
+            hostId: 'local',
+            id: 's2',
+            title: 'Another idle chat',
+            status: HarnessSessionStatus.idle,
+          ),
         ],
       );
       final hub = _hub([host]);
@@ -96,10 +102,17 @@ void main() {
       await tester.pumpWidget(
         _host(SideStack(visible: true, onToggle: () {}, hub: hub)),
       );
-      await tester.pumpAndSettle();
-      expect(find.text('Running'), findsNothing);
-      expect(find.text('Where it runs'), findsNothing);
-      expect(find.text('No active task'), findsOneWidget);
+      // The status dots animate (idle dot included), so a bounded pump
+      // replaces pumpAndSettle.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      // Idle sessions are no longer dropped: both stay in the Running card,
+      // they just do not count toward the active summary.
+      expect(find.text('Running'), findsOneWidget);
+      expect(find.text('Idle chat'), findsOneWidget);
+      expect(find.text('Another idle chat'), findsOneWidget);
+      expect(find.text('0 of 2 active'), findsOneWidget);
+      expect(find.text('No active task'), findsNothing);
     });
 
     testWidgets('idle sessions stay listed and tap opens them', (tester) async {
@@ -235,10 +248,11 @@ void main() {
       expect(find.text('2 of 3 active'), findsOneWidget);
       // Both hosts appear under Where it runs: 「This PC」 has one working
       // agent; 「My VPS」 has one working agent (the done session does not
-      // count as an agent).
+      // count as an agent). Host names also label each session row, so the
+      // text appears once per row plus once in the host card.
       expect(find.text('Where it runs'), findsOneWidget);
-      expect(find.text('This PC'), findsOneWidget);
-      expect(find.text('My VPS'), findsOneWidget);
+      expect(find.text('This PC'), findsWidgets);
+      expect(find.text('My VPS'), findsWidgets);
       expect(find.text('1 agent'), findsNWidgets(2));
       // Real data present: the empty card is not rendered.
       expect(find.text('No active task'), findsNothing);
@@ -269,7 +283,7 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
-      expect(find.text('My VPS'), findsOneWidget);
+      expect(find.text('My VPS'), findsWidgets);
       expect(find.text('Offline'), findsOneWidget);
     });
 
@@ -304,8 +318,10 @@ void main() {
           status: HarnessSessionStatus.done,
         ),
       ]);
-      await tester.pumpAndSettle();
-      // The finished session stays listed; it just stops pulsing.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      // The finished session stays listed; the done dot keeps its color, so
+      // a bounded pump stands in for pumpAndSettle here as well.
       expect(find.text('Fix the build'), findsOneWidget);
       expect(find.text('No active task'), findsNothing);
     });

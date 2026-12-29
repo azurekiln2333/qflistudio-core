@@ -114,9 +114,11 @@ void main() {
       expect(find.byType(DesktopWorkspaceTable), findsNothing);
       expect(find.text('旅行清单'), findsWidgets);
 
-      // 点「工作区」切换。
+      // 点「工作区」切换。AnimatedSwitcher 有 120ms 换档动画，单次 pump
+      // 不会卸掉旧表，补一个 300ms 让换档播完。
       await tester.tap(find.byKey(DesktopHomeView.workspacesTabKey));
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
       expect(mode, isFalse);
       expect(find.byType(DesktopWorkspaceTable), findsOneWidget);
       expect(find.byType(DesktopProjectTable), findsNothing);
@@ -125,6 +127,7 @@ void main() {
       // 点「项目」切回。
       await tester.tap(find.byKey(DesktopHomeView.projectsTabKey));
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
       expect(mode, isTrue);
       expect(find.byType(DesktopProjectTable), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -143,11 +146,20 @@ void main() {
         ),
       );
       await tester.pump();
+      // 项目态的新建/打开收进 + 号菜单：先点开再断言。
+      await tester.tap(find.byKey(const ValueKey('desktop-home-add-button')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('新建项目'), findsOneWidget);
       expect(find.text('打开文件夹'), findsOneWidget);
       expect(find.text('新建工作区'), findsNothing);
+      // 关掉菜单再切「工作区」。
+      await tester.tap(find.byKey(const ValueKey('desktop-home-add-button')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.tap(find.byKey(DesktopHomeView.workspacesTabKey));
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('新建工作区'), findsOneWidget);
       expect(find.text('新建项目'), findsNothing);
       expect(tester.takeException(), isNull);
@@ -308,8 +320,9 @@ void main() {
     );
 
     /// 左栏当前显示宽度：WorkbenchSidebar 组件拿到的 width。
+    /// sidebarKey 挂在内部 Container 上，组件本身按类型取。
     double leftRailWidth(WidgetTester tester) => tester
-        .widget<WorkbenchSidebar>(find.byKey(WorkbenchSidebar.sidebarKey))
+        .widget<WorkbenchSidebar>(find.byType(WorkbenchSidebar))
         .width;
 
     /// 右栏当前显示宽度：右栏槽位 Positioned 的宽度。
