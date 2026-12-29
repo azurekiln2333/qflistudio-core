@@ -18,6 +18,7 @@ import 'package:qfli_studio_core/services/studio_profile.dart';
 import 'package:qfli_studio_core/store/auth_store.dart';
 import 'package:qfli_studio_core/store/project_store.dart';
 import 'package:qfli_studio_core/store/settings_store.dart';
+import 'package:qfli_studio_core/workspace/workspace_store.dart';
 
 /// The Home search PopScope on the real phone shell, under the retained-editor
 /// host that owns the platform Back chain.
@@ -41,6 +42,10 @@ void main() {
     PathProviderPlatform.instance = _TemporaryPaths(root.path);
     await AppPaths.storageDirectory();
     await AppPaths.projectsRoot(create: true);
+    // Preload the singleton workspace store outside FakeAsync zones so earlier
+    // tests cannot leave WorkspaceStore.instance._pending stranded across
+    // isolates when the complete suite runs without sharding.
+    await WorkspaceStore.instance.load(force: true);
   });
 
   setUp(() {
