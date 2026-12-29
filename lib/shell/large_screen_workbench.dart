@@ -1056,15 +1056,12 @@ class _AnimatedRevealState extends State<_AnimatedReveal>
       child: widget.child,
       builder: (context, child) {
         final t = curve.transform(_controller.value);
-        if (t >= 0.999) return child!;
         return Opacity(
           opacity: t.clamp(0.0, 1.0),
-          child: reduced
-              ? child
-              : Transform.translate(
-                  offset: Offset(0, (1 - t) * 4),
-                  child: child,
-                ),
+          child: Transform.translate(
+            offset: reduced || t >= 0.999 ? Offset.zero : Offset(0, (1 - t) * 4),
+            child: child,
+          ),
         );
       },
     );

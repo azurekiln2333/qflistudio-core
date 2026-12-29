@@ -561,9 +561,7 @@ void main() {
               : WorkbenchActivityRail.expandedWidth +
                     Breakpoints.paneDividerHitWidth;
           final centerRight = width >= 1280
-              ? width -
-                    (Breakpoints.sideStackWidth +
-                        Breakpoints.paneDividerHitWidth)
+              ? width - Breakpoints.sideStackWidth
               : width;
           expect(centralRect.left, closeTo(centerLeft, 1));
           expect(centralRect.right, closeTo(centerRight, 1));
