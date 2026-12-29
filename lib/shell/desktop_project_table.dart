@@ -37,7 +37,8 @@ const double desktopProjectTableColumnGap = 14;
 /// 行内左右内边距（preview .tr{padding:0 10px}）。
 const double desktopProjectTableRowPadding = 10;
 
-/// 悬停/选中高亮带的左右留白：高亮不再贴边（行 hover/选中边距约 8px）。
+/// 悬停/选中高亮带的左右留白（用户 2026-12-30 原话：hover/选中要有边距，
+/// 这条盖过原型的贴边全宽）。高亮带左右各内缩约 8px、圆角 8。
 const double desktopProjectTableRowHighlightInset = 8;
 
 /// 比例列宽（preview .tr grid-template-columns: 1.25fr 1.55fr 1.05fr .6fr
@@ -498,8 +499,11 @@ class _DesktopProjectTableRowState extends State<DesktopProjectTableRow> {
     );
 
     final tapDuration = QfliMotion.duration(context, QfliMotion.tap);
-    // 悬停与选中共用柔和低对比的 sunk 底，选中在无悬停时也常显。
-    final highlighted = hover || widget.current;
+    // hover 用柔和 sunk，选中用稍深的中性 sunkDeep（不铺薄荷大色块）。
+    // 高亮带左右各内缩约 8px（用户要求 hover/选中要有边距），圆角 8。
+    final highlightColor = widget.current
+        ? tokens.sunkDeep
+        : (hover ? tokens.sunk : Colors.transparent);
     return MouseRegion(
       onEnter: (_) {
         if (!_hover) setState(() => _hover = true);
@@ -519,7 +523,7 @@ class _DesktopProjectTableRowState extends State<DesktopProjectTableRow> {
               duration: tapDuration,
               height: desktopProjectTableRowHeight,
               decoration: BoxDecoration(
-                color: highlighted ? tokens.sunk : Colors.transparent,
+                color: highlightColor,
                 borderRadius: QfliTokens.radiusAll,
               ),
               child: Material(
@@ -832,12 +836,12 @@ class _DesktopPushChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final tokens = qfliTokens(context);
+    // 薄荷浅底小圆角标签（原型 .pc .mini：tonal 底 + onTonal 字、12.5px、
+    // 高 28、左右内边距 10）。
     return SizedBox(
       height: 28,
-      child: TextButton.icon(
+      child: TextButton(
         onPressed: onPressed,
-        icon: Icon(Icons.upload, size: 16, color: tokens.onTonal),
-        label: Text('推送 $count 个提交'),
         style: TextButton.styleFrom(
           backgroundColor: tokens.tonal,
           foregroundColor: tokens.onTonal,
@@ -850,6 +854,7 @@ class _DesktopPushChip extends StatelessWidget {
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           visualDensity: VisualDensity.compact,
         ),
+        child: Text('推送 $count 个提交'),
       ),
     );
   }
