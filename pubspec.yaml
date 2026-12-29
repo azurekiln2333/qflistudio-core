@@ -65,8 +65,16 @@ flutter:
     - assets/skills/
     - assets/product_icons/
     - assets/fonts/roboto_mono/OFL.txt
+    - assets/fonts/google_sans_flex/OFL.txt
 
   fonts:
+    # Google Sans Flex：界面西文和数字的品牌字体（OFL 1.1）。
+    # 可变字体（wght 100–1000），不固定 weight：引擎按 FontWeight 从
+    # wght 轴取对应实例。中文不在这个字体里，经 AppTheme 的
+    # fontFamilyFallback 走系统字体。
+    - family: GoogleSansFlex
+      fonts:
+        - asset: assets/fonts/google_sans_flex/GoogleSansFlex.ttf
     - family: RobotoMono
       fonts:
         - asset: assets/fonts/roboto_mono/static/RobotoMono-Regular.ttf

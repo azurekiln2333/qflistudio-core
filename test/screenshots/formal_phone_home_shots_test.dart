@@ -453,4 +453,22 @@ Future<void> _loadRealFonts() async {
     final loader = FontLoader(family)..addFont(data());
     await loader.load();
   }
+  // Brand UI font (Latin/digits) plus its CJK fallback names from
+  // BrandFonts.fallback, so golden text matches the real app instead of
+  // falling through to the Ahem test font.
+  final brandBytes = await File(
+    'assets/fonts/google_sans_flex/GoogleSansFlex.ttf',
+  ).readAsBytes();
+  final brand = FontLoader('packages/qfli_studio_core/GoogleSansFlex')
+    ..addFont(Future.value(ByteData.sublistView(brandBytes)));
+  await brand.load();
+  for (final family in [
+    'PingFang SC',
+    'HarmonyOS Sans SC',
+    'Microsoft YaHei',
+    'Noto Sans CJK SC',
+  ]) {
+    final loader = FontLoader(family)..addFont(data());
+    await loader.load();
+  }
 }
