@@ -19,10 +19,8 @@ abstract final class BrandFonts {
   ];
 
   /// Returns [base] with the brand family and CJK fallback applied.
-  static TextStyle apply(TextStyle base) => base.copyWith(
-        fontFamily: family,
-        fontFamilyFallback: fallback,
-      );
+  static TextStyle apply(TextStyle base) =>
+      base.copyWith(fontFamily: family, fontFamilyFallback: fallback);
 
   /// Applies the brand family and CJK fallback to every style in [theme].
   static TextTheme applyToTextTheme(TextTheme theme) {

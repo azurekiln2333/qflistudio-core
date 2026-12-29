@@ -102,14 +102,13 @@ void main() {
     return hub;
   }
 
-  HarnessHub buildHub({bool desktop = true, String? initialHostId}) =>
-      trackHub(
-        HarnessHub(
-          hosts: [studio, local, herdr, remote],
-          desktop: desktop,
-          initialHostId: initialHostId,
-        ),
-      );
+  HarnessHub buildHub({bool desktop = true, String? initialHostId}) => trackHub(
+    HarnessHub(
+      hosts: [studio, local, herdr, remote],
+      desktop: desktop,
+      initialHostId: initialHostId,
+    ),
+  );
 
   test('desktop keeps every host and opens on the studio one', () async {
     final hub = buildHub();
@@ -195,57 +194,63 @@ void main() {
     hub.dispose();
   });
 
-  test('pauseAll stops every host subscription; resumeAll restores them', () async {
-    final hub = buildHub();
-    await pumpEventQueue();
-    // 让多台主机进入订阅，模拟聚合面板一次显示多台。
-    hub.listenAll();
-    await pumpEventQueue();
-    expect(hub.isListening('studio'), isTrue);
-    expect(hub.isListening('local'), isTrue);
-    expect(hub.isListening('remote-pc'), isTrue);
+  test(
+    'pauseAll stops every host subscription; resumeAll restores them',
+    () async {
+      final hub = buildHub();
+      await pumpEventQueue();
+      // 让多台主机进入订阅，模拟聚合面板一次显示多台。
+      hub.listenAll();
+      await pumpEventQueue();
+      expect(hub.isListening('studio'), isTrue);
+      expect(hub.isListening('local'), isTrue);
+      expect(hub.isListening('remote-pc'), isTrue);
 
-    // 隐藏：全部订阅停掉，已读列表清空，不再吃主机轮询。
-    hub.pauseAll();
-    await pumpEventQueue();
-    expect(hub.isListening('studio'), isFalse);
-    expect(hub.isListening('local'), isFalse);
-    expect(hub.isListening('remote-pc'), isFalse);
-    expect(hub.allSessions, isEmpty);
+      // 隐藏：全部订阅停掉，已读列表清空，不再吃主机轮询。
+      hub.pauseAll();
+      await pumpEventQueue();
+      expect(hub.isListening('studio'), isFalse);
+      expect(hub.isListening('local'), isFalse);
+      expect(hub.isListening('remote-pc'), isFalse);
+      expect(hub.allSessions, isEmpty);
 
-    // 恢复：当前主机与曾订阅的主机重新拉起，会话列表回来了。
-    hub.resumeAll();
-    await pumpEventQueue();
-    expect(hub.isListening('studio'), isTrue);
-    expect(hub.isListening('local'), isTrue);
-    expect(hub.isListening('remote-pc'), isTrue);
-    expect(hub.allSessions, isNotEmpty);
-    hub.dispose();
-  });
+      // 恢复：当前主机与曾订阅的主机重新拉起，会话列表回来了。
+      hub.resumeAll();
+      await pumpEventQueue();
+      expect(hub.isListening('studio'), isTrue);
+      expect(hub.isListening('local'), isTrue);
+      expect(hub.isListening('remote-pc'), isTrue);
+      expect(hub.allSessions, isNotEmpty);
+      hub.dispose();
+    },
+  );
 
-  test('setHostsSessionsEnabled gates polling without touching the list', () async {
-    final hub = buildHub();
-    await pumpEventQueue();
-    hub.listenAll();
-    await pumpEventQueue();
-    expect(hub.allSessions, isNotEmpty);
+  test(
+    'setHostsSessionsEnabled gates polling without touching the list',
+    () async {
+      final hub = buildHub();
+      await pumpEventQueue();
+      hub.listenAll();
+      await pumpEventQueue();
+      expect(hub.allSessions, isNotEmpty);
 
-    // 停轮询：支持开关的主机被关掉，订阅与已读列表原样保留。
-    hub.setHostsSessionsEnabled(false);
-    expect(local.sessionsEnabled, isFalse);
-    expect(herdr.sessionsEnabled, isFalse);
-    expect(remote.sessionsEnabled, isFalse);
-    expect(hub.isListening('local'), isTrue);
-    expect(hub.allSessions, isNotEmpty);
+      // 停轮询：支持开关的主机被关掉，订阅与已读列表原样保留。
+      hub.setHostsSessionsEnabled(false);
+      expect(local.sessionsEnabled, isFalse);
+      expect(herdr.sessionsEnabled, isFalse);
+      expect(remote.sessionsEnabled, isFalse);
+      expect(hub.isListening('local'), isTrue);
+      expect(hub.allSessions, isNotEmpty);
 
-    // 再开：主机轮询拉回，订阅始终没动。
-    hub.setHostsSessionsEnabled(true);
-    expect(local.sessionsEnabled, isTrue);
-    expect(herdr.sessionsEnabled, isTrue);
-    expect(remote.sessionsEnabled, isTrue);
-    expect(hub.isListening('local'), isTrue);
-    hub.dispose();
-  });
+      // 再开：主机轮询拉回，订阅始终没动。
+      hub.setHostsSessionsEnabled(true);
+      expect(local.sessionsEnabled, isTrue);
+      expect(herdr.sessionsEnabled, isTrue);
+      expect(remote.sessionsEnabled, isTrue);
+      expect(hub.isListening('local'), isTrue);
+      hub.dispose();
+    },
+  );
 
   test(
     'merged sessions come from every visited host with their host id',
@@ -498,39 +503,47 @@ void main() {
     expect(remote.disposeCount, 1);
   });
 
-  test('shutdown waits for host disposal to finish', () async {
-    final slow = _SlowDisposeHost();
-    final hub = trackHub(HarnessHub(hosts: [slow], desktop: true));
-    // 断言失败跳出用例时也要把门打开：不然兜底释放永远等不完。
-    addTearDown(slow.finishDispose);
-    await pumpEventQueue();
+  test(
+    'shutdown waits for host disposal to finish',
+    () async {
+      final slow = _SlowDisposeHost();
+      final hub = trackHub(HarnessHub(hosts: [slow], desktop: true));
+      // 断言失败跳出用例时也要把门打开：不然兜底释放永远等不完。
+      addTearDown(slow.finishDispose);
+      await pumpEventQueue();
 
-    var finished = false;
-    final pending = hub.shutdown().then((_) => finished = true);
-    await pumpEventQueue();
+      var finished = false;
+      final pending = hub.shutdown().then((_) => finished = true);
+      await pumpEventQueue();
 
-    // dispose 只是发起释放：子进程的终止信号还在路上，shutdown 得等它。
-    expect(slow.disposeStarted, isTrue);
-    expect(finished, isFalse);
+      // dispose 只是发起释放：子进程的终止信号还在路上，shutdown 得等它。
+      expect(slow.disposeStarted, isTrue);
+      expect(finished, isFalse);
 
-    slow.finishDispose();
-    await pending;
-    expect(finished, isTrue);
-  }, timeout: const Timeout(Duration(seconds: 30)));
+      slow.finishDispose();
+      await pending;
+      expect(finished, isTrue);
+    },
+    timeout: const Timeout(Duration(seconds: 30)),
+  );
 
-  test('shutdownOpenHubs releases every hub that is still open', () async {
-    final first = trackHub(HarnessHub(hosts: [local], desktop: true));
-    final second = trackHub(HarnessHub(hosts: [remote], desktop: true));
-    await pumpEventQueue();
+  test(
+    'shutdownOpenHubs releases every hub that is still open',
+    () async {
+      final first = trackHub(HarnessHub(hosts: [local], desktop: true));
+      final second = trackHub(HarnessHub(hosts: [remote], desktop: true));
+      await pumpEventQueue();
 
-    await HarnessHub.shutdownOpenHubs();
+      await HarnessHub.shutdownOpenHubs();
 
-    expect(local.disposeCount, 1);
-    expect(remote.disposeCount, 1);
-    // 两个 hub 都已释放：再调一次是空操作。
-    await first.shutdown();
-    await second.shutdown();
-  }, timeout: const Timeout(Duration(seconds: 30)));
+      expect(local.disposeCount, 1);
+      expect(remote.disposeCount, 1);
+      // 两个 hub 都已释放：再调一次是空操作。
+      await first.shutdown();
+      await second.shutdown();
+    },
+    timeout: const Timeout(Duration(seconds: 30)),
+  );
 
   test('a hub that does not own its hosts leaves them running', () async {
     // 共享主机（应用级单例）的形态：关闭编辑页只摘监听，不释放主机。

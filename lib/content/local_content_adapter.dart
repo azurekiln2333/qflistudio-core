@@ -26,9 +26,8 @@ abstract final class LocalContentAdapter {
     // content models only.
     final examples =
         entries.any(
-          (entry) => entry.lessons.any(
-            (lesson) => lesson.inputFixtures.isEmpty,
-          ),
+          (entry) =>
+              entry.lessons.any((lesson) => lesson.inputFixtures.isEmpty),
         )
         ? await repository.examples(
             filter: _filter(language: language, productKey: productKey),
@@ -123,7 +122,9 @@ bool _useBackgroundModelBuild({
     for (final lesson in entry.lessons) {
       work +=
           2 +
-          ((lesson.explain.length + lesson.code.length + lesson.output.length) >>
+          ((lesson.explain.length +
+                  lesson.code.length +
+                  lesson.output.length) >>
               12);
     }
   }

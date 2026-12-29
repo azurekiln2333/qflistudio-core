@@ -621,7 +621,10 @@ class _LiveSessionView extends _LiveSessionHandle
 
 /// 本机主机实现。
 class LocalHarnessHost
-    implements HarnessHost, HarnessSessionViewHost, HarnessSessionSubscriptionHost {
+    implements
+        HarnessHost,
+        HarnessSessionViewHost,
+        HarnessSessionSubscriptionHost {
   LocalHarnessHost({
     ProviderRegistry? registry,
     StudioMux? mux,

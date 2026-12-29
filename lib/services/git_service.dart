@@ -54,17 +54,16 @@ abstract final class GitService {
       return (stdout: '', stderr: '未找到 git，请先安装并加入 PATH', exitCode: 1);
     }
     try {
-      final result =
-          await Process.run(
-            'git',
-            args,
-            workingDirectory: projectPath,
-            runInShell: Platform.isWindows,
-            stdoutEncoding: const SystemEncoding(),
-            stderrEncoding: const SystemEncoding(),
-            // 没有凭据弹窗：挂住的凭据询问会把一次状态查询拖成永远等待。
-            environment: const {'GIT_TERMINAL_PROMPT': '0'},
-          ).timeout(timeout ?? defaultTimeout);
+      final result = await Process.run(
+        'git',
+        args,
+        workingDirectory: projectPath,
+        runInShell: Platform.isWindows,
+        stdoutEncoding: const SystemEncoding(),
+        stderrEncoding: const SystemEncoding(),
+        // 没有凭据弹窗：挂住的凭据询问会把一次状态查询拖成永远等待。
+        environment: const {'GIT_TERMINAL_PROMPT': '0'},
+      ).timeout(timeout ?? defaultTimeout);
       return (
         stdout: result.stdout as String,
         stderr: result.stderr as String,
@@ -85,7 +84,8 @@ abstract final class GitService {
   static Future<GitResult> log(String dir) =>
       run(dir, ['log', '--oneline', '-20']);
 
-  static Future<GitResult> diff(String dir) => run(dir, ['diff', '--stat', 'HEAD']);
+  static Future<GitResult> diff(String dir) =>
+      run(dir, ['diff', '--stat', 'HEAD']);
 
   static Future<GitResult> push(String dir) =>
       run(dir, ['push', '-u', 'origin', 'HEAD'], timeout: networkTimeout);

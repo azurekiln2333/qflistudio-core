@@ -540,148 +540,148 @@ class _DesktopProjectTableRowState extends State<DesktopProjectTableRow> {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                      // 项目：带环头像 + 名字。
-                      Expanded(
-                        flex: DesktopProjectTableColumns.name,
-                        child: Row(
-                          children: [
-                            ProjectAvatar(
-                              projectId: project.id,
-                              name: project.name,
-                              size: 28,
-                              steps: _avatarSteps(session),
-                              repaint: widget.ringPulse,
-                              downloadProgress:
-                                  status?.phase == LocalCopyPhase.downloading
-                                  ? status?.progress
-                                  : null,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                project.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: nameStyle,
+                        // 项目：带环头像 + 名字。
+                        Expanded(
+                          flex: DesktopProjectTableColumns.name,
+                          child: Row(
+                            children: [
+                              ProjectAvatar(
+                                projectId: project.id,
+                                name: project.name,
+                                size: 28,
+                                steps: _avatarSteps(session),
+                                repaint: widget.ringPulse,
+                                downloadProgress:
+                                    status?.phase == LocalCopyPhase.downloading
+                                    ? status?.progress
+                                    : null,
                               ),
-                            ),
-                          ],
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  project.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: nameStyle,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: desktopProjectTableColumnGap),
-                      // 在做的事：两行，第二行绿色状态加用时。
-                      Expanded(
-                        flex: DesktopProjectTableColumns.doing,
-                        child: doing == null
-                            ? const SizedBox.shrink()
-                            : Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    doing.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: bodyStyle,
-                                  ),
-                                  if (doing.live != null &&
-                                      doing.live!.isNotEmpty)
+                        const SizedBox(width: desktopProjectTableColumnGap),
+                        // 在做的事：两行，第二行绿色状态加用时。
+                        Expanded(
+                          flex: DesktopProjectTableColumns.doing,
+                          child: doing == null
+                              ? const SizedBox.shrink()
+                              : Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
                                     Text(
-                                      [
-                                        doing.live!,
-                                        if (doing.elapsed != null)
-                                          formatDesktopDoingElapsed(
-                                            doing.elapsed!,
-                                          ),
-                                      ].join(' '),
+                                      doing.title,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: liveStyle,
+                                      style: bodyStyle,
                                     ),
-                                ],
-                              ),
-                      ),
-                      const SizedBox(width: desktopProjectTableColumnGap),
-                      // 这台电脑：已下载、没下载、推送 N 个提交、下载进度条加百分比、
-                      // 只在这台设备、落后 N 个提交。
-                      Expanded(
-                        flex: DesktopProjectTableColumns.device,
-                        child: _DesktopDeviceCell(
-                          project: project,
-                          status: status,
-                          mutedStyle: mutedStyle,
-                          tokens: tokens,
-                          onPush: widget.onPush,
-                        ),
-                      ),
-                      if (!widget.compact) ...[
-                        const SizedBox(width: desktopProjectTableColumnGap),
-                        // 分支：等宽字，没数据留空。
-                        Expanded(
-                          flex: DesktopProjectTableColumns.branch,
-                          child: Text(
-                            status?.branch ?? '',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: monoStyle,
-                          ),
+                                    if (doing.live != null &&
+                                        doing.live!.isNotEmpty)
+                                      Text(
+                                        [
+                                          doing.live!,
+                                          if (doing.elapsed != null)
+                                            formatDesktopDoingElapsed(
+                                              doing.elapsed!,
+                                            ),
+                                        ].join(' '),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: liveStyle,
+                                      ),
+                                  ],
+                                ),
                         ),
                         const SizedBox(width: desktopProjectTableColumnGap),
-                        // 大小：右对齐等宽数字，没数据留空。
+                        // 这台电脑：已下载、没下载、推送 N 个提交、下载进度条加百分比、
+                        // 只在这台设备、落后 N 个提交。
                         Expanded(
-                          flex: DesktopProjectTableColumns.size,
-                          child: Text(
-                            widget.sizeBytes == null
-                                ? ''
-                                : formatDesktopProjectSize(widget.sizeBytes!),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.end,
-                            style: numericStyle,
+                          flex: DesktopProjectTableColumns.device,
+                          child: _DesktopDeviceCell(
+                            project: project,
+                            status: status,
+                            mutedStyle: mutedStyle,
+                            tokens: tokens,
+                            onPush: widget.onPush,
                           ),
                         ),
-                        const SizedBox(width: 24),
-                        // 备份或来源：没数据留空。
+                        if (!widget.compact) ...[
+                          const SizedBox(width: desktopProjectTableColumnGap),
+                          // 分支：等宽字，没数据留空。
+                          Expanded(
+                            flex: DesktopProjectTableColumns.branch,
+                            child: Text(
+                              status?.branch ?? '',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: monoStyle,
+                            ),
+                          ),
+                          const SizedBox(width: desktopProjectTableColumnGap),
+                          // 大小：右对齐等宽数字，没数据留空。
+                          Expanded(
+                            flex: DesktopProjectTableColumns.size,
+                            child: Text(
+                              widget.sizeBytes == null
+                                  ? ''
+                                  : formatDesktopProjectSize(widget.sizeBytes!),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.end,
+                              style: numericStyle,
+                            ),
+                          ),
+                          const SizedBox(width: 24),
+                          // 备份或来源：没数据留空。
+                          Expanded(
+                            flex: DesktopProjectTableColumns.backup,
+                            child: Text(
+                              widget.backupLabel ?? '',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: mutedStyle,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(width: desktopProjectTableColumnGap),
+                        // 最近：悬停时平滑切换为终端、下载、更多三个图标。
                         Expanded(
-                          flex: DesktopProjectTableColumns.backup,
-                          child: Text(
-                            widget.backupLabel ?? '',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: mutedStyle,
+                          flex: DesktopProjectTableColumns.recent,
+                          child: AnimatedSwitcher(
+                            duration: tapDuration,
+                            child: hover
+                                ? _DesktopRowActions(
+                                    key: const ValueKey('row-actions'),
+                                    project: project,
+                                    session: session,
+                                    status: status,
+                                    menuItems: widget.menuItems,
+                                    onOpenSession: widget.onOpenSession,
+                                    onDownload: widget.onDownload,
+                                    onMenuOpenChanged: _setMenuOpen,
+                                  )
+                                : Align(
+                                    key: const ValueKey('row-recent'),
+                                    alignment: Alignment.centerLeft,
+                                    child: Text(
+                                      _recentLabel(project.lastOpenedAt),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: numericStyle,
+                                    ),
+                                  ),
                           ),
                         ),
                       ],
-                      const SizedBox(width: desktopProjectTableColumnGap),
-                      // 最近：悬停时平滑切换为终端、下载、更多三个图标。
-                      Expanded(
-                        flex: DesktopProjectTableColumns.recent,
-                        child: AnimatedSwitcher(
-                          duration: tapDuration,
-                          child: hover
-                              ? _DesktopRowActions(
-                                  key: const ValueKey('row-actions'),
-                                  project: project,
-                                  session: session,
-                                  status: status,
-                                  menuItems: widget.menuItems,
-                                  onOpenSession: widget.onOpenSession,
-                                  onDownload: widget.onDownload,
-                                  onMenuOpenChanged: _setMenuOpen,
-                                )
-                              : Align(
-                                  key: const ValueKey('row-recent'),
-                                  alignment: Alignment.centerLeft,
-                                  child: Text(
-                                    _recentLabel(project.lastOpenedAt),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: numericStyle,
-                                  ),
-                                ),
-                        ),
-                      ),
-                    ],
                     ),
                   ),
                 ),

@@ -573,11 +573,7 @@ void main() {
       await pumpPanel(false);
       await tester.pump();
     });
-    expect(
-      remote.sessionsEnabled,
-      isFalse,
-      reason: '面板隐藏后主机的会话轮询必须停掉',
-    );
+    expect(remote.sessionsEnabled, isFalse, reason: '面板隐藏后主机的会话轮询必须停掉');
     expect(
       hub.isListening('remote:1'),
       isTrue,

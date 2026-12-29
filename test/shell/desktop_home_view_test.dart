@@ -165,10 +165,10 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('桌面菜单精致化：13px 字、34px 行高、16px 图标、1px 细边框', (
-      tester,
-    ) async {
-      await tester.pumpWidget(host(view(projectsMode: true, onModeChanged: (_) {})));
+    testWidgets('桌面菜单精致化：13px 字、34px 行高、16px 图标、1px 细边框', (tester) async {
+      await tester.pumpWidget(
+        host(view(projectsMode: true, onModeChanged: (_) {})),
+      );
       await tester.pump();
       await tester.tap(find.byKey(const ValueKey('desktop-home-add-button')));
       await tester.pump();
@@ -179,7 +179,9 @@ void main() {
       final label = tester.widget<Text>(find.text('新建项目'));
       expect(label.style?.fontSize, 13);
       // 图标 16：leadingIcon 收到 16px。
-      final icon = tester.widget<Icon>(find.byIcon(Icons.create_new_folder_outlined));
+      final icon = tester.widget<Icon>(
+        find.byIcon(Icons.create_new_folder_outlined),
+      );
       expect(icon.size, 16);
       // 行高 34：MenuItemButton 最小高度 34（desktop 菜单行高）。
       final item = tester.widget<MenuItemButton>(

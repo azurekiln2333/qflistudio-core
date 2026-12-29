@@ -131,9 +131,7 @@ void main() {
     final settings = find.byKey(
       WorkbenchSidebar.itemKey(WorkbenchActivity.settings),
     );
-    final tools = find.byKey(
-      WorkbenchSidebar.itemKey(WorkbenchActivity.tools),
-    );
+    final tools = find.byKey(WorkbenchSidebar.itemKey(WorkbenchActivity.tools));
     final tutorial = find.byKey(
       WorkbenchSidebar.itemKey(WorkbenchActivity.tutorial),
     );

@@ -225,9 +225,7 @@ void main() {
     );
   });
 
-  testWidgets('悬停/选中高亮左右留 8px 不贴边，选中比 hover 稍深的中性底', (
-    tester,
-  ) async {
+  testWidgets('悬停/选中高亮左右留 8px 不贴边，选中比 hover 稍深的中性底', (tester) async {
     final tokens = AppTheme.light.extension<QfliTokens>()!;
     await tester.pumpWidget(
       _wrap(
@@ -245,9 +243,8 @@ void main() {
     final tableLeft = tester.getTopLeft(
       find.byKey(DesktopProjectTable.tableKey),
     );
-    final rowRect = (String id) => tester.getRect(
-      find.byKey(ValueKey('desktop-project-row-$id')),
-    );
+    final rowRect = (String id) =>
+        tester.getRect(find.byKey(ValueKey('desktop-project-row-$id')));
     BoxDecoration? highlightOf(String id) {
       final row = find.byKey(ValueKey('desktop-project-row-$id'));
       final container = tester.widget<AnimatedContainer>(
@@ -270,17 +267,15 @@ void main() {
     final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await gesture.addPointer(location: Offset.zero);
     addTearDown(gesture.removePointer);
-    await gesture.moveTo(tester.getCenter(
-      find.byKey(const ValueKey('desktop-project-row-b')),
-    ));
+    await gesture.moveTo(
+      tester.getCenter(find.byKey(const ValueKey('desktop-project-row-b'))),
+    );
     await tester.pump();
     expect(highlightOf('b')?.color, tokens.sunk);
     expect(rowRect('b').left - tableLeft.dx, 8);
   });
 
-  testWidgets('项目表质感对齐原型：方形彩色头像、13.5px 主文、薄荷推送标签', (
-    tester,
-  ) async {
+  testWidgets('项目表质感对齐原型：方形彩色头像、13.5px 主文、薄荷推送标签', (tester) async {
     final tokens = AppTheme.light.extension<QfliTokens>()!;
     await tester.pumpWidget(
       _wrap(

@@ -62,9 +62,7 @@ void main() {
     expect(await setWindowBackdrop(material: 'none', dark: false), isFalse);
   });
 
-  testWidgets('WindowBackdropSync 初始化与深色变化各发一次 material none', (
-    tester,
-  ) async {
+  testWidgets('WindowBackdropSync 初始化与深色变化各发一次 material none', (tester) async {
     final calls = stubBackdrop();
     Widget host({required bool dark}) => MaterialApp(
       home: WindowBackdropSync(
@@ -93,9 +91,7 @@ void main() {
     });
   });
 
-  testWidgets('frostedOf 恒为 false：runner 受理也不走半透明分支', (
-    tester,
-  ) async {
+  testWidgets('frostedOf 恒为 false：runner 受理也不走半透明分支', (tester) async {
     bool? inside;
     bool? outside;
     // 原生受理（通道返回成功）：磨砂状态也不下发。
