@@ -5,7 +5,8 @@
 //   2. HarmonyOS：auto 纯色，只有用户选 on 才模糊。
 //   3. Android：API <29 或 API 未知（探针失败/原生未实现/回值无法识别）
 //      都纯色，用户选 on 也不放宽（系统能力优先）。
-//   4. iOS、桌面、未知平台：不读 SDK，按可模糊处理。
+//   4. iOS、未知平台：不读 SDK，按可模糊处理。
+//   5. 桌面（Windows / macOS / Linux）：任何偏好都纯色（t15，磨砂已停用）。
 //
 // 通道契约（probe*）：
 //   - `getReduceTransparency`：三端都该实现，缺席/异常/超时/非布尔回 false。
@@ -84,8 +85,8 @@ void main() {
       }
     });
 
-    test('iOS、桌面、未知平台不读 SDK，按可模糊处理', () {
-      for (final os in ['ios', 'macos', 'windows', 'linux', 'fuchsia']) {
+    test('iOS 与未知平台不读 SDK，按可模糊处理', () {
+      for (final os in ['ios', 'fuchsia']) {
         final enabled = resolveQfliGlassEnabled(
           preference: QfliGlassPreference.auto,
           highContrast: false,
@@ -93,6 +94,20 @@ void main() {
           operatingSystem: os,
         );
         expect(enabled, isTrue, reason: os);
+      }
+    });
+
+    test('桌面平台任何偏好都纯色（t15 磨砂停用）', () {
+      for (final os in ['windows', 'macos', 'linux']) {
+        for (final preference in QfliGlassPreference.values) {
+          final enabled = resolveQfliGlassEnabled(
+            preference: preference,
+            highContrast: false,
+            reduceTransparency: false,
+            operatingSystem: os,
+          );
+          expect(enabled, isFalse, reason: '$os ${preference.name}');
+        }
       }
     });
   });

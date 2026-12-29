@@ -9,7 +9,9 @@
 //      `lib/layout/app_form_factor.dart` 一致。
 //   4. 低内存设备，或者滚动时连续掉帧（运行时降级信号，由调用方注入）。
 //   5. HarmonyOS：auto 按关处理，用户明确选「开」才启用。
-//   6. 安卓 API 29 以下（这些机器不走 Impeller，模糊成本不可控），SDK
+//   6. 桌面（Windows / macOS / Linux）：一律关（t15，磨砂半透明既丑又卡，
+//      也是侧边栏卡死的第一根因），用户选「开」也不放宽。
+//   7. 安卓 API 29 以下（这些机器不走 Impeller，模糊成本不可控），SDK
 //      版本由 `qflistudio/accessibility` 的 `getSdkInt` 读出。API 级别
 //      未知（探针失败、原生未实现或回了无法识别的值）时同样按关处理。
 
@@ -74,6 +76,12 @@ bool resolveQfliGlassEnabled({
   // HarmonyOS：首版默认纯色，只有用户明确选「开」才启用。
   if (os == 'ohos' || os == 'harmonyos') {
     return preference == QfliGlassPreference.on;
+  }
+
+  // 桌面：磨砂已停用（t15）。任何偏好都纯色，界面不再走半透明分支，
+  // setWindowBackdrop 只发 material: 'none'（见 window_title_bar.dart）。
+  if (os == 'windows' || os == 'macos' || os == 'linux') {
+    return false;
   }
 
   // 安卓：API 29 以下不走 Impeller，模糊成本不可控，退回纯色。API 级别
