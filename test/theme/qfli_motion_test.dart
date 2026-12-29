@@ -11,6 +11,28 @@ import 'package:qfli_studio_core/theme/qfli_motion.dart';
 ///    `app.dart` also folds the in-app setting into) and collapse to a short
 ///    linear fade with no blink.
 void main() {
+  /// Pumps a minimal app with the given `disableAnimations` flag and runs
+  /// [run] against the captured context.
+  Future<void> withMotionFlag(
+    WidgetTester tester,
+    bool disableAnimations,
+    void Function(BuildContext context) run,
+  ) async {
+    await tester.pumpWidget(
+      MediaQuery(
+        data: MediaQueryData(disableAnimations: disableAnimations),
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) {
+              run(context);
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
   group('durations match the design table', () {
     test('tap is 100 ms', () {
       expect(QfliMotion.tap, const Duration(milliseconds: 100));
@@ -45,43 +67,36 @@ void main() {
     });
   });
 
-  group('curves match the design table', () {
-    test('move is Easing.standard', () {
-      expect(QfliMotion.move, Easing.standard);
+  group('curves match the Step 2 motion table', () {
+    test('move is Curves.easeOutCubic', () {
+      expect(QfliMotion.move, Curves.easeOutCubic);
     });
 
-    test('enterCurve is Easing.emphasizedDecelerate', () {
-      expect(QfliMotion.enterCurve, Easing.emphasizedDecelerate);
+    test('enterCurve is the emphasis Cubic(0.22, 1, 0.36, 1)', () {
+      expect(QfliMotion.enterCurve, const Cubic(0.22, 1, 0.36, 1));
     });
 
-    test('exitCurve is Easing.emphasizedAccelerate', () {
-      expect(QfliMotion.exitCurve, Easing.emphasizedAccelerate);
+    test('exitCurve is Curves.easeOutCubic', () {
+      expect(QfliMotion.exitCurve, Curves.easeOutCubic);
+    });
+  });
+
+  group('press feedback', () {
+    test('pressScale is 0.98', () {
+      expect(QfliMotion.pressScale, 0.98);
+    });
+
+    testWidgets('scaleOf collapses to 1 under reduce-motion', (tester) async {
+      await withMotionFlag(tester, false, (context) {
+        expect(QfliMotion.scaleOf(context), QfliMotion.pressScale);
+      });
+      await withMotionFlag(tester, true, (context) {
+        expect(QfliMotion.scaleOf(context), 1);
+      });
     });
   });
 
   group('reduce-motion helpers', () {
-    /// Pumps a minimal app with the given `disableAnimations` flag and runs
-    /// [run] against the captured context.
-    Future<void> withMotionFlag(
-      WidgetTester tester,
-      bool disableAnimations,
-      void Function(BuildContext context) run,
-    ) async {
-      await tester.pumpWidget(
-        MediaQuery(
-          data: MediaQueryData(disableAnimations: disableAnimations),
-          child: MaterialApp(
-            home: Builder(
-              builder: (context) {
-                run(context);
-                return const SizedBox.shrink();
-              },
-            ),
-          ),
-        ),
-      );
-    }
-
     testWidgets('reduceMotionOf follows the MediaQuery flag', (tester) async {
       await withMotionFlag(tester, false, (context) {
         expect(QfliMotion.reduceMotionOf(context), isFalse);

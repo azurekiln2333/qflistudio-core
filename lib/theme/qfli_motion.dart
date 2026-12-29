@@ -50,14 +50,28 @@ abstract final class QfliMotion {
   // Curves
   // -------------------------------------------------------------------------
 
-  /// Moving position, swapping content: `Easing.standard`.
-  static const Curve move = Easing.standard;
+  /// Moving position, swapping content: standard `easeOutCubic`.
+  static const Curve move = Curves.easeOutCubic;
 
-  /// Entering: `Easing.emphasizedDecelerate`.
-  static const Curve enterCurve = Easing.emphasizedDecelerate;
+  /// Entering: the emphasis curve `Cubic(0.22, 1, 0.36, 1)`.
+  static const Curve enterCurve = Cubic(0.22, 1, 0.36, 1);
 
-  /// Leaving: `Easing.emphasizedAccelerate`.
-  static const Curve exitCurve = Easing.emphasizedAccelerate;
+  /// Leaving: standard `easeOutCubic` (quiet, no acceleration drama).
+  static const Curve exitCurve = Curves.easeOutCubic;
+
+  // -------------------------------------------------------------------------
+  // Press feedback
+  // -------------------------------------------------------------------------
+
+  /// 0.98: the slight scale a button or card drops to while pressed.
+  ///
+  /// Always pair with [tap] and [move]; under reduce-motion the scale
+  /// collapses to 1 (no movement), leaving only the background tint change.
+  static const double pressScale = 0.98;
+
+  /// The scale to run, honouring reduce-motion.
+  static double scaleOf(BuildContext context, {double normal = pressScale}) =>
+      reduceMotionOf(context) ? 1 : normal;
 
   // -------------------------------------------------------------------------
   // Reduced motion
