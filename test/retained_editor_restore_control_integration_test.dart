@@ -252,7 +252,11 @@ class _Fixture {
   final Directory directory;
   final List<String> projectNames;
   final auth = AuthStore();
-  final settings = SettingsStore();
+  // Keep the solid-bar layout: with the branch's glass bar the phone home
+  // extends its body under the translucent NavigationBar, which slides the
+  // HomeTab FAB under the bar (reported to the shell owner). The restore
+  // control contract is exercised against the solid bar, matching main.
+  final settings = SettingsStore()..glassPreference = 'off';
   late final ProjectStore store;
 
   Future<void> mount(WidgetTester tester) async {

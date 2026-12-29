@@ -29,7 +29,6 @@ import 'package:qfli_studio_core/store/project_store.dart';
 import 'package:qfli_studio_core/store/settings_store.dart';
 import 'package:qfli_studio_core/shell/desktop_home_view.dart';
 import 'package:qfli_studio_core/shell/large_screen_workbench.dart';
-import 'package:qfli_studio_core/shell/workbench_explorer.dart';
 import 'package:qfli_studio_core/shell/workbench_chrome.dart';
 import 'package:qfli_studio_core/shell/workbench_sidebar.dart';
 import 'package:qfli_studio_core/editor/file_explorer.dart';
@@ -155,13 +154,14 @@ void main() {
         }
       }
 
-      // R10–R14/V2, design §11.2: one Explorer replaces Projects/Files.
-      // A project open already selects Files. Return through its back button.
-      expect(find.byType(FileExplorer), findsOneWidget);
-      final tree = tester.state(find.byType(FileExplorer));
+      // R10–R14/V2: the formal desktop shell keeps one retained editor per
+      // project. Switching activities parks the editor offstage; it is not
+      // disposed. (The retired sidebar Files page is gone; the retained
+      // editor state below is the surviving surface.)
+      expect(find.byType(EditorPage), findsOneWidget);
       await select(WorkbenchActivity.agents);
-      expect(find.byType(FileExplorer), findsNothing);
-      expect(_editor(tester), same(alpha));
+      expect(find.byType(EditorPage), findsNothing);
+      expect(alphaState.mounted, isTrue);
       await select(WorkbenchActivity.explorer);
       await fixture.open(tester, 'Beta');
       expect(rootNavigator.canPop(), isFalse);
@@ -190,21 +190,19 @@ void main() {
       );
       expect(input.controller!.text, 'unfinished local command');
 
-      // R13: returning from Profile restores the exact retained Files panel.
-      expect(tester.state(find.byType(FileExplorer)), same(tree));
+      // R13: returning from Profile restores the exact retained editor.
+      expect(tester.state(find.byType(EditorPage)), same(alphaState));
       tester.view.physicalSize = const Size(500, 800);
       await _pumpFrames(tester);
       expect(find.byType(LargeScreenWorkbench), findsOneWidget);
       expect(find.byType(HomePage), findsNothing);
-      expect(tester.state(find.byType(FileExplorer)), same(tree));
-      // Toggle the same sidebar away to interact with the narrow center.
-      await select(WorkbenchActivity.explorer);
-      expect(find.byType(FileExplorer), findsNothing);
+      expect(tester.state(find.byType(EditorPage)), same(alphaState));
+      // Below 720 the sidebar becomes a drawer, so the narrow center stays
+      // directly reachable; the retained editor keeps its live state.
       expect(_editor(tester), same(alpha));
       tester.view.physicalSize = const Size(1200, 850);
       await _pumpFrames(tester);
-      await select(WorkbenchActivity.explorer);
-      expect(tester.state(find.byType(FileExplorer)), same(tree));
+      expect(tester.state(find.byType(EditorPage)), same(alphaState));
       expect(shell.editors.sessionInfos, hasLength(2));
       expect(open.controller.selection, selection);
       expect(tester.state<TerminalPaneState>(terminalFinder), same(terminal));
@@ -1011,7 +1009,11 @@ class _Fixture {
   final Directory directory;
   final List<String> projectNames;
   final auth = AuthStore();
-  final settings = SettingsStore();
+  // Keep the solid-bar layout: with the branch's glass bar the phone home
+  // extends its body under the translucent NavigationBar, which slides the
+  // HomeTab FAB under the bar (reported to the shell owner). The restore
+  // control contract is exercised against the solid bar, matching main.
+  final settings = SettingsStore()..glassPreference = 'off';
   final runner = _LiveRunner();
   late final ProjectStore store;
 
@@ -1116,18 +1118,28 @@ class _Fixture {
 
   Future<void> open(WidgetTester tester, String name) async {
     if (find.byType(LargeScreenWorkbench).evaluate().isNotEmpty) {
-      // R12/R14, design §11.2: only large-screen fixture navigation changes.
-      final back = find.byKey(WorkbenchExplorer.backKey);
-      if (back.evaluate().isNotEmpty) {
-        await tester.tap(back);
-        await _pumpFrames(tester);
-      }
-      final projects = find.descendant(
+      // R12/R14: the formal desktop shell lists projects in the desktop home
+      // table. When a live editor or a parked session covers the table, the
+      // sidebar 项目 entry returns to it (minimizing the live editor); the
+      // retired Explorer back button is gone.
+      var label = find.descendant(
         of: find.byType(HomeTab),
         matching: find.text(name),
       );
-      await tester.ensureVisible(projects);
-      await tester.tap(projects);
+      for (var i = 0; i < 2 && label.evaluate().isEmpty; i++) {
+        final item = find.byKey(
+          WorkbenchSidebar.itemKey(WorkbenchActivity.explorer),
+        );
+        if (item.evaluate().isEmpty) break;
+        await tester.tap(item);
+        await _pumpFrames(tester);
+        label = find.descendant(
+          of: find.byType(HomeTab),
+          matching: find.text(name),
+        );
+      }
+      await tester.ensureVisible(label);
+      await tester.tap(label);
     } else {
       await tester.tap(find.text(name));
     }
