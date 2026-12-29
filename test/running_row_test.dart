@@ -137,7 +137,7 @@ void main() {
       expect(find.byKey(const ValueKey('running-row-stop-r8')), findsNothing);
     });
 
-    testWidgets('手机按下缩 0.97、松开回 1，取消也回 1', (tester) async {
+    testWidgets('手机按下缩 QfliMotion.pressScale、松开回 1，取消也回 1', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.light.copyWith(platform: TargetPlatform.android),
