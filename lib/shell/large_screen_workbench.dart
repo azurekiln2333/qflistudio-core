@@ -16,6 +16,7 @@ import '../harness/hub/harness_hosts.dart';
 import '../harness/ui/agent_session_details_page.dart';
 import '../harness/ui/agents_entry.dart';
 import '../harness/ui/home_agents_tab.dart';
+import '../harness/agent_status_order.dart';
 import '../i18n/studio_localizations.dart';
 import '../layout/app_form_factor.dart';
 import '../layout/breakpoints.dart';
@@ -709,6 +710,15 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
         final favorites = localProjects
             .where((project) => project.favorite)
             .toList();
+        // 项目态的「切换项目」列表：当前项目 + 收藏，去重，组内按最近打开。
+        // 主页态（无打开项目）为空，侧栏回退显示收藏列表。左栏不放 Agents
+        // 列表（与会话页重复）。
+        final activeProject = widget.editors.activeProject;
+        final projectList = activeProject == null
+            ? const <Project>[]
+            : _switchProjects(activeProject, localProjects);
+        // 「会话」徽标：等你（醒目）/ 工作中（普通），0 不显示。
+        final counts = statusCounts(hub.allSessions);
         return WorkbenchSidebar(
           selected: _layout.activity,
           onSelected: (activity) {
@@ -726,6 +736,16 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
           sessionCount: hub.allSessions.length,
           width: compact ? Breakpoints.sidebarExpandedWidth : leftWidth,
           showBrand: compact || !_isDesktopFormFactor,
+          sessionsBadge: SidebarSessionsBadge(
+            working: counts.working,
+            waiting: counts.waiting,
+          ),
+          projectList: projectList,
+          currentProjectId: activeProject?.id,
+          onOpenProject: (project) {
+            if (compact) _scaffoldKey.currentState?.closeDrawer();
+            unawaited(_openProjectFromSidebar(project));
+          },
         );
       },
     );
@@ -880,6 +900,23 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
         Expanded(child: mainArea),
       ],
     );
+  }
+
+  /// 项目态「切换项目」列表：当前项目置顶，其余收藏的按最近打开排，
+  /// 去重（当前项目本身也是收藏时不重复）。
+  static List<Project> _switchProjects(
+    Project activeProject,
+    List<Project> localProjects,
+  ) {
+    final favorites =
+        localProjects
+            .where(
+              (project) =>
+                  project.favorite && project.id != activeProject.id,
+            )
+            .toList()
+          ..sort((a, b) => b.lastOpenedAt.compareTo(a.lastOpenedAt));
+    return [activeProject, ...favorites];
   }
 
   Future<void> _openProjectFromSidebar(Project project) async {
