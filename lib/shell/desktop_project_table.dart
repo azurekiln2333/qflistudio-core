@@ -434,8 +434,19 @@ class DesktopProjectTableRow extends StatefulWidget {
 
 class _DesktopProjectTableRowState extends State<DesktopProjectTableRow> {
   bool _hover = false;
+  bool _menuOpen = false;
 
-  bool get _effectiveHover => widget.forceHover || _hover;
+  bool get _effectiveHover => widget.forceHover || _hover || _menuOpen;
+
+  void _setMenuOpen(bool open) {
+    if (!mounted || _menuOpen == open) return;
+    setState(() => _menuOpen = open);
+    if (open) {
+      widget.onHoverChanged?.call(true);
+    } else if (!_hover) {
+      widget.onHoverChanged?.call(false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -478,12 +489,12 @@ class _DesktopProjectTableRowState extends State<DesktopProjectTableRow> {
     final tapDuration = QfliMotion.duration(context, QfliMotion.tap);
     return MouseRegion(
       onEnter: (_) {
-        setState(() => _hover = true);
+        if (!_hover) setState(() => _hover = true);
         widget.onHoverChanged?.call(true);
       },
       onExit: (_) {
-        setState(() => _hover = false);
-        widget.onHoverChanged?.call(false);
+        if (_hover) setState(() => _hover = false);
+        if (!_menuOpen) widget.onHoverChanged?.call(false);
       },
       child: Stack(
         children: [
@@ -635,6 +646,7 @@ class _DesktopProjectTableRowState extends State<DesktopProjectTableRow> {
                                   menuItems: widget.menuItems,
                                   onOpenSession: widget.onOpenSession,
                                   onDownload: widget.onDownload,
+                                  onMenuOpenChanged: _setMenuOpen,
                                 )
                               : Align(
                                   key: const ValueKey('row-recent'),
@@ -835,6 +847,7 @@ class _DesktopRowActions extends StatelessWidget {
     required this.menuItems,
     this.onOpenSession,
     this.onDownload,
+    this.onMenuOpenChanged,
   });
 
   final Project project;
@@ -843,6 +856,7 @@ class _DesktopRowActions extends StatelessWidget {
   final List<Widget> menuItems;
   final ValueChanged<HarnessSessionInfo>? onOpenSession;
   final VoidCallback? onDownload;
+  final ValueChanged<bool>? onMenuOpenChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -878,6 +892,8 @@ class _DesktopRowActions extends StatelessWidget {
           const SizedBox(width: 9),
           MenuAnchor(
             key: const ValueKey('desktop-row-action-more'),
+            onOpen: () => onMenuOpenChanged?.call(true),
+            onClose: () => onMenuOpenChanged?.call(false),
             menuChildren: menuItems,
             builder: (context, controller, _) => _actionIcon(
               icon: Icons.more_horiz,

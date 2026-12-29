@@ -223,6 +223,54 @@ void main() {
     );
   });
 
+  testWidgets('点开更多菜单后移出鼠标到选项上，菜单保持打开且可点击', (tester) async {
+    final project = _project('a', '旅行清单');
+    var opened = false;
+    await tester.pumpWidget(
+      _wrap(
+        DesktopProjectTable(
+          projects: [project],
+          currentId: null,
+          openedIds: const {},
+          onOpen: (_) {},
+          menuBuilder: (_) => [
+            MenuItemButton(
+              onPressed: () => opened = true,
+              child: const Text('打开项目'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await gesture.addPointer(location: Offset.zero);
+    addTearDown(gesture.removePointer);
+
+    final row = find.byKey(const ValueKey('desktop-project-row-a'));
+    await gesture.moveTo(tester.getCenter(row));
+    await tester.pumpAndSettle();
+
+    final moreButton = find.descendant(
+      of: find.byKey(const ValueKey('desktop-row-action-more')),
+      matching: find.byType(IconButton),
+    );
+    await tester.tap(moreButton);
+    await tester.pumpAndSettle();
+
+    final menuItem = find.text('打开项目');
+    expect(menuItem, findsOneWidget);
+
+    // 模拟鼠标离开项目行、移动到弹出菜单选项上。
+    await gesture.moveTo(tester.getCenter(menuItem));
+    await tester.pumpAndSettle();
+    expect(menuItem, findsOneWidget);
+
+    await tester.tap(menuItem);
+    await tester.pumpAndSettle();
+    expect(opened, isTrue);
+  });
+
   testWidgets('在做的事第二行显示绿色状态加用时', (tester) async {
     // desktopDoingFromSession 用真实 DateTime.now() 算用时（widget 不接注入
     // 时钟），所以 updatedAt 取「现在往前 1 分 40 秒」，format 后是 1:40。
