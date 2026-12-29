@@ -610,5 +610,21 @@ Future<void> _waitForIo(WidgetTester tester, bool Function() complete) async {
     );
     await tester.pump(const Duration(milliseconds: 500));
   }
-  expect(complete(), isTrue, reason: 'File explorer IO did not finish');
+  expect(
+    complete(),
+    isTrue,
+    reason:
+        'File explorer IO did not finish; visible texts: '
+        '${_visibleTexts(tester)}',
+  );
+}
+
+/// 失败诊断：列出当前树里可见的 Text，定位「没出结果」到底是哪一步断了。
+String _visibleTexts(WidgetTester tester) {
+  final texts = <String>[];
+  for (final element in find.byType(Text).evaluate()) {
+    final widget = element.widget;
+    if (widget is Text && widget.data != null) texts.add(widget.data!);
+  }
+  return texts.take(40).join(' | ');
 }

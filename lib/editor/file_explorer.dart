@@ -1407,10 +1407,21 @@ class _FileExplorerState extends State<FileExplorer> {
     }
 
     // 主路径在后台 isolate 递归列目录，不卡 UI。后台起不来的环境
-    // （部分测试/嵌套 VM 不给 spawn isolate）由同一函数同步兑底，
-    // 代际守卫保证只有先到的那一份结果落地。兑底的 2 秒留给正常
-    // isolate 充分时间，只在后台路径真的坏了才轮到同步递归。
+    // （flutter_tester 这类嵌套 VM 里 Isolate.run 直接报错）由同一函数
+    // 同步兑底；代际守卫保证只有先到的那一份结果落地。
     var answered = false;
+    void fallback() {
+      if (answered) return;
+      answered = true;
+      List<FileNode> results;
+      try {
+        results = FileExplorer._searchFilesInRoots(roots, query);
+      } on Object {
+        results = const [];
+      }
+      apply(results);
+    }
+
     unawaited(
       Isolate.run(() => FileExplorer._searchFilesInRoots(roots, query))
           .then((results) {
@@ -1418,23 +1429,14 @@ class _FileExplorerState extends State<FileExplorer> {
             answered = true;
             apply(results);
           })
-          .onError<Object>((_, _) {
-            if (answered) return;
-            answered = true;
-            apply(const []);
-          }),
+          .onError<Object>((_, _) => fallback()),
     );
+    // 后台路径连个错误都不回（始终 pend 的嵌套 VM）时，定时器再走同步
+    // 兑底；2 秒留给正常 isolate 充分时间。
     unawaited(
       Future<void>.delayed(const Duration(seconds: 2)).then((_) {
-        if (answered || !mounted || generation != _searchGeneration) return;
-        answered = true;
-        List<FileNode> results;
-        try {
-          results = FileExplorer._searchFilesInRoots(roots, query);
-        } on Object {
-          results = const [];
-        }
-        apply(results);
+        if (!mounted || generation != _searchGeneration) return;
+        fallback();
       }),
     );
   }
