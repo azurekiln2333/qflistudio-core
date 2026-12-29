@@ -33,7 +33,6 @@ import '../services/studio_profile.dart';
 import '../store/auth_store.dart';
 import '../store/project_store.dart';
 import '../store/settings_store.dart';
-import '../theme/qfli_glass_enabled_builder.dart';
 import '../theme/qfli_motion.dart';
 import '../theme/qfli_tokens.dart';
 import 'command_bar.dart';
@@ -493,8 +492,8 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
       Theme.of(context),
       formFactor: formFactor,
     );
-    // 外壳子树只建一次：玻璃探针完成或偏好变化时 QfliGlassEnabledBuilder
-    // 会重建，child 引用不变就不会连带重建整棵外壳。
+    // 外壳子树只建一次：主题变化时 Theme 重建，child 引用不变就不会
+    // 连带重建整棵外壳。
     final shell = LargeScreenScope(
       controller: _layout,
       formFactor: formFactor,
@@ -558,42 +557,27 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
               hub: _agentsHub(),
               child: RetainedEditorScope(
                 controller: widget.editors,
-                // 磨砂开启时根桌面背景透出原生 Mica/Acrylic，关闭时
-                // 退回不透明柔和底色，两态之间 120ms 淡变。
+                // 桌面磨砂已停用（t15）：根背景始终是不透明桌面底色。
                 child: Builder(
-                  builder: (context) {
-                    final tokens = workbenchTheme.extension<QfliTokens>();
-                    final scope = WindowBackdropSync.frostedOf(context);
-                    final base = workbenchTheme.colorScheme.surface;
-                    final rootColor = scope && tokens != null
-                        ? base.withValues(alpha: tokens.glassDesktopBgOpacity)
-                        : base;
-                    return TweenAnimationBuilder<Color?>(
-                      tween: ColorTween(end: rootColor),
-                      duration: QfliMotion.duration(context, QfliMotion.swap),
-                      builder: (context, color, child) =>
-                          Material(color: color, child: child),
-                      child: LayoutBuilder(
-                        builder: (context, constraints) {
-                          final width = constraints.maxWidth;
-                          final compact = width < Breakpoints.sidebarPersistent;
-                          _layout.setCompact(compact);
-                          return ListenableBuilder(
-                            listenable: Listenable.merge([
-                              _layout,
-                              _paneLayout,
-                              widget.store,
-                            ]),
-                            builder: (context, _) => _withTitleBar(
-                              context,
-                              width,
-                              SafeArea(child: _body(width, compact)),
-                            ),
-                          );
-                        },
-                      ),
-                    );
-                  },
+                  builder: (context) => LayoutBuilder(
+                    builder: (context, constraints) {
+                      final width = constraints.maxWidth;
+                      final compact = width < Breakpoints.sidebarPersistent;
+                      _layout.setCompact(compact);
+                      return ListenableBuilder(
+                        listenable: Listenable.merge([
+                          _layout,
+                          _paneLayout,
+                          widget.store,
+                        ]),
+                        builder: (context, _) => _withTitleBar(
+                          context,
+                          width,
+                          SafeArea(child: _body(width, compact)),
+                        ),
+                      );
+                    },
+                  ),
                 ),
               ),
             ),
@@ -617,13 +601,11 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
       ),
       child: Theme(
         data: workbenchTheme,
-        child: QfliGlassEnabledBuilder(
-          settings: widget.settings,
-          builder: (context, glassEnabled) => WindowBackdropSync(
-            frosted: glassEnabled && _isDesktopFormFactor,
-            dark: workbenchTheme.brightness == Brightness.dark,
-            child: shell,
-          ),
+        // 桌面磨砂已停用：只把深浅色同步给原生窗口（material: 'none'）。
+        child: WindowBackdropSync(
+          frosted: false,
+          dark: workbenchTheme.brightness == Brightness.dark,
+          child: shell,
         ),
       ),
     );

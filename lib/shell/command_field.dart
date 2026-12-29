@@ -1,3 +1,6 @@
+import 'dart:io' show Platform;
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -15,7 +18,8 @@ import 'command_bar.dart';
 /// 或路径），再匹配 [actions]（空查询时全列）。上下键在合并列表里移动，
 /// 回车执行高亮项（没有高亮项就当说件事提交），Esc 清空并失焦。
 ///
-/// 430 宽、34 高，输入框纯色，结果浮层按 design.md 使用磨砂玻璃叠加淡入。
+/// 430 宽、34 高，输入框纯色；结果浮层桌面端不透明（t15 取消磨砂），
+/// 移动端沿用磨砂玻璃叠加淡入。
 class CommandField extends StatefulWidget {
   const CommandField({
     super.key,
@@ -220,6 +224,9 @@ class _CommandFieldState extends State<CommandField> {
     if (!_showOverlay || entries.isEmpty) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
     final tokens = Theme.of(context).extension<QfliTokens>();
+    // 桌面端取消磨砂（t15）：浮层不透明纯色，移动端保留玻璃。
+    final opaqueOverlay =
+        !kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
     if (_highlighted >= entries.length) {
       _highlighted = entries.length - 1;
     }
@@ -333,24 +340,31 @@ class _CommandFieldState extends State<CommandField> {
                 width: CommandField.width,
                 constraints: const BoxConstraints(maxHeight: 320),
                 decoration: BoxDecoration(
+                  // 桌面端取消磨砂（t15）：浮层不透明纯色；移动端仍由
+                  // QfliGlass 提供玻璃底色。
                   color: tokens == null
                       ? scheme.surfaceContainerHigh
-                      : Colors.transparent,
+                      : (opaqueOverlay ? tokens.card : Colors.transparent),
                   borderRadius: QfliTokens.radiusAll,
                   border: Border.all(
                     color: tokens?.line ?? scheme.outlineVariant,
                     width: 0.75,
                   ),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x18000000),
-                      blurRadius: 16,
-                      offset: Offset(0, 6),
-                    ),
-                  ],
+                  // 层次靠描边与留白，不用重阴影（t15）。
+                  boxShadow: opaqueOverlay
+                      ? null
+                      : const [
+                          BoxShadow(
+                            color: Color(0x18000000),
+                            blurRadius: 16,
+                            offset: Offset(0, 6),
+                          ),
+                        ],
                 ),
                 child: tokens == null
                     ? list
+                    : opaqueOverlay
+                    ? ClipRRect(borderRadius: QfliTokens.radiusAll, child: list)
                     : QfliGlass(
                         role: QfliGlassRole.overlay,
                         enabled: !MediaQuery.highContrastOf(context),

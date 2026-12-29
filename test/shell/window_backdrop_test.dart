@@ -1,4 +1,5 @@
-// setWindowBackdrop 通道封装与 WindowBackdropSync 同步（桌面磨砂背景）。
+// setWindowBackdrop 通道封装与 WindowBackdropSync 同步（桌面磨砂已停用，
+// 只发 material: 'none' 同步深浅色，frostedOf 恒为 false）。
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -61,43 +62,43 @@ void main() {
     expect(await setWindowBackdrop(material: 'none', dark: false), isFalse);
   });
 
-  testWidgets('WindowBackdropSync 初始化与开关变化各同步一次', (tester) async {
+  testWidgets('WindowBackdropSync 初始化与深色变化各发一次 material none', (
+    tester,
+  ) async {
     final calls = stubBackdrop();
-    Widget host({required bool frosted}) => MaterialApp(
+    Widget host({required bool dark}) => MaterialApp(
       home: WindowBackdropSync(
-        frosted: frosted,
-        dark: false,
+        frosted: true,
+        dark: dark,
         child: const SizedBox.shrink(),
       ),
     );
 
-    await tester.pumpWidget(host(frosted: true));
+    await tester.pumpWidget(host(dark: false));
     await tester.pump();
     expect(calls, hasLength(1));
     expect(calls.single.arguments, <String, Object?>{
-      'material': 'mica',
+      'material': 'none',
       'dark': false,
     });
 
-    // 状态不变不重复同步。
-    await tester.pumpWidget(host(frosted: true));
-    await tester.pump();
-    expect(calls, hasLength(1));
-
-    // 关闭磨砂回退 'none'。
-    await tester.pumpWidget(host(frosted: false));
+    // 深色开关变化再同步一次；材质始终是 'none'，不因 frosted 入参发
+    // 'mica'（桌面磨砂已停用，t15）。
+    await tester.pumpWidget(host(dark: true));
     await tester.pump();
     expect(calls, hasLength(2));
     expect(calls.last.arguments, <String, Object?>{
       'material': 'none',
-      'dark': false,
+      'dark': true,
     });
   });
 
-  testWidgets('frostedOf 跟随原生受理结果，缺挂载按 false', (tester) async {
+  testWidgets('frostedOf 恒为 false：runner 受理也不走半透明分支', (
+    tester,
+  ) async {
     bool? inside;
     bool? outside;
-    // 原生受理：磨砂状态下发。
+    // 原生受理（通道返回成功）：磨砂状态也不下发。
     stubBackdrop();
     await tester.pumpWidget(
       MaterialApp(
@@ -125,10 +126,10 @@ void main() {
     );
     await tester.pump();
     await tester.pump();
-    expect(inside, isTrue);
+    expect(inside, isFalse);
     expect(outside, isFalse);
 
-    // 原生缺席：磨砂状态收回，界面留在不透明底色。
+    // 原生缺席：同样恒 false，界面留在不透明底色。
     messenger.setMockMethodCallHandler(qfliTitleBarChannel, null);
     await tester.pumpWidget(
       const MaterialApp(

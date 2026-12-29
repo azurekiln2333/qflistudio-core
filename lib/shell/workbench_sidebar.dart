@@ -106,27 +106,17 @@ class WorkbenchSidebar extends StatelessWidget {
     ColorScheme scheme,
     QfliTokens? tokens,
   ) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
     if (tokens == null) {
       return BoxDecoration(
         color: scheme.secondaryContainer,
         borderRadius: QfliTokens.radiusAll,
       );
     }
+    // 主卡片日间纯白、夜间纯黑，层次靠 1px 细描边，不用半透明和重阴影（t15）。
     return BoxDecoration(
-      color: dark
-          ? Colors.white.withValues(alpha: 0.10)
-          : tokens.card.withValues(alpha: 0.80),
+      color: tokens.card,
       borderRadius: QfliTokens.radiusAll,
-      boxShadow: dark
-          ? null
-          : const [
-              BoxShadow(
-                color: Color(0x0F000000),
-                blurRadius: 2,
-                offset: Offset(0, 1),
-              ),
-            ],
+      border: Border.all(color: tokens.line, width: 0.75),
     );
   }
 

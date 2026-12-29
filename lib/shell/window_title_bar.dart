@@ -17,13 +17,14 @@ const MethodChannel qfliTitleBarChannel = MethodChannel('qflistudio/title_bar');
 bool get _isDesktopPlatform =>
     Platform.isWindows || Platform.isMacOS || Platform.isLinux;
 
-/// 请求原生窗口切换磨砂背景材质。
+/// 切换桌面窗口背景材质。
 ///
-/// [material] 取 `'mica'` / `'acrylic'` / `'none'`。开启磨砂传 `'mica'`，
-/// 关闭传 `'none'`。只在桌面端（Windows / macOS / Linux）调用。
+/// 桌面磨砂已停用（t15）：调用方只发 `material: 'none'` 加当前深浅色，
+/// 通知 runner 别挂 Mica/Acrylic。保留 `material` 参数兼容旧调用与
+/// 通道契约。
 ///
-/// 返回原生是否受理：旧 runner 没实现该通道或不认识该材质时返回 false，
-/// 调用方据此退回不透明底色；异常在内部吞掉，不影响界面。
+/// 返回原生是否受理：旧 runner 没实现该通道或不认识该材质时返回 false；
+/// 异常在内部吞掉，不影响界面。无论返回什么，界面都保持不透明。
 Future<bool> setWindowBackdrop({
   required String material,
   required bool dark,
@@ -45,12 +46,12 @@ Future<bool> setWindowBackdrop({
   }
 }
 
-/// 把玻璃偏好同步给原生窗口磨砂材质，并把「磨砂是否生效」经
-/// [WindowBackdropSync.frostedOf] 提供给标题栏与根桌面背景。
+/// 把窗口深浅色同步给原生窗口背景，并向标题栏与根桌面背景声明磨砂已
+/// 停用（[WindowBackdropSync.frostedOf] 恒为 false）。
 ///
-/// [frosted] 为 true 时请求 `'mica'`，false 时请求 `'none'`；初始化与
-/// [frosted] / [dark] 变化时各同步一次。旧 runner 不受理时
-/// [frostedOf] 回 false，界面留在不透明底色，不会透出 runner 默认底色。
+/// 桌面端已取消磨砂（t15）：初始化与 [dark] 变化时各发一次
+/// `material: 'none'`，旧 runner 不认识该材质也不影响不透明界面。
+/// [frosted] 保留只为兼容调用方签名，取值被忽略。
 class WindowBackdropSync extends StatefulWidget {
   const WindowBackdropSync({
     super.key,
@@ -59,7 +60,7 @@ class WindowBackdropSync extends StatefulWidget {
     required this.child,
   });
 
-  /// 玻璃偏好已解析为启用且当前是桌面形态。
+  /// 兼容旧签名，已忽略：桌面磨砂停用后统一发 `material: 'none'`。
   final bool frosted;
 
   /// 当前深色模式，一并告知 runner 选合适的磨砂底色。
@@ -67,32 +68,14 @@ class WindowBackdropSync extends StatefulWidget {
 
   final Widget child;
 
-  /// 读取最近一层 [WindowBackdropSync] 的磨砂状态；没有挂载时按 false
-  ///（纯色）处理。
-  static bool frostedOf(BuildContext context) {
-    final scope = context
-        .dependOnInheritedWidgetOfExactType<_WindowBackdropScope>();
-    return scope?.frosted ?? false;
-  }
+  /// 桌面磨砂已停用，恒为 false：标题栏与根背景始终走不透明分支。
+  static bool frostedOf(BuildContext context) => false;
 
   @override
   State<WindowBackdropSync> createState() => _WindowBackdropSyncState();
 }
 
-class _WindowBackdropScope extends InheritedWidget {
-  const _WindowBackdropScope({required this.frosted, required super.child});
-
-  final bool frosted;
-
-  @override
-  bool updateShouldNotify(_WindowBackdropScope oldWidget) =>
-      oldWidget.frosted != frosted;
-}
-
 class _WindowBackdropSyncState extends State<WindowBackdropSync> {
-  /// 原生是否受理磨砂请求。未确认前按 false，界面保持不透明。
-  bool _supported = false;
-
   @override
   void initState() {
     super.initState();
@@ -102,25 +85,19 @@ class _WindowBackdropSyncState extends State<WindowBackdropSync> {
   @override
   void didUpdateWidget(WindowBackdropSync oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.frosted != widget.frosted || oldWidget.dark != widget.dark) {
+    if (oldWidget.dark != widget.dark) {
       unawaited(_sync());
     }
   }
 
+  /// 桌面磨砂已停用：只同步深浅色，材质恒为 `'none'`。runner 受理与否
+  /// 都不改变界面——界面始终不透明（t15，t10 卡死根因）。
   Future<void> _sync() async {
-    final ok = await setWindowBackdrop(
-      material: widget.frosted ? 'mica' : 'none',
-      dark: widget.dark,
-    );
-    if (!mounted || ok == _supported) return;
-    setState(() => _supported = ok);
+    await setWindowBackdrop(material: 'none', dark: widget.dark);
   }
 
   @override
-  Widget build(BuildContext context) => _WindowBackdropScope(
-    frosted: widget.frosted && _supported,
-    child: widget.child,
-  );
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// 桌面自绘标题栏。
@@ -204,12 +181,8 @@ class _WindowTitleBarState extends State<WindowTitleBar> {
       _WindowButton.close(tokens: tokens),
       const SizedBox(width: 6),
     ];
-    // 磨砂开启时标题栏透出原生 Mica/Acrylic，关闭时退回不透明桌面底色；
-    // 两种状态之间 120ms 淡变，不闪切。
-    final frosted = WindowBackdropSync.frostedOf(context);
-    final barColor = frosted
-        ? tokens.bgDesktop.withValues(alpha: tokens.glassDesktopBgOpacity)
-        : tokens.bgDesktop;
+    // 桌面磨砂已停用：标题栏始终是不透明桌面底色。
+    final barColor = tokens.bgDesktop;
     return TweenAnimationBuilder<Color?>(
       tween: ColorTween(end: barColor),
       duration: QfliMotion.duration(context, QfliMotion.swap),
