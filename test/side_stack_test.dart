@@ -444,6 +444,12 @@ void main() {
       final hub = _hub([local, ...hosts]);
       addTearDown(hub.dispose);
       hub.listenAll();
+      // 默认测试视图只有 800×600，Scaffold body 会把宿主 SizedBox 压到
+      // 600 高；要让面板真的拿到 800 高必须放大测试视图本身。
+      tester.view.physicalSize = const Size(1400, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       await tester.pumpWidget(
         _host(SideStack(visible: true, onToggle: () {}, hub: hub)),
       );

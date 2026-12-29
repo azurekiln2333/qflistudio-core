@@ -1398,22 +1398,44 @@ class _FileExplorerState extends State<FileExplorer> {
       _searchResults = null;
     });
     final roots = [for (final project in _workspace) project.path];
+    void apply(List<FileNode> results) {
+      if (!mounted || generation != _searchGeneration) return;
+      setState(() {
+        _searchResults = results;
+        _searching = false;
+      });
+    }
+
+    // 主路径在后台 isolate 递归列目录，不卡 UI。后台起不来的环境
+    // （部分测试/嵌套 VM 不给 spawn isolate）由同一函数同步兑底，
+    // 代际守卫保证只有先到的那一份结果落地。兑底的 2 秒留给正常
+    // isolate 充分时间，只在后台路径真的坏了才轮到同步递归。
+    var answered = false;
     unawaited(
       Isolate.run(() => FileExplorer._searchFilesInRoots(roots, query))
           .then((results) {
-            if (!mounted || generation != _searchGeneration) return;
-            setState(() {
-              _searchResults = results;
-              _searching = false;
-            });
+            if (answered) return;
+            answered = true;
+            apply(results);
           })
           .onError<Object>((_, _) {
-            if (!mounted || generation != _searchGeneration) return;
-            setState(() {
-              _searchResults = const [];
-              _searching = false;
-            });
+            if (answered) return;
+            answered = true;
+            apply(const []);
           }),
+    );
+    unawaited(
+      Future<void>.delayed(const Duration(seconds: 2)).then((_) {
+        if (answered || !mounted || generation != _searchGeneration) return;
+        answered = true;
+        List<FileNode> results;
+        try {
+          results = FileExplorer._searchFilesInRoots(roots, query);
+        } on Object {
+          results = const [];
+        }
+        apply(results);
+      }),
     );
   }
 

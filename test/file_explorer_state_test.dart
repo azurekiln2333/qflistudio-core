@@ -602,13 +602,13 @@ class _ExplorerFixture {
 }
 
 Future<void> _waitForIo(WidgetTester tester, bool Function() complete) async {
-  // 搜索在后台 isolate 里跑：isolate 拉起加目录递归在 CI 分片上可能远超
-  // 500ms，等的是真实 IO 不是动画，所以给足轮询预算。
-  for (var attempt = 0; attempt < 600 && !complete(); attempt++) {
+  // 搜索在后台 isolate 里跑：等真实 IO 的同时推进虚拟时钟，后台路径
+  // 起不来时代码里的定时兑底（2s）也能被触发；CI 分片给足轮询预算。
+  for (var attempt = 0; attempt < 30 && !complete(); attempt++) {
     await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
     );
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
   }
   expect(complete(), isTrue, reason: 'File explorer IO did not finish');
 }

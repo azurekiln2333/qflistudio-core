@@ -867,18 +867,24 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
         body: mainArea,
       );
     }
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SizedBox(width: leftWidth, child: sidebar),
-        // 左栏与主区之间的分隔线：只在展开带字档渲染，图标条和抽屉不拖。
-        if (railExpanded)
-          PaneDivider(
-            onDragBy: _paneLayout.dragLeftBy,
-            onReset: _paneLayout.resetLeft,
-          ),
-        Expanded(child: mainArea),
-      ],
+    final tokens = Theme.of(context).extension<QfliTokens>();
+    return Material(
+      // 左栏在中心 Scaffold 之外，InkWell/Tooltip 需要 Material 祖先
+      // （t15 撤磨砂时把根部 Material 一起拿走了，这里补回不透明底色）。
+      color: tokens?.bgDesktop ?? Theme.of(context).colorScheme.surface,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(width: leftWidth, child: sidebar),
+          // 左栏与主区之间的分隔线：只在展开带字档渲染，图标条和抽屉不拖。
+          if (railExpanded)
+            PaneDivider(
+              onDragBy: _paneLayout.dragLeftBy,
+              onReset: _paneLayout.resetLeft,
+            ),
+          Expanded(child: mainArea),
+        ],
+      ),
     );
   }
 
