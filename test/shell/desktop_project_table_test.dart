@@ -5,6 +5,7 @@ import 'package:qfli_studio_core/harness/harness_host.dart';
 import 'package:qfli_studio_core/models/project.dart';
 import 'package:qfli_studio_core/shell/desktop_project_table.dart';
 import 'package:qfli_studio_core/theme/app_theme.dart';
+import 'package:qfli_studio_core/theme/qfli_tokens.dart';
 import 'package:qfli_studio_core/widgets/project_avatar.dart';
 import 'package:qfli_studio_core/workbench/local_copy.dart';
 
@@ -221,6 +222,56 @@ void main() {
       find.byKey(const ValueKey('desktop-row-action-more')),
       findsOneWidget,
     );
+  });
+
+  testWidgets('悬停/选中高亮左右留白不贴边，选中行常显浅底', (tester) async {
+    final tokens = AppTheme.light.extension<QfliTokens>()!;
+    await tester.pumpWidget(
+      _wrap(
+        DesktopProjectTable(
+          projects: [_project('a', '旅行清单'), _project('b', '小博客')],
+          currentId: 'a',
+          openedIds: const {},
+          onOpen: (_) {},
+          menuBuilder: (_) => const [],
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final tableLeft = tester.getTopLeft(
+      find.byKey(DesktopProjectTable.tableKey),
+    );
+    final rowRect = (String id) => tester.getRect(
+      find.byKey(ValueKey('desktop-project-row-$id')),
+    );
+    BoxDecoration? highlightOf(String id) {
+      final row = find.byKey(ValueKey('desktop-project-row-$id'));
+      final container = tester.widget<AnimatedContainer>(
+        find.descendant(of: row, matching: find.byType(AnimatedContainer)),
+      );
+      final decoration = container.decoration;
+      return decoration is BoxDecoration ? decoration : null;
+    }
+
+    // 选中行（a）：无悬停也按浅底高亮，高亮带 8px 圆角、左右留 8px 不贴边。
+    final selectedDecoration = highlightOf('a');
+    expect(selectedDecoration?.color, tokens.sunk);
+    expect(selectedDecoration?.borderRadius, BorderRadius.circular(8));
+    expect(rowRect('a').left - tableLeft.dx, 8);
+    // 未选中且未悬停的行（b）：不高亮。
+    expect(highlightOf('b')?.color, Colors.transparent);
+
+    // 悬停到 b 行：b 也出浅底，且与选中行同样左右留白。
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await gesture.addPointer(location: Offset.zero);
+    addTearDown(gesture.removePointer);
+    await gesture.moveTo(tester.getCenter(
+      find.byKey(const ValueKey('desktop-project-row-b')),
+    ));
+    await tester.pump();
+    expect(highlightOf('b')?.color, tokens.sunk);
+    expect(rowRect('b').left - tableLeft.dx, 8);
   });
 
   testWidgets('点开更多菜单后移出鼠标到选项上，菜单保持打开且可点击', (tester) async {

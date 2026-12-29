@@ -63,7 +63,20 @@ abstract final class WorkbenchTheme {
           // a second time to the explicitly sized menu items.
           visualDensity: VisualDensity.standard,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          minimumSize: WidgetStatePropertyAll(Size(64, desktop ? 32 : 48)),
+          minimumSize: WidgetStatePropertyAll(Size(64, desktop ? 34 : 48)),
+          // Desktop menus stay compact (13px label, tight padding) so they
+          // read like a desktop menu instead of a phone sheet; the phone
+          // branch keeps the Material default label and padded target.
+          textStyle: desktop
+              ? WidgetStatePropertyAll(
+                  base.textTheme.bodyMedium?.copyWith(fontSize: 13),
+                )
+              : null,
+          padding: desktop
+              ? const WidgetStatePropertyAll(
+                  EdgeInsets.symmetric(horizontal: 10),
+                )
+              : null,
           overlayColor: WidgetStateProperty.resolveWith((states) {
             if (states.contains(WidgetState.pressed) ||
                 states.contains(WidgetState.focused)) {
@@ -89,6 +102,12 @@ abstract final class WorkbenchTheme {
             EdgeInsets.symmetric(vertical: 4),
           ),
           shape: const WidgetStatePropertyAll(QfliTokens.shape),
+          // 1px hairline so the desktop menu reads crisp against the surface.
+          side: desktop
+              ? WidgetStatePropertyAll(
+                  BorderSide(color: scheme.outlineVariant, width: 1),
+                )
+              : null,
         ),
       ),
       popupMenuTheme: base.popupMenuTheme.copyWith(

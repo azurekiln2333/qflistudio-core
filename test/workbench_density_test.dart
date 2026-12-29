@@ -55,7 +55,7 @@ void main() {
         );
         expect(
           actual!.menuButtonTheme.style!.minimumSize!.resolve({})!.height,
-          desktop ? 32 : 48,
+          desktop ? 34 : 48,
         );
         final overlay = actual!.menuButtonTheme.style!.overlayColor!;
         expect(

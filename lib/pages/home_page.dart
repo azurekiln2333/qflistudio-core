@@ -1512,7 +1512,7 @@ class _HomeTabState extends State<HomeTab>
             MenuItemButton(
               leadingIcon: Icon(
                 _languageFilter.isEmpty ? Icons.check : null,
-                size: 18,
+                size: 16,
               ),
               onPressed: () => setState(() => _languageFilter = ''),
               child: Text(l.allLanguages),
@@ -1521,7 +1521,7 @@ class _HomeTabState extends State<HomeTab>
               MenuItemButton(
                 leadingIcon: Icon(
                   _languageFilter == language ? Icons.check : null,
-                  size: 18,
+                  size: 16,
                 ),
                 onPressed: () => setState(() => _languageFilter = language),
                 child: Text(language),

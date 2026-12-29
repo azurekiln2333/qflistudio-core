@@ -37,6 +37,9 @@ const double desktopProjectTableColumnGap = 14;
 /// 行内左右内边距（preview .tr{padding:0 10px}）。
 const double desktopProjectTableRowPadding = 10;
 
+/// 悬停/选中高亮带的左右留白：高亮不再贴边（行 hover/选中边距约 8px）。
+const double desktopProjectTableRowHighlightInset = 8;
+
 /// 比例列宽（preview .tr grid-template-columns: 1.25fr 1.55fr 1.05fr .6fr
 /// .68fr 1.1fr .62fr）。表头与每一行都从这同一套比例取，上下严格对齐。
 class DesktopProjectTableColumns {
@@ -495,6 +498,8 @@ class _DesktopProjectTableRowState extends State<DesktopProjectTableRow> {
     );
 
     final tapDuration = QfliMotion.duration(context, QfliMotion.tap);
+    // 悬停与选中共用柔和低对比的 sunk 底，选中在无悬停时也常显。
+    final highlighted = hover || widget.current;
     return MouseRegion(
       onEnter: (_) {
         if (!_hover) setState(() => _hover = true);
@@ -506,27 +511,31 @@ class _DesktopProjectTableRowState extends State<DesktopProjectTableRow> {
       },
       child: Stack(
         children: [
-          AnimatedContainer(
-            duration: tapDuration,
-            height: desktopProjectTableRowHeight,
-            decoration: BoxDecoration(
-              color: hover ? tokens.sunk : Colors.transparent,
-              borderRadius: QfliTokens.radiusAll,
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: desktopProjectTableRowHighlightInset,
             ),
-            child: Material(
-              type: MaterialType.transparency,
-              child: InkWell(
-                onTap: widget.onOpen,
-                mouseCursor: SystemMouseCursors.click,
+            child: AnimatedContainer(
+              duration: tapDuration,
+              height: desktopProjectTableRowHeight,
+              decoration: BoxDecoration(
+                color: highlighted ? tokens.sunk : Colors.transparent,
                 borderRadius: QfliTokens.radiusAll,
-                hoverColor: Colors.transparent,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: desktopProjectTableRowPadding,
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
+              ),
+              child: Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  onTap: widget.onOpen,
+                  mouseCursor: SystemMouseCursors.click,
+                  borderRadius: QfliTokens.radiusAll,
+                  hoverColor: Colors.transparent,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: desktopProjectTableRowPadding,
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
                       // 项目：带环头像 + 名字。
                       Expanded(
                         flex: DesktopProjectTableColumns.name,
@@ -669,6 +678,7 @@ class _DesktopProjectTableRowState extends State<DesktopProjectTableRow> {
                         ),
                       ),
                     ],
+                    ),
                   ),
                 ),
               ),
