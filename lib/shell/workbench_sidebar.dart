@@ -130,13 +130,16 @@ class WorkbenchSidebar extends StatelessWidget {
     final slideDuration = QfliMotion.duration(context, QfliMotion.enter);
     final slideCurve = QfliMotion.curve(context, QfliMotion.move);
 
-    return Container(
+    // 用 Material 而不是 Container 上色：侧栏里的 InkWell（如 profile 项）
+    // 需要 Material 祖先渲染墨水效果，截图宿主不套 MaterialApp 也能过。
+    return Material(
       key: sidebarKey,
-      width: width,
       color: tokens?.bgDesktop ?? scheme.surface,
-      child: SafeArea(
-        right: false,
-        child: Column(
+      child: SizedBox(
+        width: width,
+        child: SafeArea(
+          right: false,
+          child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (showBrand)
@@ -214,6 +217,7 @@ class WorkbenchSidebar extends StatelessWidget {
             const SizedBox(height: 10),
           ],
         ),
+      ),
       ),
     );
   }
