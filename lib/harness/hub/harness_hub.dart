@@ -337,8 +337,8 @@ class HarnessHub extends ChangeNotifier {
   void setHostsSessionsEnabled(bool enabled) {
     if (_disposed) return;
     for (final host in _hosts) {
-      if (host is HarnessSessionSubscriptionHost) {
-        host.setSessionsEnabled(enabled);
+      if (host case final HarnessSessionSubscriptionHost gated) {
+        gated.setSessionsEnabled(enabled);
       }
     }
   }

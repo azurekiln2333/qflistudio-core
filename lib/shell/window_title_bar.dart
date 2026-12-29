@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
@@ -279,31 +280,41 @@ class _DefaultCenterSlot extends StatelessWidget {
 }
 
 /// 空白处拖动窗口、双击最大化或还原。
-class _DragArea extends StatelessWidget {
+class _DragArea extends StatefulWidget {
   const _DragArea({this.child});
 
   final Widget? child;
 
   @override
+  State<_DragArea> createState() => _DragAreaState();
+}
+
+class _DragAreaState extends State<_DragArea> {
+  int _downButtons = 0;
+
+  @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.translucent,
-      // startDragging 进入 Windows 模态移动循环后不再归还输入。只认主键：
-      // 右键/中键划过标题栏不该把窗口扔进拖动而吃掉之后的点击。
-      onPanStart: (details) {
-        final buttons = details.buttons ?? kPrimaryButton;
-        if (buttons & kPrimaryButton == 0) return;
-        windowManager.startDragging();
-      },
-      onDoubleTap: () async {
-        final maximized = await windowManager.isMaximized();
-        if (maximized) {
-          await windowManager.unmaximize();
-        } else {
-          await windowManager.maximize();
-        }
-      },
-      child: child,
+    return Listener(
+      // DragStartDetails 不带按键信息，先在指针落下时记下按键。
+      onPointerDown: (event) => _downButtons = event.buttons,
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        // startDragging 进入 Windows 模态移动循环后不再归还输入。只认主键：
+        // 右键/中键划过标题栏不该把窗口扔进拖动而吃掉之后的点击。
+        onPanStart: (_) {
+          if (_downButtons & kPrimaryButton == 0) return;
+          windowManager.startDragging();
+        },
+        onDoubleTap: () async {
+          final maximized = await windowManager.isMaximized();
+          if (maximized) {
+            await windowManager.unmaximize();
+          } else {
+            await windowManager.maximize();
+          }
+        },
+        child: widget.child,
+      ),
     );
   }
 }

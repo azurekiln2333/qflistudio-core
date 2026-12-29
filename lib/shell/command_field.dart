@@ -390,8 +390,6 @@ class _CommandFieldState extends State<CommandField> {
       _highlighted = entries.isEmpty ? 0 : entries.length - 1;
     }
     // 圆角全 app 只有 8 一个数；桌面端输入框用原型 .cmd 的 panel 色（不透明）。
-    final opaqueOverlay =
-        !kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
     final pillRadius = QfliTokens.radiusAll;
     final fillColor = tokens?.panel ?? scheme.surfaceContainerHigh;
     final mutedColor = tokens?.mute ?? scheme.onSurfaceVariant;

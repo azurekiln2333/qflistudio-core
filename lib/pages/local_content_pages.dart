@@ -648,7 +648,6 @@ class _TutorialListState extends State<_TutorialList> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final presentation = _resolvePresentation();
-    final lessons = presentation.lessons;
     final rows = presentation.rows;
     final labels = _ContentLabels(context);
     final count = presentation.count;
