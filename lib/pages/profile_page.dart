@@ -11,6 +11,7 @@ import '../shell/large_screen_controller.dart';
 import '../store/auth_store.dart';
 import '../store/settings_store.dart';
 import '../store/project_store.dart';
+import '../theme/qfli_tokens.dart';
 import '../widgets/settings_section.dart';
 import 'audit_page.dart';
 import 'auth/login_page.dart';
@@ -47,9 +48,9 @@ class ProfileTab extends StatefulWidget {
 }
 
 class _ProfileTabState extends State<ProfileTab> {
-  static const _cardShape = RoundedRectangleBorder(
-    borderRadius: BorderRadius.all(Radius.circular(8)),
-  );
+  // Section cards use the single token radius (8). The shape comes from
+  // `QfliTokens.shape`, the redesign's only source for the corner radius.
+  static const _cardShape = QfliTokens.shape;
 
   int _avatarRevision = 0;
 

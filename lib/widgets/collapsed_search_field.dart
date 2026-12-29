@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// Toolbar height that fits [CollapsedSearchField] at the current text scale.
 ///
@@ -34,6 +35,7 @@ class CollapsedSearchField extends StatefulWidget {
     this.autofocus = true,
     required this.onChanged,
     this.onSubmitted,
+    this.onEscape,
   });
 
   /// Key placed on the [TextField] so tests and focused widgets can find it
@@ -56,6 +58,11 @@ class CollapsedSearchField extends StatefulWidget {
 
   final ValueChanged<String> onChanged;
   final ValueChanged<String>? onSubmitted;
+
+  /// Called when the user presses Escape while the field has focus. Callers
+  /// dismiss the expanded search here; when null the key is left for the
+  /// enclosing scope (e.g. the editor's layer-back handling).
+  final VoidCallback? onEscape;
 
   @override
   State<CollapsedSearchField> createState() => _CollapsedSearchFieldState();
@@ -108,30 +115,41 @@ class _CollapsedSearchFieldState extends State<CollapsedSearchField> {
 
   @override
   Widget build(BuildContext context) {
-    return TextField(
-      key: widget.fieldKey,
-      controller: _controller,
-      autofocus: widget.autofocus,
-      textInputAction: TextInputAction.search,
-      maxLines: 1,
-      onChanged: widget.onChanged,
-      onSubmitted: widget.onSubmitted,
-      decoration: InputDecoration(
-        labelText: widget.label,
-        prefixIcon: const Icon(Icons.search),
-        border: const OutlineInputBorder(),
-        isDense: true,
-        // Keeps the <Icons.close> clear button the collapsed search already had.
-        // The tutorial field uses <Icons.clear>, which shares the leading
-        // magnifier glyph until text is typed, so looking it up by icon alone
-        // could not tell the two apart. The look still matches that field.
-        suffixIcon: _empty
-            ? null
-            : IconButton(
-                tooltip: widget.clearTooltip,
-                icon: const Icon(Icons.close),
-                onPressed: _clear,
-              ),
+    return Focus(
+      onKeyEvent: (node, event) {
+        if (widget.onEscape != null &&
+            event is KeyDownEvent &&
+            event.logicalKey == LogicalKeyboardKey.escape) {
+          widget.onEscape!();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: TextField(
+        key: widget.fieldKey,
+        controller: _controller,
+        autofocus: widget.autofocus,
+        textInputAction: TextInputAction.search,
+        maxLines: 1,
+        onChanged: widget.onChanged,
+        onSubmitted: widget.onSubmitted,
+        decoration: InputDecoration(
+          labelText: widget.label,
+          prefixIcon: const Icon(Icons.search),
+          border: const OutlineInputBorder(),
+          isDense: true,
+          // Keeps the <Icons.close> clear button the collapsed search already had.
+          // The tutorial field uses <Icons.clear>, which shares the leading
+          // magnifier glyph until text is typed, so looking it up by icon alone
+          // could not tell the two apart. The look still matches that field.
+          suffixIcon: _empty
+              ? null
+              : IconButton(
+                  tooltip: widget.clearTooltip,
+                  icon: const Icon(Icons.close),
+                  onPressed: _clear,
+                ),
+        ),
       ),
     );
   }
@@ -143,15 +161,21 @@ class CollapsedSearchButton extends StatelessWidget {
     super.key,
     required this.tooltip,
     required this.onPressed,
+    this.focusNode,
   });
 
   final String tooltip;
   final VoidCallback onPressed;
+
+  /// Optional node the caller keeps so focus can return to this button after
+  /// the expanded field is dismissed (e.g. by the system back gesture).
+  final FocusNode? focusNode;
 
   @override
   Widget build(BuildContext context) => IconButton(
     tooltip: tooltip,
     icon: const Icon(Icons.search),
     onPressed: onPressed,
+    focusNode: focusNode,
   );
 }

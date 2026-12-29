@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../git/git_branch_label.dart';
 import '../models/project.dart';
@@ -9,20 +10,19 @@ import '../models/cloud_project.dart';
 import '../i18n/studio_localizations.dart';
 import '../services/app_paths.dart';
 import '../services/file_service.dart';
+import '../theme/qfli_tokens.dart';
 import 'language_badge.dart';
+import 'project_card_action.dart';
+import 'project_detail_sheet.dart';
 
-enum ProjectCardAction {
-  open,
-  reveal,
-  remove,
-  favorite,
-  export,
-  share,
-  cache,
-  clearCache,
-}
+export 'project_card_action.dart' show ProjectCardAction;
 
-/// 主页的项目卡片 — MD3 outlined 风格。
+/// 主页的项目行：名称、收藏、语言、本机状态与八个操作。
+///
+/// 视觉上是「整块列表」里的一行，不是独立卡片：没有自己的描边、阴影或
+/// 外边距，圆角由外层 `ProjectListView` 的整块裁出（见 design.md「一组列表
+/// 是一整块」）。头像方块的圆角与全应用一致为 8。所有操作回调与云端缓存
+/// 摘要保持不变。
 class ProjectCard extends StatefulWidget {
   const ProjectCard({
     super.key,
@@ -37,12 +37,36 @@ class ProjectCard extends StatefulWidget {
     this.onCache,
     this.onClearCache,
     this.gitRefreshRevision = 0,
+    this.selectionMode = false,
+    this.selected = false,
+    this.onToggleSelect,
+    this.onLongPress,
+    this.onOpenWorkbench,
   });
 
   final Project project;
   final VoidCallback onOpen;
   final VoidCallback onRemove;
   final int gitRefreshRevision;
+
+  /// Whether the list is in multi-select mode. In selection mode tapping the
+  /// row toggles the checkbox instead of opening the project, and the menu
+  /// button is hidden in favour of the selection state.
+  final bool selectionMode;
+
+  /// Whether this row is currently selected. Only meaningful in selection mode.
+  final bool selected;
+
+  /// Toggles this row's selection. Null when the row cannot be selected (cloud
+  /// projects cannot join a workspace).
+  final VoidCallback? onToggleSelect;
+
+  /// Long-press on the row; the list uses it to enter multi-select mode.
+  final VoidCallback? onLongPress;
+
+  /// Workbench entry for the detail sheet's 「进项目」. Null keeps the sheet on
+  /// the row's own open action, so 进项目 opens the same editor as a tap.
+  final VoidCallback? onOpenWorkbench;
 
   /// 本地项目压缩导出；仅在项目目录存在时显示。
   final VoidCallback? onExport;
@@ -64,7 +88,6 @@ class ProjectCard extends StatefulWidget {
 }
 
 class _ProjectCardState extends State<ProjectCard> with WidgetsBindingObserver {
-  bool _hovering = false;
   bool _canExport = false;
   String? _gitBranch;
   String? _gitProjectPath;
@@ -136,6 +159,196 @@ class _ProjectCardState extends State<ProjectCard> with WidgetsBindingObserver {
     setState(() => _canExport = exists);
   }
 
+  /// Row tap. In selection mode any tap toggles the checkbox; outside it a
+  /// Ctrl+click enters multi-select with this row selected (design.md 动效
+  /// 表: 电脑端按住 Ctrl 点击进入多选), reusing the long-press enter
+  /// callback. A plain click opens the project as before. Ctrl is read from
+  /// the keyboard API, not from an outer gesture recognizer.
+  void _handleTap() {
+    if (widget.selectionMode) {
+      widget.onToggleSelect?.call();
+      return;
+    }
+    final ctrlPressed = HardwareKeyboard.instance.isControlPressed;
+    if (ctrlPressed && widget.onToggleSelect != null) {
+      // The list wires onLongPress to "enter selection with this row", so a
+      // Ctrl+click reuses that entry point to select the first row.
+      widget.onLongPress?.call();
+      return;
+    }
+    widget.onOpen();
+  }
+
+  /// The row's full menu. The same entries feed both the trailing ⋯ button and
+  /// the detail sheet's 「更多」 list, so the two always agree on which actions
+  /// exist and which are enabled.
+  List<PopupMenuEntry<ProjectCardAction>> _menuEntries(
+    StudioLocalizations l10n,
+  ) {
+    final project = widget.project;
+    return [
+      if (widget.onToggleFavorite != null)
+        PopupMenuItem(
+          value: ProjectCardAction.favorite,
+          child: Row(
+            children: [
+              Icon(
+                project.favorite
+                    ? Icons.star_rounded
+                    : Icons.star_outline_rounded,
+                size: 20,
+              ),
+              const SizedBox(width: 12),
+              Text(project.favorite ? '取消收藏' : '收藏'),
+            ],
+          ),
+        ),
+      const PopupMenuItem(
+        value: ProjectCardAction.open,
+        child: Row(
+          children: [
+            Icon(Icons.open_in_new, size: 20),
+            SizedBox(width: 12),
+            Text('打开项目'),
+          ],
+        ),
+      ),
+      if (AppPaths.isDesktop && !project.isCloud)
+        const PopupMenuItem(
+          value: ProjectCardAction.reveal,
+          child: Row(
+            children: [
+              Icon(Icons.launch_outlined, size: 20),
+              SizedBox(width: 12),
+              Text('在资源管理器中显示'),
+            ],
+          ),
+        ),
+      if (_canExport && widget.onExport != null && !project.isCloud)
+        const PopupMenuItem(
+          value: ProjectCardAction.export,
+          child: Row(
+            children: [
+              Icon(Icons.archive_outlined, size: 20),
+              SizedBox(width: 12),
+              Text('压缩导出项目'),
+            ],
+          ),
+        ),
+      // R5/R6: cloud sharing downloads a complete snapshot first.
+      if (widget.onShare != null && (project.isCloud || _canExport))
+        PopupMenuItem(
+          value: ProjectCardAction.share,
+          enabled: !widget.cloudBusy,
+          child: Row(
+            children: [
+              const Icon(Icons.share_outlined, size: 20),
+              const SizedBox(width: 12),
+              Flexible(child: Text(l10n.shareProjectZip)),
+            ],
+          ),
+        ),
+      // R8: update/clear never alias the remote delete command.
+      if (project.isCloud && widget.onCache != null)
+        PopupMenuItem(
+          value: ProjectCardAction.cache,
+          enabled: !widget.cloudBusy,
+          child: Row(
+            children: [
+              const Icon(Icons.download_outlined, size: 20),
+              const SizedBox(width: 12),
+              Flexible(
+                child: Text(
+                  widget.cacheStatus?.cachedAt == null
+                      ? l10n.cacheProject
+                      : l10n.updateProjectCache,
+                ),
+              ),
+            ],
+          ),
+        ),
+      if (project.isCloud && widget.onClearCache != null)
+        PopupMenuItem(
+          value: ProjectCardAction.clearCache,
+          enabled: !widget.cloudBusy,
+          child: Row(
+            children: [
+              const Icon(Icons.cleaning_services_outlined, size: 20),
+              const SizedBox(width: 12),
+              Flexible(child: Text(l10n.clearProjectCache)),
+            ],
+          ),
+        ),
+      PopupMenuItem(
+        value: ProjectCardAction.remove,
+        enabled: !widget.cloudBusy,
+        child: Row(
+          children: [
+            Icon(Icons.delete_outline, size: 20),
+            SizedBox(width: 12),
+            Text('删除'),
+          ],
+        ),
+      ),
+      const PopupMenuDivider(),
+      const PopupMenuItem(
+        value: ProjectCardAction.detail,
+        child: Row(
+          children: [
+            Icon(Icons.info_outline, size: 20),
+            SizedBox(width: 12),
+            Text('详情'),
+          ],
+        ),
+      ),
+    ];
+  }
+
+  /// Routes one of the eight real actions to its callback. `detail` never
+  /// arrives here from the dispatch path; it is handled by [_openDetails].
+  void _dispatch(ProjectCardAction action) {
+    final project = widget.project;
+    switch (action) {
+      case ProjectCardAction.open:
+        widget.onOpen();
+      case ProjectCardAction.reveal:
+        unawaited(FileService.revealInFileManager(project.path));
+      case ProjectCardAction.remove:
+        widget.onRemove();
+      case ProjectCardAction.favorite:
+        widget.onToggleFavorite?.call(!project.favorite);
+      case ProjectCardAction.export:
+        widget.onExport?.call();
+      case ProjectCardAction.share:
+        widget.onShare?.call();
+      case ProjectCardAction.cache:
+        widget.onCache?.call();
+      case ProjectCardAction.clearCache:
+        widget.onClearCache?.call();
+      case ProjectCardAction.detail:
+        unawaited(_openDetails());
+    }
+  }
+
+  /// Independent detail entry. It shows the sheet with this row's own menu, so
+  /// every action it can pop stays in sync with the ⋯ menu. A plain row tap
+  /// still opens the project; only this menu item opens the sheet.
+  Future<void> _openDetails() async {
+    final l10n = StudioLocalizations.of(context);
+    final result = await showProjectDetailSheet(
+      context,
+      project: widget.project,
+      actions: _menuEntries(l10n),
+      branch: _gitBranch,
+      onOpenWorkbench: widget.onOpenWorkbench,
+    );
+    if (!mounted || result == null) return;
+    // The sheet's own 「更多」 list contains the detail item too; picking it
+    // there pops `detail`, which must not open another sheet on top.
+    if (result == ProjectCardAction.detail) return;
+    _dispatch(result);
+  }
+
   /// 友好的时间距离文本。
   String _timeAgo(DateTime dt) {
     final diff = DateTime.now().difference(dt);
@@ -162,25 +375,18 @@ class _ProjectCardState extends State<ProjectCard> with WidgetsBindingObserver {
         ? scheme.onTertiaryContainer
         : scheme.onPrimaryContainer;
 
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovering = true),
-      onExit: (_) => setState(() => _hovering = false),
-      child: Card(
-        margin: EdgeInsets.zero,
-        elevation: _hovering ? 1 : 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(
-            color: _hovering
-                ? scheme.outline.withValues(alpha: 0.5)
-                : scheme.outlineVariant.withValues(alpha: 0.6),
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: widget.onOpen,
-          borderRadius: BorderRadius.circular(16),
+    // 多选态：点行是勾选不是进详情；菜单让位。云项目不能进工作区，不可选。
+    final selectable = widget.onToggleSelect != null;
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        onTap: _handleTap,
+        onLongPress: widget.onLongPress,
+        mouseCursor: SystemMouseCursors.click,
+        child: ColoredBox(
+          color: widget.selectionMode && widget.selected
+              ? scheme.secondaryContainer
+              : const Color(0x00000000),
           child: Padding(
             padding: const EdgeInsets.only(
               left: 14,
@@ -190,21 +396,37 @@ class _ProjectCardState extends State<ProjectCard> with WidgetsBindingObserver {
             ),
             child: Row(
               children: [
-                // 项目类型图标。
+                // 项目类型图标。头像方块圆角与全应用一致：8。多选态换成勾/框。
                 Container(
+                  key: const ValueKey('project-avatar'),
                   width: 44,
                   height: 44,
                   decoration: BoxDecoration(
-                    color: iconBg,
-                    borderRadius: BorderRadius.circular(12),
+                    color: widget.selectionMode && widget.selected
+                        ? scheme.primary
+                        : iconBg,
+                    borderRadius: QfliTokens.radiusAll,
+                    border: widget.selectionMode && !widget.selected
+                        ? Border.all(color: scheme.outline, width: 1.5)
+                        : null,
                   ),
-                  child: Icon(
-                    project.isCloud
-                        ? Icons.cloud_outlined
-                        : Icons.folder_outlined,
-                    size: 22,
-                    color: iconFg,
-                  ),
+                  child: widget.selectionMode
+                      ? Icon(
+                          widget.selected
+                              ? Icons.check
+                              : (selectable ? null : Icons.block),
+                          size: 22,
+                          color: widget.selected
+                              ? scheme.onPrimary
+                              : scheme.onSurfaceVariant,
+                        )
+                      : Icon(
+                          project.isCloud
+                              ? Icons.cloud_outlined
+                              : Icons.folder_outlined,
+                          size: 22,
+                          color: iconFg,
+                        ),
                 ),
                 const SizedBox(width: 14),
 
@@ -238,7 +460,17 @@ class _ProjectCardState extends State<ProjectCard> with WidgetsBindingObserver {
                           ],
                           if (project.language.isNotEmpty) ...[
                             const SizedBox(width: 6),
-                            LanguageBadge(language: project.language, size: 26),
+                            // 行上语言只用字色，不画底：小标签画底会变成胶囊，
+                            // 违反单一圆角（design.md）。徽章图标挪到详情。
+                            Text(
+                              languageLabel(project.language),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.labelSmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                                fontSize: 11,
+                              ),
+                            ),
                           ],
                         ],
                       ),
@@ -336,8 +568,9 @@ class _ProjectCardState extends State<ProjectCard> with WidgetsBindingObserver {
                   ),
                 ),
 
-                // ── 右侧菜单 ──
-                PopupMenuButton<ProjectCardAction>(
+                // ── 右侧菜单 ── 多选态让位，不出菜单。
+                if (!widget.selectionMode)
+                  PopupMenuButton<ProjectCardAction>(
                   tooltip: '更多操作',
                   icon: Icon(
                     Icons.more_vert,
@@ -346,138 +579,8 @@ class _ProjectCardState extends State<ProjectCard> with WidgetsBindingObserver {
                   ),
                   padding: EdgeInsets.zero,
                   splashRadius: 20,
-                  onSelected: (action) {
-                    switch (action) {
-                      case ProjectCardAction.open:
-                        widget.onOpen();
-                      case ProjectCardAction.reveal:
-                        unawaited(
-                          FileService.revealInFileManager(project.path),
-                        );
-                      case ProjectCardAction.remove:
-                        widget.onRemove();
-                      case ProjectCardAction.favorite:
-                        widget.onToggleFavorite?.call(!project.favorite);
-                      case ProjectCardAction.export:
-                        widget.onExport?.call();
-                      case ProjectCardAction.share:
-                        widget.onShare?.call();
-                      case ProjectCardAction.cache:
-                        widget.onCache?.call();
-                      case ProjectCardAction.clearCache:
-                        widget.onClearCache?.call();
-                    }
-                  },
-                  itemBuilder: (context) => [
-                    PopupMenuItem(
-                      value: ProjectCardAction.favorite,
-                      child: Row(
-                        children: [
-                          Icon(
-                            project.favorite
-                                ? Icons.star_rounded
-                                : Icons.star_outline_rounded,
-                            size: 20,
-                          ),
-                          const SizedBox(width: 12),
-                          Text(project.favorite ? '取消收藏' : '收藏'),
-                        ],
-                      ),
-                    ),
-                    const PopupMenuItem(
-                      value: ProjectCardAction.open,
-                      child: Row(
-                        children: [
-                          Icon(Icons.open_in_new, size: 20),
-                          SizedBox(width: 12),
-                          Text('打开项目'),
-                        ],
-                      ),
-                    ),
-                    if (AppPaths.isDesktop && !project.isCloud)
-                      const PopupMenuItem(
-                        value: ProjectCardAction.reveal,
-                        child: Row(
-                          children: [
-                            Icon(Icons.launch_outlined, size: 20),
-                            SizedBox(width: 12),
-                            Text('在资源管理器中显示'),
-                          ],
-                        ),
-                      ),
-                    if (_canExport &&
-                        widget.onExport != null &&
-                        !project.isCloud)
-                      const PopupMenuItem(
-                        value: ProjectCardAction.export,
-                        child: Row(
-                          children: [
-                            Icon(Icons.archive_outlined, size: 20),
-                            SizedBox(width: 12),
-                            Text('压缩导出项目'),
-                          ],
-                        ),
-                      ),
-                    // R5/R6: cloud sharing downloads a complete snapshot first.
-                    if (widget.onShare != null &&
-                        (project.isCloud || _canExport))
-                      PopupMenuItem(
-                        value: ProjectCardAction.share,
-                        enabled: !widget.cloudBusy,
-                        child: Row(
-                          children: [
-                            const Icon(Icons.share_outlined, size: 20),
-                            const SizedBox(width: 12),
-                            Flexible(child: Text(l10n.shareProjectZip)),
-                          ],
-                        ),
-                      ),
-                    // R8: update/clear never alias the remote delete command.
-                    if (project.isCloud && widget.onCache != null)
-                      PopupMenuItem(
-                        value: ProjectCardAction.cache,
-                        enabled: !widget.cloudBusy,
-                        child: Row(
-                          children: [
-                            const Icon(Icons.download_outlined, size: 20),
-                            const SizedBox(width: 12),
-                            Flexible(
-                              child: Text(
-                                widget.cacheStatus?.cachedAt == null
-                                    ? l10n.cacheProject
-                                    : l10n.updateProjectCache,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    if (project.isCloud && widget.onClearCache != null)
-                      PopupMenuItem(
-                        value: ProjectCardAction.clearCache,
-                        enabled: !widget.cloudBusy,
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.cleaning_services_outlined,
-                              size: 20,
-                            ),
-                            const SizedBox(width: 12),
-                            Flexible(child: Text(l10n.clearProjectCache)),
-                          ],
-                        ),
-                      ),
-                    PopupMenuItem(
-                      value: ProjectCardAction.remove,
-                      enabled: !widget.cloudBusy,
-                      child: Row(
-                        children: [
-                          Icon(Icons.delete_outline, size: 20),
-                          SizedBox(width: 12),
-                          Text('删除'),
-                        ],
-                      ),
-                    ),
-                  ],
+                  onSelected: _dispatch,
+                  itemBuilder: (context) => _menuEntries(l10n),
                 ),
               ],
             ),

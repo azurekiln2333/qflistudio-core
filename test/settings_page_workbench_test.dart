@@ -8,6 +8,7 @@ import 'package:qfli_studio_core/services/app_paths.dart';
 import 'package:qfli_studio_core/shell/large_screen_controller.dart';
 import 'package:qfli_studio_core/shell/shortcut_label.dart';
 import 'package:qfli_studio_core/store/settings_store.dart';
+import 'package:qfli_studio_core/theme/qfli_tokens.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -164,6 +165,30 @@ void main() {
       expect(tile.onTap, isNull, reason: '$key must be read-only');
     }
     expect(find.text('终端获得焦点时，关闭标签、底部面板和 Agent 栏的快捷键交给终端。'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    shell.dispose();
+    settings.dispose();
+  });
+
+  testWidgets('category rail tiles use the QfliTokens shape', (tester) async {
+    final settings = SettingsStore();
+    final shell = LargeScreenController();
+    await tester.pumpWidget(_app(settings, shell));
+    await tester.pumpAndSettle();
+
+    // The rail is the only place that builds dense ListTiles; read the shape
+    // straight off the widget rather than re-stating it, so a regression to a
+    // hard-coded radius fails here.
+    final railTiles = tester.widgetList<ListTile>(
+      find.byWidgetPredicate(
+        (widget) => widget is ListTile && widget.dense == true,
+      ),
+    );
+    expect(railTiles, isNotEmpty);
+    for (final tile in railTiles) {
+      expect(tile.shape, same(QfliTokens.shape));
+    }
+
     await tester.pumpWidget(const SizedBox());
     shell.dispose();
     settings.dispose();

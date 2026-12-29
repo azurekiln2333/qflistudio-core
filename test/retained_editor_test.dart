@@ -230,6 +230,11 @@ void main() {
       'phone restore avoids create project at ${layout.size.width.toInt()}dp '
       'with ${layout.textScale}x text and ${layout.multiple ? "multiple sessions" : "safe areas"}',
       (tester) async {
+        // Pin Simplified Chinese so the launch-sheet, overflow-menu and
+        // create-dialog labels below resolve deterministically (the CI host
+        // locale is English).
+        tester.platformDispatcher.localeTestValue = const Locale('zh', 'CN');
+        addTearDown(tester.platformDispatcher.clearLocaleTestValue);
         const longName = '这是一个用于验证窄屏恢复控件的很长很长的工程名称';
         final fixture = _Fixture(root, projectNames: const ['Alpha', longName]);
         await fixture.mount(
@@ -291,9 +296,32 @@ void main() {
           expect(find.byTooltip('切换编辑器'), findsOneWidget);
         }
 
-        // Both controls must work through their actual hit targets, while the
-        // retained editor remains mounted behind Home and this modal route.
+        // The FAB is now 「说件事」 (the agent launch sheet); project creation
+        // moved into the overflow menu. The sheet is a root modal, so it must
+        // hide the restore control and the session selector without unmounting
+        // the retained editor behind Home. Both controls still work through
+        // their actual hit targets.
         await tester.tap(createButton);
+        await _pumpFrames(tester);
+        // The real launch sheet opens: its title and the project picker are
+        // visible, not the old create-project dialog.
+        expect(find.text('说件事'), findsOneWidget);
+        expect(find.text('在哪个项目里干'), findsOneWidget);
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(find.textContaining('返回编辑器 ·'), findsNothing);
+        expect(find.byTooltip('切换编辑器'), findsNothing);
+        // Dismiss the sheet (a modal bottom sheet pops through the root
+        // Navigator) and confirm the restore control returns unchanged.
+        await _back(tester);
+        expect(find.text('说件事'), findsNothing);
+        expect(find.textContaining('返回编辑器 ·'), findsOneWidget);
+
+        // Project creation still works, from the overflow menu: the same
+        // scope-aware dialog, cancelled without adding a project. The menu is
+        // located by its icon rather than a tooltip string.
+        await tester.tap(find.byIcon(Icons.more_vert));
+        await _pumpFrames(tester);
+        await tester.tap(find.text('新建项目'));
         await _pumpFrames(tester);
         final dialog = find.byType(AlertDialog);
         expect(dialog, findsOneWidget);
@@ -302,7 +330,6 @@ void main() {
           findsOneWidget,
         );
         expect(find.textContaining('返回编辑器 ·'), findsNothing);
-        expect(find.byTooltip('切换编辑器'), findsNothing);
         await tester.tap(
           find.descendant(of: dialog, matching: find.text('取消')),
         );

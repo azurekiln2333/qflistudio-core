@@ -87,6 +87,13 @@ or evicting it must not detach another page or stop the real Agent. Hidden
 retained views stop unnecessary layout and polling while preserving final
 output. Late callbacks cannot mutate a replacement view or decoder.
 
+Legacy handles returned by `HarnessHub.openSession` are shared through the
+hub's active-session cache. `TaskWorkPage` and `HubSessionView` use one owner
+registry for these handles. A stale open may close the active handle only when
+no view has claimed it. A non-owner release must not call `detach()` on a
+shared legacy handle. Independent `openView` handles keep their owner-scoped
+detach path.
+
 Herdr workspace/tab/pane order is authoritative. Before mutations, verify the
 source and any selected target still have the expected binding. Never replay
 a mutation after a lost response. Maintain one mutation lane across visibility

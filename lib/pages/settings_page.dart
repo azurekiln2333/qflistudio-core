@@ -23,6 +23,7 @@ import '../shell/shortcut_label.dart';
 import '../store/auth_store.dart';
 import '../store/settings_store.dart';
 import '../store/project_store.dart';
+import '../theme/qfli_tokens.dart';
 import '../widgets/settings_section.dart';
 import 'auth/agreement_page.dart';
 import 'command_line_tools_page.dart';
@@ -589,9 +590,7 @@ class _SettingsPageState extends State<SettingsPage> {
                           )
                         : null,
                   ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(28),
-                  ),
+                  shape: QfliTokens.shape,
                   onTap: () {
                     if (_selectedCategory == entry.$3) return;
                     setState(() => _selectedCategory = entry.$3);

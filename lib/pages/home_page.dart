@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
 import '../content/asset_content_repository.dart';
@@ -12,6 +13,8 @@ import '../github/github_auth_controller.dart';
 import '../github/github_models.dart';
 import '../github/github_scope.dart';
 import '../github/github_project_links.dart';
+import '../harness/harness_host.dart';
+import '../harness/harness_session_target.dart';
 import '../harness/hub/harness_hub.dart';
 import '../harness/hub/harness_hosts.dart';
 import '../harness/ui/agent_session_details_page.dart';
@@ -35,11 +38,13 @@ import '../services/task_activity_service.dart';
 import '../store/auth_store.dart';
 import '../store/project_store.dart';
 import '../store/settings_store.dart';
+import '../theme/qfli_tokens.dart';
 import '../widgets/collapsed_search_field.dart';
 import 'git/git_clone_dialog.dart';
 import 'git/github_repository_list.dart';
 import 'home_project_tabs.dart';
 import 'local_content_pages.dart';
+import 'project_workbench_page.dart';
 import 'quick_tools_page.dart';
 import 'terminax_terminal_page.dart';
 import '../i18n/studio_localizations.dart';
@@ -47,12 +52,14 @@ import 'community/post_list_page.dart';
 import '../widgets/home_git_clone_tasks.dart';
 import '../widgets/project_card.dart';
 import '../widgets/project_dialogs.dart';
+import '../widgets/project_list_view.dart';
 import '../widgets/retained_page.dart';
 import 'profile_page.dart';
 import '../services/local_audit_service.dart';
 import '../editor/open_performance.dart';
 import '../services/local_stats_service.dart';
 import '../workspace/saved_workspaces_tab.dart';
+import '../workspace/workspace_store.dart';
 import '../shell/workbench_explorer.dart';
 import '../services/file_service.dart';
 import '../shell/large_screen_controller.dart';
@@ -306,6 +313,7 @@ class HomeTab extends StatefulWidget {
     required this.settings,
     this.tabOrderStore,
     this.agentsTabBuilder,
+    this.harnessHub,
     this.embedded = false,
     this.showAgentsScope = true,
     this.onOpenProfile,
@@ -325,6 +333,10 @@ class HomeTab extends StatefulWidget {
   /// Overrides session content without replacing Home's navigation. Called
   /// only on first selection, so navigation tests need no host or disk access.
   final WidgetBuilder? agentsTabBuilder;
+
+  /// The hub the Agents tab and the 「说件事」 launcher share. Null in the app,
+  /// which lazily builds the real one; tests inject a fake-backed hub.
+  final HarnessHub? harnessHub;
 
   @override
   State<HomeTab> createState() => _HomeTabState();
@@ -346,10 +358,14 @@ class _HomeCloneTaskState {
   bool cancelling = false;
 }
 
+/// 手机端首页的两段：项目 / 工作区。screens.md 第 1 节。
+enum _HomeSegment { projects, workspaces }
+
 /// 主页 Tab 的状态：项目列表 + 搜索 + 更多操作 + 可拖动的项目页签。
 class _HomeTabState extends State<HomeTab>
     with TickerProviderStateMixin, AutomaticKeepAliveClientMixin {
   final _searchController = TextEditingController();
+  final _searchButtonFocus = FocusNode();
   bool _searchOpen = false;
   String _query = '';
   String _languageFilter = '';
@@ -405,6 +421,27 @@ class _HomeTabState extends State<HomeTab>
   /// 首页持有的 hub。跳转时交给编辑器，避免同一台电脑开两条连接。
   HarnessHub? _agentsHub;
 
+  /// The hub the Agents tab and the 「说件事」 launcher share. An injected
+  /// [HomeTab.harnessHub] wins (tests); otherwise the real one is built once.
+  HarnessHub _ensureAgentsHub() {
+    final injected = widget.harnessHub;
+    if (injected != null) return injected;
+    return _agentsHub ??= HarnessHub(
+      hosts: HarnessHosts.build(
+        HubHostContext(
+          auth: widget.auth,
+          projectStore: widget.store,
+          settings: widget.settings,
+          // 首页没有打开的项目：内置 Agent 主机不在这里装配。
+          projectRoot: '',
+          desktop: AppPaths.isDesktop,
+        ),
+      ),
+      desktop: AppPaths.isDesktop,
+      hostBuildError: HarnessHosts.lastBuildError,
+    );
+  }
+
   // Capture the live AuthStore revision, not only its delayed notification.
   // The pair also invalidates work when this Home swaps its auth/store objects.
   ({int home, int session}) get _accountGeneration =>
@@ -420,6 +457,66 @@ class _HomeTabState extends State<HomeTab>
     vsync: this,
   );
 
+  // 手机端首页分两段：「项目」与「工作区」。screens.md 第 1 节（用户已定）：
+  // 选「项目」时保留旧的筛选子条（历史/全部/收藏/云端…），选「工作区」时
+  // 挂载 SavedWorkspacesTab。两段用 ProjectScope.workspace API 驱动
+  // _projectTabs：工作区段跳到 workspace scope 的页面，项目段回到它之前
+  // 停留的非工作区 scope。筛选顺序的存盘 API 后续由 pT 兼容调整，本段只
+  // 用现有枚举与顺序，不改 defaultProjectScopes、不动 TabOrder 存盘。
+  _HomeSegment _segment = _HomeSegment.projects;
+
+  /// 多选合成工作区的选择态。菜单「选择」、列表长按、键盘动作共用这一个
+  /// controller（ProjectListView 的设计）：手势和菜单永远指向同一份选择。
+  final ProjectSelectionController _selection = ProjectSelectionController();
+
+  /// 项目段最后停留的 scope。切到工作区再切回项目时回到它，而不是每次
+  /// 重置回第一个筛选。默认取非工作区的第一个 scope（screens.md 第 1 节：
+  /// 「全部项目」是项目筛选首项）。
+  ProjectScope _lastProjectScope = ProjectScope.all;
+
+  int _scopeIndex(ProjectScope scope) => _orderedScopes.indexOf(scope);
+
+  /// 当前 TabController 是否正停在工作区页。workspace scope 可能因产品
+  /// 配置缺席；缺席时本段退化为只显示项目段（分段按钮隐藏，行为与旧版
+  /// 一致，不删除任何已有入口）。
+  bool get _workspaceOffered => _scopeIndex(ProjectScope.workspace) >= 0;
+
+  void _selectSegment(_HomeSegment segment) {
+    if (!_workspaceOffered || segment == _segment) return;
+    setState(() {
+      if (segment == _HomeSegment.workspaces) {
+        // 记住项目段停留的 scope，再跳到工作区页。
+        final current = _orderedScopes[_projectTabs.index];
+        if (current != ProjectScope.workspace) _lastProjectScope = current;
+        _segment = _HomeSegment.workspaces;
+        _projectTabs.index = _scopeIndex(ProjectScope.workspace);
+      } else {
+        _segment = _HomeSegment.projects;
+        final target = _scopeIndex(_lastProjectScope);
+        _projectTabs.index = target >= 0 && _lastProjectScope != ProjectScope.workspace
+            ? target
+            : _scopeIndex(ProjectScope.all).clamp(0, _orderedScopes.length - 1);
+      }
+    });
+  }
+
+  /// 用户在项目段里手动切换子筛选（TabBar）时，记住它作为下次切回项目段
+  /// 的落点；若当前在工作区 scope 被当作子筛选项点到，也同步分段状态。
+  void _syncSegmentWithTab() {
+    if (!_workspaceOffered) return;
+    final current = _orderedScopes[_projectTabs.index];
+    if (current == ProjectScope.workspace) {
+      if (_segment != _HomeSegment.workspaces) {
+        setState(() => _segment = _HomeSegment.workspaces);
+      }
+    } else {
+      _lastProjectScope = current;
+      if (_segment != _HomeSegment.projects) {
+        setState(() => _segment = _HomeSegment.projects);
+      }
+    }
+  }
+
   @override
   bool get wantKeepAlive => true;
 
@@ -433,6 +530,8 @@ class _HomeTabState extends State<HomeTab>
     _cloudActions = CloudProjectActions(auth: widget.auth, store: widget.store)
       ..addListener(_onCloudChanged);
     widget.auth.addListener(_onAuthChanged);
+    // 子筛选条（TabBar）切换时同步「项目/工作区」分段状态。
+    _projectTabs.addListener(_syncSegmentWithTab);
     if (_loggedIn && StudioProfile.current?.offlineOnly != true) {
       unawaited(TaskActivityService.instance.refreshIfDue(widget.auth));
       unawaited(_inspectCloudCaches());
@@ -545,7 +644,7 @@ class _HomeTabState extends State<HomeTab>
             ? ordered.indexOf(ProjectScope.history)
             : nextIndex,
         vsync: this,
-      );
+      )..addListener(_syncSegmentWithTab);
     });
     previousController.dispose();
   }
@@ -617,8 +716,13 @@ class _HomeTabState extends State<HomeTab>
     _cloudActions.dispose();
     widget.auth.removeListener(_onAuthChanged);
     _searchController.dispose();
+    _searchButtonFocus.dispose();
+    _selection.dispose();
     _projectTabs.dispose();
-    _agentsHub?.dispose();
+    // 注入的 hub（widget.harnessHub）归调用方释放；只有自己建的才在这里放。
+    if (widget.harnessHub == null) {
+      _agentsHub?.dispose();
+    }
     _agentsHub = null;
     super.dispose();
   }
@@ -638,6 +742,202 @@ class _HomeTabState extends State<HomeTab>
       _query = '';
       _searchController.clear();
     });
+    // The expanded field is unmounted with the search. Return focus to the
+    // button that opened it so the system back gesture (and the close arrow)
+    // leaves keyboard and screen-reader focus on a real control. The button is
+    // only rebuilt after this frame, so the request waits for it to mount.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _searchButtonFocus.requestFocus();
+    });
+  }
+
+  /// 「说件事」主按钮：项目 + 谁来做，选完走真实的 `HarnessHub.launch`
+  /// 发起会话，再打开编辑器落在 Agents 面板。不假装已发送任何内容。
+  ///
+  /// 项目用真实本地项目（云端项目没有本地目录，不能当工作目录）；谁来做
+  /// 用 hub 真实报上来的 provider，不可用的禁用而不是消失。没有本地项目时
+  /// 给一句说明和一个能点的下一步，不发起空会话。
+  /// 「说件事」发起层复用的 launchMenu Future：同一次打开只建一次，
+  /// FutureBuilder 反复重建不会反复完成、反复请求。
+  Future<List<HarnessProviderInfo>>? _launchMenuFuture;
+  HarnessHub? _launchMenuHub;
+
+  /// 复用当前 hub 的 launchMenu Future；hub 换了才重新请求。
+  Future<List<HarnessProviderInfo>> _launchMenuFor(HarnessHub hub) {
+    if (!identical(_launchMenuHub, hub) || _launchMenuFuture == null) {
+      _launchMenuHub = hub;
+      _launchMenuFuture = hub.launchMenu();
+    }
+    return _launchMenuFuture!;
+  }
+
+  Future<void> _saySheet(BuildContext context) async {
+    final hub = _ensureAgentsHub();
+    _launchMenuFuture = _launchMenuFor(hub);
+    final locals = widget.store.projects
+        .where((project) => !project.isCloud)
+        .toList();
+    if (locals.isEmpty) {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('先有一个项目'),
+          content: const Text('说件事要在一个项目里干。先新建或打开一个项目，再让 AI 上手。'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('知道了'),
+            ),
+            FilledButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                unawaited(_createFromCurrentScope(context));
+              },
+              child: Text(StudioLocalizations.of(context).createProject),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+    Project selected = locals.first;
+    String? providerId;
+    final launched = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (sheetContext, setSheetState) {
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      '说件事',
+                      style: Theme.of(sheetContext).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<Project>(
+                      initialValue: selected,
+                      decoration: const InputDecoration(
+                        labelText: '在哪个项目里干',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: [
+                        for (final project in locals)
+                          DropdownMenuItem(
+                            value: project,
+                            child: Text(
+                              project.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
+                      onChanged: (project) {
+                        if (project != null) {
+                          setSheetState(() => selected = project);
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      '谁来做',
+                      style: Theme.of(sheetContext).textTheme.labelLarge,
+                    ),
+                    const SizedBox(height: 4),
+                    FutureBuilder<List<HarnessProviderInfo>>(
+                      future: _launchMenuFuture,
+                      builder: (context, snapshot) {
+                        final providers =
+                            snapshot.data ?? const <HarnessProviderInfo>[];
+                        if (snapshot.connectionState !=
+                            ConnectionState.done) {
+                          return const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 12),
+                            child: Center(child: CircularProgressIndicator()),
+                          );
+                        }
+                        if (providers.isEmpty) {
+                          return const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 12),
+                            child: Text('没有检测到可启动的 harness'),
+                          );
+                        }
+                        // 默认选中第一个可用的；赋值发生在这个 builder 里，
+                        // 「开始」按钮也在同一个 builder 里，同一帧重建，
+                        // 不会出现按钮还在禁用态的瞬间。
+                        providerId ??= providers
+                            .firstWhere(
+                              (provider) => provider.available,
+                              orElse: () => providers.first,
+                            )
+                            .id;
+                        return Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (final provider in providers)
+                              RadioListTile<String>(
+                                title: Text(provider.label),
+                                subtitle: provider.available
+                                    ? null
+                                    : const Text('未安装'),
+                                value: provider.id,
+                                groupValue: providerId,
+                                onChanged: provider.available
+                                    ? (value) => setSheetState(
+                                        () => providerId = value,
+                                      )
+                                    : null,
+                              ),
+                            const SizedBox(height: 8),
+                            FilledButton(
+                              onPressed: providerId == null
+                                  ? null
+                                  : () => Navigator.of(sheetContext).pop(true),
+                              child: const Text('开始'),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+    if (launched != true || providerId == null || !context.mounted) return;
+    try {
+      final handle = await hub.launch(
+        HarnessLaunchRequest(providerId: providerId!, cwd: selected.path),
+      );
+      if (!context.mounted) return;
+      await openEditorPage(
+        context,
+        project: selected,
+        auth: widget.auth,
+        store: widget.store,
+        settings: widget.settings,
+        revealAgentPane: true,
+        harnessSession: HarnessSessionTarget(
+          hostId: handle.info.hostId,
+          sessionId: handle.info.id,
+        ),
+        harnessHub: hub,
+      );
+    } on Object catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text('启动失败：$error')));
+    }
   }
 
   @override
@@ -685,6 +985,7 @@ class _HomeTabState extends State<HomeTab>
                   CollapsedSearchButton(
                     tooltip: l10n.searchProjects,
                     onPressed: _openSearch,
+                    focusNode: _searchButtonFocus,
                   ),
                   PopupMenuButton<String>(
                     tooltip: l10n.more,
@@ -701,14 +1002,45 @@ class _HomeTabState extends State<HomeTab>
                           unawaited(_cloneRepository());
                         case 'create_project':
                           unawaited(_createFromCurrentScope(context));
+                        case 'refresh_projects':
+                          // 刷新当前停留的 scope；与下拉刷新同一条路径。
+                          unawaited(
+                            _refreshProjects(_orderedScopes[_projectTabs.index]),
+                          );
+                        case 'choose_projects':
+                          // 进入多选：ProjectSelection.enter 需要一个真实项目
+                          // 才激活选择模式。选当前 scope 第一个本地项目；云项
+                          // 目永不可选。列表出现「已选 N 个 / 合成工作区」条。
+                          Project? firstLocal;
+                          for (final project in _projectsFor(
+                            _orderedScopes[_projectTabs.index],
+                          )) {
+                            if (!project.isCloud) {
+                              firstLocal = project;
+                              break;
+                            }
+                          }
+                          if (firstLocal != null) _selection.enter(firstLocal);
+                        case 'reorder_hint':
+                          _showReorderHint(context);
                       }
                     },
                     itemBuilder: (context) => [
-                      if (widget.embedded)
-                        PopupMenuItem(
-                          value: 'create_project',
-                          child: Text(l10n.createProject),
+                      // 新建项目原来在右下角主按钮；主按钮改成「说件事」后
+                      // 挪进菜单，入口不丢（screens.md 导航节）。
+                      PopupMenuItem(
+                        value: 'create_project',
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.create_new_folder_outlined,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 12),
+                            Flexible(child: Text(l10n.createProject)),
+                          ],
                         ),
+                      ),
                       PopupMenuItem(
                         value: 'import_project',
                         enabled: _archiveBusyLabel == null,
@@ -755,6 +1087,51 @@ class _HomeTabState extends State<HomeTab>
                           ],
                         ),
                       ),
+                      const PopupMenuDivider(),
+                      // 多选合成工作区。手机端项目列表才有效；工作区段显示时
+                      // 禁用（工作区本身不是可选中的项目行）。
+                      PopupMenuItem(
+                        value: 'choose_projects',
+                        enabled: _segment == _HomeSegment.projects &&
+                            widget.store.projects
+                                .any((project) => !project.isCloud),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.check_circle_outline, size: 20),
+                            const SizedBox(width: 12),
+                            Flexible(
+                              child: Text(
+                                l10n.isEnglish ? 'Select' : '选择',
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      PopupMenuItem(
+                        value: 'refresh_projects',
+                        child: Row(
+                          children: [
+                            const Icon(Icons.refresh, size: 20),
+                            const SizedBox(width: 12),
+                            Flexible(child: Text(l10n.refresh)),
+                          ],
+                        ),
+                      ),
+                      PopupMenuItem(
+                        value: 'reorder_hint',
+                        enabled: _segment == _HomeSegment.projects,
+                        child: Row(
+                          children: [
+                            const Icon(Icons.swap_vert, size: 20),
+                            const SizedBox(width: 12),
+                            Flexible(
+                              child: Text(
+                                l10n.isEnglish ? 'Reorder tabs' : '排序页签',
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(width: 8),
@@ -763,9 +1140,9 @@ class _HomeTabState extends State<HomeTab>
         floatingActionButton: _searchOpen || widget.embedded
             ? null
             : FloatingActionButton.extended(
-                onPressed: () => _createFromCurrentScope(context),
-                icon: const Icon(Icons.create_new_folder_outlined),
-                label: Text(l10n.createProject),
+                onPressed: () => _saySheet(context),
+                icon: const Icon(Icons.auto_awesome_outlined),
+                label: const Text('说件事'),
               ),
         body: LayoutBuilder(
           builder: (context, constraints) {
@@ -822,7 +1199,11 @@ class _HomeTabState extends State<HomeTab>
                       }
                       return Column(
                         children: [
-                          _buildScopeTabBar(context, l10n),
+                          _buildSegmentSwitcher(context),
+                          // 选「项目」时保留旧的筛选子条；选「工作区」时子条
+                          // 隐藏（工作区没有子筛选），整页挂 SavedWorkspacesTab。
+                          if (_segment == _HomeSegment.projects)
+                            _buildScopeTabBar(context, l10n),
                           Expanded(
                             child: TabBarView(
                               controller: _projectTabs,
@@ -1143,20 +1524,7 @@ class _HomeTabState extends State<HomeTab>
   /// hub 由首页持有：跳转时交给编辑器，同一台电脑只开一条连接。
   /// 已绑定电脑是异步打开存储的，由标签自己在打开时补接，这里只给个接线口。
   Widget _buildAgentsTab(BuildContext context) {
-    final hub = _agentsHub ??= HarnessHub(
-      hosts: HarnessHosts.build(
-        HubHostContext(
-          auth: widget.auth,
-          projectStore: widget.store,
-          settings: widget.settings,
-          // 首页没有打开的项目：内置 Agent 主机不在这里装配。
-          projectRoot: '',
-          desktop: AppPaths.isDesktop,
-        ),
-      ),
-      desktop: AppPaths.isDesktop,
-      hostBuildError: HarnessHosts.lastBuildError,
-    );
+    final hub = _ensureAgentsHub();
     return HomeAgentsTab(
       auth: widget.auth,
       store: widget.store,
@@ -1184,6 +1552,40 @@ class _HomeTabState extends State<HomeTab>
   /// and a [DragTarget] sits between neighbouring tabs, because this Flutter
   /// version's `TabBar` reports `onLongPress` but has no `onReorder` of its own.
   /// A short tap still selects, a horizontal drag still scrolls the strip.
+  /// 「项目 | 工作区」分段按钮。screens.md 第 1 节：手机端首页第一眼两段。
+  /// 工作区 scope 缺席（产品没开）时隐藏，退化为旧版单筛选条，不加旧版
+  /// 开关、不删任何入口。选「项目」保留旧的筛选子条，选「工作区」挂
+  /// SavedWorkspacesTab。
+  Widget _buildSegmentSwitcher(BuildContext context) {
+    if (!_workspaceOffered) return const SizedBox.shrink();
+    final l10n = StudioLocalizations.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: SizedBox(
+        width: double.infinity,
+        child: SegmentedButton<_HomeSegment>(
+          key: const ValueKey('home-segment-switcher'),
+          segments: [
+            ButtonSegment(
+              value: _HomeSegment.projects,
+              label: Text(l10n.allProjects),
+              icon: const Icon(Icons.folder_outlined, size: 18),
+            ),
+            ButtonSegment(
+              value: _HomeSegment.workspaces,
+              label: Text(l10n.isEnglish ? 'Workspaces' : '工作区'),
+              icon: const Icon(Icons.workspaces_outlined, size: 18),
+            ),
+          ],
+          selected: {_segment},
+          onSelectionChanged: (selection) =>
+              _selectSegment(selection.first),
+          showSelectedIcon: false,
+        ),
+      ),
+    );
+  }
+
   Widget _buildScopeTabBar(BuildContext context, StudioLocalizations l10n) {
     String labelOf(ProjectScope scope) => switch (scope) {
       ProjectScope.all => l10n.allProjects,
@@ -1233,7 +1635,7 @@ class _HomeTabState extends State<HomeTab>
               feedback: Material(
                 color: Theme.of(context).colorScheme.surfaceContainerHigh,
                 elevation: 4,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: QfliTokens.radiusAll,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
@@ -1301,6 +1703,9 @@ class _HomeTabState extends State<HomeTab>
       label: l10n.searchProjectHint,
       clearTooltip: l10n.clear,
       onChanged: (value) => setState(() => _query = value),
+      // Escape closes the search the same way the close arrow and the system
+      // back gesture do: clear the query, restore the list, return focus.
+      onEscape: _closeSearch,
     );
   }
 
@@ -1534,34 +1939,232 @@ class _HomeTabState extends State<HomeTab>
               ((hasCloud ? 40 : 24) + (hasCloud ? 68 : 38) * scale)
                   .clamp(hasCloud ? 132.0 : 90.0, hasCloud ? 260.0 : 180.0)
                   .toDouble();
-          return Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1360),
-              child: GridView.builder(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: padding,
-                gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 420,
-                  mainAxisSpacing: 8,
-                  crossAxisSpacing: 8,
-                  mainAxisExtent: itemExtent,
-                ),
-                itemCount: projects.length,
-                itemBuilder: (context, i) => _buildCard(context, projects[i]),
-              ),
+          // 宽屏网格与窄屏共用同一个 ProjectSelectionController：菜单「选择」、
+          // 键盘/长按、这里的选择条永远指向同一份选择。网格卡仍用 _buildCard
+          // 的八动作与视觉，只多出选择态。Esc 退出选择。
+          return CallbackShortcuts(
+            bindings: {
+              const SingleActivator(LogicalKeyboardKey.escape): () {
+                if (_selection.selection.active) _selection.cancel();
+              },
+            },
+            child: ListenableBuilder(
+              listenable: _selection,
+            builder: (context, _) {
+              final selection = _selection.selection;
+              return Column(
+                children: [
+                  if (selection.active) _buildWideSelectionBar(projects),
+                  Expanded(
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 1360),
+                        child: GridView.builder(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: padding,
+                          gridDelegate:
+                              SliverGridDelegateWithMaxCrossAxisExtent(
+                                maxCrossAxisExtent: 420,
+                                mainAxisSpacing: 8,
+                                crossAxisSpacing: 8,
+                                mainAxisExtent: itemExtent,
+                              ),
+                          itemCount: projects.length,
+                          itemBuilder: (context, i) {
+                            final project = projects[i];
+                            return _buildSelectableCard(
+                              context,
+                              project,
+                              selectionMode: selection.active,
+                              selected: selection.selects(project),
+                              onToggleSelect: project.isCloud
+                                  ? null
+                                  : () => _selection.toggle(project),
+                              onLongPress: () => _selection.enter(project),
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
             ),
           );
         }
-        return ListView.builder(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: padding,
-          itemCount: projects.length,
-          itemBuilder: (context, i) => Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: _buildCard(context, projects[i]),
-          ),
+        // 窄屏（手机）：用 pV 的 ProjectListView。长按/菜单「选择」进多选，
+        // 合成工作区走真实 WorkspaceStore；行仍用 _buildCard 的八动作（打开/
+        // 移除/收藏/导出/分享/缓存/清缓存），不丢任何旧项目动作。选择态经
+        // ProjectSelectionController 与菜单「选择」共用。
+        return ProjectListView(
+          projects: projects,
+          selectionController: _selection,
+          onMergeSelected: _mergeSelectedIntoWorkspace,
+          itemBuilder: (context, project,
+              {required selectionMode,
+              required selected,
+              required onToggleSelect,
+              required onLongPress}) {
+            return _buildSelectableCard(
+              context,
+              project,
+              selectionMode: selectionMode,
+              selected: selected,
+              onToggleSelect: onToggleSelect,
+              onLongPress: onLongPress,
+            );
+          },
         );
       },
+    );
+  }
+
+  /// 宽屏网格的选择条：已选 N 个、合成工作区、取消。与窄屏 ProjectListView
+  /// 的顶条同一份选择，同一份合成。
+  Widget _buildWideSelectionBar(List<Project> projects) {
+    final scheme = Theme.of(context).colorScheme;
+    final selected = _selection.mergeableProjects(projects);
+    return Material(
+      color: scheme.surfaceContainerLow,
+      child: SizedBox(
+        height: 48,
+        child: Row(
+          children: [
+            const SizedBox(width: 16),
+            Expanded(
+              child: Text(
+                '已选 ${selected.length} 个',
+                key: const ValueKey('project-selection-count'),
+              ),
+            ),
+            TextButton(
+              onPressed: selected.isEmpty
+                  ? null
+                  : () => unawaited(_mergeWideSelection(selected)),
+              child: Text(
+                StudioLocalizations.of(context).isEnglish ? 'Merge' : '合成工作区',
+              ),
+            ),
+            TextButton(
+              onPressed: _selection.cancel,
+              child: Text(StudioLocalizations.of(context).cancel),
+            ),
+            const SizedBox(width: 8),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 宽屏选择条的合成：走与窄屏同一个 _mergeSelectedIntoWorkspace，成功后
+  /// 退出选择态。
+  Future<void> _mergeWideSelection(List<Project> selected) async {
+    final error = await _mergeSelectedIntoWorkspace(selected);
+    if (!mounted) return;
+    if (error == null) {
+      _selection.cancel();
+    } else {
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text(error)));
+    }
+  }
+
+  /// 菜单「选择」的合成完成回调：起名后真实存进 WorkspaceStore，返回错误
+  /// 消息（null = 成功，由 ProjectListView 退出选择态）。云端项目不会进选
+  /// 择（ProjectListView 已排除），这里收到的都是本地项目。
+  Future<String?> _mergeSelectedIntoWorkspace(List<Project> projects) async {
+    if (projects.isEmpty) return '没有选中任何项目';
+    final controller = TextEditingController();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('给这个工作区起个名字'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: '工作区名称'),
+          onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(StudioLocalizations.of(dialogContext).cancel),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(controller.text),
+            child: Text(
+              StudioLocalizations.of(dialogContext).isEnglish
+                  ? 'OK'
+                  : '确认',
+            ),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (name == null || name.trim().isEmpty) return null;
+    final result = await WorkspaceStore.instance.save(
+      name: name.trim(),
+      members: projects,
+      primary: projects.first,
+    );
+    return result.error;
+  }
+
+  /// 手机端项目列表的一行：复用 _buildCard 的八动作与 retained 装饰，再
+  /// 叠加 ProjectListView 的选择态（选择模式下点选切换，长按进选择）。
+  Widget _buildSelectableCard(
+    BuildContext context,
+    Project project, {
+    required bool selectionMode,
+    required bool selected,
+    required VoidCallback? onToggleSelect,
+    required VoidCallback onLongPress,
+  }) {
+    final card = ProjectCard(
+      project: project,
+      gitRefreshRevision: _gitRefreshRevision,
+      selectionMode: selectionMode,
+      selected: selected,
+      onToggleSelect: onToggleSelect,
+      onLongPress: onLongPress,
+      onOpen: () => _openProject(context, project),
+      onRemove: () => _deleteProject(context, project),
+      onToggleFavorite: (value) => widget.store.setFavorite(project, value),
+      onExport: project.isCloud
+          ? null
+          : () => unawaited(_exportProjectArchive(project)),
+      // R5/R6: sharing ZIP does not replace import-compatible .qsz export.
+      onShare: () => unawaited(_shareProject(project)),
+      // R8: snapshot state is observable and independent of directory existence.
+      cacheStatus: project.isCloud ? _cloudActions.status(project) : null,
+      cloudBusy:
+          project.isCloud &&
+          (_cloudActions.isBusy(project) ||
+              _deletingCloudProjects.contains(project.id)),
+      onCache: project.isCloud ? () => unawaited(_cacheProject(project)) : null,
+      onClearCache: project.isCloud
+          ? () => unawaited(_clearProjectCache(project))
+          : null,
+    );
+    return card;
+  }
+
+  /// 「排序页签」菜单项的说明：页签排序靠长按筛选条拖动，没有单独的弹窗。
+  /// 菜单项给一句指引，不假装有一个不存在的排序对话框。
+  void _showReorderHint(BuildContext context) {
+    final l10n = StudioLocalizations.of(context);
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(
+          l10n.isEnglish
+              ? 'Long-press a filter tab above and drag to reorder.'
+              : '长按上面的筛选页签，拖动即可排序。',
+        ),
+      ),
     );
   }
 
@@ -2131,6 +2734,57 @@ class _HomeTabState extends State<HomeTab>
         current.isNotEmpty ? current.first.key : sessions.first.key,
       );
     } else {
+      // 项目卡 tap 打开 ProjectWorkbenchPage（screens.md §1 项目行 → 项目页）。
+      // 编辑器仍是同一个实例：打开编辑器交给宿主接现有的 `openEditorPage`，不新建。
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (routeContext) => ProjectWorkbenchPage(
+            project: project,
+            onOpenEditor: () => unawaited(
+              _openProjectEditor(
+                routeContext,
+                project,
+                initialOpenFile: initialOpenFile,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    // Reopening the already visible session must still leave Projects.
+    largeScreen?.closeCenterOverlay();
+    largeScreen?.showFiles();
+    if (mounted) setState(() => _gitRefreshRevision++);
+    OpenPerformance.endOpen();
+  }
+
+  /// 打开项目的代码编辑器（ProjectWorkbenchPage 的「打开编辑器」按钮）。
+  /// 由宿主接现有的 `openEditorPage`，保证同一个编辑器实例。
+  Future<void> _openProjectEditor(
+    BuildContext context,
+    Project project, {
+    String? initialOpenFile,
+  }) async {
+    final largeScreen = widget.embedded
+        ? LargeScreenScope.maybeOf(context)
+        : null;
+    final editors = largeScreen == null
+        ? null
+        : RetainedEditorScope.maybeOf(context);
+    final sessions = editors?.sessionInfos
+        .where((session) => _sameProjectPath(session.project, project))
+        .toList();
+    if (editors != null &&
+        initialOpenFile == null &&
+        sessions != null &&
+        sessions.isNotEmpty) {
+      final current = sessions.where(
+        (session) => session.key == editors.activeSessionKey,
+      );
+      editors.resumeSession(
+        current.isNotEmpty ? current.first.key : sessions.first.key,
+      );
+    } else {
       await openEditorPage(
         context,
         project: project,
@@ -2140,11 +2794,9 @@ class _HomeTabState extends State<HomeTab>
         initialOpenPath: initialOpenFile,
       );
     }
-    // Reopening the already visible session must still leave Projects.
     largeScreen?.closeCenterOverlay();
     largeScreen?.showFiles();
     if (mounted) setState(() => _gitRefreshRevision++);
-    OpenPerformance.endOpen();
   }
 
   Future<void> _deleteProject(BuildContext context, Project project) async {

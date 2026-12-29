@@ -89,10 +89,13 @@ void main() {
     expect(state.mode, RestoreControlMode.expanded);
 
     // A root modal must hide the control without remounting it: the same
-    // State object and the same position/mode must come back.
+    // State object and the same position/mode must come back. The FAB now
+    // opens the 「说件事」 launch sheet (a modal bottom sheet on the root
+    // Navigator), not the old create-project dialog; either way it is a root
+    // modal that covers the control.
     await tester.tap(find.byType(FloatingActionButton));
     await _pumpFrames(tester);
-    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.text('说件事'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('restore-control-expanded')),
       findsNothing,
@@ -103,12 +106,11 @@ void main() {
       reason: 'the modal must not remount the control',
     );
 
-    // Cancel the dialog and confirm the control returns unchanged.
-    await tester.tap(
-      find.descendant(of: find.byType(AlertDialog), matching: find.text('取消')),
-    );
+    // Dismiss the sheet through the root Navigator and confirm the control
+    // returns unchanged.
+    await tester.binding.handlePopRoute();
     await _pumpFrames(tester);
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('说件事'), findsNothing);
     expect(
       tester.state<RetainedEditorRestoreControlState>(control),
       same(state),

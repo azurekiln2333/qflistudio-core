@@ -5,9 +5,11 @@
 import 'package:flutter/material.dart';
 
 import '../../i18n/agent_ui_localizations.dart';
+import '../../theme/qfli_tokens.dart';
 import '../harness_host.dart';
 import '../hub/harness_hub.dart';
 import 'hub_status.dart';
+import 'task_work_page.dart';
 
 /// 「新建会话」菜单：列出当前主机检测到的 harness。
 ///
@@ -183,11 +185,11 @@ class HubSessionRow extends StatelessWidget {
           color: selected
               ? scheme.surfaceContainerHighest.withValues(alpha: 0.6)
               : null,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(QfliTokens.radius),
         ),
         child: InkWell(
           key: ValueKey('hub-session-${session.hostId}-${session.id}'),
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(QfliTokens.radius),
           onTap: onTap,
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 40),
@@ -267,6 +269,10 @@ class HubSessionRow extends StatelessWidget {
 }
 
 /// 分组列表主体，不带滚动：既给侧边栏内嵌，也给独立列表用。
+///
+/// 打开行为：外层给了 [onSelect] 就走外层回调（编辑器 Agent 面板的终端、
+/// 关闭、旧会话操作都由外层详情视图保留，这里不碰）；外层没给 [onSelect]
+/// 时，点一行默认打开一件事工作页 [TaskWorkPage]，接真实 HarnessHub 会话。
 class HubSessionGroups extends StatelessWidget {
   const HubSessionGroups({
     super.key,
@@ -283,6 +289,23 @@ class HubSessionGroups extends StatelessWidget {
 
   final void Function(HarnessSessionInfo session)? onSelect;
   final bool showHostLabel;
+
+  /// 默认打开：push 一个一件事工作页，驱动这条真实会话。
+  void _openDefault(BuildContext context, HarnessSessionInfo session) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (routeContext) => Scaffold(
+          body: SafeArea(
+            child: TaskWorkPage(
+              hub: hub,
+              session: session,
+              onClose: () => Navigator.of(routeContext).maybePop(),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -331,7 +354,9 @@ class HubSessionGroups extends StatelessWidget {
                       hub.activeSession?.hostId == session.hostId,
                   showHostLabel: showHostLabel,
                   hostLabel: host?.label,
-                  onTap: onSelect == null ? null : () => onSelect!(session),
+                  onTap: onSelect == null
+                      ? () => _openDefault(context, session)
+                      : () => onSelect!(session),
                 ),
             ],
           ],
