@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../layout/app_form_factor.dart';
+import '../theme/app_theme.dart';
 import '../theme/qfli_tokens.dart';
 
 /// Workbench presentation can evolve without changing the phone theme.
@@ -22,6 +23,9 @@ abstract final class WorkbenchTheme {
         : base.colorScheme;
     return base.copyWith(
       colorScheme: scheme,
+      // 品牌字体收口：消费者传进来的纯 ThemeData 也统一换成 Google Sans
+      // Flex + 中文系统回退。已带品牌字体的主题重复应用无副作用。
+      textTheme: BrandFonts.applyToTextTheme(base.textTheme),
       extensions: [
         ...base.extensions.values.where((e) => e is! QfliTokens),
         if (mint) tokens,

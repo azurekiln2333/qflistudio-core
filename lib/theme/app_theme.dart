@@ -2,6 +2,51 @@ import 'package:flutter/material.dart';
 
 import 'qfli_tokens.dart';
 
+/// Brand typeface for Latin script and digits: the bundled Google Sans Flex
+/// variable font (OFL 1.1, `assets/fonts/google_sans_flex/`). CJK is not in
+/// that font, so it falls back to the system fonts in the design order
+/// (design.md 字体表：苹方、HarmonyOS Sans、思源黑体、微软雅黑).
+abstract final class BrandFonts {
+  /// Package-qualified family name, resolvable from core and consumers.
+  static const family = 'packages/qfli_studio_core/GoogleSansFlex';
+
+  /// CJK fallback families in design order, resolved on the host system.
+  static const fallback = <String>[
+    'PingFang SC',
+    'HarmonyOS Sans SC',
+    'Microsoft YaHei',
+    'Noto Sans CJK SC',
+  ];
+
+  /// Returns [base] with the brand family and CJK fallback applied.
+  static TextStyle apply(TextStyle base) => base.copyWith(
+        fontFamily: family,
+        fontFamilyFallback: fallback,
+      );
+
+  /// Applies the brand family and CJK fallback to every style in [theme].
+  static TextTheme applyToTextTheme(TextTheme theme) {
+    TextStyle? style(TextStyle? value) => value == null ? null : apply(value);
+    return TextTheme(
+      displayLarge: style(theme.displayLarge),
+      displayMedium: style(theme.displayMedium),
+      displaySmall: style(theme.displaySmall),
+      headlineLarge: style(theme.headlineLarge),
+      headlineMedium: style(theme.headlineMedium),
+      headlineSmall: style(theme.headlineSmall),
+      titleLarge: style(theme.titleLarge),
+      titleMedium: style(theme.titleMedium),
+      titleSmall: style(theme.titleSmall),
+      bodyLarge: style(theme.bodyLarge),
+      bodyMedium: style(theme.bodyMedium),
+      bodySmall: style(theme.bodySmall),
+      labelLarge: style(theme.labelLarge),
+      labelMedium: style(theme.labelMedium),
+      labelSmall: style(theme.labelSmall),
+    );
+  }
+}
+
 abstract final class AppTheme {
   /// Retained for consumers of QfliApp.brandSeed.
   static const brandSeed = Color(0xFF2196F3);
@@ -59,20 +104,26 @@ abstract final class AppTheme {
       colorScheme: scheme,
       scaffoldBackgroundColor: scheme.surface,
       extensions: [tokens],
-      textTheme: const TextTheme(
-        titleLarge: TextStyle(
-          fontSize: 22,
-          height: 28 / 22,
-          fontWeight: FontWeight.w600,
+      textTheme: BrandFonts.applyToTextTheme(
+        // 先拿一套完整的 Material 默认字号，再用产品字号表覆盖五个键：
+        // 其余键也全部带上品牌字体，不让任何文字落回 Roboto。
+        ThemeData(brightness: brightness).textTheme.merge(
+          const TextTheme(
+            titleLarge: TextStyle(
+              fontSize: 22,
+              height: 28 / 22,
+              fontWeight: FontWeight.w600,
+            ),
+            titleMedium: TextStyle(
+              fontSize: 16,
+              height: 22 / 16,
+              fontWeight: FontWeight.w600,
+            ),
+            bodyLarge: TextStyle(fontSize: 16, height: 1.5),
+            bodyMedium: TextStyle(fontSize: 14, height: 20 / 14),
+            labelLarge: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+          ),
         ),
-        titleMedium: TextStyle(
-          fontSize: 16,
-          height: 22 / 16,
-          fontWeight: FontWeight.w600,
-        ),
-        bodyLarge: TextStyle(fontSize: 16, height: 1.5),
-        bodyMedium: TextStyle(fontSize: 14, height: 20 / 14),
-        labelLarge: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
       ),
       appBarTheme: AppBarThemeData(
         centerTitle: false,
