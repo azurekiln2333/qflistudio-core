@@ -164,6 +164,41 @@ void main() {
       expect(find.text('新建项目'), findsNothing);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('桌面菜单精致化：13px 字、34px 行高、16px 图标、1px 细边框', (
+      tester,
+    ) async {
+      await tester.pumpWidget(host(view(projectsMode: true, onModeChanged: (_) {})));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('desktop-home-add-button')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('新建项目'), findsOneWidget);
+
+      // 字号 13：菜单项文字用 desktop 菜单的 13px 样式。
+      final label = tester.widget<Text>(find.text('新建项目'));
+      expect(label.style?.fontSize, 13);
+      // 图标 16：leadingIcon 收到 16px。
+      final icon = tester.widget<Icon>(find.byIcon(Icons.create_new_folder_outlined));
+      expect(icon.size, 16);
+      // 行高 34：MenuItemButton 最小高度 34（desktop 菜单行高）。
+      final item = tester.widget<MenuItemButton>(
+        find.ancestor(
+          of: find.text('新建项目'),
+          matching: find.byType(MenuItemButton),
+        ),
+      );
+      final minSize = item.style?.minimumSize?.resolve({});
+      expect(minSize?.height, 34);
+      // 1px 细边框：desktop 菜单面板描 1px。
+      final menuAnchor = tester.widget<MenuAnchor>(
+        find.byKey(const ValueKey('desktop-home-add-menu')),
+      );
+      final menuStyle = menuAnchor.style ?? const MenuStyle();
+      final side = menuStyle.side?.resolve({});
+      expect(side?.width, 1);
+      expect(tester.takeException(), isNull);
+    });
   });
 
   group('主区宽档（第 14 条）', () {

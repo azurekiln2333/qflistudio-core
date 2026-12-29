@@ -52,6 +52,9 @@ void main() {
       expect(find.text('Live'), findsNothing);
       expect(find.text('Running'), findsNothing);
       expect(find.text('Where it runs'), findsNothing);
+      // No Running/Where-it-runs cards: no card-region ListView either (the
+      // empty card's own scrolling ListView is the only one present).
+      expect(find.byType(ListView), findsOneWidget);
     });
 
     testWidgets('hub with no sessions still shows only the empty card', (
@@ -72,6 +75,7 @@ void main() {
       expect(find.text('No active task'), findsOneWidget);
       expect(find.text('Running'), findsNothing);
       expect(find.text('Where it runs'), findsNothing);
+      expect(find.byType(ListView), findsOneWidget);
     });
 
     testWidgets('idle sessions stay listed but do not count as active', (
@@ -343,6 +347,60 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(SideStack.toggleKey));
       expect(toggled, 1);
+    });
+
+    testWidgets('cards split the column height flexibly and scroll inside', (
+      tester,
+    ) async {
+      // Many sessions and hosts: neither list may stretch the column; each
+      // card region takes a flex share of the available height and scrolls
+      // its own overflow inside the region.
+      final sessions = <HarnessSessionInfo>[
+        for (var i = 0; i < 20; i++)
+          fakeSession(
+            hostId: 'local',
+            id: 's$i',
+            title: 'Task $i',
+            status: HarnessSessionStatus.working,
+          ),
+      ];
+      final hosts = <HarnessHost>[
+        for (var i = 0; i < 6; i++)
+          FakeHarnessHost(
+            id: 'h$i',
+            label: 'Host $i',
+            kind: HarnessHostKind.remote,
+          ),
+      ];
+      final local = FakeHarnessHost(
+        id: 'local',
+        label: 'This PC',
+        kind: HarnessHostKind.local,
+        initialSessions: sessions,
+      );
+      final hub = _hub([local, ...hosts]);
+      addTearDown(hub.dispose);
+      hub.listenAll();
+      await tester.pumpWidget(
+        _host(SideStack(visible: true, onToggle: () {}, hub: hub)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('Running'), findsOneWidget);
+      expect(find.text('Where it runs'), findsOneWidget);
+
+      // The panel is 292 wide and 800 tall in this host; both card regions
+      // stay inside it instead of one list filling the whole column.
+      final stackSize = tester.getSize(find.byKey(SideStack.stackKey));
+      expect(stackSize.height, 800);
+      final runningBottom = tester.getBottomLeft(find.text('Running')).dy;
+      final hostsTop = tester.getTopLeft(find.text('Where it runs')).dy;
+      expect(runningBottom, lessThan(hostsTop));
+      expect(hostsTop, lessThan(800));
+      // Each card region holds its own scrollable list (regions scroll
+      // internally rather than the whole column scrolling).
+      expect(find.byType(ListView), findsNWidgets(2));
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('collapse button calls onToggle', (tester) async {

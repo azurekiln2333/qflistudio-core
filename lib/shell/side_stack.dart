@@ -129,62 +129,74 @@ class SideStack extends StatelessWidget {
         if (sessions.any((session) => session.hostId == host.id)) host,
     ];
     if (sessions.isEmpty && hosts.isEmpty) return _emptyBody(context, l);
-    return ListView(
+
+    final theme = Theme.of(context);
+    final mute =
+        theme.extension<QfliTokens>()?.mute ??
+        theme.colorScheme.onSurfaceVariant;
+
+    // 卡片区域按剩余高度弹性分配（在跑 3 : 在哪跑 2），内容超出时在
+    // 区域内滚动；不写死像素高度，也不让单个列表把整栏撑满。
+    final runningCard = _Card(
+      title: l.isEnglish ? 'Running' : '在跑',
+      trailing: _collapseButton(l, context),
+      child: ListView(
+        padding: EdgeInsets.zero,
+        children: [
+          if (sessions.length > 1)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                l.isEnglish
+                    ? '$active of ${sessions.length} active'
+                    : '活跃 $active / ${sessions.length}',
+                style: theme.textTheme.labelSmall?.copyWith(color: mute),
+              ),
+            ),
+          for (var i = 0; i < sessions.length; i++) ...[
+            if (i > 0) const SizedBox(height: 10),
+            _RunningRow(
+              session: sessions[i],
+              hub: hub,
+              onOpen: onOpenSession == null
+                  ? null
+                  : () => onOpenSession!(sessions[i]),
+            ),
+          ],
+        ],
+      ),
+    );
+    final hostsCard = _Card(
+      title: l.isEnglish ? 'Where it runs' : '在哪跑',
+      trailing: sessions.isEmpty ? _collapseButton(l, context) : null,
+      child: ListView(
+        padding: EdgeInsets.zero,
+        children: [
+          for (var i = 0; i < hosts.length; i++) ...[
+            if (i > 0) const SizedBox(height: 10),
+            _HostRow(host: hosts[i], hub: hub),
+          ],
+        ],
+      ),
+    );
+
+    return Padding(
       padding: const EdgeInsets.fromLTRB(6, 2, 12, 12),
-      children: [
-        if (sessions.isNotEmpty) ...[
-          _Card(
-            title: l.isEnglish ? 'Running' : '在跑',
-            trailing: _collapseButton(l, context),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      child: sessions.isNotEmpty && hosts.isNotEmpty
+          ? Column(
               children: [
-                if (sessions.length > 1)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Text(
-                      l.isEnglish
-                          ? '$active of ${sessions.length} active'
-                          : '活跃 $active / ${sessions.length}',
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color:
-                            Theme.of(context).extension<QfliTokens>()?.mute ??
-                            Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                for (var i = 0; i < sessions.length; i++) ...[
-                  if (i > 0) const SizedBox(height: 10),
-                  _RunningRow(
-                    session: sessions[i],
-                    hub: hub,
-                    onOpen: onOpenSession == null
-                        ? null
-                        : () => onOpenSession!(sessions[i]),
-                  ),
-                ],
+                Expanded(flex: 3, child: runningCard),
+                const SizedBox(height: 12),
+                Expanded(flex: 2, child: hostsCard),
               ],
+            )
+          : Align(
+              alignment: Alignment.topCenter,
+              heightFactor: 1,
+              child: SingleChildScrollView(
+                child: sessions.isNotEmpty ? runningCard : hostsCard,
+              ),
             ),
-          ),
-          const SizedBox(height: 12),
-        ],
-        if (hosts.isNotEmpty) ...[
-          _Card(
-            title: l.isEnglish ? 'Where it runs' : '在哪跑',
-            trailing: sessions.isEmpty ? _collapseButton(l, context) : null,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (var i = 0; i < hosts.length; i++) ...[
-                  if (i > 0) const SizedBox(height: 10),
-                  _HostRow(host: hosts[i], hub: hub),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-        ],
-      ],
     );
   }
 
@@ -427,6 +439,9 @@ class _Card extends StatelessWidget {
   });
 
   final String title;
+
+  /// 卡片区的主体。通常是 [ListView]：在 [Expanded] 分配的高度内，内容
+  /// 超出时在区域内滚动；在自然高度分支里随内容收缩。
   final Widget child;
   final Key? titleKey;
   final Widget? trailing;
@@ -437,6 +452,8 @@ class _Card extends StatelessWidget {
     final tokens = Theme.of(context).extension<QfliTokens>();
     return Container(
       padding: const EdgeInsets.fromLTRB(15, 14, 15, 14),
+      // 高度交给父级（Expanded 分配或自然高度），这里只负责裁掉溢出。
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         // 右栏卡片用 panel 色（比纯白主区略柔和，照 preview .right section）。
         color: tokens?.panel ?? scheme.surfaceContainer,
@@ -464,7 +481,7 @@ class _Card extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          child,
+          Flexible(child: child),
         ],
       ),
     );
