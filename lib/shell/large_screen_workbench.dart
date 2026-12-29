@@ -1059,7 +1059,9 @@ class _AnimatedRevealState extends State<_AnimatedReveal>
         return Opacity(
           opacity: t.clamp(0.0, 1.0),
           child: Transform.translate(
-            offset: reduced || t >= 0.999 ? Offset.zero : Offset(0, (1 - t) * 4),
+            offset: reduced || t >= 0.999
+                ? Offset.zero
+                : Offset(0, (1 - t) * 4),
             child: child,
           ),
         );
