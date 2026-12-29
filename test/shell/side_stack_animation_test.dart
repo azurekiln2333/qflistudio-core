@@ -113,7 +113,9 @@ void main() {
         matching: find.byIcon(Icons.chevron_right),
       ),
     );
-    await tester.pump(const Duration(milliseconds: 50));
+    // Ticker 首帧只记开始时间（elapsed=0），要再推进一帧 rawT 才离开 1。
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
     expect(find.byKey(SideStack.stackKey), findsOneWidget);
     expect(slotWidth(tester), 292);
     final midInset = centerRightInset(tester);
