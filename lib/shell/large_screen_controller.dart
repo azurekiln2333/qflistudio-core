@@ -39,6 +39,38 @@ class LargeScreenController extends ChangeNotifier {
   VoidCallback? _cloneRepository;
   ValueChanged<Project>? _openRecent;
 
+  /// Agent-first project workbench state. The retained editor stays minimized
+  /// until the user asks for code; this project still owns the main area.
+  Project? _workbenchProject;
+  Object? _projectFileOpenerOwner;
+  ValueChanged<String>? _projectFileOpener;
+
+  Project? get workbenchProject => _workbenchProject;
+
+  /// Opens the Agent-first project workbench without activating the editor.
+  void openProjectWorkbench(Project project) {
+    _activity = WorkbenchActivity.explorer;
+    _explorerPage = ExplorerPage.projects;
+    _workbenchProject = project;
+    _sidebarVisible = true;
+    notifyListeners();
+  }
+
+  /// Binds the shell's single retained-editor file opener.
+  void bindProjectFileOpener(Object owner, ValueChanged<String> opener) {
+    _projectFileOpenerOwner = owner;
+    _projectFileOpener = opener;
+  }
+
+  void unbindProjectFileOpener(Object owner) {
+    if (!identical(owner, _projectFileOpenerOwner)) return;
+    _projectFileOpenerOwner = null;
+    _projectFileOpener = null;
+  }
+
+  /// Opens [path] in the shell's single retained editor instance.
+  void openProjectFile(String path) => _projectFileOpener?.call(path);
+
   // The retained project panel owns the existing dialog/clone lifetimes.
   // Binding callbacks during its build does not notify or rebuild editors.
   void bindProjectActions(
@@ -123,6 +155,7 @@ class LargeScreenController extends ChangeNotifier {
   void showProjects() {
     _activity = WorkbenchActivity.explorer;
     _explorerPage = ExplorerPage.projects;
+    _workbenchProject = null;
     _sidebarVisible = true;
     notifyListeners();
   }
@@ -199,6 +232,9 @@ class LargeScreenController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     if (_projectActionsOwner case final owner?) unbindProjectActions(owner);
+    if (_projectFileOpenerOwner case final owner?) {
+      unbindProjectFileOpener(owner);
+    }
     _files.clear();
     super.dispose();
   }
