@@ -109,10 +109,13 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      // Status dots pulse continuously, so settle with bounded frames.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
       expect(find.text('Fix the build'), findsOneWidget);
       expect(find.text('Deploy preview'), findsOneWidget);
-      expect(find.text('Old chat'), findsNothing);
+      // Finished/idle sessions remain listed (not counted as active).
+      expect(find.text('Old chat'), findsOneWidget);
       _assertNoGradient(tester, SideStack.stackKey);
       expect(tester.takeException(), isNull);
       await _capture(tester, 'side-stack-${configuration.theme}-$stem.png');
