@@ -804,8 +804,11 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
                       ),
               ),
             // 1100–1280 或右栏收起时：桌面版由顶部标题栏按钮呼出浮层面板，不压住
-            // 主区「说件事」按钮；平板无自绘标题栏，沿用内置右上角按钮。
-            if (sideStackOverlay && !_isDesktopFormFactor)
+            // 主区「说件事」按钮；平板无自绘标题栏，沿用内置右上角按钮（编辑器
+            // 展开时让位，避免遮挡编辑器右上角「更多」菜单）。
+            if (sideStackOverlay &&
+                !_isDesktopFormFactor &&
+                !widget.editors.isVisible)
               Positioned.fill(
                 key: const ValueKey('workbench-side-stack-overlay'),
                 child: SideStackOverlay(

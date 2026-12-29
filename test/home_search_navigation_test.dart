@@ -721,8 +721,9 @@ Future<RetainedEditorController> _mountPhoneShell(
 
 Future<void> _settle(WidgetTester tester) async {
   await tester.pump();
-  await tester.pump(const Duration(milliseconds: 400));
   await tester.pump();
+  await tester.pump(const Duration(milliseconds: 400));
+  await tester.pump(const Duration(milliseconds: 400));
 }
 
 /// Pumps until [complete] holds, driving real file IO inside `runAsync` and

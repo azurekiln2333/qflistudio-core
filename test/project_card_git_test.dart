@@ -312,17 +312,18 @@ Future<void> _drainMetadata(WidgetTester tester) async {
 
 Future<void> _unmount(WidgetTester tester) async {
   await tester.pumpWidget(const SizedBox.shrink());
-  // A late card refresh can still queue a serialized git process during the
-  // drain; dart:io arms a zero-duration timer inside the fake zone at every
-  // spawn, and it only fires on a later fake-clock tick. Alternate real
-  // delays with pumps, then finish on a pump so no spawn timer outlives the
-  // widget tree.
-  for (var attempt = 0; attempt < 10; attempt++) {
+  for (var attempt = 0; attempt < 15; attempt++) {
     await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 30)),
+      () => Future<void>.delayed(const Duration(milliseconds: 40)),
     );
     await tester.pump();
   }
-  await tester.pump(const Duration(seconds: 5));
+  // CliGitBackend._waitForExit arms a 2-minute timeout timer in the fake zone
+  // when LocalCopyInspector inspects a .git folder; advance past it and drain
+  // cancellation so no pending timer outlives teardown.
+  await tester.pump(const Duration(minutes: 3));
+  await tester.runAsync(
+    () => Future<void>.delayed(const Duration(milliseconds: 50)),
+  );
   await tester.pump();
 }

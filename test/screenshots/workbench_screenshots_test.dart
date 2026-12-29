@@ -508,23 +508,20 @@ Future<void> _configuration(
     expect(find.byKey(const ValueKey('settings-ui-zoom')), findsOneWidget);
     await _capture(tester, '$stem-settings.png');
 
-    // 回到项目首页再点同一行：保留的编辑器会话被 resume，还是同一个
-    // EditorPage。侧栏是常驻的，没有 sidebarVisible 开关。
+    // 从设置切回项目工作区：保留的编辑器会话直接恢复，还是同一个
+    // EditorPage。若当前中心宽 <1100 仍停在 Agent 面板，切回代码视图。
     await _tap(
       tester,
       find.byKey(WorkbenchSidebar.itemKey(WorkbenchActivity.explorer)),
     );
+    await _settle(tester);
+    if (find.byType(CodeEditor).evaluate().isEmpty) {
+      await _tap(tester, find.byKey(const ValueKey('editor-agent-toggle')));
+    }
     await _wait(
       tester,
       () =>
           layout.activity == WorkbenchActivity.explorer &&
-          projectRow.evaluate().length == 1,
-      '$stem back to project home',
-    );
-    await _tap(tester, projectRow);
-    await _wait(
-      tester,
-      () =>
           _editor(tester).current?.name == 'main.dart' &&
           find.byType(CodeEditor).evaluate().length == 1,
       '$stem restored source editor',
