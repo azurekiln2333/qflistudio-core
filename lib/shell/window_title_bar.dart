@@ -280,7 +280,13 @@ class _DragArea extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
-      onPanStart: (_) => windowManager.startDragging(),
+      // startDragging 进入 Windows 模态移动循环后不再归还输入。只认主键：
+      // 右键/中键划过标题栏不该把窗口扔进拖动而吃掉之后的点击。
+      onPanStart: (details) {
+        final buttons = details.buttons ?? kPrimaryButton;
+        if (buttons & kPrimaryButton == 0) return;
+        windowManager.startDragging();
+      },
       onDoubleTap: () async {
         final maximized = await windowManager.isMaximized();
         if (maximized) {
@@ -353,8 +359,14 @@ class _MaximizeButtonSlot extends StatelessWidget {
 
   final QfliTokens tokens;
 
+  /// 上一次上报的命中矩形。没变化就不再发通道消息：每次重建后重复上报
+  /// 会让 runner 在 WM_NCHITTEST 热点期反复处理同一块区域。
+  static Rect? _lastReported;
+
   void _reportRect(BuildContext context, Rect rect) {
     if (!Platform.isWindows) return;
+    if (_lastReported == rect) return;
+    _lastReported = rect;
     final size = MediaQuery.sizeOf(context);
     // 相对窗口右上角的偏移：right 是按钮左边缘到窗口右边缘的距离。
     final right = size.width - rect.left;

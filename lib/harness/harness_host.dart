@@ -251,6 +251,16 @@ abstract class HarnessHost {
   Future<void> dispose();
 }
 
+/// Optional capability: a host whose session-list subscription can be gated.
+///
+/// 订阅会话列表的代价不小：本机会起日志轮询定时器，Herdr 与已绑定电脑各起
+/// 一个后台循环。把订阅整个退掉会让共享 hub 的其他界面（右栏「在跑/在哪跑」
+/// 卡片）空掉，所以只做「显示时才要」的聚合面板（首页/工作台 Agents 页）
+/// 用这个开关在不退订阅的前提下停轮询，隐藏时停、回前台再开。
+abstract class HarnessSessionSubscriptionHost {
+  void setSessionsEnabled(bool enabled);
+}
+
 /// The operating system of the device a host runs on.
 ///
 /// `unknown` means the host could not tell. The details view prints
