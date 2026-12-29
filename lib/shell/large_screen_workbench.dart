@@ -239,6 +239,12 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
         hint: 'Ctrl O',
         onRun: _layout.openFolder,
       ),
+      CommandBarAction(
+        id: 'scan-projects',
+        icon: Icons.manage_search_outlined,
+        label: l.isEnglish ? 'Scan projects' : '扫描项目',
+        onRun: _layout.scanProjects,
+      ),
       if (!offline)
         CommandBarAction(
           id: 'clone',

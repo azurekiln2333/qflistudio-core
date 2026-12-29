@@ -42,6 +42,7 @@ class DesktopHomeView extends StatelessWidget {
     required this.onSay,
     required this.onCreateProject,
     required this.onOpenFolder,
+    this.onScanProjects,
     required this.onCloneRepository,
     required this.onCreateWorkspace,
     required this.onOpenSession,
@@ -78,6 +79,7 @@ class DesktopHomeView extends StatelessWidget {
   final VoidCallback onSay;
   final VoidCallback onCreateProject;
   final VoidCallback onOpenFolder;
+  final VoidCallback? onScanProjects;
   final VoidCallback? onCloneRepository;
 
   /// 「工作区」态标题行的新建工作区入口。
@@ -237,6 +239,16 @@ class DesktopHomeView extends StatelessWidget {
                 onPressed: onOpenFolder,
                 child: const Text('打开文件夹'),
               ),
+              if (onScanProjects != null)
+                MenuItemButton(
+                  key: const ValueKey('desktop-home-scan-projects'),
+                  leadingIcon: const Icon(
+                    Icons.manage_search_outlined,
+                    size: 18,
+                  ),
+                  onPressed: onScanProjects,
+                  child: const Text('扫描项目'),
+                ),
               if (onCloneRepository != null)
                 MenuItemButton(
                   leadingIcon: const Icon(

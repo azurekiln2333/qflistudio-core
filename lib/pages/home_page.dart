@@ -64,6 +64,7 @@ import '../widgets/project_detail_sheet.dart';
 import '../widgets/project_dialogs.dart';
 import '../widgets/project_list_view.dart';
 import '../widgets/retained_page.dart';
+import '../widgets/scan_projects_dialog.dart';
 import 'profile_page.dart';
 import '../services/local_audit_service.dart';
 import '../editor/open_performance.dart';
@@ -1216,6 +1217,7 @@ class _HomeTabState extends State<HomeTab>
       this,
       create: () => unawaited(_createFromCurrentScope(context)),
       openFolder: () => unawaited(_addExistingProject()),
+      scanProjects: () => unawaited(_scanProjects()),
       clone: () => unawaited(_cloneRepository()),
       openRecent: (project) => unawaited(_openProject(context, project)),
     );
@@ -1306,6 +1308,7 @@ class _HomeTabState extends State<HomeTab>
               onCreateProject: () =>
                   unawaited(_createFromCurrentScope(context)),
               onOpenFolder: () => unawaited(_addExistingProject()),
+              onScanProjects: () => unawaited(_scanProjects()),
               onCloneRepository: StudioProfile.current?.offlineOnly == true
                   ? null
                   : () => unawaited(_cloneRepository()),
@@ -1957,6 +1960,8 @@ class _HomeTabState extends State<HomeTab>
         switch (value) {
           case 'add_existing':
             unawaited(_addExistingProject());
+          case 'scan_projects':
+            unawaited(_scanProjects());
           case 'remove_missing':
             _removeMissingProjects(context);
           case 'import_project':
@@ -2020,7 +2025,7 @@ class _HomeTabState extends State<HomeTab>
               ],
             ),
           ),
-        if (AppPaths.isDesktop)
+        if (AppPaths.isDesktop) ...[
           PopupMenuItem(
             value: 'add_existing',
             child: Row(
@@ -2033,6 +2038,19 @@ class _HomeTabState extends State<HomeTab>
               ],
             ),
           ),
+          PopupMenuItem(
+            value: 'scan_projects',
+            child: Row(
+              children: [
+                const Icon(Icons.manage_search_outlined, size: 20),
+                const SizedBox(width: 12),
+                Flexible(
+                  child: Text(l10n.isEnglish ? 'Scan projects' : '扫描项目'),
+                ),
+              ],
+            ),
+          ),
+        ],
         PopupMenuItem(
           value: 'remove_missing',
           child: Row(
@@ -3118,6 +3136,20 @@ class _HomeTabState extends State<HomeTab>
     if (project != null && mounted && widget.embedded) {
       await _openProject(context, project);
     }
+  }
+
+  Future<void> _scanProjects() async {
+    final imported = await showScanProjectsDialog(context, widget.store);
+    if (!mounted || imported <= 0) return;
+    setState(() {
+      _languageFilter = '';
+      _query = '';
+      _searchController.clear();
+      _searchOpen = false;
+      _desktopProjectsMode = true;
+    });
+    if (_inWorkspace) _selectSegment(_HomeSegment.projects);
+    _showArchiveMessage('已导入 $imported 个项目');
   }
 
   void _openGitHubProfile() {
