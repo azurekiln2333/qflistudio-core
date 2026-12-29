@@ -29,10 +29,15 @@ import 'package:qfli_studio_core/services/studio_profile.dart';
 import 'package:qfli_studio_core/services/task_activity_service.dart';
 import 'package:qfli_studio_core/session/agent_session.dart';
 import 'package:qfli_studio_core/shell/agent_runtime_factory.dart';
+import 'package:qfli_studio_core/shell/command_field.dart';
+import 'package:qfli_studio_core/shell/desktop_home_view.dart';
+import 'package:qfli_studio_core/shell/desktop_project_table.dart';
 import 'package:qfli_studio_core/shell/large_screen_controller.dart';
 import 'package:qfli_studio_core/shell/large_screen_workbench.dart';
+import 'package:qfli_studio_core/shell/side_stack.dart';
 import 'package:qfli_studio_core/shell/workbench_agent_pane.dart';
 import 'package:qfli_studio_core/shell/workbench_chrome.dart';
+import 'package:qfli_studio_core/shell/workbench_sidebar.dart';
 import 'package:qfli_studio_core/store/auth_store.dart';
 import 'package:qfli_studio_core/store/project_store.dart';
 import 'package:qfli_studio_core/store/settings_store.dart';
@@ -157,17 +162,23 @@ Future<void> _tierConfiguration(
       tier.factor == AppFormFactor.desktop,
     );
     final width = tier.size.width;
-    final rail = find.byType(WorkbenchActivityRail);
-    expect(rail, findsOneWidget);
-    final railWidth = tester.getSize(rail).width;
-
-    // Assert rail width matches the expected tier before capturing.
+    // 正式桌面壳的左栏是 WorkbenchSidebar（不再是 WorkbenchActivityRail）。
+    // 抽屉档（<720）侧栏收在 Drawer 里，skipOffstage 默认下找不到。
+    final sidebar = find.byType(WorkbenchSidebar);
     if (width < 720) {
-      expect(railWidth, 0, reason: '$stem rail should be hidden (drawer mode)');
-    } else if (width < 1100) {
-      expect(railWidth, 64, reason: '$stem rail should be collapsed');
+      expect(
+        sidebar,
+        findsNothing,
+        reason: '$stem sidebar should live in the drawer',
+      );
     } else {
-      expect(railWidth, 208, reason: '$stem rail should be expanded');
+      expect(sidebar, findsOneWidget);
+      final railWidth = tester.getSize(sidebar).width;
+      if (width < 1100) {
+        expect(railWidth, 64, reason: '$stem rail should be collapsed');
+      } else {
+        expect(railWidth, 208, reason: '$stem rail should be expanded');
+      }
     }
     await _capture(
       tester,
@@ -178,72 +189,63 @@ Future<void> _tierConfiguration(
           : '208'}.png',
     );
 
-    // SideStack assertions and captures. The collapsed toggle is driven
-    // through its action rather than a pixel tap: in the 1100–1280 tier the
-    // rail + sidebar + 292 right stack can span the whole window width, and a
-    // hit-test tap at the toggle's centre misses the window. `ensureVisible`
-    // scrolls it into the window and `warnIfMissed: false` keeps the tap from
-    // failing the scene when it still cannot be hit; the assertion after it
-    // pins the expanded panel itself.
-    final sideStack = find.byKey(const ValueKey('side-stack'));
-    final sideStackToggle = find.byKey(const ValueKey('side-stack-toggle'));
-    if (width < 1100) {
-      expect(sideStack, findsNothing, reason: '$stem no SideStack below 1100');
+    // SideStack assertions and captures. 正式壳的右栏入口：1280+ 常驻
+    // SideStack；<1280 桌面版在标题栏给 SideStackOverlay.buttonKey 的浮层
+    // 按钮。浮层按钮的点击走 ensureVisible + warnIfMissed:false：1100–1280
+    // 段 rail + sidebar + 292 右栏可能占满窗口，像素级 tap 可能落空；后面
+    // 的断言会钉住展开后的面板本身。
+    final sideStack = find.byKey(SideStack.stackKey);
+    final overlayButton = find.byKey(SideStackOverlay.buttonKey);
+    if (width < 1280) {
+      expect(sideStack, findsNothing, reason: '$stem no resident SideStack');
       expect(
-        sideStackToggle,
-        findsNothing,
-        reason: '$stem no SideStack toggle below 1100',
-      );
-      await _capture(tester, '$stem-sidestack-absent.png');
-    } else if (width < 1280) {
-      // 1100-1280: SideStack is collapsed by default, tap toggle to expand.
-      expect(
-        sideStack,
-        findsNothing,
-        reason: '$stem SideStack should be hidden by default',
-      );
-      expect(
-        sideStackToggle,
+        overlayButton,
         findsOneWidget,
-        reason: '$stem SideStack toggle should be visible',
+        reason: '$stem side stack overlay button should be visible',
       );
-      await _capture(tester, '$stem-sidestack-collapsed.png');
-      await tester.ensureVisible(sideStackToggle);
-      await tester.tap(sideStackToggle, warnIfMissed: false);
-      await _settle(tester);
-      expect(
-        sideStack,
-        findsOneWidget,
-        reason: '$stem SideStack should be expanded',
-      );
-      expect(tester.getSize(sideStack).width, 292);
-      await _capture(tester, '$stem-sidestack-expanded.png');
-      // Restore for next scene.
-      await tester.ensureVisible(find.byIcon(Icons.chevron_right));
-      await tester.tap(find.byIcon(Icons.chevron_right), warnIfMissed: false);
-      await _settle(tester);
-      expect(
-        sideStack,
-        findsNothing,
-        reason: '$stem SideStack should be hidden after collapse',
-      );
+      if (width < 1100) {
+        await _capture(tester, '$stem-sidestack-absent.png');
+      } else {
+        // 1100-1280: SideStack is collapsed by default, tap toggle to expand.
+        await _capture(tester, '$stem-sidestack-collapsed.png');
+        await tester.ensureVisible(overlayButton);
+        await tester.tap(overlayButton, warnIfMissed: false);
+        await _settle(tester);
+        expect(
+          sideStack,
+          findsOneWidget,
+          reason: '$stem SideStack overlay should be expanded',
+        );
+        expect(tester.getSize(sideStack).width, SideStack.width);
+        await _capture(tester, '$stem-sidestack-expanded.png');
+        // Restore for next scene.
+        await tester.ensureVisible(find.byIcon(Icons.chevron_right));
+        await tester.tap(find.byIcon(Icons.chevron_right), warnIfMissed: false);
+        await _settle(tester);
+        expect(
+          sideStack,
+          findsNothing,
+          reason: '$stem SideStack overlay should be hidden after collapse',
+        );
+      }
     } else {
-      // >=1280: SideStack is always visible, no toggle.
+      // >=1280: SideStack is always visible, no overlay button.
       expect(
         sideStack,
         findsOneWidget,
         reason: '$stem SideStack should be visible',
       );
-      expect(tester.getSize(sideStack).width, 292);
+      expect(tester.getSize(sideStack).width, SideStack.width);
       expect(
-        sideStackToggle,
+        overlayButton,
         findsNothing,
-        reason: '$stem no SideStack toggle at 1280+',
+        reason: '$stem no SideStack overlay button at 1280+',
       );
       await _capture(tester, '$stem-sidestack-expanded.png');
     }
 
-    // CommandBar: open via Ctrl+K (or ⌘K on macOS), capture empty and query.
+    // Command field: Ctrl+K focuses the always-on title-bar field (正式壳
+    // 不再弹出独立 CommandBar)，空查询列出全部动作，输入后按名字过滤。
     final modifier = Platform.isMacOS
         ? LogicalKeyboardKey.metaLeft
         : LogicalKeyboardKey.controlLeft;
@@ -251,18 +253,26 @@ Future<void> _tierConfiguration(
     await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
     await tester.sendKeyUpEvent(modifier);
     await _settle(tester);
-    final commandBar = find.byKey(const ValueKey('command-bar'));
-    final commandBarField = find.byKey(const ValueKey('command-bar-field'));
-    expect(commandBar, findsOneWidget, reason: '$stem CommandBar should open');
-    expect(commandBarField, findsOneWidget);
+    final commandField = find.byKey(CommandField.fieldKey);
+    final commandOverlay = find.byKey(CommandField.overlayKey);
+    expect(commandField, findsOneWidget, reason: '$stem command field');
+    expect(
+      commandOverlay,
+      findsOneWidget,
+      reason: '$stem command overlay should open on focus',
+    );
     await _capture(tester, '$stem-commandbar-open.png');
-    await tester.enterText(commandBarField, 'example');
+    await tester.enterText(commandField, '项目');
     await _settle(tester);
     await _capture(tester, '$stem-commandbar-query.png');
-    // Close CommandBar before moving on.
-    await tester.tap(find.byIcon(Icons.close));
+    // Escape clears the field and closes the overlay before moving on.
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await _settle(tester);
-    expect(commandBar, findsNothing, reason: '$stem CommandBar should close');
+    expect(
+      commandOverlay,
+      findsNothing,
+      reason: '$stem command overlay should close',
+    );
 
     expect(tester.takeException(), isNull);
   } finally {
@@ -326,26 +336,12 @@ Future<void> _configuration(
       LargeScreenScope.isDesktop(context),
       configuration.factor == AppFormFactor.desktop,
     );
-    final explorer = find.byKey(
-      WorkbenchActivityRail.activityKey(WorkbenchActivity.explorer),
-    );
-    expect(find.text('资源管理器'), findsOneWidget);
-
-    // R5/V9: Start/Recent is visible only while the Explorer panel is hidden.
-    await _tap(tester, explorer);
-    await _wait(
-      tester,
-      () =>
-          !layout.sidebarVisible &&
-          find.byType(WorkbenchWelcome).evaluate().length == 1,
-      '$stem welcome',
-    );
-    expect(layout.sidebarVisible, isFalse);
-    expect(find.byType(WorkbenchWelcome), findsOneWidget);
+    // 正式桌面壳的首页就是 explorer 表面：DesktopHomeView + 项目表，
+    // 不再有 WorkbenchWelcome / 可收起的资源管理器侧栏。
+    expect(find.byType(DesktopHomeView), findsOneWidget);
+    expect(find.byType(DesktopProjectTable), findsOneWidget);
     await _capture(tester, '$stem-welcome.png');
-    await _tap(tester, explorer);
-    expect(layout.explorerPage, ExplorerPage.projects);
-    expect(layout.sidebarVisible, isTrue);
+
     final added = await tester.runAsync(
       () => fixture.store.addExisting(fixture.sample.path),
     );
@@ -353,25 +349,18 @@ Future<void> _configuration(
     if (project == null) {
       throw StateError(added?.error ?? 'Sample registration failed');
     }
+    final projectRow = find.byKey(
+      ValueKey('desktop-project-row-${project.id}'),
+    );
     await _wait(
       tester,
-      () =>
-          layout.explorerPage == ExplorerPage.projects &&
-          layout.sidebarVisible &&
-          find
-                  .byKey(ValueKey('workbench-project-${project.id}'))
-                  .evaluate()
-                  .length ==
-              1,
+      () => projectRow.evaluate().length == 1,
       '$stem project registration',
     );
-    expect(
-      find.byKey(ValueKey('workbench-project-${project.id}')),
-      findsOneWidget,
-    );
+    expect(projectRow, findsOneWidget);
     await _capture(tester, '$stem-explorer-projects.png');
 
-    await _tap(tester, find.byKey(ValueKey('workbench-project-${project.id}')));
+    await _tap(tester, projectRow);
     final sourceFile = find.descendant(
       of: find.byType(FileExplorer),
       matching: find.text('main.dart'),
@@ -384,7 +373,6 @@ Future<void> _configuration(
           sourceFile.evaluate().length == 1,
       '$stem file tree',
     );
-    expect(layout.explorerPage, ExplorerPage.files);
     await _tap(tester, sourceFile);
     await _wait(
       tester,
@@ -403,7 +391,6 @@ Future<void> _configuration(
     // and the entry reflects it. The dock / pane split is layout-dependent
     // (1440 keeps the editor's AgentDock, narrower tiers show the shared
     // WorkbenchAgentPane), so the wait pins activation, not one surface.
-    layout.toggleSidebar();
     final agentHost = tester
         .widget<AgentEntryButton>(find.byType(AgentEntryButton))
         .host;
@@ -487,7 +474,7 @@ Future<void> _configuration(
 
     await _tap(
       tester,
-      find.byKey(WorkbenchActivityRail.activityKey(WorkbenchActivity.settings)),
+      find.byKey(WorkbenchSidebar.itemKey(WorkbenchActivity.settings)),
     );
     await _wait(
       tester,
@@ -505,16 +492,23 @@ Future<void> _configuration(
     expect(find.byKey(const ValueKey('settings-ui-zoom')), findsOneWidget);
     await _capture(tester, '$stem-settings.png');
 
-    await _tap(tester, explorer);
-    if (layout.sidebarVisible) layout.toggleSidebar();
-    await _settle(tester);
-    if (find.byType(CodeEditor).evaluate().isEmpty) {
-      await _tap(tester, find.byKey(const ValueKey('editor-agent-toggle')));
-    }
+    // 回到项目首页再点同一行：保留的编辑器会话被 resume，还是同一个
+    // EditorPage。侧栏是常驻的，没有 sidebarVisible 开关。
+    await _tap(
+      tester,
+      find.byKey(WorkbenchSidebar.itemKey(WorkbenchActivity.explorer)),
+    );
     await _wait(
       tester,
       () =>
           layout.activity == WorkbenchActivity.explorer &&
+          projectRow.evaluate().length == 1,
+      '$stem back to project home',
+    );
+    await _tap(tester, projectRow);
+    await _wait(
+      tester,
+      () =>
           _editor(tester).current?.name == 'main.dart' &&
           find.byType(CodeEditor).evaluate().length == 1,
       '$stem restored source editor',
