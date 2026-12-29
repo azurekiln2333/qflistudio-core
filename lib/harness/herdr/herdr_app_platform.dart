@@ -178,6 +178,7 @@ class HerdrAppCliRunner {
       throw const HerdrException(
         HerdrFailure.unavailable,
         '没有找到 Herdr App（herdr-core）。安装后刷新即可管理 Herdr App 终端。',
+        herdrCode: 'ENOENT',
       );
     }
     // Prompt text must never pass through a shell.
