@@ -25,6 +25,7 @@ import 'package:qfli_studio_core/shell/desktop_home_view.dart';
 import 'package:qfli_studio_core/shell/desktop_pane_layout.dart';
 import 'package:qfli_studio_core/shell/desktop_project_table.dart';
 import 'package:qfli_studio_core/shell/large_screen_workbench.dart';
+import 'package:qfli_studio_core/shell/workbench_sidebar.dart';
 import 'package:qfli_studio_core/store/auth_store.dart';
 import 'package:qfli_studio_core/store/project_store.dart';
 import 'package:qfli_studio_core/store/settings_store.dart';
@@ -315,20 +316,11 @@ void main() {
       matching: find.byKey(PaneDivider.hitKey),
     );
 
-    /// 左栏当前显示宽度：侧栏 SizedBox 的宽度。
-    double leftRailWidth(WidgetTester tester) {
-      // 顶层 Row 的第一个孩子是侧栏 SizedBox。
-      final row = tester.widget<Row>(
-        find
-            .descendant(
-              of: find.byType(LargeScreenWorkbench),
-              matching: find.byType(Row),
-            )
-            .first,
-      );
-      final box = row.children.first as SizedBox;
-      return box.width!;
-    }
+    /// 左栏当前显示宽度：WorkbenchSidebar 组件拿到的 width。
+    double leftRailWidth(WidgetTester tester) =>
+        tester.widget<WorkbenchSidebar>(
+          find.byKey(WorkbenchSidebar.sidebarKey),
+        ).width;
 
     /// 右栏当前显示宽度：右栏槽位 Positioned 的宽度。
     double rightPaneWidth(WidgetTester tester) {
