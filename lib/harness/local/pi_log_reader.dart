@@ -52,7 +52,7 @@ class PiLogReader extends TranscriptLogReader {
         'An exact transcript reader cannot discover sessions.',
       );
     }
-    final files = recentJsonlFiles(
+    final files = await recentJsonlFilesAsync(
       Directory(rootPath),
       maxSessions: maxSessions,
       maxDepth: 2,

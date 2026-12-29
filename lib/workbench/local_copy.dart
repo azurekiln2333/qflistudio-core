@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
 
 import '../git/git_backend.dart';
 import '../host/remote_identity.dart';
@@ -70,9 +71,9 @@ class LocalCopyStatus {
 /// Reads the state of project folders. It never contacts a network.
 class LocalCopyInspector {
   const LocalCopyInspector({GitBackend Function(String root)? openGit})
-    : _openGit = openGit ?? GitBackendFactory.open;
+    : _openGit = openGit;
 
-  final GitBackend Function(String root) _openGit;
+  final GitBackend Function(String root)? _openGit;
 
   Future<LocalCopyStatus> inspect(Project project) async {
     if (project.isCloud) {
@@ -85,9 +86,19 @@ class LocalCopyInspector {
         project.placeholder || (project.isDevice && !project.filesPulled)
         ? LocalCopyPhase.partial
         : LocalCopyPhase.complete;
+    final openGit = _openGit;
+    // Skip spawning a Git child for a folder without a `.git` entry so plain
+    // directories do not fork `git rev-parse` or leave fake-async timeout
+    // timers pending in widget tests.
+    if (openGit == null) {
+      final gitMarker = p.join(project.path, '.git');
+      final isGitCheckout =
+          await Directory(gitMarker).exists() || await File(gitMarker).exists();
+      if (!isGitCheckout) return LocalCopyStatus(phase: files);
+    }
     GitBackend? git;
     try {
-      git = _openGit(project.path);
+      git = (openGit ?? GitBackendFactory.open)(project.path);
       final snapshot = await git.snapshot();
       if (!snapshot.isRepository) return LocalCopyStatus(phase: files);
       final tracking = git is GitTrackingReader
@@ -208,6 +219,7 @@ class LocalCopyResolver extends ChangeNotifier {
 
   Map<String, LocalCopyStatus> _statuses = const {};
   int _inspectedRevision = -1;
+  bool _disposed = false;
 
   /// The resolved statuses keyed by project id. Missing ids are unknown, not
   /// failures: the inspector reports asynchronously and a retry only happens
@@ -215,6 +227,7 @@ class LocalCopyResolver extends ChangeNotifier {
   Map<String, LocalCopyStatus> get statuses => _statuses;
 
   void _onCloudChanged() {
+    if (_disposed) return;
     _rebuildCloudStatuses();
   }
 
@@ -229,7 +242,7 @@ class LocalCopyResolver extends ChangeNotifier {
     _inspector
         .inspectAll(locals)
         .then((result) {
-          if (_inspectedRevision != captured) return;
+          if (_disposed || _inspectedRevision == captured) return;
           _inspectedRevision = captured;
           final next = Map<String, LocalCopyStatus>.of(_statuses)
             ..addAll(result);
@@ -262,6 +275,7 @@ class LocalCopyResolver extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     cloudActions?.removeListener(_onCloudChanged);
     _inspectedRevision = revision;
     super.dispose();

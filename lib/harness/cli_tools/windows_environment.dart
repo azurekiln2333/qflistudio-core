@@ -485,15 +485,51 @@ class ProcessCliEnvironmentSource implements CliEnvironmentSource {
   /// 目标平台。
   final bool isWindows;
 
+  CliRuntimeEnvironment? _cached;
+  DateTime? _cachedAt;
+  Future<CliRuntimeEnvironment>? _inFlight;
+  static const Duration _cacheTtl = Duration(seconds: 30);
+
   @override
   Future<CliRuntimeEnvironment> read() async {
     if (!isWindows) {
       return CliRuntimeEnvironment.inherited(_inherited, isWindows: false);
     }
+    if (_registry == null) {
+      final cached = _cached;
+      final cachedAt = _cachedAt;
+      if (cached != null &&
+          cachedAt != null &&
+          DateTime.now().difference(cachedAt) < _cacheTtl) {
+        return cached;
+      }
+      final pending = _inFlight;
+      if (pending != null) return pending;
+      final future = _readRegistry().then((env) {
+        _cached = env;
+        _cachedAt = DateTime.now();
+        return env;
+      });
+      _inFlight = future.whenComplete(() {
+        if (identical(_inFlight, future)) _inFlight = null;
+      });
+      return _inFlight!;
+    }
+    return _readRegistry();
+  }
+
+  Future<CliRuntimeEnvironment> _readRegistry() async {
     final registry = _registry ?? RegQueryWindowsRegistryReader();
-    final machine = await _readValues(registry, kMachineEnvironmentKey);
-    final user = await _readValues(registry, kUserEnvironmentKey);
-    final volatileValues = await _readValues(registry, kVolatileEnvironmentKey);
+    final results = await Future.wait<Map<String, String>?>(<
+      Future<Map<String, String>?>
+    >[
+      _readValues(registry, kMachineEnvironmentKey),
+      _readValues(registry, kUserEnvironmentKey),
+      _readValues(registry, kVolatileEnvironmentKey),
+    ]);
+    final machine = results[0];
+    final user = results[1];
+    final volatileValues = results[2];
     final diagnostics = <String>[
       if (machine == null) 'machine_environment_unreadable',
       if (user == null) 'user_environment_unreadable',

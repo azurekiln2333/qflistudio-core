@@ -208,7 +208,40 @@ List<File> recentJsonlFiles(
   int maxSessions = 40,
   int maxDepth = 3,
 }) {
-  if (!root.existsSync()) return const <File>[];
+  return <File>[
+    for (final path in _recentJsonlPaths(
+      root.path,
+      maxSessions: maxSessions,
+      maxDepth: maxDepth,
+    ))
+      File(path),
+  ];
+}
+
+/// 在后台 isolate 扫描 [root] 下的 jsonl 文件，避免大目录同步 stat 阻塞界面线程。
+Future<List<File>> recentJsonlFilesAsync(
+  Directory root, {
+  int maxSessions = 40,
+  int maxDepth = 3,
+}) async {
+  final rootPath = root.path;
+  final paths = await Isolate.run<List<String>>(
+    () => _recentJsonlPaths(
+      rootPath,
+      maxSessions: maxSessions,
+      maxDepth: maxDepth,
+    ),
+  );
+  return <File>[for (final path in paths) File(path)];
+}
+
+List<String> _recentJsonlPaths(
+  String rootPath, {
+  int maxSessions = 40,
+  int maxDepth = 3,
+}) {
+  final root = Directory(rootPath);
+  if (!root.existsSync()) return const <String>[];
   final files = <File>[];
   final modified = <String, DateTime>{};
   void walk(Directory directory, int depth) {
@@ -233,7 +266,10 @@ List<File> recentJsonlFiles(
   files.sort(
     (File a, File b) => modified[b.path]!.compareTo(modified[a.path]!),
   );
-  return files.length > maxSessions ? files.sublist(0, maxSessions) : files;
+  final limited = files.length > maxSessions
+      ? files.sublist(0, maxSessions)
+      : files;
+  return <String>[for (final file in limited) file.path];
 }
 
 DateTime _modified(File file) {

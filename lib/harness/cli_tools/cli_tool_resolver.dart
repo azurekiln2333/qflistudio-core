@@ -356,8 +356,10 @@ class LocalCliToolResolver implements CliToolResolver {
   }) : _environmentSource = environmentSource ?? ProcessCliEnvironmentSource(),
        _versionProbe =
            versionProbe ?? SupervisedCliVersionProbe(timeout: probeTimeout),
+       _ownsVersionProbe = versionProbe == null,
        _legacyProviders = legacyProviders,
        _fileSystem = fileSystem ?? CliFileSystem(),
+       _defaultFileSystem = fileSystem == null,
        isWindows = isWindows ?? Platform.isWindows,
        isDesktop =
            isDesktop ??
@@ -371,8 +373,13 @@ class LocalCliToolResolver implements CliToolResolver {
 
   final CliEnvironmentSource _environmentSource;
   final CliVersionProbe _versionProbe;
+  final bool _ownsVersionProbe;
   final CliLegacyProviderSource? _legacyProviders;
   final CliFileSystem _fileSystem;
+  final bool _defaultFileSystem;
+  final Map<String, ({DateTime at, CliToolResult result})> _probeCache =
+      <String, ({DateTime at, CliToolResult result})>{};
+  static const Duration _probeCacheTtl = Duration(minutes: 5);
 
   /// 目标平台是否 Windows。
   final bool isWindows;
@@ -629,6 +636,13 @@ class LocalCliToolResolver implements CliToolResolver {
     CliRuntimeEnvironment environment,
     DateTime checkedAt,
   ) async {
+    final cacheKey = '${tool.id.id}\n${isWindows ? path.toLowerCase() : path}';
+    if (_ownsVersionProbe) {
+      final cached = _probeCache[cacheKey];
+      if (cached != null && checkedAt.difference(cached.at) < _probeCacheTtl) {
+        return cached.result;
+      }
+    }
     final workingDirectory = _probeWorkingDirectory(path);
     // 同一个启动决策：`.cmd` 垫片必须走 cmd.exe，否则真实环境里每次
     // 探测都会失败，界面会把已安装的工具报成 probeFailed。
@@ -721,7 +735,7 @@ class LocalCliToolResolver implements CliToolResolver {
         diagnosticCode: 'version_empty',
       );
     }
-    return CliToolResult(
+    final resolved = CliToolResult(
       id: tool.id,
       status: CliDiscoveryStatus.available,
       checkedAt: checkedAt,
@@ -730,6 +744,10 @@ class LocalCliToolResolver implements CliToolResolver {
       pathSource: source,
       diagnosticCode: isWindowsBatchFile(path) ? 'shell_shim' : null,
     );
+    if (_ownsVersionProbe) {
+      _probeCache[cacheKey] = (at: checkedAt, result: resolved);
+    }
+    return resolved;
   }
 
   String _probeWorkingDirectory(String executable) {
@@ -820,7 +838,11 @@ class LocalCliToolResolver implements CliToolResolver {
 
   String? _probeFile(String path) {
     if (_fileSystem.fileExists(path)) return path;
-    if (!isWindows) return null;
+    // On real Windows, FileSystemEntity.typeSync is already case-insensitive;
+    // listing parent directories (such as System32) on every PATH miss blocks
+    // the UI isolate synchronously. Keep directory fallback only for custom
+    // or test CliFileSystem implementations.
+    if (!isWindows || _defaultFileSystem) return null;
     return _caseInsensitiveFile(path);
   }
 
