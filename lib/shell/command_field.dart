@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 
 import '../i18n/studio_localizations.dart';
 import '../models/project.dart';
+import '../theme/qfli_glass.dart';
+import '../theme/qfli_motion.dart';
 import '../theme/qfli_tokens.dart';
 import 'command_bar.dart';
 
@@ -13,7 +15,7 @@ import 'command_bar.dart';
 /// 或路径），再匹配 [actions]（空查询时全列）。上下键在合并列表里移动，
 /// 回车执行高亮项（没有高亮项就当说件事提交），Esc 清空并失焦。
 ///
-/// 430 宽、34 高，用纯色，不叠玻璃。圆角是全局唯一的 [QfliTokens.radius]。
+/// 430 宽、34 高，输入框纯色，结果浮层按 design.md 使用磨砂玻璃叠加淡入。
 class CommandField extends StatefulWidget {
   const CommandField({
     super.key,
@@ -221,118 +223,141 @@ class _CommandFieldState extends State<CommandField> {
     if (_highlighted >= entries.length) {
       _highlighted = entries.length - 1;
     }
+    final list = ListView.builder(
+      shrinkWrap: true,
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      itemCount: entries.length,
+      itemBuilder: (context, index) {
+        final entry = entries[index];
+        final highlighted = index == _highlighted;
+        return InkWell(
+          key: ValueKey('command-field-result-$index'),
+          onTap: () => _runEntry(entry),
+          child: AnimatedContainer(
+            duration: QfliMotion.duration(context, QfliMotion.tap),
+            color: highlighted
+                ? (tokens?.tonal ?? scheme.primary.withValues(alpha: 0.12))
+                : Colors.transparent,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: switch (entry) {
+              _ProjectEntry(:final project) => Row(
+                children: [
+                  Icon(
+                    Icons.folder_outlined,
+                    size: 18,
+                    color: tokens?.mute ?? scheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          project.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(
+                            context,
+                          ).textTheme.bodySmall?.copyWith(color: tokens?.ink),
+                        ),
+                        Text(
+                          project.path,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(
+                                color: tokens?.mute ?? scheme.onSurfaceVariant,
+                              ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              _ActionEntry(:final action) => Row(
+                children: [
+                  Icon(
+                    action.icon,
+                    size: 18,
+                    color: tokens?.mute ?? scheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      action.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(color: tokens?.ink),
+                    ),
+                  ),
+                  if (action.hint case final hint?)
+                    Text(
+                      hint,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: tokens?.mute ?? scheme.onSurfaceVariant,
+                      ),
+                    ),
+                ],
+              ),
+            },
+          ),
+        );
+      },
+    );
     return CompositedTransformFollower(
       link: _layerLink,
       showWhenUnlinked: false,
-      offset: const Offset(0, CommandField.height + 4),
+      offset: const Offset(0, CommandField.height + 6),
       child: Align(
         alignment: Alignment.topLeft,
         child: TapRegion(
           groupId: _tapRegionGroup,
-          child: Material(
-            type: MaterialType.transparency,
-            child: Container(
-              key: CommandField.overlayKey,
-              width: CommandField.width,
-              constraints: const BoxConstraints(maxHeight: 320),
-              decoration: BoxDecoration(
-                color: tokens?.card ?? scheme.surfaceContainerHigh,
-                borderRadius: QfliTokens.radiusAll,
-                border: Border.all(
-                  color: tokens?.line ?? scheme.outlineVariant,
-                ),
+          child: TweenAnimationBuilder<double>(
+            tween: Tween<double>(begin: 0, end: 1),
+            duration: QfliMotion.duration(context, QfliMotion.swap),
+            curve: QfliMotion.curve(context, QfliMotion.enterCurve),
+            builder: (context, value, child) => Opacity(
+              opacity: value,
+              child: Transform.translate(
+                offset: Offset(0, (1 - value) * -4),
+                child: child,
               ),
-              child: ListView.builder(
-                shrinkWrap: true,
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                itemCount: entries.length,
-                itemBuilder: (context, index) {
-                  final entry = entries[index];
-                  final highlighted = index == _highlighted;
-                  return InkWell(
-                    key: ValueKey('command-field-result-$index'),
-                    onTap: () => _runEntry(entry),
-                    child: Container(
-                      color: highlighted
-                          ? (tokens?.tonal ??
-                                scheme.primary.withValues(alpha: 0.12))
-                          : Colors.transparent,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      child: switch (entry) {
-                        _ProjectEntry(:final project) => Row(
-                          children: [
-                            Icon(
-                              Icons.folder_outlined,
-                              size: 18,
-                              color: tokens?.mute ?? scheme.onSurfaceVariant,
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    project.name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(context).textTheme.bodySmall
-                                        ?.copyWith(color: tokens?.ink),
-                                  ),
-                                  Text(
-                                    project.path,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelSmall
-                                        ?.copyWith(
-                                          color:
-                                              tokens?.mute ??
-                                              scheme.onSurfaceVariant,
-                                        ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        _ActionEntry(:final action) => Row(
-                          children: [
-                            Icon(
-                              action.icon,
-                              size: 18,
-                              color: tokens?.mute ?? scheme.onSurfaceVariant,
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                action.label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(color: tokens?.ink),
-                              ),
-                            ),
-                            if (action.hint case final hint?)
-                              Text(
-                                hint,
-                                style: Theme.of(context).textTheme.labelSmall
-                                    ?.copyWith(
-                                      color:
-                                          tokens?.mute ??
-                                          scheme.onSurfaceVariant,
-                                    ),
-                              ),
-                          ],
-                        ),
-                      },
+            ),
+            child: Material(
+              type: MaterialType.transparency,
+              child: Container(
+                key: CommandField.overlayKey,
+                width: CommandField.width,
+                constraints: const BoxConstraints(maxHeight: 320),
+                decoration: BoxDecoration(
+                  color: tokens == null
+                      ? scheme.surfaceContainerHigh
+                      : Colors.transparent,
+                  borderRadius: QfliTokens.radiusAll,
+                  border: Border.all(
+                    color: tokens?.line ?? scheme.outlineVariant,
+                    width: 0.75,
+                  ),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x18000000),
+                      blurRadius: 16,
+                      offset: Offset(0, 6),
                     ),
-                  );
-                },
+                  ],
+                ),
+                child: tokens == null
+                    ? list
+                    : QfliGlass(
+                        role: QfliGlassRole.overlay,
+                        enabled: !MediaQuery.highContrastOf(context),
+                        borderRadius: QfliTokens.radiusAll,
+                        showTopBorder: false,
+                        child: list,
+                      ),
               ),
             ),
           ),
@@ -384,6 +409,13 @@ class _CommandFieldState extends State<CommandField> {
                   border: OutlineInputBorder(
                     borderRadius: QfliTokens.radiusAll,
                     borderSide: BorderSide.none,
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: QfliTokens.radiusAll,
+                    borderSide: BorderSide(
+                      color: tokens?.brand ?? scheme.primary,
+                      width: 1.25,
+                    ),
                   ),
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: 11,

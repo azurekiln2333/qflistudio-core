@@ -30,6 +30,8 @@ import '../services/studio_profile.dart';
 import '../store/auth_store.dart';
 import '../store/project_store.dart';
 import '../store/settings_store.dart';
+import '../theme/qfli_motion.dart';
+import '../theme/qfli_tokens.dart';
 import 'command_bar.dart';
 import 'command_field.dart';
 import 'desktop_pane_layout.dart';
@@ -156,11 +158,27 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
 
   void _select(WorkbenchActivity activity, {bool toggle = true}) {
     final wasWorkspace = _layout.showsWorkspace;
+    final same = _layout.activity == activity;
+    // Switching away from an overlay (e.g. clicking 项目/工具/设置) must clear
+    // the stale overlay instead of leaving it stuck over the newly chosen tab.
+    if (activity != WorkbenchActivity.agents) {
+      _layout.closeCenterOverlay();
+    }
+    // Clicking 项目 again while an editor is open returns cleanly to the
+    // desktop project home table without hiding the sidebar.
+    if (same &&
+        activity == WorkbenchActivity.explorer &&
+        widget.editors.isVisible) {
+      _resumeSession = widget.editors.activeSessionKey;
+      widget.editors.minimize();
+      _layout.showProjects();
+      return;
+    }
     _layout.select(activity, toggle: toggle);
     if (wasWorkspace && !_layout.showsWorkspace) {
       _resumeSession = widget.editors.activeSessionKey;
       widget.editors.minimize();
-    } else if (!wasWorkspace && _layout.showsWorkspace) {
+    } else if (!wasWorkspace && activity == WorkbenchActivity.explorer) {
       final session = _resumeSession;
       if (session != null) {
         widget.editors.resumeSession(session);
@@ -614,10 +632,15 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
             .toList();
         return WorkbenchSidebar(
           selected: _layout.activity,
-          onSelected: _select,
+          onSelected: (activity) {
+            if (compact) _scaffoldKey.currentState?.closeDrawer();
+            _select(activity, toggle: false);
+          },
           favorites: favorites,
-          onOpenFavorite: (project) =>
-              unawaited(_openProjectFromSidebar(project)),
+          onOpenFavorite: (project) {
+            if (compact) _scaffoldKey.currentState?.closeDrawer();
+            unawaited(_openProjectFromSidebar(project));
+          },
           accountLabel: user?.nickname,
           avatarImage: avatar.isEmpty ? null : NetworkImage(avatar),
           projectCount: localProjects.length,
@@ -633,7 +656,11 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
         Positioned.fill(
           key: const ValueKey('workbench-center'),
           right: sideStackVisible ? rightWidth : 0,
-          child: _center(workspace),
+          child: _center(
+            workspace,
+            compact: compact,
+            sideStackVisible: sideStackVisible,
+          ),
         ),
         // 右栏与主区之间的分隔线：向左拖右栏变宽。只在常驻档渲染。
         if (sideStackVisible)
@@ -671,12 +698,16 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
             _isDesktopFormFactor &&
             _sideStackOverlayOpen) ...[
           Positioned.fill(
-            child: GestureDetector(
-              onTap: _closeSideStackOverlay,
-              child: ColoredBox(
-                color: Theme.of(
-                  context,
-                ).colorScheme.scrim.withValues(alpha: 0.12),
+            child: TweenAnimationBuilder<double>(
+              tween: Tween<double>(begin: 0, end: 1),
+              duration: QfliMotion.duration(context, QfliMotion.swap),
+              builder: (context, value, _) => GestureDetector(
+                onTap: _closeSideStackOverlay,
+                child: ColoredBox(
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.scrim.withValues(alpha: 0.14 * value),
+                ),
               ),
             ),
           ),
@@ -686,10 +717,19 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
             right: 0,
             bottom: 0,
             width: SideStack.width,
-            child: SideStack(
-              visible: true,
-              onToggle: _closeSideStackOverlay,
-              hub: hub,
+            child: TweenAnimationBuilder<double>(
+              tween: Tween<double>(begin: 1, end: 0),
+              duration: QfliMotion.duration(context, QfliMotion.enter),
+              curve: QfliMotion.curve(context, QfliMotion.enterCurve),
+              builder: (context, value, child) => Transform.translate(
+                offset: Offset(value * 28, 0),
+                child: Opacity(opacity: 1 - value, child: child),
+              ),
+              child: SideStack(
+                visible: true,
+                onToggle: _closeSideStackOverlay,
+                hub: hub,
+              ),
             ),
           ),
         ],
@@ -729,48 +769,78 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
     _layout.showFiles();
   }
 
-  Widget _center(bool workspace) => LayoutBuilder(
-    builder: (context, constraints) => MediaQuery(
-      data: MediaQuery.of(context).copyWith(size: constraints.biggest),
-      child: Theme(
-        data: Theme.of(context).copyWith(
-          snackBarTheme: Theme.of(context).snackBarTheme.copyWith(
-            width: (constraints.maxWidth - 32).clamp(0.0, 480.0).toDouble(),
+  Widget _center(
+    bool workspace, {
+    required bool compact,
+    required bool sideStackVisible,
+  }) => LayoutBuilder(
+    builder: (context, constraints) {
+      final tokens = Theme.of(context).extension<QfliTokens>();
+      final theme = Theme.of(context);
+      final sheetColor = tokens?.card ?? theme.colorScheme.surfaceContainerLow;
+      final useSheet = _isDesktopFormFactor && !compact && tokens != null;
+      final scaffold = MediaQuery(
+        data: MediaQuery.of(context).copyWith(size: constraints.biggest),
+        child: Theme(
+          data: theme.copyWith(
+            scaffoldBackgroundColor: useSheet
+                ? sheetColor
+                : theme.scaffoldBackgroundColor,
+            appBarTheme: theme.appBarTheme.copyWith(
+              backgroundColor: useSheet
+                  ? sheetColor
+                  : theme.appBarTheme.backgroundColor,
+            ),
+            snackBarTheme: theme.snackBarTheme.copyWith(
+              width: (constraints.maxWidth - 32).clamp(0.0, 480.0).toDouble(),
+            ),
           ),
-        ),
-        child: Scaffold(
-          key: const ValueKey('workbench-center-scaffold'),
-          body: Stack(
-            fit: StackFit.expand,
-            children: [
-              // 编辑器宿主只在「项目」工作区显示；选中会话、工具等其他活动
-              // 时隐藏，让对应面板露出。
-              _retain(
-                key: const ValueKey('workbench-editor-host'),
-                visible:
-                    workspace &&
-                    _layout.activity == WorkbenchActivity.explorer &&
-                    _layout.centerOverlay == null,
-                child: _editorHost,
-              ),
-              for (final entry in _pages.entries)
-                if (entry.key != WorkbenchActivity.explorer)
-                  _retain(
-                    key: ValueKey(entry.key),
-                    visible: entry.key == _layout.activity,
-                    child: entry.value,
-                  ),
-              if (_layout.centerOverlay case final overlay?)
+          child: Scaffold(
+            key: const ValueKey('workbench-center-scaffold'),
+            body: Stack(
+              fit: StackFit.expand,
+              children: [
+                // 编辑器宿主只在「项目」工作区显示；选中会话、工具等其他活动
+                // 时隐藏，让对应面板露出。
                 _retain(
-                  key: const ValueKey('workbench-center-overlay'),
-                  visible: workspace,
-                  child: Builder(builder: overlay),
+                  key: const ValueKey('workbench-editor-host'),
+                  visible:
+                      workspace &&
+                      _layout.activity == WorkbenchActivity.explorer &&
+                      _layout.centerOverlay == null,
+                  child: _editorHost,
                 ),
-            ],
+                for (final entry in _pages.entries)
+                  if (entry.key != WorkbenchActivity.explorer)
+                    _retain(
+                      key: ValueKey(entry.key),
+                      visible: entry.key == _layout.activity,
+                      child: entry.value,
+                    ),
+                if (_layout.centerOverlay case final overlay?)
+                  _retain(
+                    key: const ValueKey('workbench-center-overlay'),
+                    visible: workspace,
+                    child: Builder(builder: overlay),
+                  ),
+              ],
+            ),
           ),
         ),
-      ),
-    ),
+      );
+      if (!useSheet) return scaffold;
+      // 桌面主区统一套一层顶部圆角白色卡片（.sheet），所有页面共享同一轮廓。
+      return Container(
+        margin: EdgeInsets.fromLTRB(0, 2, sideStackVisible ? 0 : 12, 0),
+        decoration: BoxDecoration(
+          color: sheetColor,
+          borderRadius: QfliTokens.radiusTop,
+          border: Border.all(color: tokens.line, width: 0.75),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: scaffold,
+      );
+    },
   );
 
   Widget _retain({Key? key, required bool visible, required Widget child}) =>
@@ -783,7 +853,10 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
             excluding: !visible,
             child: ExcludeSemantics(
               excluding: !visible,
-              child: IgnorePointer(ignoring: !visible, child: child),
+              child: IgnorePointer(
+                ignoring: !visible,
+                child: _AnimatedReveal(visible: visible, child: child),
+              ),
             ),
           ),
         ),
@@ -808,4 +881,63 @@ class _ToggleCommandBarIntent extends Intent {
 class _SelectActivityIntent extends Intent {
   const _SelectActivityIntent(this.activity);
   final WorkbenchActivity activity;
+}
+
+/// 切换侧栏页签时给刚显露的页面播一次 120ms 轻淡入，保留后台页面状态不变。
+class _AnimatedReveal extends StatefulWidget {
+  const _AnimatedReveal({required this.visible, required this.child});
+
+  final bool visible;
+  final Widget child;
+
+  @override
+  State<_AnimatedReveal> createState() => _AnimatedRevealState();
+}
+
+class _AnimatedRevealState extends State<_AnimatedReveal>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    value: widget.visible ? 1 : 0,
+  );
+
+  @override
+  void didUpdateWidget(covariant _AnimatedReveal oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.visible && !oldWidget.visible) {
+      _controller.duration = QfliMotion.duration(context, QfliMotion.swap);
+      _controller.forward(from: 0);
+    } else if (!widget.visible && oldWidget.visible) {
+      _controller.value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final curve = QfliMotion.curve(context, QfliMotion.move);
+    final reduced = QfliMotion.reduceMotionOf(context);
+    return AnimatedBuilder(
+      animation: _controller,
+      child: widget.child,
+      builder: (context, child) {
+        final t = curve.transform(_controller.value);
+        if (t >= 0.999) return child!;
+        return Opacity(
+          opacity: t.clamp(0.0, 1.0),
+          child: reduced
+              ? child
+              : Transform.translate(
+                  offset: Offset(0, (1 - t) * 4),
+                  child: child,
+                ),
+        );
+      },
+    );
+  }
 }

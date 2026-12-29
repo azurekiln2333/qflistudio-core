@@ -1393,6 +1393,8 @@ class _HomeTabState extends State<HomeTab>
   List<Widget> _desktopFilterChips(StudioLocalizations l) {
     final tokens = qfliTokens(context);
     final scope = _orderedScopes[_projectTabs.index];
+    final swapDuration = QfliMotion.duration(context, QfliMotion.swap);
+    final swapCurve = QfliMotion.curve(context, QfliMotion.move);
     Widget pill({
       required String label,
       required bool selected,
@@ -1400,36 +1402,47 @@ class _HomeTabState extends State<HomeTab>
       IconData? trailingIcon,
     }) {
       return Padding(
-        padding: const EdgeInsets.only(right: 4),
-        child: Material(
-          color: selected ? tokens.tonal : Colors.transparent,
-          borderRadius: QfliTokens.radiusAll,
-          child: InkWell(
+        padding: const EdgeInsets.only(right: 2),
+        child: AnimatedContainer(
+          duration: swapDuration,
+          curve: swapCurve,
+          height: 30,
+          decoration: BoxDecoration(
+            // 照 preview .flt .on：选中态用浅底 sunk + 深字 ink，不抢主按钮薄荷色。
+            color: selected ? tokens.sunk : Colors.transparent,
             borderRadius: QfliTokens.radiusAll,
-            hoverColor: selected ? tokens.tonal : tokens.sunk,
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    label,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: selected ? tokens.onTonal : tokens.mute,
-                      fontSize: 13,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              borderRadius: QfliTokens.radiusAll,
+              hoverColor: selected ? Colors.transparent : tokens.sunk,
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 11),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      label,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: selected ? tokens.ink : tokens.mute,
+                        fontSize: 13.5,
+                        fontWeight: selected
+                            ? FontWeight.w600
+                            : FontWeight.w500,
+                      ),
                     ),
-                  ),
-                  if (trailingIcon != null) ...[
-                    const SizedBox(width: 2),
-                    Icon(
-                      trailingIcon,
-                      size: 15,
-                      color: selected ? tokens.onTonal : tokens.mute,
-                    ),
+                    if (trailingIcon != null) ...[
+                      const SizedBox(width: 2),
+                      Icon(
+                        trailingIcon,
+                        size: 15,
+                        color: selected ? tokens.ink : tokens.mute,
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
