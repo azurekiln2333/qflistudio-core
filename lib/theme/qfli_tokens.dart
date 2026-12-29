@@ -46,6 +46,7 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
     required this.panel,
     required this.card,
     required this.sunk,
+    required this.sunkDeep,
     required this.container,
     required this.ink,
     required this.mute,
@@ -84,6 +85,7 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
       panel = const Color(0xFFF4F8F6),
       card = const Color(0xFFFFFFFF),
       sunk = const Color(0xFFEEF3F2),
+      sunkDeep = const Color(0xFFE2EAE7),
       container = const Color(0xFFE0E9E6),
       ink = const Color(0xFF0E1B2C),
       mute = const Color(0xFF4F5D69),
@@ -145,6 +147,7 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
       panel = const Color(0xFF141F24),
       card = const Color(0xFF18202A),
       sunk = const Color(0xFF1F2934),
+      sunkDeep = const Color(0xFF28323E),
       container = const Color(0xFF222D38),
       ink = const Color(0xFFE9EFF4),
       mute = const Color(0xFFA0ADBA),
@@ -211,6 +214,7 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
       panel = const Color(0xFFF4F5F7),
       card = const Color(0xFFFFFFFF),
       sunk = const Color(0xFFEBEDF0),
+      sunkDeep = const Color(0xFFDFE3E7),
       container = const Color(0xFFEBEDF0),
       ink = const Color(0xFF0E1B2C),
       mute = const Color(0xFF55636F),
@@ -275,6 +279,7 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
       panel = const Color(0xFF111317),
       card = const Color(0xFF000000),
       sunk = const Color(0xFF1A1D22),
+      sunkDeep = const Color(0xFF23272E),
       container = const Color(0xFF1A1D22),
       ink = const Color(0xFFE9EFF4),
       mute = const Color(0xFFA0ADBA),
@@ -360,6 +365,10 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
 
   /// Sunken surfaces: log backgrounds, cards inside the main panel, hover rows.
   final Color sunk;
+
+  /// A step deeper than [sunk]: the selected-row background, kept neutral
+  /// (no mint wash) so selection reads from the slightly deeper tone.
+  final Color sunkDeep;
 
   /// Search fields, navigation bar in flat (non-glass) mode.
   final Color container;
@@ -519,6 +528,7 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
     Color? panel,
     Color? card,
     Color? sunk,
+    Color? sunkDeep,
     Color? container,
     Color? ink,
     Color? mute,
@@ -555,6 +565,7 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
       panel: panel ?? this.panel,
       card: card ?? this.card,
       sunk: sunk ?? this.sunk,
+      sunkDeep: sunkDeep ?? this.sunkDeep,
       container: container ?? this.container,
       ink: ink ?? this.ink,
       mute: mute ?? this.mute,
@@ -596,6 +607,7 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
       panel: Color.lerp(panel, other.panel, t)!,
       card: Color.lerp(card, other.card, t)!,
       sunk: Color.lerp(sunk, other.sunk, t)!,
+      sunkDeep: Color.lerp(sunkDeep, other.sunkDeep, t)!,
       container: Color.lerp(container, other.container, t)!,
       ink: Color.lerp(ink, other.ink, t)!,
       mute: Color.lerp(mute, other.mute, t)!,

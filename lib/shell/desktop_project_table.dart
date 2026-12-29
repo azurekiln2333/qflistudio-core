@@ -471,12 +471,12 @@ class _DesktopProjectTableRowState extends State<DesktopProjectTableRow> {
 
     final nameStyle = theme.textTheme.bodySmall?.copyWith(
       color: tokens.ink,
-      fontSize: 13.5,
+      fontSize: 13,
       fontWeight: FontWeight.w500,
     );
     final bodyStyle = theme.textTheme.bodySmall?.copyWith(
       color: tokens.ink,
-      fontSize: 13.5,
+      fontSize: 13,
     );
     final mutedStyle = theme.textTheme.bodySmall?.copyWith(
       color: tokens.mute,
@@ -498,8 +498,10 @@ class _DesktopProjectTableRowState extends State<DesktopProjectTableRow> {
     );
 
     final tapDuration = QfliMotion.duration(context, QfliMotion.tap);
-    // 悬停与选中共用柔和低对比的 sunk 底，选中在无悬停时也常显。
-    final highlighted = hover || widget.current;
+    // hover 用柔和 sunk，选中用稍深的中性 sunkDeep（不铺薄荷大色块）。
+    final highlightColor = widget.current
+        ? tokens.sunkDeep
+        : (hover ? tokens.sunk : Colors.transparent);
     return MouseRegion(
       onEnter: (_) {
         if (!_hover) setState(() => _hover = true);
@@ -519,7 +521,7 @@ class _DesktopProjectTableRowState extends State<DesktopProjectTableRow> {
               duration: tapDuration,
               height: desktopProjectTableRowHeight,
               decoration: BoxDecoration(
-                color: highlighted ? tokens.sunk : Colors.transparent,
+                color: highlightColor,
                 borderRadius: QfliTokens.radiusAll,
               ),
               child: Material(
@@ -545,6 +547,7 @@ class _DesktopProjectTableRowState extends State<DesktopProjectTableRow> {
                               projectId: project.id,
                               name: project.name,
                               size: 28,
+                              circular: true,
                               steps: _avatarSteps(session),
                               repaint: widget.ringPulse,
                               downloadProgress:
@@ -832,24 +835,24 @@ class _DesktopPushChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final tokens = qfliTokens(context);
+    // 薄荷浅底小圆角标签（照设计图「推送 2 个提交」）。
     return SizedBox(
-      height: 28,
-      child: TextButton.icon(
+      height: 24,
+      child: TextButton(
         onPressed: onPressed,
-        icon: Icon(Icons.upload, size: 16, color: tokens.onTonal),
-        label: Text('推送 $count 个提交'),
         style: TextButton.styleFrom(
           backgroundColor: tokens.tonal,
           foregroundColor: tokens.onTonal,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          textStyle: theme.textTheme.labelMedium?.copyWith(fontSize: 12.5),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          textStyle: theme.textTheme.labelMedium?.copyWith(fontSize: 12),
           shape: const RoundedRectangleBorder(
             borderRadius: QfliTokens.radiusAll,
           ),
-          minimumSize: const Size(0, 28),
+          minimumSize: const Size(0, 24),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           visualDensity: VisualDensity.compact,
         ),
+        child: Text('推送 $count 个提交'),
       ),
     );
   }
