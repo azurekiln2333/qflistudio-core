@@ -941,8 +941,9 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
         ),
       );
       if (!useSheet) return scaffold;
-      // 桌面主区统一套一层顶部圆角白色卡片（.sheet），所有页面共享同一轮廓。
-      // 右栏展开/收起动画期间右边距随宽度同步变化，不闪跳。
+      // 桌面主区统一套一层顶部圆角卡片（.sheet，圆角全 app 只有 8 一个数），
+      // 所有页面共享同一轮廓。右栏展开/收起动画期间右边距随宽度同步变化，
+      // 不闪跳。保持不透明。
       return Container(
         margin: EdgeInsets.fromLTRB(0, 2, 12 * (1 - sideStackFraction), 0),
         decoration: BoxDecoration(

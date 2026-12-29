@@ -26,6 +26,43 @@ abstract final class WorkbenchTheme {
         ...base.extensions.values.where((e) => e is! QfliTokens),
         if (mint) tokens,
       ],
+      // 桌面端文字按 design.md 电脑字体表收口：正文 13.5/20、说明 12.5/18、
+      // 侧栏分组标题 12/550。未列的角色沿用 base（手机那套）。
+      textTheme: desktop
+          ? base.textTheme.copyWith(
+              titleLarge: base.textTheme.titleLarge?.copyWith(
+                fontSize: 23,
+                height: 28 / 23,
+                fontWeight: FontWeight.w700,
+              ),
+              titleSmall: base.textTheme.titleSmall?.copyWith(
+                fontSize: 14,
+                height: 20 / 14,
+                fontWeight: FontWeight.w600,
+              ),
+              bodyLarge: base.textTheme.bodyLarge?.copyWith(
+                fontSize: 13.5,
+                height: 20 / 13.5,
+              ),
+              bodyMedium: base.textTheme.bodyMedium?.copyWith(
+                fontSize: 13.5,
+                height: 20 / 13.5,
+              ),
+              bodySmall: base.textTheme.bodySmall?.copyWith(
+                fontSize: 12.5,
+                height: 18 / 12.5,
+              ),
+              labelSmall: base.textTheme.labelSmall?.copyWith(
+                fontSize: 12,
+                height: 17 / 12,
+                fontWeight: FontWeight.w500,
+              ),
+              labelLarge: base.textTheme.labelLarge?.copyWith(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+              ),
+            )
+          : base.textTheme,
       cardTheme: base.cardTheme.copyWith(color: scheme.surfaceContainerLow),
       visualDensity: desktop ? VisualDensity.compact : VisualDensity.standard,
       materialTapTargetSize: desktop
