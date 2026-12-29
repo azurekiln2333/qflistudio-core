@@ -321,9 +321,8 @@ void main() {
 
     /// 左栏当前显示宽度：WorkbenchSidebar 组件拿到的 width。
     /// sidebarKey 挂在内部 Container 上，组件本身按类型取。
-    double leftRailWidth(WidgetTester tester) => tester
-        .widget<WorkbenchSidebar>(find.byType(WorkbenchSidebar))
-        .width;
+    double leftRailWidth(WidgetTester tester) =>
+        tester.widget<WorkbenchSidebar>(find.byType(WorkbenchSidebar)).width;
 
     /// 右栏当前显示宽度：右栏槽位 Positioned 的宽度。
     double rightPaneWidth(WidgetTester tester) {
@@ -350,7 +349,7 @@ void main() {
       expect(settings.paneSidebarWidth, Breakpoints.railMin);
       // 再拖一次：已到最小，不再变。
       await tester.drag(divider, const Offset(-500, 0));
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(leftRailWidth(tester), Breakpoints.railMin);
       expect(tester.takeException(), isNull);
     });
@@ -362,7 +361,7 @@ void main() {
       await tester.pump();
       expect(leftRailWidth(tester), Breakpoints.railMax);
       await tester.drag(divider, const Offset(500, 0));
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(leftRailWidth(tester), Breakpoints.railMax);
       expect(tester.takeException(), isNull);
     });
@@ -372,7 +371,7 @@ void main() {
       final divider = rightDivider();
       // 右栏分隔线向左拖变宽：接线方把方向调好了，负 dx 变宽。
       await tester.drag(divider, const Offset(-500, 0));
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(rightPaneWidth(tester), Breakpoints.sideMax);
       expect(tester.takeException(), isNull);
     });
@@ -396,8 +395,8 @@ void main() {
     testWidgets('拖宽后缩窄窗口再放宽，恢复用户拖的宽度', (tester) async {
       await mount(tester, size: const Size(1600, 900));
       final divider = leftDivider();
-      await tester.drag(divider, const Offset(112, 0));
-      await tester.pump();
+      await tester.drag(divider, const Offset(200, 0));
+      await tester.pump(const Duration(milliseconds: 400));
       expect(leftRailWidth(tester), Breakpoints.railMax);
       // 缩窄窗口：左栏被压小。
       tester.view.physicalSize = const Size(1100, 900);

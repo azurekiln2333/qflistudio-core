@@ -323,5 +323,6 @@ Future<void> _unmount(WidgetTester tester) async {
     );
     await tester.pump();
   }
+  await tester.pump(const Duration(seconds: 5));
   await tester.pump();
 }

@@ -475,10 +475,13 @@ Future<void> _configuration(
     expect(tester.state(find.byType(EditorPage)), same(retainedEditor));
     expect(find.byType(HubChatView), findsOneWidget);
     expect(find.byKey(const ValueKey('hub-chat-list')), findsOneWidget);
-    // The designed medium-pane switch shows Agent instead of source below
-    // 1100, and the shared WorkbenchAgentPane shows it at 1100+ (the editor's
-    // AgentDock only appears in tiers that still collapse the right stack).
-    if (configuration.size.width >= 1100) {
+    // The designed medium-pane switch shows Agent instead of source when the
+    // editor's own center pane is below 1100, and keeps source visible at
+    // 1100+ (EditorPage calls layoutOf on its center MediaQuery width).
+    final editorWidth = MediaQuery.sizeOf(
+      tester.element(find.byType(EditorPage)),
+    ).width;
+    if (editorWidth >= 1100) {
       expect(find.byType(CodeEditor), findsOneWidget);
     } else {
       expect(find.byType(CodeEditor), findsNothing);

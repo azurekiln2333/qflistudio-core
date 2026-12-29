@@ -152,7 +152,6 @@ void main() {
     tester,
   ) async {
     final handle = tester.ensureSemantics();
-    addTearDown(handle.dispose);
     await _mountPhoneShell(tester, root);
 
     // The collapsed search button announces itself to the screen reader.
@@ -224,6 +223,7 @@ void main() {
     expect(find.text('导入项目（.qsz）'), findsNothing);
     expect(find.byType(HomePage), findsOneWidget);
     expect(tester.takeException(), isNull);
+    handle.dispose();
   });
 
   testWidgets('closing search restores the chosen filter and the menu actions', (

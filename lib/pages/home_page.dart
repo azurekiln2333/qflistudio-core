@@ -1044,12 +1044,14 @@ class _HomeTabState extends State<HomeTab>
       return _workbenchProjects(context);
     }
     final l10n = StudioLocalizations.of(context);
+    final editorVisible =
+        RetainedEditorScope.maybeOf(context)?.isVisible ?? false;
     return ListenableBuilder(
       listenable: _selection,
       builder: (context, child) => PopScope(
-        canPop: !_searchOpen && !_selection.selection.active,
+        canPop: editorVisible || (!_searchOpen && !_selection.selection.active),
         onPopInvokedWithResult: (didPop, _) {
-          if (didPop) return;
+          if (didPop || editorVisible) return;
           if (_selection.selection.active) {
             _selection.cancel();
           } else if (_searchOpen) {
