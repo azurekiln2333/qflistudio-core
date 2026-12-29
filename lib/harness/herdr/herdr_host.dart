@@ -142,8 +142,10 @@ class HerdrHost
   @override
   String get id => 'herdr';
 
+  // 与 Herdr App（herdr-core）并存时界面要能区分两套：这套是旧版命令行
+  // （herdr agent list / pane read），标注为 Herdr TUI。
   @override
-  String get label => 'Herdr';
+  String get label => 'Herdr TUI';
 
   @override
   HarnessHostKind get kind => HarnessHostKind.local;
