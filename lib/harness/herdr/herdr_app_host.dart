@@ -677,6 +677,10 @@ class HerdrAppSessionHandle implements HarnessSessionHandle {
 
   /// Applies a fresher row from `herdr-core ls`.
   void update(HerdrAppTerminalInfo terminal) {
+    // A stopped or detached view keeps its terminal status: the server can
+    // still list the terminal until its retention expires, and reviving the
+    // status would resurrect a view the user already closed.
+    if (isEnded) return;
     if (_terminalInfo.agent != terminal.agent ||
         (_terminalInfo.state == HerdrAppTerminalState.live) !=
             (terminal.state == HerdrAppTerminalState.live)) {
