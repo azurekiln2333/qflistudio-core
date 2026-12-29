@@ -110,7 +110,14 @@ class _CommandBarState extends State<CommandBar> {
   @override
   void initState() {
     super.initState();
-    if (widget.visible) _rememberFocus();
+    if (widget.visible) {
+      _rememberFocus();
+      // 挂载即打开时显式抢焦：autofocus 的应用时机依赖平台帧调度，
+      // 焦点可能留在旧控件上，导致 Esc 后无处归还。
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.visible) _focusNode.requestFocus();
+      });
+    }
   }
 
   void _rememberFocus() {

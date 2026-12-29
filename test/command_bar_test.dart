@@ -121,9 +121,13 @@ void main() {
     ) async {
       var closed = 0;
       await tester.pumpWidget(
-        _host(CommandBar(visible: true, onClose: () => closed++)),
+        _FocusHost(projects: const [], onClosed: () => closed++),
       );
       await tester.pumpAndSettle();
+      final host = tester.state<_FocusHostState>(find.byType(_FocusHost));
+      host.open();
+      await tester.pump();
+      await tester.pump();
       // The CommandBar field has focus while open.
       final field = tester.widget<TextField>(find.byKey(CommandBar.fieldKey));
       expect(field.focusNode?.hasPrimaryFocus, isTrue);
@@ -732,9 +736,13 @@ void main() {
 
 /// 测试宿主：一个外层输入框 + 可开关的 CommandBar，模拟快捷键打开/关闭。
 class _FocusHost extends StatefulWidget {
-  const _FocusHost({required this.projects});
+  const _FocusHost({required this.projects, this.onClosed});
 
   final List<Project> projects;
+
+  /// 关闭时的额外回调。CommandBar 的 onClose 只负责通知；
+  /// 隐藏面板由宿主自己完成，这里顺带让用例数关闭次数。
+  final VoidCallback? onClosed;
 
   @override
   State<_FocusHost> createState() => _FocusHostState();
@@ -781,7 +789,10 @@ class _FocusHostState extends State<_FocusHost> {
           if (_visible)
             CommandBar(
               visible: true,
-              onClose: () => setState(() => _visible = false),
+              onClose: () {
+                widget.onClosed?.call();
+                setState(() => _visible = false);
+              },
               projects: widget.projects,
               onOpenProject: (_) {},
             ),
