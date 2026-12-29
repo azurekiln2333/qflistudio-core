@@ -67,17 +67,17 @@ void main() {
     });
   });
 
-  group('curves match the Step 2 motion table', () {
-    test('move is Curves.easeOutCubic', () {
-      expect(QfliMotion.move, Curves.easeOutCubic);
+  group('curves match the design table', () {
+    test('move is Easing.standard', () {
+      expect(QfliMotion.move, Easing.standard);
     });
 
-    test('enterCurve is the emphasis Cubic(0.22, 1, 0.36, 1)', () {
-      expect(QfliMotion.enterCurve, const Cubic(0.22, 1, 0.36, 1));
+    test('enterCurve is Easing.emphasizedDecelerate', () {
+      expect(QfliMotion.enterCurve, Easing.emphasizedDecelerate);
     });
 
-    test('exitCurve is Curves.easeOutCubic', () {
-      expect(QfliMotion.exitCurve, Curves.easeOutCubic);
+    test('exitCurve is Easing.emphasizedAccelerate', () {
+      expect(QfliMotion.exitCurve, Easing.emphasizedAccelerate);
     });
   });
 

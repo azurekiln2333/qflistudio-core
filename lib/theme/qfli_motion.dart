@@ -50,14 +50,14 @@ abstract final class QfliMotion {
   // Curves
   // -------------------------------------------------------------------------
 
-  /// Moving position, swapping content: standard `easeOutCubic`.
-  static const Curve move = Curves.easeOutCubic;
+  /// Moving position, swapping content: `Easing.standard`.
+  static const Curve move = Easing.standard;
 
-  /// Entering: the emphasis curve `Cubic(0.22, 1, 0.36, 1)`.
-  static const Curve enterCurve = Cubic(0.22, 1, 0.36, 1);
+  /// Entering: `Easing.emphasizedDecelerate`.
+  static const Curve enterCurve = Easing.emphasizedDecelerate;
 
-  /// Leaving: standard `easeOutCubic` (quiet, no acceleration drama).
-  static const Curve exitCurve = Curves.easeOutCubic;
+  /// Leaving: `Easing.emphasizedAccelerate`.
+  static const Curve exitCurve = Easing.emphasizedAccelerate;
 
   // -------------------------------------------------------------------------
   // Press feedback
