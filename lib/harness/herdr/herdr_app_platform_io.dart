@@ -1,5 +1,6 @@
 // Desktop/CLI platform layer for the Herdr App (`herdr-core`, short name
-// `hc`): executable discovery and process runs.
+// `hc`): executable discovery and process runs. `herdr_app_platform.dart`
+// selects this file on io platforms and the stub on web.
 //
 // This mirrors herdr_platform_io.dart with two deliberate differences:
 //
