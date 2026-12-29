@@ -902,21 +902,19 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     );
   }
 
-  /// 项目态「切换项目」列表：当前项目置顶，其余收藏的按最近打开排，
-  /// 去重（当前项目本身也是收藏时不重复）。
+  /// 项目态「切换项目」列表：当前置顶，其余按 lastOpenedAt 去重排序，
+  /// 最多 8 个（用户原话「收藏/最近」，本地项目都有 lastOpenedAt，全部
+  /// 参与排序）。
   static List<Project> _switchProjects(
     Project activeProject,
     List<Project> localProjects,
   ) {
-    final favorites =
+    final rest =
         localProjects
-            .where(
-              (project) =>
-                  project.favorite && project.id != activeProject.id,
-            )
+            .where((project) => project.id != activeProject.id)
             .toList()
           ..sort((a, b) => b.lastOpenedAt.compareTo(a.lastOpenedAt));
-    return [activeProject, ...favorites];
+    return [activeProject, ...rest.take(7)];
   }
 
   Future<void> _openProjectFromSidebar(Project project) async {

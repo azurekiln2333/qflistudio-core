@@ -54,9 +54,9 @@ class WorkbenchSidebar extends StatelessWidget {
   final WorkbenchActivity selected;
   final ValueChanged<WorkbenchActivity> onSelected;
 
-  /// 收藏项目列表。只在「主页态」（[projectList] 为空）显示；项目态被
-  /// [projectList] 切换列表取代。收藏功能不删：主区项目表的「收藏」筛选
-  /// 仍可进入。
+  /// 收藏项目列表。已不在侧栏展示：主页态左栏留空，项目态由
+  /// [projectList] 切换列表取代。保留此参数仅为兼容旧签名，不再渲染。
+  /// 收藏功能不删：主区项目表的「收藏」筛选仍可进入。
   final List<Project> favorites;
 
   /// 打开收藏 / 切换列表里一个项目。
@@ -220,35 +220,9 @@ class WorkbenchSidebar extends StatelessWidget {
                         slideDuration: slideDuration,
                         slideCurve: slideCurve,
                       ),
-                      if (!iconOnly &&
-                          !projectMode &&
-                          favorites.isNotEmpty) ...[
-                        const SizedBox(height: 18),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 20),
-                          child: Text(
-                            l.isEnglish ? 'Favorites' : '收藏',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.labelSmall
-                                ?.copyWith(
-                                  color:
-                                      tokens?.mute ?? scheme.onSurfaceVariant,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Column(
-                          key: favoriteSectionKey,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (final project in favorites)
-                              _favoriteEntry(context, project, scheme, tokens),
-                          ],
-                        ),
-                      ],
+                      // 主页态四个主菜单下面留空：左栏不放任何项目列表（含
+                      // 收藏），避免和主区重复；收藏入口靠主区项目表的
+                      // 「收藏」筛选。项目态才显示「切换项目」列表。
                       if (!iconOnly && projectMode) ...[
                         const SizedBox(height: 18),
                         Padding(

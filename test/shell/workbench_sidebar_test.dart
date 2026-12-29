@@ -44,7 +44,9 @@ Widget _host(Widget child) => MaterialApp(
 );
 
 void main() {
-  testWidgets('主页态：显示收藏列表，不显示切换项目', (tester) async {
+  testWidgets('主页态：左栏留空，不显示任何项目列表或收藏标题', (
+    tester,
+  ) async {
     final favorites = [_project('a', '记账小本', favorite: true)];
     await tester.pumpWidget(
       _host(
@@ -57,9 +59,13 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Favorites'), findsOneWidget);
-    expect(find.text('记账小本'), findsOneWidget);
+    // 主页态左栏不放和主区重复的项目列表（含收藏），收藏入口靠主区筛选。
+    expect(find.text('Favorites'), findsNothing);
+    expect(find.text('记账小本'), findsNothing);
     expect(find.text('Switch project'), findsNothing);
+    // 主菜单仍在。
+    expect(find.text('Projects'), findsOneWidget);
+    expect(find.text('Sessions'), findsOneWidget);
   });
 
   testWidgets('项目态：显示切换项目列表并高亮当前，不显示主页收藏列表', (
