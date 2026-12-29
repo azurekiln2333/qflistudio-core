@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -123,11 +124,25 @@ class FileExplorer extends StatefulWidget {
   final ValueChanged<Project>? onProjectSelected;
 
   /// 项目内按名称递归搜索文件（跳过 .git/node_modules/build 等重目录）。
+  ///
+  /// 同步递归 `listSync`，只能跑在后台 isolate；UI 侧请用
+  /// [_FileExplorerState._runSearch]。
   static List<FileNode> searchFiles(String rootPath, String query) {
+    return _searchFilesInRoots([rootPath], query);
+  }
+
+  /// 一次性搜索多个根目录并按路径去重；返回顺序与 [rootPaths] 一致。
+  ///
+  /// 必须在后台 isolate 调用（见 [_FileExplorerState._runSearch]）。
+  static List<FileNode> _searchFilesInRoots(
+    List<String> rootPaths,
+    String query,
+  ) {
     final results = <FileNode>[];
     final keyword = query.trim().toLowerCase();
     if (keyword.isEmpty) return results;
     const skipDirs = {'.git', 'node_modules', 'build', '.dart_tool', '.idea'};
+    final seen = <String>{};
     void walk(Directory dir) {
       if (results.length >= 200) return;
       List<FileSystemEntity> entries;
@@ -148,13 +163,17 @@ class FileExplorer extends StatefulWidget {
           if (skipDirs.contains(name) || name.startsWith('.')) continue;
           walk(e);
         } else if (name.toLowerCase().contains(keyword)) {
+          if (!seen.add(p.canonicalize(e.path))) continue;
           results.add(FileNode(path: e.path, name: name, isDir: false));
           if (results.length >= 200) return;
         }
       }
     }
 
-    walk(Directory(rootPath));
+    for (final root in rootPaths) {
+      if (results.length >= 200) break;
+      walk(Directory(root));
+    }
     return results;
   }
 
@@ -205,6 +224,11 @@ class _FileExplorerState extends State<FileExplorer> {
 
   /// 上一次报过错的目录；它读成功后才重新允许提示。
   String? _listingFailurePath;
+
+  /// 文件搜索的后台结果：递归目录列举在 isolate 里跑，build 只读缓存。
+  List<FileNode>? _searchResults;
+  bool _searching = false;
+  int _searchGeneration = 0;
   List<Project> _workspaceProjects = [];
   SavedWorkspace? _savedWorkspace;
   Map<String, List<String>> _workspaceExpandedDirs = {};
@@ -1353,14 +1377,57 @@ class _FileExplorerState extends State<FileExplorer> {
     });
   }
 
+  /// 启动一次后台搜索：递归目录列举放到 isolate，结果回到 UI 只刷新一次。
+  ///
+  /// 旧实现把递归 `listSync` 放在 build 里，搜索框开着时每帧都扫一遍磁盘，
+  /// 大目录下直接把界面卡死。
+  void _runSearch() {
+    final generation = ++_searchGeneration;
+    final query = _searchQuery.trim();
+    if (query.isEmpty) {
+      setState(() {
+        _searchResults = null;
+        _searching = false;
+      });
+      return;
+    }
+    setState(() {
+      _searching = true;
+      _searchResults = null;
+    });
+    final roots = [for (final project in _workspace) project.path];
+    Isolate.run(() => FileExplorer._searchFilesInRoots(roots, query))
+        .then((results) {
+          if (!mounted || generation != _searchGeneration) return;
+          setState(() {
+            _searchResults = results;
+            _searching = false;
+          });
+        })
+        .onError<Object>((_, _) {
+          if (!mounted || generation != _searchGeneration) return;
+          setState(() {
+            _searchResults = const [];
+            _searching = false;
+          });
+        });
+  }
+
   Widget _buildSearchResults(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final paths = <String>{};
-    final results = [
-      for (final project in _workspace)
-        for (final node in FileExplorer.searchFiles(project.path, _searchQuery))
-          if (paths.add(p.canonicalize(node.path))) node,
-    ].take(200).toList(growable: false);
+    final cached = _searchResults;
+    if (cached == null) {
+      // 结果尚未回来：搜索中显示进度，尚未触发（空关键词）时保持空白。
+      return Center(
+        child: _searching
+            ? const SizedBox.square(
+                dimension: 24,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const SizedBox.shrink(),
+      );
+    }
+    final results = cached;
     if (results.isEmpty) {
       return Center(
         child: Text(
@@ -1697,6 +1764,8 @@ class _FileExplorerState extends State<FileExplorer> {
               _searchQuery = '';
               _searchController.clear();
             });
+            // 关闭搜索时丢掉后台结果与进行中的搜索。
+            if (!_searchOpen) _runSearch();
           },
         ),
       if (compact)
@@ -1727,6 +1796,9 @@ class _FileExplorerState extends State<FileExplorer> {
                 _searchOpen = true;
                 _searchQuery = '';
                 _searchController.clear();
+                _searchResults = null;
+                _searching = false;
+                _searchGeneration++;
               });
             }
             if (action == 'new-folder') _create(null, true);
@@ -1827,7 +1899,10 @@ class _FileExplorerState extends State<FileExplorer> {
                   vertical: 8,
                 ),
               ),
-              onChanged: (value) => setState(() => _searchQuery = value),
+              onChanged: (value) {
+                _searchQuery = value;
+                _runSearch();
+              },
             ),
           ),
         Expanded(

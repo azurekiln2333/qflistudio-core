@@ -380,7 +380,11 @@ void main() {
       await tester.pump();
       await tester.enterText(find.byType(TextField), 'second.json');
       await tester.pump();
-      expect(find.text('first/other/second.json'), findsOneWidget);
+      // The recursive listing runs in a background isolate; wait for it.
+      await _waitForIo(
+        tester,
+        () => find.text('first/other/second.json').evaluate().isNotEmpty,
+      );
       expect(find.text('second/other/second.json'), findsOneWidget);
       await tester.tap(find.text('second/other/second.json'));
       await _waitForIo(tester, () => fixture.editor.current != null);
