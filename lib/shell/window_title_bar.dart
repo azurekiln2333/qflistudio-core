@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
@@ -17,13 +18,14 @@ const MethodChannel qfliTitleBarChannel = MethodChannel('qflistudio/title_bar');
 bool get _isDesktopPlatform =>
     Platform.isWindows || Platform.isMacOS || Platform.isLinux;
 
-/// 请求原生窗口切换磨砂背景材质。
+/// 切换桌面窗口背景材质。
 ///
-/// [material] 取 `'mica'` / `'acrylic'` / `'none'`。开启磨砂传 `'mica'`，
-/// 关闭传 `'none'`。只在桌面端（Windows / macOS / Linux）调用。
+/// 桌面磨砂已停用（t15）：调用方只发 `material: 'none'` 加当前深浅色，
+/// 通知 runner 别挂 Mica/Acrylic。保留 `material` 参数兼容旧调用与
+/// 通道契约。
 ///
-/// 返回原生是否受理：旧 runner 没实现该通道或不认识该材质时返回 false，
-/// 调用方据此退回不透明底色；异常在内部吞掉，不影响界面。
+/// 返回原生是否受理：旧 runner 没实现该通道或不认识该材质时返回 false；
+/// 异常在内部吞掉，不影响界面。无论返回什么，界面都保持不透明。
 Future<bool> setWindowBackdrop({
   required String material,
   required bool dark,
@@ -45,12 +47,12 @@ Future<bool> setWindowBackdrop({
   }
 }
 
-/// 把玻璃偏好同步给原生窗口磨砂材质，并把「磨砂是否生效」经
-/// [WindowBackdropSync.frostedOf] 提供给标题栏与根桌面背景。
+/// 把窗口深浅色同步给原生窗口背景，并向标题栏与根桌面背景声明磨砂已
+/// 停用（[WindowBackdropSync.frostedOf] 恒为 false）。
 ///
-/// [frosted] 为 true 时请求 `'mica'`，false 时请求 `'none'`；初始化与
-/// [frosted] / [dark] 变化时各同步一次。旧 runner 不受理时
-/// [frostedOf] 回 false，界面留在不透明底色，不会透出 runner 默认底色。
+/// 桌面端已取消磨砂（t15）：初始化与 [dark] 变化时各发一次
+/// `material: 'none'`，旧 runner 不认识该材质也不影响不透明界面。
+/// [frosted] 保留只为兼容调用方签名，取值被忽略。
 class WindowBackdropSync extends StatefulWidget {
   const WindowBackdropSync({
     super.key,
@@ -59,7 +61,7 @@ class WindowBackdropSync extends StatefulWidget {
     required this.child,
   });
 
-  /// 玻璃偏好已解析为启用且当前是桌面形态。
+  /// 兼容旧签名，已忽略：桌面磨砂停用后统一发 `material: 'none'`。
   final bool frosted;
 
   /// 当前深色模式，一并告知 runner 选合适的磨砂底色。
@@ -67,32 +69,14 @@ class WindowBackdropSync extends StatefulWidget {
 
   final Widget child;
 
-  /// 读取最近一层 [WindowBackdropSync] 的磨砂状态；没有挂载时按 false
-  ///（纯色）处理。
-  static bool frostedOf(BuildContext context) {
-    final scope = context
-        .dependOnInheritedWidgetOfExactType<_WindowBackdropScope>();
-    return scope?.frosted ?? false;
-  }
+  /// 桌面磨砂已停用，恒为 false：标题栏与根背景始终走不透明分支。
+  static bool frostedOf(BuildContext context) => false;
 
   @override
   State<WindowBackdropSync> createState() => _WindowBackdropSyncState();
 }
 
-class _WindowBackdropScope extends InheritedWidget {
-  const _WindowBackdropScope({required this.frosted, required super.child});
-
-  final bool frosted;
-
-  @override
-  bool updateShouldNotify(_WindowBackdropScope oldWidget) =>
-      oldWidget.frosted != frosted;
-}
-
 class _WindowBackdropSyncState extends State<WindowBackdropSync> {
-  /// 原生是否受理磨砂请求。未确认前按 false，界面保持不透明。
-  bool _supported = false;
-
   @override
   void initState() {
     super.initState();
@@ -102,25 +86,19 @@ class _WindowBackdropSyncState extends State<WindowBackdropSync> {
   @override
   void didUpdateWidget(WindowBackdropSync oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.frosted != widget.frosted || oldWidget.dark != widget.dark) {
+    if (oldWidget.dark != widget.dark) {
       unawaited(_sync());
     }
   }
 
+  /// 桌面磨砂已停用：只同步深浅色，材质恒为 `'none'`。runner 受理与否
+  /// 都不改变界面——界面始终不透明（t15，t10 卡死根因）。
   Future<void> _sync() async {
-    final ok = await setWindowBackdrop(
-      material: widget.frosted ? 'mica' : 'none',
-      dark: widget.dark,
-    );
-    if (!mounted || ok == _supported) return;
-    setState(() => _supported = ok);
+    await setWindowBackdrop(material: 'none', dark: widget.dark);
   }
 
   @override
-  Widget build(BuildContext context) => _WindowBackdropScope(
-    frosted: widget.frosted && _supported,
-    child: widget.child,
-  );
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// 桌面自绘标题栏。
@@ -204,12 +182,8 @@ class _WindowTitleBarState extends State<WindowTitleBar> {
       _WindowButton.close(tokens: tokens),
       const SizedBox(width: 6),
     ];
-    // 磨砂开启时标题栏透出原生 Mica/Acrylic，关闭时退回不透明桌面底色；
-    // 两种状态之间 120ms 淡变，不闪切。
-    final frosted = WindowBackdropSync.frostedOf(context);
-    final barColor = frosted
-        ? tokens.bgDesktop.withValues(alpha: tokens.glassDesktopBgOpacity)
-        : tokens.bgDesktop;
+    // 桌面磨砂已停用：标题栏始终是不透明桌面底色。
+    final barColor = tokens.bgDesktop;
     return TweenAnimationBuilder<Color?>(
       tween: ColorTween(end: barColor),
       duration: QfliMotion.duration(context, QfliMotion.swap),
@@ -248,7 +222,7 @@ class _WindowTitleBarState extends State<WindowTitleBar> {
   }
 }
 
-/// 默认中间槽：参考图里居中的搜索输入框。
+/// 默认中间槽：参考图里居中的搜索输入框（.cmd，圆角 8 矩形）。
 ///
 /// 接线方未提供 [WindowTitleBar.center] 时显示。占位，点击弹出命令面板；
 /// 输入框正式接入后由 p16 / p9 用 command_field.dart 替换。空白处仍可拖动。
@@ -264,8 +238,11 @@ class _DefaultCenterSlot extends StatelessWidget {
       child: Container(
         height: 34,
         decoration: BoxDecoration(
+          // .cmd 原型是 panel 色圆角 8 矩形（t15 不透明）；配合输入态 0.75px
+          // 描边与右侧 kbd 键帽。
           color: tokens.panel,
           borderRadius: QfliTokens.radiusAll,
+          border: Border.all(color: tokens.line, width: 0.75),
         ),
         padding: const EdgeInsets.only(left: 11, right: 6),
         child: Row(
@@ -282,12 +259,17 @@ class _DefaultCenterSlot extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-            Text(
-              'Ctrl K',
-              style: TextStyle(
-                color: tokens.mute,
-                fontSize: 11.5,
-                fontWeight: FontWeight.w500,
+            // 右侧 kbd 键帽（原型无背景边框，纯灰字）。
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+              child: Text(
+                'Ctrl K',
+                style: TextStyle(
+                  color: tokens.mute,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w500,
+                  height: 1,
+                ),
               ),
             ),
           ],
@@ -298,25 +280,41 @@ class _DefaultCenterSlot extends StatelessWidget {
 }
 
 /// 空白处拖动窗口、双击最大化或还原。
-class _DragArea extends StatelessWidget {
+class _DragArea extends StatefulWidget {
   const _DragArea({this.child});
 
   final Widget? child;
 
   @override
+  State<_DragArea> createState() => _DragAreaState();
+}
+
+class _DragAreaState extends State<_DragArea> {
+  int _downButtons = 0;
+
+  @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.translucent,
-      onPanStart: (_) => windowManager.startDragging(),
-      onDoubleTap: () async {
-        final maximized = await windowManager.isMaximized();
-        if (maximized) {
-          await windowManager.unmaximize();
-        } else {
-          await windowManager.maximize();
-        }
-      },
-      child: child,
+    return Listener(
+      // DragStartDetails 不带按键信息，先在指针落下时记下按键。
+      onPointerDown: (event) => _downButtons = event.buttons,
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        // startDragging 进入 Windows 模态移动循环后不再归还输入。只认主键：
+        // 右键/中键划过标题栏不该把窗口扔进拖动而吃掉之后的点击。
+        onPanStart: (_) {
+          if (_downButtons & kPrimaryButton == 0) return;
+          windowManager.startDragging();
+        },
+        onDoubleTap: () async {
+          final maximized = await windowManager.isMaximized();
+          if (maximized) {
+            await windowManager.unmaximize();
+          } else {
+            await windowManager.maximize();
+          }
+        },
+        child: widget.child,
+      ),
     );
   }
 }
@@ -380,8 +378,14 @@ class _MaximizeButtonSlot extends StatelessWidget {
 
   final QfliTokens tokens;
 
+  /// 上一次上报的命中矩形。没变化就不再发通道消息：每次重建后重复上报
+  /// 会让 runner 在 WM_NCHITTEST 热点期反复处理同一块区域。
+  static Rect? _lastReported;
+
   void _reportRect(BuildContext context, Rect rect) {
     if (!Platform.isWindows) return;
+    if (_lastReported == rect) return;
+    _lastReported = rect;
     final size = MediaQuery.sizeOf(context);
     // 相对窗口右上角的偏移：right 是按钮左边缘到窗口右边缘的距离。
     final right = size.width - rect.left;

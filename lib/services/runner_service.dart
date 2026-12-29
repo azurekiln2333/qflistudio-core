@@ -52,6 +52,9 @@ abstract final class RunnerService {
     'qflistudio/platform',
   );
 
+  /// `where`/`which` 工具链探测的超时。
+  static const Duration _probeTimeout = Duration(seconds: 5);
+
   /// 判断项目根目录下的主入口文件。
   ///
   /// 语言档位声明的 [StudioProfile.entryFileNames] 优先，保证 C 版一定会先
@@ -208,7 +211,10 @@ abstract final class RunnerService {
     }
     try {
       final which = Platform.isWindows ? 'where' : 'which';
-      final probe = await Process.run(which, [command.first]);
+      // 探测必须有超时：`where` 不退出会把「运行」的 await 永远挂住。
+      final probe = await Process.run(which, [
+        command.first,
+      ]).timeout(_probeTimeout);
       if (probe.exitCode != 0) return null;
       final process = await _processSupervisor.start(
         command.first,
@@ -218,6 +224,9 @@ abstract final class RunnerService {
       );
       return RunResult(title: command.join(' '), managedProcess: process);
     } on ProcessException {
+      return null;
+    } on TimeoutException {
+      // 探测超时按「没有该工具链」处理，界面回落到提示而不是一直转圈。
       return null;
     }
   }

@@ -52,10 +52,7 @@ void main() {
     expect(find.text(l10n.tutorial), findsWidgets);
     expect(find.text(l10n.examples), findsOneWidget);
     // One language bar, in the shared filter header.
-    expect(
-      find.byKey(const ValueKey('content-language-row')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('content-language-row')), findsOneWidget);
     expect(find.byKey(const ValueKey('content-language-cpp')), findsNothing);
     expect(find.byKey(const ValueKey('content-language-java')), findsOneWidget);
     // The tutorial section is the initial one.
@@ -64,6 +61,112 @@ void main() {
     expect(repository.tutorialRequests, 1);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('example code loads only after its section is selected', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repository = _CountingRepository(fixtureCatalog());
+
+    await tester.pumpWidget(
+      _app(TutorialCenterPage(language: 'java', repository: repository)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Java lesson 0-0'), findsOneWidget);
+    expect(find.text('Java example 0'), findsNothing);
+    // The tutorial adapter still resolves lesson fixtures from examples; the
+    // examples section itself must stay lazy until selected.
+    expect(repository.tutorialRequests, 1);
+    expect(repository.exampleRequests, 1);
+
+    await tester.tap(find.byKey(TutorialCenterPage.examplesSectionKey));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Java example 0'), findsOneWidget);
+    expect(repository.tutorialRequests, 1);
+    expect(repository.exampleRequests, 2);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('section switches keep both lists alive without new requests', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repository = _CountingRepository(fixtureCatalog());
+
+    await tester.pumpWidget(
+      _app(TutorialCenterPage(language: 'java', repository: repository)),
+    );
+    await tester.pumpAndSettle();
+    expect(repository.tutorialRequests, 1);
+    expect(repository.exampleRequests, 1);
+
+    await tester.tap(find.byKey(TutorialCenterPage.examplesSectionKey));
+    await tester.pumpAndSettle();
+    expect(find.text('Java example 0'), findsOneWidget);
+    expect(repository.tutorialRequests, 1);
+    expect(repository.exampleRequests, 2);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+
+    await tester.tap(find.byKey(TutorialCenterPage.tutorialSectionKey));
+    await tester.pumpAndSettle();
+    expect(find.text('Java lesson 0-0'), findsOneWidget);
+    await tester.tap(find.byKey(TutorialCenterPage.examplesSectionKey));
+    await tester.pumpAndSettle();
+    expect(find.text('Java example 0'), findsOneWidget);
+
+    // Switching back and forth reuses the retained sections: no new repository
+    // read, no scheduled frame left, no exception.
+    expect(repository.tutorialRequests, 1);
+    expect(repository.exampleRequests, 2);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'a settled tutorial page does not re-request content on rebuilds',
+    (tester) async {
+      tester.view.physicalSize = const Size(1000, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final repository = _CountingRepository(fixtureCatalog());
+
+      await tester.pumpWidget(
+        _app(TutorialCenterPage(language: 'java', repository: repository)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Java lesson 0-0'), findsOneWidget);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+
+      final tutorialRequests = repository.tutorialRequests;
+      final exampleRequests = repository.exampleRequests;
+      for (var index = 0; index < 6; index++) {
+        await tester.pump();
+      }
+      expect(find.text('Java lesson 0-0'), findsOneWidget);
+      expect(repository.tutorialRequests, tutorialRequests);
+      expect(repository.exampleRequests, exampleRequests);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+
+      // A no-op filter selection rebuilds the page without throwing or changing
+      // the visible rows; the memoized presentation is reused.
+      await tester.tap(find.byKey(const ValueKey('content-language-all')));
+      await tester.pumpAndSettle();
+      expect(find.text('Java lesson 0-0'), findsOneWidget);
+      expect(repository.tutorialRequests, tutorialRequests);
+      expect(repository.exampleRequests, exampleRequests);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('many languages stay one line at width 360', (tester) async {
     tester.view.physicalSize = const Size(360, 900);
@@ -107,8 +210,10 @@ void main() {
     expect(rowRect.height, lessThan(firstChip.height * 2));
     for (final element in chips.evaluate()) {
       final box = element.renderObject! as RenderBox;
-      expect(box.localToGlobal(Offset.zero).dy + box.size.height,
-          lessThanOrEqualTo(rowRect.bottom + 1));
+      expect(
+        box.localToGlobal(Offset.zero).dy + box.size.height,
+        lessThanOrEqualTo(rowRect.bottom + 1),
+      );
     }
     // Too wide to fit, so the bar scrolls instead of wrapping.
     expect(rowRect.width, lessThanOrEqualTo(360));
@@ -219,13 +324,16 @@ void main() {
       findsOneWidget,
     );
     expect(find.byKey(const ValueKey('content-language-cpp')), findsOneWidget);
-    expect(find.byKey(const ValueKey('content-language-python')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('content-language-python')),
+      findsOneWidget,
+    );
 
-    // Both sections were loaded when the page opened, one request each. The
-    // tutorial adapter asks for examples too: lessons resolve their input
-    // fixtures from the paired examples.
+    // Only the tutorial section loads when the page opens. The tutorial
+    // adapter still asks for examples once to resolve lesson input fixtures;
+    // the examples section itself stays lazy until selected.
     expect(repository.tutorialRequests, 1);
-    expect(repository.exampleRequests, 2);
+    expect(repository.exampleRequests, 1);
 
     await tester.tap(find.byKey(const ValueKey('content-language-cpp')));
     await tester.pumpAndSettle();
@@ -235,18 +343,16 @@ void main() {
 
     await tester.tap(find.byKey(TutorialCenterPage.examplesSectionKey));
     await tester.pumpAndSettle();
+    expect(repository.exampleRequests, 2);
     expect(find.text('C++ example'), findsOneWidget);
     expect(find.text('Java example'), findsNothing);
     expect(find.text('Python example'), findsNothing);
     expect(
       tester
           .widget<ChoiceChip>(
-            // The shared bar scrolled horizontally after selecting C++; ask the
-            // offstage-inclusive tree for the retained chip.
-            find.byKey(
-              const ValueKey('content-language-cpp'),
-              skipOffstage: false,
-            ),
+            // The tutorial section is retained offstage after the switch; the
+            // default finder reads the visible examples chip only.
+            find.byKey(const ValueKey('content-language-cpp')),
           )
           .selected,
       isTrue,
@@ -439,10 +545,7 @@ void main() {
     final field = find.byKey(const ValueKey('content-query'));
     await tester.enterText(field, 'java');
     await tester.pumpAndSettle();
-    expect(
-      tester.widget<TextField>(field).controller!.text,
-      'java',
-    );
+    expect(tester.widget<TextField>(field).controller!.text, 'java');
 
     final l10n = StudioLocalizations.of(
       tester.element(find.byType(TutorialCenterPage)),
@@ -466,10 +569,7 @@ void main() {
     // Reopening starts from an empty field, the same as Home.
     await tester.tap(find.byType(CollapsedSearchButton));
     await tester.pumpAndSettle();
-    expect(
-      tester.widget<TextField>(field).controller!.text,
-      isEmpty,
-    );
+    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
     expect(tester.takeException(), isNull);
   });
 
@@ -504,10 +604,7 @@ void main() {
 
     await tester.tap(find.byType(CollapsedSearchButton));
     await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const ValueKey('content-query')),
-      'C++',
-    );
+    await tester.enterText(find.byKey(const ValueKey('content-query')), 'C++');
     await tester.pumpAndSettle();
     expect(find.text('C++ lesson'), findsOneWidget);
     expect(find.text('Java lesson'), findsNothing);
@@ -640,10 +737,8 @@ String get _examples {
   return _encode(entries);
 }
 
-String _encode(List<Map<String, Object>> entries) => jsonEncode({
-  'schemaVersion': 1,
-  'entries': entries,
-});
+String _encode(List<Map<String, Object>> entries) =>
+    jsonEncode({'schemaVersion': 1, 'entries': entries});
 
 /// The subject set the main product actually ships, in catalog order.
 const _allSubjects = <String>[

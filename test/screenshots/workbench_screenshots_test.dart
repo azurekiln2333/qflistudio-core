@@ -777,6 +777,20 @@ Future<void> _loadRealFonts() async {
   // under that family as well, instead of leaving UI text on the Ahem test font.
   await _font('NotoSansCJK', candidates.first);
   await _font('Roboto', candidates.first);
+  // Brand UI font (Latin/digits) plus its CJK fallback names from
+  // BrandFonts.fallback, so golden text matches the real app instead of
+  // falling through to the Ahem test font.
+  final brand = FontLoader('packages/qfli_studio_core/GoogleSansFlex')
+    ..addFont(_asset('assets/fonts/google_sans_flex/GoogleSansFlex.ttf'));
+  await brand.load();
+  for (final family in [
+    'PingFang SC',
+    'HarmonyOS Sans SC',
+    'Microsoft YaHei',
+    'Noto Sans CJK SC',
+  ]) {
+    await _font(family, candidates.first);
+  }
 }
 
 Future<ByteData> _asset(String path) async {

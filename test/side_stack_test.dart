@@ -52,6 +52,9 @@ void main() {
       expect(find.text('Live'), findsNothing);
       expect(find.text('Running'), findsNothing);
       expect(find.text('Where it runs'), findsNothing);
+      // No Running/Where-it-runs cards: no card-region ListView either (the
+      // empty card's own scrolling ListView is the only one present).
+      expect(find.byType(ListView), findsOneWidget);
     });
 
     testWidgets('hub with no sessions still shows only the empty card', (
@@ -72,6 +75,7 @@ void main() {
       expect(find.text('No active task'), findsOneWidget);
       expect(find.text('Running'), findsNothing);
       expect(find.text('Where it runs'), findsNothing);
+      expect(find.byType(ListView), findsOneWidget);
     });
 
     testWidgets('idle sessions stay listed but do not count as active', (
@@ -343,6 +347,129 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(SideStack.toggleKey));
       expect(toggled, 1);
+    });
+
+    testWidgets('unbounded-height host falls back to natural height', (
+      tester,
+    ) async {
+      // 无界高度宿主（可滚动容器）：Expanded/Flexible 与卡内 ListView 不能
+      // 在 performLayout/paint 抛断言，退回自然高度（PR #33 run 52623453853
+      // screenshots 红的回归）。
+      final local = FakeHarnessHost(
+        id: 'local',
+        label: 'This PC',
+        kind: HarnessHostKind.local,
+        initialSessions: [
+          fakeSession(
+            hostId: 'local',
+            id: 's1',
+            title: 'Fix the build',
+            status: HarnessSessionStatus.working,
+          ),
+        ],
+      );
+      final vps = FakeHarnessHost(
+        id: 'vps',
+        label: 'My VPS',
+        kind: HarnessHostKind.remote,
+        initialSessions: [
+          fakeSession(
+            hostId: 'vps',
+            id: 's2',
+            title: 'Deploy preview',
+            status: HarnessSessionStatus.working,
+          ),
+        ],
+      );
+      final hub = _hub([local, vps]);
+      addTearDown(hub.dispose);
+      hub.listenAll();
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            StudioLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          supportedLocales: StudioLocalizations.supportedLocales,
+          theme: WorkbenchTheme.from(
+            ThemeData(useMaterial3: true),
+            formFactor: AppFormFactor.desktop,
+          ),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: SideStack(visible: true, onToggle: () {}, hub: hub),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(tester.takeException(), isNull);
+      expect(find.text('Running'), findsOneWidget);
+      expect(find.text('Fix the build'), findsOneWidget);
+      expect(find.text('Where it runs'), findsOneWidget);
+    });
+
+    testWidgets('cards split the column height flexibly and scroll inside', (
+      tester,
+    ) async {
+      // Many sessions and hosts: neither list may stretch the column; each
+      // card region takes a flex share of the available height and scrolls
+      // its own overflow inside the region.
+      final sessions = <HarnessSessionInfo>[
+        for (var i = 0; i < 20; i++)
+          fakeSession(
+            hostId: 'local',
+            id: 's$i',
+            title: 'Task $i',
+            status: HarnessSessionStatus.working,
+          ),
+      ];
+      final hosts = <HarnessHost>[
+        for (var i = 0; i < 6; i++)
+          FakeHarnessHost(
+            id: 'h$i',
+            label: 'Host $i',
+            kind: HarnessHostKind.remote,
+          ),
+      ];
+      final local = FakeHarnessHost(
+        id: 'local',
+        label: 'This PC',
+        kind: HarnessHostKind.local,
+        initialSessions: sessions,
+      );
+      final hub = _hub([local, ...hosts]);
+      addTearDown(hub.dispose);
+      hub.listenAll();
+      // 默认测试视图只有 800×600，Scaffold body 会把宿主 SizedBox 压到
+      // 600 高；要让面板真的拿到 800 高必须放大测试视图本身。
+      tester.view.physicalSize = const Size(1400, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        _host(SideStack(visible: true, onToggle: () {}, hub: hub)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('Running'), findsOneWidget);
+      expect(find.text('Where it runs'), findsOneWidget);
+
+      // The panel is 292 wide and 800 tall in this host; both card regions
+      // stay inside it instead of one list filling the whole column.
+      final stackSize = tester.getSize(find.byKey(SideStack.stackKey));
+      expect(stackSize.height, 800);
+      final runningBottom = tester.getBottomLeft(find.text('Running')).dy;
+      final hostsTop = tester.getTopLeft(find.text('Where it runs')).dy;
+      expect(runningBottom, lessThan(hostsTop));
+      expect(hostsTop, lessThan(800));
+      // Each card region holds its own scrollable list (regions scroll
+      // internally rather than the whole column scrolling).
+      expect(find.byType(ListView), findsNWidgets(2));
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('collapse button calls onToggle', (tester) async {

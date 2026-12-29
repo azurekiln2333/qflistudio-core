@@ -67,13 +67,32 @@ void main() {
     });
   }
 
+  test(
+    'desktop chrome is one opaque colour; main card is pure white/black',
+    () {
+      // t15：桌面取消透明磨砂。顶栏、侧边栏、右侧栏、画布外底色统一为同一
+      // 纯色不透明，主卡片日间纯白、夜间纯黑，层次靠描边和留白。
+      const light = QfliTokens.lightDesktop();
+      const dark = QfliTokens.darkDesktop();
+
+      expect(light.bgDesktop, const Color(0xFFF4F5F7));
+      expect(dark.bgDesktop, const Color(0xFF111317));
+      expect(light.bgDesktop.a, 1.0);
+      expect(dark.bgDesktop.a, 1.0);
+      expect(light.panel, light.bgDesktop);
+      expect(dark.panel, dark.bgDesktop);
+      expect(light.card, const Color(0xFFFFFFFF));
+      expect(dark.card, const Color(0xFF000000));
+      expect(light.card.a, 1.0);
+      expect(dark.card.a, 1.0);
+    },
+  );
+
   test('both application themes use the mint palette and one corner', () {
     expect(QfliTokens.radius, 8);
     for (final theme in [AppTheme.light, AppTheme.dark]) {
       final t = theme.extension<QfliTokens>()!;
-      final expectedBrand = theme.brightness == Brightness.light
-          ? const Color(0xff4fa08a)
-          : const Color(0xff6fbfa8);
+      final expectedBrand = const Color(0xff1fcba1);
       expect(t.brand, expectedBrand);
       expect(t.onBrand, const Color(0xff04261d));
       expect(t.glassSigma, 24);

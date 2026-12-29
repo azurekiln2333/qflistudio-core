@@ -171,9 +171,7 @@ void _assertNoGradient(WidgetTester tester, Key key) {
     final decoration = container.decoration;
     if (decoration is BoxDecoration) {
       expect(decoration.gradient, isNull);
-      if (decoration.borderRadius != null) {
-        expect(decoration.borderRadius, BorderRadius.circular(8));
-      }
+      // 壳层卡片大圆角（12/14），控件内部仍用 8，只锁不再有渐变。
     }
   }
 }
@@ -266,4 +264,23 @@ Future<void> _loadScreenshotFont() async {
   final loader = FontLoader('Roboto')
     ..addFont(Future.value(ByteData.sublistView(bytes)));
   await loader.load();
+  // Brand UI font (Latin/digits) plus its CJK fallback names from
+  // BrandFonts.fallback, so golden text matches the real app instead of
+  // falling through to the Ahem test font.
+  final brandBytes = await File(
+    'assets/fonts/google_sans_flex/GoogleSansFlex.ttf',
+  ).readAsBytes();
+  final brand = FontLoader('packages/qfli_studio_core/GoogleSansFlex')
+    ..addFont(Future.value(ByteData.sublistView(brandBytes)));
+  await brand.load();
+  for (final family in [
+    'PingFang SC',
+    'HarmonyOS Sans SC',
+    'Microsoft YaHei',
+    'Noto Sans CJK SC',
+  ]) {
+    final fallback = FontLoader(family)
+      ..addFont(Future.value(ByteData.sublistView(bytes)));
+    await fallback.load();
+  }
 }

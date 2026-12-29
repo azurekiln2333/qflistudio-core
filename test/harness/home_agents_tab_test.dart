@@ -513,4 +513,81 @@ void main() {
 
     expect(opened, 0);
   });
+
+  testWidgets('隐藏时停掉主机轮询，恢复可见时重新拉起', (tester) async {
+    // 工作台 `_retain` 把面板保活在后台：主机的会话轮询必须在隐藏时停掉，
+    // 否则本机日志轮询与 Herdr `agent wait` 会一直跑（t14 冻结面之一）。
+    // 订阅与已读列表保留：右栏「在跑」卡片仍读共享 hub 的快照。
+    final remote = FakeHarnessHost(
+      id: 'remote:1',
+      label: 'MacBook',
+      kind: HarnessHostKind.remote,
+      initialSessions: [
+        fakeSession(hostId: 'remote:1', id: 's-1', title: '电脑上的会话'),
+      ],
+    );
+    addTearDown(remote.dispose);
+    final hub = HarnessHub(hosts: [remote], desktop: true, ownsHosts: false);
+    addTearDown(hub.dispose);
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
+    Future<void> pumpPanel(bool active) => tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: HomeAgentsTab(
+            auth: auth,
+            store: store,
+            settings: settings,
+            harnessHub: hub,
+            isActive: active,
+            remoteHostOpener: () async => null,
+            snapshotStore: AgentsSnapshotStore(backend: LocalMemoryBackend()),
+            sessionRoot: sessionRoot,
+            deviceInfo: const HarnessDeviceInfo(
+              hostName: '测试手机',
+              os: HarnessDeviceOs.android,
+              osVersion: '14',
+            ),
+            onOpenSession: (_) {},
+          ),
+        ),
+      ),
+    );
+
+    // 可见：订阅拉起，会话出现，主机轮询开着。
+    await tester.runAsync(() async {
+      await pumpPanel(true);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 20));
+    });
+    await tester.pump(const Duration(seconds: 3));
+    expect(hub.isListening('remote:1'), isTrue);
+    expect(remote.sessionsEnabled, isTrue);
+    expect(find.text('电脑上的会话'), findsOneWidget);
+
+    // 隐藏：轮询停掉，但订阅与快照保留（不空白共享界面）。
+    await tester.runAsync(() async {
+      await pumpPanel(false);
+      await tester.pump();
+    });
+    expect(remote.sessionsEnabled, isFalse, reason: '面板隐藏后主机的会话轮询必须停掉');
+    expect(
+      hub.isListening('remote:1'),
+      isTrue,
+      reason: '停轮询不退订阅：共享 hub 的列表仍可用',
+    );
+
+    // 恢复可见：轮询拉回，列表重新画上。
+    await tester.runAsync(() async {
+      await pumpPanel(true);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 20));
+    });
+    await tester.pump(const Duration(seconds: 3));
+    expect(remote.sessionsEnabled, isTrue);
+    expect(find.text('电脑上的会话'), findsOneWidget);
+  });
 }

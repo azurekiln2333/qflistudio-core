@@ -230,13 +230,13 @@ class DesktopHomeView extends StatelessWidget {
               MenuItemButton(
                 leadingIcon: const Icon(
                   Icons.create_new_folder_outlined,
-                  size: 18,
+                  size: 16,
                 ),
                 onPressed: onCreateProject,
                 child: const Text('新建项目'),
               ),
               MenuItemButton(
-                leadingIcon: const Icon(Icons.folder_open_outlined, size: 18),
+                leadingIcon: const Icon(Icons.folder_open_outlined, size: 16),
                 onPressed: onOpenFolder,
                 child: const Text('打开文件夹'),
               ),
@@ -245,7 +245,7 @@ class DesktopHomeView extends StatelessWidget {
                   key: const ValueKey('desktop-home-scan-projects'),
                   leadingIcon: const Icon(
                     Icons.manage_search_outlined,
-                    size: 18,
+                    size: 16,
                   ),
                   onPressed: onScanProjects,
                   child: const Text('扫描项目'),
@@ -254,7 +254,7 @@ class DesktopHomeView extends StatelessWidget {
                 MenuItemButton(
                   leadingIcon: const Icon(
                     Icons.cloud_download_outlined,
-                    size: 18,
+                    size: 16,
                   ),
                   onPressed: onCloneRepository,
                   child: const Text('克隆仓库'),

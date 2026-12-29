@@ -106,27 +106,17 @@ class WorkbenchSidebar extends StatelessWidget {
     ColorScheme scheme,
     QfliTokens? tokens,
   ) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
     if (tokens == null) {
       return BoxDecoration(
         color: scheme.secondaryContainer,
         borderRadius: QfliTokens.radiusAll,
       );
     }
+    // 选中项是白色圆角胶囊（夜间黑），右侧灰色计数，层次靠 1px 细描边（t15）。
     return BoxDecoration(
-      color: dark
-          ? Colors.white.withValues(alpha: 0.10)
-          : tokens.card.withValues(alpha: 0.80),
+      color: tokens.card,
       borderRadius: QfliTokens.radiusAll,
-      boxShadow: dark
-          ? null
-          : const [
-              BoxShadow(
-                color: Color(0x0F000000),
-                blurRadius: 2,
-                offset: Offset(0, 1),
-              ),
-            ],
+      border: Border.all(color: tokens.line, width: 0.75),
     );
   }
 
@@ -140,89 +130,98 @@ class WorkbenchSidebar extends StatelessWidget {
     final slideDuration = QfliMotion.duration(context, QfliMotion.enter);
     final slideCurve = QfliMotion.curve(context, QfliMotion.move);
 
-    return Container(
+    // 用 Material 而不是 Container 上色：侧栏里的 InkWell（如 profile 项）
+    // 需要 Material 祖先渲染墨水效果，截图宿主不套 MaterialApp 也能过。
+    return Material(
       key: sidebarKey,
-      width: width,
       color: tokens?.bgDesktop ?? scheme.surface,
-      child: SafeArea(
-        right: false,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (showBrand)
-              _brand(scheme, iconOnly)
-            else
-              const SizedBox(height: 2),
-            Expanded(
-              child: ScrollConfiguration(
-                behavior: ScrollConfiguration.of(
-                  context,
-                ).copyWith(scrollbars: false),
-                child: ListView(
-                  padding: EdgeInsets.zero,
-                  children: [
-                    _buildTopNav(
-                      context,
-                      l: l,
-                      scheme: scheme,
-                      tokens: tokens,
-                      iconOnly: iconOnly,
-                      topIndex: topIndex,
-                      slideDuration: slideDuration,
-                      slideCurve: slideCurve,
-                    ),
-                    if (!iconOnly && favorites.isNotEmpty) ...[
-                      const SizedBox(height: 18),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                        child: Text(
-                          l.isEnglish ? 'Favorites' : '收藏',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.labelSmall
-                              ?.copyWith(
-                                color: tokens?.mute ?? scheme.onSurfaceVariant,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                              ),
+      child: SizedBox(
+        width: width,
+        child: SafeArea(
+          right: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (showBrand)
+                _brand(scheme, iconOnly)
+              else
+                const SizedBox(height: 2),
+              Expanded(
+                child: ScrollConfiguration(
+                  behavior: ScrollConfiguration.of(
+                    context,
+                  ).copyWith(scrollbars: false),
+                  child: ListView(
+                    padding: EdgeInsets.zero,
+                    children: [
+                      _buildTopNav(
+                        context,
+                        l: l,
+                        scheme: scheme,
+                        tokens: tokens,
+                        iconOnly: iconOnly,
+                        topIndex: topIndex,
+                        slideDuration: slideDuration,
+                        slideCurve: slideCurve,
+                      ),
+                      if (!iconOnly && favorites.isNotEmpty) ...[
+                        const SizedBox(height: 18),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          child: Text(
+                            l.isEnglish ? 'Favorites' : '收藏',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(
+                                  color:
+                                      tokens?.mute ?? scheme.onSurfaceVariant,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 6),
-                      Column(
-                        key: favoriteSectionKey,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final project in favorites)
-                            _favoriteEntry(context, project, scheme, tokens),
-                        ],
-                      ),
+                        const SizedBox(height: 6),
+                        Column(
+                          key: favoriteSectionKey,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (final project in favorites)
+                              _favoriteEntry(context, project, scheme, tokens),
+                          ],
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
-            ),
-            _SidebarEntry(
-              key: itemKey(WorkbenchActivity.settings),
-              iconOnly: iconOnly,
-              width: width,
-              height: iconOnly ? _iconItemHeight : _itemHeight,
-              selected: selected == WorkbenchActivity.settings,
-              selectedDecoration: _selectedDecoration(context, scheme, tokens),
-              showOwnPill: true,
-              tooltip: tooltipFor(WorkbenchActivity.settings, l),
-              icon: _iconFor(
-                WorkbenchActivity.settings,
+              _SidebarEntry(
+                key: itemKey(WorkbenchActivity.settings),
+                iconOnly: iconOnly,
+                width: width,
+                height: iconOnly ? _iconItemHeight : _itemHeight,
                 selected: selected == WorkbenchActivity.settings,
+                selectedDecoration: _selectedDecoration(
+                  context,
+                  scheme,
+                  tokens,
+                ),
+                showOwnPill: true,
+                tooltip: tooltipFor(WorkbenchActivity.settings, l),
+                icon: _iconFor(
+                  WorkbenchActivity.settings,
+                  selected: selected == WorkbenchActivity.settings,
+                ),
+                label: labelFor(WorkbenchActivity.settings, l),
+                tokens: tokens,
+                scheme: scheme,
+                onTap: () => onSelected(WorkbenchActivity.settings),
               ),
-              label: labelFor(WorkbenchActivity.settings, l),
-              tokens: tokens,
-              scheme: scheme,
-              onTap: () => onSelected(WorkbenchActivity.settings),
-            ),
-            const SizedBox(height: _itemGap),
-            _avatarEntry(context, l, scheme, tokens, iconOnly),
-            const SizedBox(height: 10),
-          ],
+              const SizedBox(height: _itemGap),
+              _avatarEntry(context, l, scheme, tokens, iconOnly),
+              const SizedBox(height: 10),
+            ],
+          ),
         ),
       ),
     );
@@ -641,7 +640,7 @@ class _SidebarEntryState extends State<_SidebarEntry> {
                     ),
               child: Row(
                 children: [
-                  Icon(widget.icon, size: 18, color: iconColor),
+                  Icon(widget.icon, size: 16, color: iconColor),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(

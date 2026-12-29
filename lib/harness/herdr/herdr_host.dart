@@ -49,7 +49,11 @@ class HerdrInstallHint {
   final String? resolvedPath;
 }
 
-class HerdrHost implements HarnessHost, HarnessSessionViewHost {
+class HerdrHost
+    implements
+        HarnessHost,
+        HarnessSessionViewHost,
+        HarnessSessionSubscriptionHost {
   HerdrHost({
     String? executablePath,
     HerdrCli? cli,
@@ -128,6 +132,7 @@ class HerdrHost implements HarnessHost, HarnessSessionViewHost {
   Future<void>? _refreshing;
   Completer<void>? _wake;
   bool _disposed = false;
+  bool _sessionsEnabled = true;
   String? _lastError;
   String? _version;
   HerdrServerStatus? _serverStatus;
@@ -608,6 +613,13 @@ class HerdrHost implements HarnessHost, HarnessSessionViewHost {
 
   Future<void> _runLoop() async {
     while (!_disposed) {
+      if (!_sessionsEnabled) {
+        // 面板隐藏：不刷新、不 `agent wait`，只等一个唤醒信号（恢复或释放）。
+        final wake = _wake = Completer<void>();
+        await wake.future;
+        if (identical(_wake, wake)) _wake = null;
+        continue;
+      }
       // The loop owns the host's liveness: one unexpected error must never stop
       // it while the host still claims to be online.
       try {
@@ -616,6 +628,7 @@ class HerdrHost implements HarnessHost, HarnessSessionViewHost {
         _lastError = '$error';
       }
       if (_disposed) return;
+      if (!_sessionsEnabled) continue;
       final busy = <HerdrAgentInfo>[
         for (final agent in _agents.values)
           if (agent.status == HerdrAgentStatus.working) agent,
@@ -625,6 +638,20 @@ class HerdrHost implements HarnessHost, HarnessSessionViewHost {
       } else {
         await _waitForBusy(busy);
       }
+    }
+  }
+
+  /// 停/开 Herdr 的会话刷新循环。订阅还在、已读列表不清空，只是面板隐藏时
+  /// 不再刷新、不再 `agent wait`（每个等待都是一个 CLI 进程）；回前台立即补
+  /// 一次刷新。
+  @override
+  void setSessionsEnabled(bool enabled) {
+    if (_disposed || _sessionsEnabled == enabled) return;
+    _sessionsEnabled = enabled;
+    if (enabled) {
+      // 循环可能正停在被禁用的等待里：唤醒它，它会补一次刷新。
+      final wake = _wake;
+      if (wake != null && !wake.isCompleted) wake.complete();
     }
   }
 

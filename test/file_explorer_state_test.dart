@@ -380,7 +380,11 @@ void main() {
       await tester.pump();
       await tester.enterText(find.byType(TextField), 'second.json');
       await tester.pump();
-      expect(find.text('first/other/second.json'), findsOneWidget);
+      // The recursive listing runs in a background isolate; wait for it.
+      await _waitForIo(
+        tester,
+        () => find.text('first/other/second.json').evaluate().isNotEmpty,
+      );
       expect(find.text('second/other/second.json'), findsOneWidget);
       await tester.tap(find.text('second/other/second.json'));
       await _waitForIo(tester, () => fixture.editor.current != null);
@@ -598,11 +602,29 @@ class _ExplorerFixture {
 }
 
 Future<void> _waitForIo(WidgetTester tester, bool Function() complete) async {
-  for (var attempt = 0; attempt < 100 && !complete(); attempt++) {
+  // 搜索在后台 isolate 里跑：等真实 IO 的同时推进虚拟时钟，后台路径
+  // 起不来时代码里的定时兑底（2s）也能被触发；CI 分片给足轮询预算。
+  for (var attempt = 0; attempt < 30 && !complete(); attempt++) {
     await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 5)),
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
     );
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
   }
-  expect(complete(), isTrue, reason: 'File explorer IO did not finish');
+  expect(
+    complete(),
+    isTrue,
+    reason:
+        'File explorer IO did not finish; visible texts: '
+        '${_visibleTexts(tester)}',
+  );
+}
+
+/// 失败诊断：列出当前树里可见的 Text，定位「没出结果」到底是哪一步断了。
+String _visibleTexts(WidgetTester tester) {
+  final texts = <String>[];
+  for (final element in find.byType(Text).evaluate()) {
+    final widget = element.widget;
+    if (widget is Text && widget.data != null) texts.add(widget.data!);
+  }
+  return texts.take(40).join(' | ');
 }

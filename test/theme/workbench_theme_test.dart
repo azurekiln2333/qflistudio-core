@@ -24,4 +24,32 @@ void main() {
       });
     }
   }
+
+  test('desktop text theme follows design.md sizes', () {
+    for (final base in [AppTheme.light, AppTheme.dark]) {
+      final theme = WorkbenchTheme.from(
+        base,
+        formFactor: AppFormFactor.desktop,
+      );
+      final tt = theme.textTheme;
+      expect(tt.titleLarge?.fontSize, 23);
+      expect(tt.titleLarge?.fontWeight, FontWeight.w700);
+      expect(tt.titleSmall?.fontSize, 14);
+      expect(tt.titleSmall?.fontWeight, FontWeight.w600);
+      expect(tt.bodyLarge?.fontSize, 13.5);
+      expect(tt.bodyMedium?.fontSize, 13.5);
+      expect(tt.bodySmall?.fontSize, 12.5);
+      expect(tt.labelSmall?.fontSize, 12);
+      expect(tt.labelLarge?.fontSize, 13.5);
+      expect(tt.labelLarge?.fontWeight, FontWeight.w600);
+    }
+  });
+
+  test('tablet keeps the phone text theme', () {
+    final theme = WorkbenchTheme.from(
+      AppTheme.light,
+      formFactor: AppFormFactor.tablet,
+    );
+    expect(theme.textTheme.bodyMedium?.fontSize, 14);
+  });
 }

@@ -301,6 +301,48 @@ class HarnessHub extends ChangeNotifier {
     return controller.stream;
   }
 
+  /// 暂停全部主机的会话订阅并清空已读列表。
+  ///
+  /// 主机列表的订阅代价不小：本机会起日志轮询定时器，Herdr 与已绑定电脑
+  /// 各起一个后台循环。聚合面板（首页/工作台 Agents 页）被宿主保留在后台
+  /// 时本会持续轮询、唤醒重建，所以切走时调它停掉。回到前台用 [resumeAll]
+  /// 恢复。只影响 hub 持有的订阅，不关主机本身（会话仍在主机上跑）。
+  void pauseAll() {
+    if (_disposed) return;
+    for (final entry in _subs.entries) {
+      unawaited(entry.value.cancel());
+    }
+    _subs.clear();
+    _listening.clear();
+    _sessions.clear();
+    notifyListeners();
+  }
+
+  /// 恢复被 [pauseAll] 停掉的主机订阅（当前主机 + 曾订阅过的主机）。
+  void resumeAll() {
+    if (_disposed) return;
+    final current = _currentHostId;
+    if (current != null) ensureListening(current);
+    for (final host in _hosts) {
+      ensureListening(host.id);
+    }
+  }
+
+  /// 只停/开主机的会话轮询，不退订阅、不清已读列表、不通知界面。
+  ///
+  /// 共享 hub 还有别的界面在读（右栏「在跑/在哪跑」卡片），不能像
+  /// [pauseAll] 那样把订阅退掉、把列表清空。支持
+  /// [HarnessSessionSubscriptionHost] 的主机被暂时停掉轮询，其余主机
+  /// 不受影响；面板回到前台再开。 Agents 页隐藏时用它代替 [pauseAll]。
+  void setHostsSessionsEnabled(bool enabled) {
+    if (_disposed) return;
+    for (final host in _hosts) {
+      if (host case final HarnessSessionSubscriptionHost gated) {
+        gated.setSessionsEnabled(enabled);
+      }
+    }
+  }
+
   /// 按主机 id 与会话 id 打开会话。
   ///
   /// 会话还没出现在列表里时先等一帧，超时抛 [HarnessHubException]。

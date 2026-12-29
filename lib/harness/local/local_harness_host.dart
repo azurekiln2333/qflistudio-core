@@ -620,7 +620,11 @@ class _LiveSessionView extends _LiveSessionHandle
 }
 
 /// 本机主机实现。
-class LocalHarnessHost implements HarnessHost, HarnessSessionViewHost {
+class LocalHarnessHost
+    implements
+        HarnessHost,
+        HarnessSessionViewHost,
+        HarnessSessionSubscriptionHost {
   LocalHarnessHost({
     ProviderRegistry? registry,
     StudioMux? mux,
@@ -729,6 +733,7 @@ class LocalHarnessHost implements HarnessHost, HarnessSessionViewHost {
   Future<void>? _starting;
   bool _watching = false;
   bool _disposed = false;
+  bool _sessionsEnabled = true;
   Future<void>? _disposeFuture;
   Future<void>? _refreshingLogs;
 
@@ -1724,6 +1729,32 @@ class LocalHarnessHost implements HarnessHost, HarnessSessionViewHost {
       (Timer _) => unawaited(refreshLogSessions()),
     );
     await refreshLogSessions();
+  }
+
+  /// 停/开本机的会话轮询。订阅还在、界面快照不清空，只是日志目录的定时
+  /// 扫描与活动日志跟随在面板隐藏时不再跑；回前台立即补一次扫描。
+  @override
+  void setSessionsEnabled(bool enabled) {
+    if (_disposed || _sessionsEnabled == enabled) return;
+    _sessionsEnabled = enabled;
+    if (enabled) {
+      if (_watching && !_disposed) {
+        _refreshTimer ??= Timer.periodic(
+          logRefreshInterval,
+          (Timer _) => unawaited(refreshLogSessions()),
+        );
+        for (final follower in _followers.values) {
+          follower.setViewActive(true);
+        }
+        unawaited(refreshLogSessions());
+      }
+    } else {
+      _refreshTimer?.cancel();
+      _refreshTimer = null;
+      for (final follower in _followers.values) {
+        follower.setViewActive(false);
+      }
+    }
   }
 
   Future<void> _ensureStarted() {

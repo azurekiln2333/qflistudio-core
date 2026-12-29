@@ -5,7 +5,9 @@ import 'package:qfli_studio_core/harness/harness_host.dart';
 import 'package:qfli_studio_core/models/project.dart';
 import 'package:qfli_studio_core/shell/desktop_project_table.dart';
 import 'package:qfli_studio_core/theme/app_theme.dart';
+import 'package:qfli_studio_core/theme/qfli_tokens.dart';
 import 'package:qfli_studio_core/widgets/project_avatar.dart';
+import 'package:qfli_studio_core/widgets/workbench_tokens.dart';
 import 'package:qfli_studio_core/workbench/local_copy.dart';
 
 Project _project(
@@ -76,8 +78,9 @@ void main() {
 
     // 表头与行共用同一套 Flex 比例列宽：每列的 Expanded 边界上下对齐。
     // 「项目」列行内是头像加名字，头像是该列第一个 widget，left 即列的
-    // Expanded 左缘，与表头「项目」Text 的 left 严格对齐（同一份 rowPadding
-    // 与 flex 比例）。比直接比 name Text 更准：name Text 有头像缩进。
+    // Expanded 左缘，与表头「项目」Text 的 left 严格对齐（行内容左缘 =
+    // 高亮带 8px 内缩 + rowPadding，表头内边距取同值，flex 比例同一份）。
+    // 比直接比 name Text 更准：name Text 有头像缩进。
     final firstRow = find.byKey(const ValueKey('desktop-project-row-a'));
     expect(firstRow, findsOneWidget);
     final headerName = find.descendant(of: header, matching: find.text('项目'));
@@ -221,6 +224,117 @@ void main() {
       find.byKey(const ValueKey('desktop-row-action-more')),
       findsOneWidget,
     );
+  });
+
+  testWidgets('悬停/选中高亮左右留 8px 不贴边，选中比 hover 稍深的中性底', (tester) async {
+    final tokens = AppTheme.light.extension<QfliTokens>()!;
+    await tester.pumpWidget(
+      _wrap(
+        DesktopProjectTable(
+          projects: [_project('a', '旅行清单'), _project('b', '小博客')],
+          currentId: 'a',
+          openedIds: const {},
+          onOpen: (_) {},
+          menuBuilder: (_) => const [],
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final tableLeft = tester.getTopLeft(
+      find.byKey(DesktopProjectTable.tableKey),
+    );
+    // 行本体铺满整宽（悬停热区与行顶分隔线都在里面）；8px 留白落在行内
+    // 的高亮带上，所以量每行 AnimatedContainer（高亮带）的左缘。
+    final bandRect = (String id) => tester.getRect(
+      find.descendant(
+        of: find.byKey(ValueKey('desktop-project-row-$id')),
+        matching: find.byType(AnimatedContainer),
+      ),
+    );
+    BoxDecoration? highlightOf(String id) {
+      final row = find.byKey(ValueKey('desktop-project-row-$id'));
+      final container = tester.widget<AnimatedContainer>(
+        find.descendant(of: row, matching: find.byType(AnimatedContainer)),
+      );
+      final decoration = container.decoration;
+      return decoration is BoxDecoration ? decoration : null;
+    }
+
+    // 高亮带左右各内缩约 8px（用户要求 hover/选中要有边距），圆角 8。
+    // 选中行（a）：无悬停也按稍深的中性 sunkDeep 高亮。
+    final selectedDecoration = highlightOf('a');
+    expect(selectedDecoration?.color, tokens.sunkDeep);
+    expect(selectedDecoration?.borderRadius, BorderRadius.circular(8));
+    expect(bandRect('a').left - tableLeft.dx, 8);
+    // 未选中且未悬停的行（b）：不高亮。
+    expect(highlightOf('b')?.color, Colors.transparent);
+
+    // 悬停到 b 行：b 用柔和 sunk（比选中的 sunkDeep 浅），同样左右留 8px。
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await gesture.addPointer(location: Offset.zero);
+    addTearDown(gesture.removePointer);
+    await gesture.moveTo(
+      tester.getCenter(find.byKey(const ValueKey('desktop-project-row-b'))),
+    );
+    await tester.pump();
+    expect(highlightOf('b')?.color, tokens.sunk);
+    expect(bandRect('b').left - tableLeft.dx, 8);
+  });
+
+  testWidgets('项目表质感对齐原型：方形彩色头像、13.5px 主文、薄荷推送标签', (tester) async {
+    final tokens = AppTheme.light.extension<QfliTokens>()!;
+    await tester.pumpWidget(
+      _wrap(
+        DesktopProjectTable(
+          projects: [_project('a', '旅行清单'), _project('push', '菜谱盒子')],
+          currentId: null,
+          openedIds: const {},
+          onOpen: (_) {},
+          menuBuilder: (_) => const [],
+          statuses: const {
+            'push': LocalCopyStatus(
+              phase: LocalCopyPhase.complete,
+              unpushed: 2,
+            ),
+          },
+          onPush: (_) {},
+        ),
+      ),
+    );
+    await tester.pump();
+
+    // 1) 项目名左侧是方形彩色头像（原型 .av b 用 border-radius:8 的圆角
+    // 方块，不是圆形），淡色底 + 深色字，按项目 id 稳定配色。两行头像共用
+    // 同一个静态 key，取 a 行那一个。
+    final face = tester.widget<Container>(
+      find.descendant(
+        of: find.byKey(const ValueKey('desktop-project-row-a')),
+        matching: find.byKey(const ValueKey('project-avatar-face')),
+      ),
+    );
+    final faceDecoration = face.decoration! as BoxDecoration;
+    expect(faceDecoration.shape, BoxShape.rectangle);
+    expect(faceDecoration.borderRadius, BorderRadius.circular(8));
+    expect(faceDecoration.color, avatarHueFor(tokens, 'a').bg);
+
+    // 2) 「项目」主文 13.5px、字重 550（原型 design.md 行标题）。
+    final name = tester.widget<Text>(find.text('旅行清单'));
+    expect(name.style?.fontSize, 13.5);
+    expect(name.style?.fontWeight, FontWeight.w500);
+
+    // 3) 「推送 2 个提交」是薄荷浅底小圆角标签（原型 .pc .mini：tonal 底
+    // + onTonal 字、12.5px、高 28）。
+    final pushButton = tester.widget<TextButton>(
+      find.ancestor(
+        of: find.text('推送 2 个提交'),
+        matching: find.byType(TextButton),
+      ),
+    );
+    expect(pushButton.style?.backgroundColor?.resolve({}), tokens.tonal);
+    expect(pushButton.style?.foregroundColor?.resolve({}), tokens.onTonal);
+    expect(pushButton.style?.textStyle?.resolve({})?.fontSize, 12.5);
+    expect(pushButton.style?.minimumSize?.resolve({})?.height, 28);
   });
 
   testWidgets('点开更多菜单后移出鼠标到选项上，菜单保持打开且可点击', (tester) async {

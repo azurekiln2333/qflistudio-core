@@ -33,7 +33,6 @@ import '../services/studio_profile.dart';
 import '../store/auth_store.dart';
 import '../store/project_store.dart';
 import '../store/settings_store.dart';
-import '../theme/qfli_glass_enabled_builder.dart';
 import '../theme/qfli_motion.dart';
 import '../theme/qfli_tokens.dart';
 import 'command_bar.dart';
@@ -174,6 +173,10 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     if (activity != WorkbenchActivity.agents) {
       _layout.closeCenterOverlay();
     }
+    // An open SideStack overlay is dismissed by a left-rail switch too: leaving
+    // its Positioned.fill scrim mounted over the new page swallows every tap
+    // there while the rail itself stays clickable (a "frozen" main area).
+    if (!same) _closeSideStackOverlay();
     // Clicking 项目 again while an editor is open returns cleanly to the
     // desktop project home table without hiding the sidebar.
     if (same &&
@@ -314,29 +317,40 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
 
   Widget _agentsPanel() {
     final hub = _agentsHub();
-    return Builder(
-      builder: (context) => HomeAgentsTab(
-        auth: widget.auth,
-        store: widget.store,
-        settings: widget.settings,
-        harnessHub: hub,
-        onOpenHerdrWorkspace: hub.hosts.any((host) => host is HerdrHost)
-            ? () => _openHerdrWorkspace(hub)
-            : null,
-        onOpenSession: (row) => unawaited(
-          openAgentSession(
-            context,
-            row: row,
-            auth: widget.auth,
-            store: widget.store,
-            settings: widget.settings,
-            harnessHub: hub,
+    // ListenableBuilder 订阅 _layout：面板被 `_retain` 切到后台时 activity 变
+    // 化会重建这里，把 isActive=false 传给 HomeAgentsTab，它随即暂停 hub 的
+    // 主机订阅，不在隐藏时继续轮询。返回的组件实例保持同一类型与键，
+    // HomeAgentsTab 的 State（订阅、快照、搜索词）跨切换保留。
+    return ListenableBuilder(
+      listenable: _layout,
+      builder: (context, _) {
+        final active = _layout.activity == WorkbenchActivity.agents;
+        return HomeAgentsTab(
+          auth: widget.auth,
+          store: widget.store,
+          settings: widget.settings,
+          harnessHub: hub,
+          isActive: active,
+          onOpenHerdrWorkspace: hub.hosts.any((host) => host is HerdrHost)
+              ? () => _openHerdrWorkspace(hub)
+              : null,
+          onOpenSession: (row) => unawaited(
+            openAgentSession(
+              context,
+              row: row,
+              auth: widget.auth,
+              store: widget.store,
+              settings: widget.settings,
+              harnessHub: hub,
+            ),
           ),
-        ),
-        onOpenDetails: (row) => Navigator.of(context).push<void>(
-          MaterialPageRoute(builder: (_) => AgentSessionDetailsPage(row: row)),
-        ),
-      ),
+          onOpenDetails: (row) => Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) => AgentSessionDetailsPage(row: row),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -493,8 +507,8 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
       Theme.of(context),
       formFactor: formFactor,
     );
-    // 外壳子树只建一次：玻璃探针完成或偏好变化时 QfliGlassEnabledBuilder
-    // 会重建，child 引用不变就不会连带重建整棵外壳。
+    // 外壳子树只建一次：主题变化时 Theme 重建，child 引用不变就不会
+    // 连带重建整棵外壳。
     final shell = LargeScreenScope(
       controller: _layout,
       formFactor: formFactor,
@@ -558,42 +572,27 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
               hub: _agentsHub(),
               child: RetainedEditorScope(
                 controller: widget.editors,
-                // 磨砂开启时根桌面背景透出原生 Mica/Acrylic，关闭时
-                // 退回不透明柔和底色，两态之间 120ms 淡变。
+                // 桌面磨砂已停用（t15）：根背景始终是不透明桌面底色。
                 child: Builder(
-                  builder: (context) {
-                    final tokens = workbenchTheme.extension<QfliTokens>();
-                    final scope = WindowBackdropSync.frostedOf(context);
-                    final base = workbenchTheme.colorScheme.surface;
-                    final rootColor = scope && tokens != null
-                        ? base.withValues(alpha: tokens.glassDesktopBgOpacity)
-                        : base;
-                    return TweenAnimationBuilder<Color?>(
-                      tween: ColorTween(end: rootColor),
-                      duration: QfliMotion.duration(context, QfliMotion.swap),
-                      builder: (context, color, child) =>
-                          Material(color: color, child: child),
-                      child: LayoutBuilder(
-                        builder: (context, constraints) {
-                          final width = constraints.maxWidth;
-                          final compact = width < Breakpoints.sidebarPersistent;
-                          _layout.setCompact(compact);
-                          return ListenableBuilder(
-                            listenable: Listenable.merge([
-                              _layout,
-                              _paneLayout,
-                              widget.store,
-                            ]),
-                            builder: (context, _) => _withTitleBar(
-                              context,
-                              width,
-                              SafeArea(child: _body(width, compact)),
-                            ),
-                          );
-                        },
-                      ),
-                    );
-                  },
+                  builder: (context) => LayoutBuilder(
+                    builder: (context, constraints) {
+                      final width = constraints.maxWidth;
+                      final compact = width < Breakpoints.sidebarPersistent;
+                      _layout.setCompact(compact);
+                      return ListenableBuilder(
+                        listenable: Listenable.merge([
+                          _layout,
+                          _paneLayout,
+                          widget.store,
+                        ]),
+                        builder: (context, _) => _withTitleBar(
+                          context,
+                          width,
+                          SafeArea(child: _body(width, compact)),
+                        ),
+                      );
+                    },
+                  ),
                 ),
               ),
             ),
@@ -617,13 +616,11 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
       ),
       child: Theme(
         data: workbenchTheme,
-        child: QfliGlassEnabledBuilder(
-          settings: widget.settings,
-          builder: (context, glassEnabled) => WindowBackdropSync(
-            frosted: glassEnabled && _isDesktopFormFactor,
-            dark: workbenchTheme.brightness == Brightness.dark,
-            child: shell,
-          ),
+        // 桌面磨砂已停用：只把深浅色同步给原生窗口（material: 'none'）。
+        child: WindowBackdropSync(
+          frosted: false,
+          dark: workbenchTheme.brightness == Brightness.dark,
+          child: shell,
         ),
       ),
     );
@@ -959,8 +956,9 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
         ),
       );
       if (!useSheet) return scaffold;
-      // 桌面主区统一套一层顶部圆角白色卡片（.sheet），所有页面共享同一轮廓。
-      // 右栏展开/收起动画期间右边距随宽度同步变化，不闪跳。
+      // 桌面主区统一套一层顶部圆角卡片（.sheet，圆角全 app 只有 8 一个数），
+      // 所有页面共享同一轮廓。右栏展开/收起动画期间右边距随宽度同步变化，
+      // 不闪跳。保持不透明。
       return Container(
         margin: EdgeInsets.fromLTRB(0, 2, 12 * (1 - sideStackFraction), 0),
         decoration: BoxDecoration(

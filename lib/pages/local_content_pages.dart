@@ -149,7 +149,11 @@ class _TutorialCenterPageState extends State<TutorialCenterPage>
   late ContentRepository _repository;
   late TabController _sections;
   late Future<Tutorial?> _tutorial;
-  late Future<_ExampleCatalog> _examples;
+  Future<_ExampleCatalog>? _examples;
+
+  /// 示例段是否已挂载。首次选中才挂载；挂载后与教程段一起保活，来回切换
+  /// 不重建列表状态，也不重复全量过滤。
+  bool _examplesMounted = false;
 
   /// 教程和示例代码共用的一份筛选状态（语言、难度、搜索词）。
   final _filter = _ContentFilterSelection();
@@ -167,7 +171,10 @@ class _TutorialCenterPageState extends State<TutorialCenterPage>
     );
     _repository = widget.repository ?? AssetContentRepository();
     _tutorial = _loadTutorial();
-    _examples = _loadExamples();
+    _examplesMounted = widget.initialSection == TutorialCenterSection.examples;
+    if (_examplesMounted) {
+      _examples = _loadExamples();
+    }
   }
 
   @override
@@ -178,7 +185,13 @@ class _TutorialCenterPageState extends State<TutorialCenterPage>
         oldWidget.examples != widget.examples) {
       _repository = widget.repository ?? AssetContentRepository();
       _tutorial = _loadTutorial();
-      _examples = _loadExamples();
+      if (_sections.index == TutorialCenterSection.examples.index) {
+        _examplesMounted = true;
+        _examples = _loadExamples();
+      } else {
+        _examplesMounted = false;
+        _examples = null;
+      }
     }
   }
 
@@ -211,6 +224,10 @@ class _TutorialCenterPageState extends State<TutorialCenterPage>
       _sections.index = index;
       // 难度选项按栏目计算：保留上一栏目的难度会把新栏目筛成空列表。
       _filter.level = null;
+      if (index == TutorialCenterSection.examples.index) {
+        _examplesMounted = true;
+        _examples ??= _loadExamples();
+      }
     });
   }
 
@@ -265,9 +282,22 @@ class _TutorialCenterPageState extends State<TutorialCenterPage>
           ],
         ),
         Expanded(
-          child: _sections.index == TutorialCenterSection.tutorial.index
-              ? _buildTutorialSection()
-              : _buildExamplesSection(),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              _keepSection(
+                visible:
+                    _sections.index == TutorialCenterSection.tutorial.index,
+                child: _buildTutorialSection(),
+              ),
+              if (_examplesMounted)
+                _keepSection(
+                  visible:
+                      _sections.index == TutorialCenterSection.examples.index,
+                  child: _buildExamplesSection(),
+                ),
+            ],
+          ),
         ),
       ],
     );
@@ -374,29 +404,48 @@ class _TutorialCenterPageState extends State<TutorialCenterPage>
     },
   );
 
-  Widget _buildExamplesSection() => FutureBuilder<_ExampleCatalog>(
-    future: _examples,
-    builder: (context, snapshot) {
-      if (snapshot.connectionState != ConnectionState.done) {
-        return const Center(child: CircularProgressIndicator());
-      }
-      final catalog = snapshot.data;
-      if (catalog == null || catalog.items.isEmpty) {
-        return _LocalContentError(
-          message: StudioLocalizations.of(context).localExamplesMissing,
-        );
-      }
-      return _ExampleCodeList(
-        items: catalog.items,
-        store: widget.store,
-        auth: widget.auth,
-        settings: widget.settings,
-        examples: widget.examples,
-        selection: _filter,
-        searchInToolbar: true,
+  /// 选中的 section 显示，未选中的保活但不可见、不可聚焦、不可点。
+  Widget _keepSection({required bool visible, required Widget child}) =>
+      Offstage(
+        offstage: !visible,
+        child: TickerMode(
+          enabled: visible,
+          child: ExcludeFocus(
+            excluding: !visible,
+            child: ExcludeSemantics(
+              excluding: !visible,
+              child: IgnorePointer(ignoring: !visible, child: child),
+            ),
+          ),
+        ),
       );
-    },
-  );
+
+  Widget _buildExamplesSection() {
+    final future = _examples ??= _loadExamples();
+    return FutureBuilder<_ExampleCatalog>(
+      future: future,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final catalog = snapshot.data;
+        if (catalog == null || catalog.items.isEmpty) {
+          return _LocalContentError(
+            message: StudioLocalizations.of(context).localExamplesMissing,
+          );
+        }
+        return _ExampleCodeList(
+          items: catalog.items,
+          store: widget.store,
+          auth: widget.auth,
+          settings: widget.settings,
+          examples: widget.examples,
+          selection: _filter,
+          searchInToolbar: true,
+        );
+      },
+    );
+  }
 }
 
 /// 离线语言 App 的第三页：展示教程 JSON 中的可复制示例代码。
@@ -531,17 +580,32 @@ class _TutorialListState extends State<_TutorialList> {
 
   _ContentFilterSelection get _filter => widget.selection ?? _ownFilter;
 
+  Tutorial? _presentationTutorial;
+  _ContentFilterSelection? _presentationFilter;
+  String _presentationQuery = '';
+  String? _presentationLanguage;
+  String? _presentationLevel;
+  _TutorialPresentation? _presentation;
+
   @override
   void dispose() {
     _ownFilter.dispose();
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+  _TutorialPresentation _resolvePresentation() {
+    final filter = _filter;
+    final query = filter.query.text;
+    final cached = _presentation;
+    if (cached != null &&
+        identical(widget.tutorial, _presentationTutorial) &&
+        identical(filter, _presentationFilter) &&
+        _presentationQuery == query &&
+        _presentationLanguage == filter.language &&
+        _presentationLevel == filter.level) {
+      return cached;
+    }
     final lessons = widget.tutorial.allLessons;
-    // Only row metadata is flattened here; widgets are created on demand.
     final rows = <({TutorialChapter chapter, TutorialLesson? lesson})>[
       for (final chapter in widget.tutorial.chapters)
         if (chapter.lessons.any((lesson) => _matches(chapter, lesson))) ...[
@@ -550,20 +614,45 @@ class _TutorialListState extends State<_TutorialList> {
             if (_matches(chapter, lesson)) (chapter: chapter, lesson: lesson),
         ],
     ];
+    final chapterEntries =
+        <({TutorialChapter chapter, List<TutorialLesson> lessons})>[
+          for (final chapter in widget.tutorial.chapters)
+            if (chapter.lessons.any((lesson) => _matches(chapter, lesson)))
+              (
+                chapter: chapter,
+                lessons: chapter.lessons
+                    .where((lesson) => _matches(chapter, lesson))
+                    .toList(growable: false),
+              ),
+        ];
+    final resolved = _TutorialPresentation(
+      lessons: lessons,
+      rows: rows,
+      chapterEntries: chapterEntries,
+      languages: [
+        for (final lesson in lessons)
+          _contentLanguage(lesson.type, lesson.language),
+      ],
+      levels: [for (final lesson in lessons) lesson.level],
+      count: rows.where((row) => row.lesson != null).length,
+    );
+    _presentationTutorial = widget.tutorial;
+    _presentationFilter = filter;
+    _presentationQuery = query;
+    _presentationLanguage = filter.language;
+    _presentationLevel = filter.level;
+    return _presentation = resolved;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final presentation = _resolvePresentation();
+    final rows = presentation.rows;
     final labels = _ContentLabels(context);
-    final count = rows.where((row) => row.lesson != null).length;
+    final count = presentation.count;
     if (LargeScreenScope.maybeOf(context) != null) {
-      final chapterEntries =
-          <({TutorialChapter chapter, List<TutorialLesson> lessons})>[
-            for (final chapter in widget.tutorial.chapters)
-              if (chapter.lessons.any((lesson) => _matches(chapter, lesson)))
-                (
-                  chapter: chapter,
-                  lessons: chapter.lessons
-                      .where((lesson) => _matches(chapter, lesson))
-                      .toList(growable: false),
-                ),
-          ];
+      final chapterEntries = presentation.chapterEntries;
       return _LargeScreenContentList(
         slivers: [
           SliverPadding(
@@ -571,11 +660,8 @@ class _TutorialListState extends State<_TutorialList> {
             sliver: SliverToBoxAdapter(
               child: _ContentFilterBar(
                 selection: _filter,
-                languages: [
-                  for (final lesson in lessons)
-                    _contentLanguage(lesson.type, lesson.language),
-                ],
-                levels: [for (final lesson in lessons) lesson.level],
+                languages: presentation.languages,
+                levels: presentation.levels,
                 resultLabel: labels.lessonCount(count),
                 onChanged: () => setState(() {}),
                 searchInToolbar: widget.searchInToolbar,
@@ -637,11 +723,8 @@ class _TutorialListState extends State<_TutorialList> {
         if (index == 0) {
           return _ContentFilterBar(
             selection: _filter,
-            languages: [
-              for (final lesson in lessons)
-                _contentLanguage(lesson.type, lesson.language),
-            ],
-            levels: [for (final lesson in lessons) lesson.level],
+            languages: presentation.languages,
+            levels: presentation.levels,
             resultLabel: labels.lessonCount(count),
             onChanged: () => setState(() {}),
             searchInToolbar: widget.searchInToolbar,
@@ -699,6 +782,25 @@ class _TutorialListState extends State<_TutorialList> {
       );
 }
 
+class _TutorialPresentation {
+  const _TutorialPresentation({
+    required this.lessons,
+    required this.rows,
+    required this.chapterEntries,
+    required this.languages,
+    required this.levels,
+    required this.count,
+  });
+
+  final List<TutorialLesson> lessons;
+  final List<({TutorialChapter chapter, TutorialLesson? lesson})> rows;
+  final List<({TutorialChapter chapter, List<TutorialLesson> lessons})>
+  chapterEntries;
+  final List<String> languages;
+  final List<String> levels;
+  final int count;
+}
+
 class _ExampleCodeList extends StatefulWidget {
   const _ExampleCodeList({
     required this.items,
@@ -733,25 +835,61 @@ class _ExampleCodeListState extends State<_ExampleCodeList> {
 
   _ContentFilterSelection get _filter => widget.selection ?? _ownFilter;
 
+  List<ExampleCode>? _presentationSource;
+  _ContentFilterSelection? _presentationFilter;
+  String _presentationQuery = '';
+  String? _presentationLanguage;
+  String? _presentationLevel;
+  _ExamplePresentation? _presentation;
+
   @override
   void dispose() {
     _ownFilter.dispose();
     super.dispose();
   }
 
+  _ExamplePresentation _resolvePresentation() {
+    final filter = _filter;
+    final query = filter.query.text;
+    final cached = _presentation;
+    if (cached != null &&
+        identical(widget.items, _presentationSource) &&
+        identical(filter, _presentationFilter) &&
+        _presentationQuery == query &&
+        _presentationLanguage == filter.language &&
+        _presentationLevel == filter.level) {
+      return cached;
+    }
+    final resolved = _ExamplePresentation(
+      items: widget.items
+          .where(
+            (example) => filter.matches(
+              language: _contentLanguage(example.type, example.language),
+              level: example.level,
+              text:
+                  '${example.title} ${example.summary} ${example.concepts.join(' ')}',
+            ),
+          )
+          .toList(growable: false),
+      languages: [
+        for (final example in widget.items)
+          _contentLanguage(example.type, example.language),
+      ],
+      levels: [for (final example in widget.items) example.level],
+    );
+    _presentationSource = widget.items;
+    _presentationFilter = filter;
+    _presentationQuery = query;
+    _presentationLanguage = filter.language;
+    _presentationLevel = filter.level;
+    return _presentation = resolved;
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = StudioLocalizations.of(context);
-    final items = widget.items
-        .where(
-          (example) => _filter.matches(
-            language: _contentLanguage(example.type, example.language),
-            level: example.level,
-            text:
-                '${example.title} ${example.summary} ${example.concepts.join(' ')}',
-          ),
-        )
-        .toList(growable: false);
+    final presentation = _resolvePresentation();
+    final items = presentation.items;
     if (LargeScreenScope.maybeOf(context) != null) {
       return _LargeScreenContentList(
         slivers: [
@@ -760,11 +898,8 @@ class _ExampleCodeListState extends State<_ExampleCodeList> {
             sliver: SliverToBoxAdapter(
               child: _ContentFilterBar(
                 selection: _filter,
-                languages: [
-                  for (final example in widget.items)
-                    _contentLanguage(example.type, example.language),
-                ],
-                levels: [for (final example in widget.items) example.level],
+                languages: presentation.languages,
+                levels: presentation.levels,
                 resultLabel: l10n.examplesCount(items.length),
                 onChanged: () => setState(() {}),
                 searchInToolbar: widget.searchInToolbar,
@@ -814,11 +949,8 @@ class _ExampleCodeListState extends State<_ExampleCodeList> {
         if (index == 0) {
           return _ContentFilterBar(
             selection: _filter,
-            languages: [
-              for (final example in widget.items)
-                _contentLanguage(example.type, example.language),
-            ],
-            levels: [for (final example in widget.items) example.level],
+            languages: presentation.languages,
+            levels: presentation.levels,
             resultLabel: l10n.examplesCount(items.length),
             onChanged: () => setState(() {}),
             searchInToolbar: widget.searchInToolbar,
@@ -854,6 +986,18 @@ class _ExampleCodeListState extends State<_ExampleCodeList> {
       },
     );
   }
+}
+
+class _ExamplePresentation {
+  const _ExamplePresentation({
+    required this.items,
+    required this.languages,
+    required this.levels,
+  });
+
+  final List<ExampleCode> items;
+  final List<String> languages;
+  final List<String> levels;
 }
 
 String _contentLanguage(String type, String language) =>
