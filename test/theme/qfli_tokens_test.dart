@@ -71,10 +71,13 @@ void main() {
     expect(QfliTokens.radius, 8);
     for (final theme in [AppTheme.light, AppTheme.dark]) {
       final t = theme.extension<QfliTokens>()!;
-      expect(t.brand, const Color(0xff1fcba1));
+      final expectedBrand = theme.brightness == Brightness.light
+          ? const Color(0xff4fa08a)
+          : const Color(0xff6fbfa8);
+      expect(t.brand, expectedBrand);
       expect(t.onBrand, const Color(0xff04261d));
       expect(t.glassSigma, 24);
-      expect(t.glassSheetOpacity, 0.93);
+      expect(t.glassSheetOpacity, 0.90);
       expect(theme.cardTheme.shape, QfliTokens.shape);
       expect(theme.dialogTheme.shape, QfliTokens.shape);
       expect(theme.bottomSheetTheme.shape, QfliTokens.shapeTop);
@@ -101,7 +104,7 @@ void main() {
     final mid = start.lerp(end, 0.5);
     expect(mid.card, Color.lerp(start.card, end.card, 0.5));
     expect(mid.mute, Color.lerp(start.mute, end.mute, 0.5));
-    expect(mid.glassNavOpacity, closeTo(0.905, 0.0001));
+    expect(mid.glassNavOpacity, closeTo(0.835, 0.0001));
     for (var i = 0; i < start.avatarHues.length; i++) {
       final a = start.avatarHues[i];
       final b = end.avatarHues[i];

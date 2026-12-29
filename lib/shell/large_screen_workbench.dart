@@ -30,6 +30,7 @@ import '../services/studio_profile.dart';
 import '../store/auth_store.dart';
 import '../store/project_store.dart';
 import '../store/settings_store.dart';
+import '../theme/qfli_glass_enabled_builder.dart';
 import '../theme/qfli_motion.dart';
 import '../theme/qfli_tokens.dart';
 import 'command_bar.dart';
@@ -77,7 +78,8 @@ class LargeScreenWorkbench extends StatefulWidget {
   State<LargeScreenWorkbench> createState() => _LargeScreenWorkbenchState();
 }
 
-class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
+class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
+    with SingleTickerProviderStateMixin {
   final _layout = LargeScreenController();
   // 左右两栏拖宽（所有者第 13 条）：左 180–320 默认 208，右 260–420 默认
   // 292，主区保底 640，宽度存进 settings。
@@ -95,6 +97,11 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
   late final Widget _editorHost;
   // 1280+ 默认展开右栏；用户收起后换成顶部栏按钮叫回。
   bool _sideStackVisible = true;
+  // 右栏展开/收起动画：1 展开、0 收起，收起动画播完才卸载槽位。
+  late final AnimationController _sideStackAnim = AnimationController(
+    vsync: this,
+    value: _sideStackVisible ? 1 : 0,
+  );
   // 1100–1280 或右栏收起时，顶部栏按钮控制浮层面板开关。
   bool _sideStackOverlayOpen = false;
 
@@ -202,10 +209,24 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
   }
 
   void _toggleSideStack() {
+    final expanding = !_sideStackVisible;
     setState(() {
-      _sideStackVisible = !_sideStackVisible;
-      if (_sideStackVisible) _sideStackOverlayOpen = false;
+      _sideStackVisible = expanding;
+      if (expanding) _sideStackOverlayOpen = false;
     });
+    // 展开 280ms、收起 200ms（减弱动态下各自塌成 100ms 淡入淡出）。
+    final duration = QfliMotion.duration(
+      context,
+      expanding ? QfliMotion.enter : QfliMotion.exit,
+    );
+    _sideStackAnim
+      ..duration = duration
+      ..reverseDuration = duration;
+    if (expanding) {
+      _sideStackAnim.forward();
+    } else {
+      _sideStackAnim.reverse();
+    }
   }
 
   void _toggleSideStackOverlay() {
@@ -280,12 +301,6 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
         onRun: () => to(WorkbenchActivity.settings),
       ),
     ];
-  }
-
-  bool _sideStackVisibleFor(double windowWidth) {
-    // 1280+ 常驻 292，除非用户收起。1100–1280 不由这里决定，走右上角的
-    // SideStackOverlay。
-    return windowWidth >= Breakpoints.sidebarExpanded && _sideStackVisible;
   }
 
   /// 右栏收成右上角一个按钮浮层：1100–1280，或 1280+ 被用户收起后。
@@ -423,6 +438,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
   @override
   void dispose() {
     _drop?.dispose();
+    _sideStackAnim.dispose();
     widget.editors.removeListener(_editorsChanged);
     widget.editors.setRootBackHandling(true);
     _agents?.dispose();
@@ -443,89 +459,86 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
       Theme.of(context),
       formFactor: formFactor,
     );
-    return ListenableBuilder(
-      listenable: Listenable.merge([widget.editors, _layout]),
-      builder: (context, child) => PopScope(
-        canPop: !widget.editors.isVisible && _layout.showsWorkspace,
-        onPopInvokedWithResult: (didPop, _) {
-          if (didPop) return;
-          if (!_layout.showsWorkspace) {
-            _select(WorkbenchActivity.explorer, toggle: false);
-          } else {
-            unawaited(widget.editors.handleBack());
-          }
+    // 外壳子树只建一次：玻璃探针完成或偏好变化时 QfliGlassEnabledBuilder
+    // 会重建，child 引用不变就不会连带重建整棵外壳。
+    final shell = LargeScreenScope(
+      controller: _layout,
+      formFactor: formFactor,
+      child: Shortcuts(
+        shortcuts: {
+          _shortcut(LogicalKeyboardKey.keyN, shift: true):
+              const _ProjectCommandIntent(_ProjectCommand.create),
+          _shortcut(LogicalKeyboardKey.keyO): const _ProjectCommandIntent(
+            _ProjectCommand.openFolder,
+          ),
+          if (StudioProfile.current?.offlineOnly != true)
+            _shortcut(LogicalKeyboardKey.keyG, shift: true):
+                const _ProjectCommandIntent(_ProjectCommand.clone),
+          _shortcut(LogicalKeyboardKey.keyB): const _ToggleSidebarIntent(),
+          _shortcut(LogicalKeyboardKey.keyK): const _ToggleCommandBarIntent(),
+          _shortcut(LogicalKeyboardKey.keyE, shift: true):
+              const _SelectActivityIntent(WorkbenchActivity.explorer),
+          _shortcut(LogicalKeyboardKey.keyA, shift: true):
+              const _SelectActivityIntent(WorkbenchActivity.agents),
+          _shortcut(LogicalKeyboardKey.comma): const _SelectActivityIntent(
+            WorkbenchActivity.settings,
+          ),
         },
-        child: child!,
-      ),
-      child: Theme(
-        data: workbenchTheme,
-        child: LargeScreenScope(
-          controller: _layout,
-          formFactor: formFactor,
-          child: Shortcuts(
-            shortcuts: {
-              _shortcut(LogicalKeyboardKey.keyN, shift: true):
-                  const _ProjectCommandIntent(_ProjectCommand.create),
-              _shortcut(LogicalKeyboardKey.keyO): const _ProjectCommandIntent(
-                _ProjectCommand.openFolder,
-              ),
-              if (StudioProfile.current?.offlineOnly != true)
-                _shortcut(LogicalKeyboardKey.keyG, shift: true):
-                    const _ProjectCommandIntent(_ProjectCommand.clone),
-              _shortcut(LogicalKeyboardKey.keyB): const _ToggleSidebarIntent(),
-              _shortcut(LogicalKeyboardKey.keyK):
-                  const _ToggleCommandBarIntent(),
-              _shortcut(LogicalKeyboardKey.keyE, shift: true):
-                  const _SelectActivityIntent(WorkbenchActivity.explorer),
-              _shortcut(LogicalKeyboardKey.keyA, shift: true):
-                  const _SelectActivityIntent(WorkbenchActivity.agents),
-              _shortcut(LogicalKeyboardKey.comma): const _SelectActivityIntent(
-                WorkbenchActivity.settings,
-              ),
-            },
-            child: Actions(
-              actions: {
-                _ProjectCommandIntent: CallbackAction<_ProjectCommandIntent>(
-                  onInvoke: (intent) {
-                    switch (intent.command) {
-                      case _ProjectCommand.create:
-                        _layout.createProject();
-                      case _ProjectCommand.openFolder:
-                        _layout.openFolder();
-                      case _ProjectCommand.clone:
-                        _layout.cloneRepository();
-                    }
-                    return null;
-                  },
-                ),
-                _ToggleSidebarIntent: CallbackAction<_ToggleSidebarIntent>(
-                  onInvoke: (_) {
-                    _toggleSidebar();
-                    return null;
-                  },
-                ),
-                _ToggleCommandBarIntent:
-                    CallbackAction<_ToggleCommandBarIntent>(
-                      onInvoke: (_) {
-                        _toggleCommandBar();
-                        return null;
-                      },
-                    ),
-                _SelectActivityIntent: CallbackAction<_SelectActivityIntent>(
-                  onInvoke: (intent) {
-                    _select(intent.activity, toggle: false);
-                    return null;
-                  },
-                ),
+        child: Actions(
+          actions: {
+            _ProjectCommandIntent: CallbackAction<_ProjectCommandIntent>(
+              onInvoke: (intent) {
+                switch (intent.command) {
+                  case _ProjectCommand.create:
+                    _layout.createProject();
+                  case _ProjectCommand.openFolder:
+                    _layout.openFolder();
+                  case _ProjectCommand.clone:
+                    _layout.cloneRepository();
+                }
+                return null;
               },
-              child: Focus(
-                autofocus: true,
-                child: RetainedEditorScope(
-                  controller: widget.editors,
-                  child: ScaffoldMessenger(
-                    key: _scaffold,
-                    child: Material(
-                      color: workbenchTheme.colorScheme.surface,
+            ),
+            _ToggleSidebarIntent: CallbackAction<_ToggleSidebarIntent>(
+              onInvoke: (_) {
+                _toggleSidebar();
+                return null;
+              },
+            ),
+            _ToggleCommandBarIntent: CallbackAction<_ToggleCommandBarIntent>(
+              onInvoke: (_) {
+                _toggleCommandBar();
+                return null;
+              },
+            ),
+            _SelectActivityIntent: CallbackAction<_SelectActivityIntent>(
+              onInvoke: (intent) {
+                _select(intent.activity, toggle: false);
+                return null;
+              },
+            ),
+          },
+          child: Focus(
+            autofocus: true,
+            child: RetainedEditorScope(
+              controller: widget.editors,
+              child: ScaffoldMessenger(
+                key: _scaffold,
+                // 磨砂开启时根桌面背景透出原生 Mica/Acrylic，关闭时
+                // 退回不透明柔和底色，两态之间 120ms 淡变。
+                child: Builder(
+                  builder: (context) {
+                    final tokens = workbenchTheme.extension<QfliTokens>();
+                    final scope = WindowBackdropSync.frostedOf(context);
+                    final base = workbenchTheme.colorScheme.surface;
+                    final rootColor = scope && tokens != null
+                        ? base.withValues(alpha: tokens.glassDesktopBgOpacity)
+                        : base;
+                    return TweenAnimationBuilder<Color?>(
+                      tween: ColorTween(end: rootColor),
+                      duration: QfliMotion.duration(context, QfliMotion.swap),
+                      builder: (context, color, child) =>
+                          Material(color: color, child: child),
                       child: LayoutBuilder(
                         builder: (context, constraints) {
                           final width = constraints.maxWidth;
@@ -545,11 +558,37 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
                           );
                         },
                       ),
-                    ),
-                  ),
+                    );
+                  },
                 ),
               ),
             ),
+          ),
+        ),
+      ),
+    );
+    return ListenableBuilder(
+      listenable: Listenable.merge([widget.editors, _layout]),
+      builder: (context, child) => PopScope(
+        canPop: !widget.editors.isVisible && _layout.showsWorkspace,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
+          if (!_layout.showsWorkspace) {
+            _select(WorkbenchActivity.explorer, toggle: false);
+          } else {
+            unawaited(widget.editors.handleBack());
+          }
+        },
+        child: child!,
+      ),
+      child: Theme(
+        data: workbenchTheme,
+        child: QfliGlassEnabledBuilder(
+          settings: widget.settings,
+          builder: (context, glassEnabled) => WindowBackdropSync(
+            frosted: glassEnabled && _isDesktopFormFactor,
+            dark: workbenchTheme.brightness == Brightness.dark,
+            child: shell,
           ),
         ),
       ),
@@ -623,7 +662,6 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
     // 展开带字档（1100+）用用户拖的左栏宽并放分隔线；图标条与抽屉不拖。
     final railExpanded = !compact && width >= Breakpoints.threePane;
     final leftWidth = railExpanded ? _paneLayout.leftWidth : railWidth;
-    final sideStackVisible = _sideStackVisibleFor(width);
     final sideStackOverlay = _sideStackOverlayFor(width);
     final rightWidth = _paneLayout.rightWidth;
     _page(_layout.activity);
@@ -661,89 +699,121 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
       },
     );
 
-    final mainArea = Stack(
-      children: [
-        Positioned.fill(
-          key: const ValueKey('workbench-center'),
-          right: sideStackVisible ? rightWidth : 0,
-          child: _center(
-            workspace,
-            compact: compact,
-            sideStackVisible: sideStackVisible,
-          ),
-        ),
-        // 右栏与主区之间的分隔线：向左拖右栏变宽。只在常驻档渲染。
-        if (sideStackVisible)
-          Positioned(
-            key: const ValueKey('workbench-side-divider'),
-            right: rightWidth,
-            top: 0,
-            bottom: 0,
-            child: PaneDivider(
-              onDragBy: (dx) => _paneLayout.dragRightBy(-dx),
-              onReset: _paneLayout.resetRight,
+    final mainArea = AnimatedBuilder(
+      animation: _sideStackAnim,
+      builder: (context, _) {
+        final rawT = _sideStackAnim.value;
+        final reduced = QfliMotion.reduceMotionOf(context);
+        final t = QfliMotion.curve(context, QfliMotion.move).transform(rawT);
+        // 1280+ 常驻档才有右栏槽位；展开/收起动画期间保持挂载，收起动画
+        // 播完（rawT 归零）才卸载，槽位外的点击自然不被拦截。
+        final inSideBand = width >= Breakpoints.sidebarExpanded;
+        final showSlot = inSideBand && (_sideStackVisible || rawT > 0);
+        // 减弱动态：不移动，只淡入淡出，宽度保持满档直到动画结束。
+        final widthT = reduced ? (rawT <= 0 ? 0.0 : 1.0) : t;
+        final inset = inSideBand ? rightWidth * widthT : 0.0;
+        return Stack(
+          children: [
+            Positioned.fill(
+              key: const ValueKey('workbench-center'),
+              right: inset,
+              child: _center(
+                workspace,
+                compact: compact,
+                sideStackFraction: inSideBand ? widthT : 0.0,
+              ),
             ),
-          ),
-        if (sideStackVisible)
-          Positioned(
-            key: const ValueKey('workbench-side-stack-slot'),
-            right: 0,
-            top: 0,
-            bottom: 0,
-            width: rightWidth,
-            child: SideStack(
-              visible: true,
-              onToggle: _toggleSideStack,
-              hub: hub,
-            ),
-          ),
-        // 1100–1280 或右栏收起时：桌面版由顶部标题栏按钮呼出浮层面板，不压住
-        // 主区「说件事」按钮；平板无自绘标题栏，沿用内置右上角按钮。
-        if (sideStackOverlay && !_isDesktopFormFactor)
-          Positioned.fill(
-            key: const ValueKey('workbench-side-stack-overlay'),
-            child: SideStackOverlay(hub: hub),
-          ),
-        if (sideStackOverlay &&
-            _isDesktopFormFactor &&
-            _sideStackOverlayOpen) ...[
-          Positioned.fill(
-            child: TweenAnimationBuilder<double>(
-              tween: Tween<double>(begin: 0, end: 1),
-              duration: QfliMotion.duration(context, QfliMotion.swap),
-              builder: (context, value, _) => GestureDetector(
-                onTap: _closeSideStackOverlay,
-                child: ColoredBox(
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.scrim.withValues(alpha: 0.14 * value),
+            // 右栏与主区之间的分隔线：向左拖右栏变宽。只在常驻档渲染。
+            if (showSlot)
+              Positioned(
+                key: const ValueKey('workbench-side-divider'),
+                right: inset,
+                top: 0,
+                bottom: 0,
+                child: PaneDivider(
+                  onDragBy: (dx) => _paneLayout.dragRightBy(-dx),
+                  onReset: _paneLayout.resetRight,
                 ),
               ),
-            ),
-          ),
-          Positioned(
-            key: SideStackOverlay.panelKey,
-            top: 0,
-            right: 0,
-            bottom: 0,
-            width: SideStack.width,
-            child: TweenAnimationBuilder<double>(
-              tween: Tween<double>(begin: 1, end: 0),
-              duration: QfliMotion.duration(context, QfliMotion.enter),
-              curve: QfliMotion.curve(context, QfliMotion.enterCurve),
-              builder: (context, value, child) => Transform.translate(
-                offset: Offset(value * 28, 0),
-                child: Opacity(opacity: 1 - value, child: child),
+            if (showSlot)
+              Positioned(
+                key: const ValueKey('workbench-side-stack-slot'),
+                right: 0,
+                top: 0,
+                bottom: 0,
+                width: rightWidth,
+                child: t >= 0.999
+                    ? SideStack(
+                        visible: true,
+                        onToggle: _toggleSideStack,
+                        hub: hub,
+                      )
+                    : ClipRect(
+                        child: Transform.translate(
+                          offset: Offset(
+                            reduced ? 0 : rightWidth * 0.35 * (1 - t),
+                            0,
+                          ),
+                          child: Opacity(
+                            opacity: t.clamp(0.0, 1.0),
+                            child: SideStack(
+                              visible: true,
+                              onToggle: _toggleSideStack,
+                              hub: hub,
+                            ),
+                          ),
+                        ),
+                      ),
               ),
-              child: SideStack(
-                visible: true,
-                onToggle: _closeSideStackOverlay,
-                hub: hub,
+            // 1100–1280 或右栏收起时：桌面版由顶部标题栏按钮呼出浮层面板，不压住
+            // 主区「说件事」按钮；平板无自绘标题栏，沿用内置右上角按钮。
+            if (sideStackOverlay && !_isDesktopFormFactor)
+              Positioned.fill(
+                key: const ValueKey('workbench-side-stack-overlay'),
+                child: SideStackOverlay(hub: hub),
               ),
-            ),
-          ),
-        ],
-      ],
+            if (sideStackOverlay &&
+                _isDesktopFormFactor &&
+                _sideStackOverlayOpen) ...[
+              Positioned.fill(
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween<double>(begin: 0, end: 1),
+                  duration: QfliMotion.duration(context, QfliMotion.swap),
+                  builder: (context, value, _) => GestureDetector(
+                    onTap: _closeSideStackOverlay,
+                    child: ColoredBox(
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.scrim.withValues(alpha: 0.14 * value),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                key: SideStackOverlay.panelKey,
+                top: 0,
+                right: 0,
+                bottom: 0,
+                width: SideStack.width,
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween<double>(begin: 1, end: 0),
+                  duration: QfliMotion.duration(context, QfliMotion.enter),
+                  curve: QfliMotion.curve(context, QfliMotion.enterCurve),
+                  builder: (context, value, child) => Transform.translate(
+                    offset: Offset(value * 28, 0),
+                    child: Opacity(opacity: 1 - value, child: child),
+                  ),
+                  child: SideStack(
+                    visible: true,
+                    onToggle: _closeSideStackOverlay,
+                    hub: hub,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        );
+      },
     );
 
     if (compact) {
@@ -782,7 +852,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
   Widget _center(
     bool workspace, {
     required bool compact,
-    required bool sideStackVisible,
+    required double sideStackFraction,
   }) => LayoutBuilder(
     builder: (context, constraints) {
       final tokens = Theme.of(context).extension<QfliTokens>();
@@ -840,8 +910,9 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
       );
       if (!useSheet) return scaffold;
       // 桌面主区统一套一层顶部圆角白色卡片（.sheet），所有页面共享同一轮廓。
+      // 右栏展开/收起动画期间右边距随宽度同步变化，不闪跳。
       return Container(
-        margin: EdgeInsets.fromLTRB(0, 2, sideStackVisible ? 0 : 12, 0),
+        margin: EdgeInsets.fromLTRB(0, 2, 12 * (1 - sideStackFraction), 0),
         decoration: BoxDecoration(
           color: sheetColor,
           borderRadius: QfliTokens.radiusTop,

@@ -6,7 +6,125 @@ import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../i18n/studio_localizations.dart';
+import '../theme/qfli_motion.dart';
 import '../theme/qfli_tokens.dart';
+
+/// 标题栏与窗口背景共用的原生通道。与 qflistudio-next runner 约定：
+///   - `setMaximizeButtonRect`：Windows Snap Layouts 命中矩形。
+///   - `setWindowBackdrop`：切换原生窗口磨砂材质（见 [setWindowBackdrop]）。
+const MethodChannel qfliTitleBarChannel = MethodChannel(
+  'qflistudio/title_bar',
+);
+
+bool get _isDesktopPlatform =>
+    Platform.isWindows || Platform.isMacOS || Platform.isLinux;
+
+/// 请求原生窗口切换磨砂背景材质。
+///
+/// [material] 取 `'mica'` / `'acrylic'` / `'none'`。开启磨砂传 `'mica'`，
+/// 关闭传 `'none'`。只在桌面端（Windows / macOS / Linux）调用。
+///
+/// 返回原生是否受理：旧 runner 没实现该通道或不认识该材质时返回 false，
+/// 调用方据此退回不透明底色；异常在内部吞掉，不影响界面。
+Future<bool> setWindowBackdrop({
+  required String material,
+  required bool dark,
+  MethodChannel? channel,
+}) async {
+  if (!_isDesktopPlatform) return false;
+  try {
+    await (channel ?? qfliTitleBarChannel).invokeMethod<void>(
+      'setWindowBackdrop',
+      <String, Object?>{'material': material, 'dark': dark},
+    );
+    return true;
+  } on MissingPluginException {
+    // 没有桌面 runner：按不受理处理。
+    return false;
+  } on PlatformException {
+    // runner 不认识该材质：按不受理处理。
+    return false;
+  }
+}
+
+/// 把玻璃偏好同步给原生窗口磨砂材质，并把「磨砂是否生效」经
+/// [WindowBackdropSync.frostedOf] 提供给标题栏与根桌面背景。
+///
+/// [frosted] 为 true 时请求 `'mica'`，false 时请求 `'none'`；初始化与
+/// [frosted] / [dark] 变化时各同步一次。旧 runner 不受理时
+/// [frostedOf] 回 false，界面留在不透明底色，不会透出 runner 默认底色。
+class WindowBackdropSync extends StatefulWidget {
+  const WindowBackdropSync({
+    super.key,
+    required this.frosted,
+    required this.dark,
+    required this.child,
+  });
+
+  /// 玻璃偏好已解析为启用且当前是桌面形态。
+  final bool frosted;
+
+  /// 当前深色模式，一并告知 runner 选合适的磨砂底色。
+  final bool dark;
+
+  final Widget child;
+
+  /// 读取最近一层 [WindowBackdropSync] 的磨砂状态；没有挂载时按 false
+  ///（纯色）处理。
+  static bool frostedOf(BuildContext context) {
+    final scope = context
+        .dependOnInheritedWidgetOfExactType<_WindowBackdropScope>();
+    return scope?.frosted ?? false;
+  }
+
+  @override
+  State<WindowBackdropSync> createState() => _WindowBackdropSyncState();
+}
+
+class _WindowBackdropScope extends InheritedWidget {
+  const _WindowBackdropScope({required this.frosted, required super.child});
+
+  final bool frosted;
+
+  @override
+  bool updateShouldNotify(_WindowBackdropScope oldWidget) =>
+      oldWidget.frosted != frosted;
+}
+
+class _WindowBackdropSyncState extends State<WindowBackdropSync> {
+  /// 原生是否受理磨砂请求。未确认前按 false，界面保持不透明。
+  bool _supported = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _sync());
+  }
+
+  @override
+  void didUpdateWidget(WindowBackdropSync oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.frosted != widget.frosted ||
+        oldWidget.dark != widget.dark) {
+      unawaited(_sync());
+    }
+  }
+
+  Future<void> _sync() async {
+    final ok = await setWindowBackdrop(
+      material: widget.frosted ? 'mica' : 'none',
+      dark: widget.dark,
+    );
+    if (!mounted || ok == _supported) return;
+    setState(() => _supported = ok);
+  }
+
+  @override
+  Widget build(BuildContext context) => _WindowBackdropScope(
+    frosted: widget.frosted && _supported,
+    child: widget.child,
+  );
+}
 
 /// 桌面自绘标题栏。
 ///
@@ -74,8 +192,7 @@ class _WindowTitleBarState extends State<WindowTitleBar> {
     }
   }
 
-  static bool get _isDesktop =>
-      Platform.isWindows || Platform.isMacOS || Platform.isLinux;
+  static bool get _isDesktop => _isDesktopPlatform;
 
   @override
   Widget build(BuildContext context) {
@@ -90,8 +207,16 @@ class _WindowTitleBarState extends State<WindowTitleBar> {
       _WindowButton.close(tokens: tokens),
       const SizedBox(width: 6),
     ];
-    return Material(
-      color: tokens.bgDesktop,
+    // 磨砂开启时标题栏透出原生 Mica/Acrylic，关闭时退回不透明桌面底色；
+    // 两种状态之间 120ms 淡变，不闪切。
+    final frosted = WindowBackdropSync.frostedOf(context);
+    final barColor = frosted
+        ? tokens.bgDesktop.withValues(alpha: tokens.glassDesktopBgOpacity)
+        : tokens.bgDesktop;
+    return TweenAnimationBuilder<Color?>(
+      tween: ColorTween(end: barColor),
+      duration: QfliMotion.duration(context, QfliMotion.swap),
+      builder: (context, color, child) => Material(color: color, child: child),
       child: SizedBox(
         height: WindowTitleBar.barHeight,
         child: Row(
@@ -258,15 +383,13 @@ class _MaximizeButtonSlot extends StatelessWidget {
 
   final QfliTokens tokens;
 
-  static const _channel = MethodChannel('qflistudio/title_bar');
-
   void _reportRect(BuildContext context, Rect rect) {
     if (!Platform.isWindows) return;
     final size = MediaQuery.sizeOf(context);
     // 相对窗口右上角的偏移：right 是按钮左边缘到窗口右边缘的距离。
     final right = size.width - rect.left;
     unawaited(
-      _channel.invokeMethod<void>('setMaximizeButtonRect', {
+      qfliTitleBarChannel.invokeMethod<void>('setMaximizeButtonRect', {
         'right': right,
         'top': rect.top,
         'width': rect.width,
