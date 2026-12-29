@@ -44,10 +44,12 @@ void main() {
     HarnessHub makeHub() =>
         HarnessHub(hosts: [herdr], desktop: true, ownsHosts: false);
 
-    /// 造一个带工程标识的真实项目目录。
-    Directory makeProjectDir(String name, {String marker = 'go.mod'}) {
+    /// 造一个带工程标识与源文件的真实项目目录（源文件让 detectLanguage 能
+    /// 识别出语言）。
+    Directory makeProjectDir(String name) {
       final dir = Directory(p.join(tempRoot.path, name))..createSync();
-      File(p.join(dir.path, marker)).writeAsStringSync('module $name');
+      File(p.join(dir.path, 'go.mod')).writeAsStringSync('module $name');
+      File(p.join(dir.path, 'main.go')).writeAsStringSync('package main');
       return dir;
     }
 
