@@ -105,7 +105,8 @@ void main() {
         ..createSync(recursive: true);
       File(p.join(tempDirUpper.path, 'pyproject.toml')).writeAsStringSync('');
 
-      final visible = Directory(p.join(tempRoot.path, 'real_go'))..createSync();
+      final visible = Directory(p.join(tempRoot.path, 'real_go'))
+        ..createSync();
       File(p.join(visible.path, 'go.mod')).writeAsStringSync('module real');
 
       final result = await ProjectScanner.scan(tempRoot.path);
@@ -214,7 +215,9 @@ void main() {
       );
       expect(ignoredField.controller!.text, contains('temp'));
 
-      await tester.tap(find.byKey(const ValueKey('scan-projects-pick-button')));
+      await tester.tap(
+        find.byKey(const ValueKey('scan-projects-pick-button')),
+      );
       for (var i = 0; i < 40 && find.text('beta_py').evaluate().isEmpty; i++) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 50)),
@@ -250,7 +253,8 @@ void main() {
     testWidgets('dialog skips Git worktrees and Temp dirs in the listing', (
       tester,
     ) async {
-      final mainRepo = Directory(p.join(tempRoot.path, 'main_go'))..createSync();
+      final mainRepo = Directory(p.join(tempRoot.path, 'main_go'))
+        ..createSync();
       Directory(p.join(mainRepo.path, '.git')).createSync();
       File(p.join(mainRepo.path, 'go.mod')).writeAsStringSync('module main');
 
@@ -290,7 +294,9 @@ void main() {
 
       await tester.tap(find.text('打开扫描'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('scan-projects-pick-button')));
+      await tester.tap(
+        find.byKey(const ValueKey('scan-projects-pick-button')),
+      );
       for (var i = 0; i < 40 && find.text('main_go').evaluate().isEmpty; i++) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 50)),

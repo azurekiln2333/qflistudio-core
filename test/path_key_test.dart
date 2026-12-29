@@ -15,11 +15,17 @@ void main() {
     });
 
     test('strips quotes and whitespace', () {
-      expect(canonicalPathKey('  "d:/work/list"  '), canonicalPathKey(r'd:\work\list'));
+      expect(
+        canonicalPathKey('  "d:/work/list"  '),
+        canonicalPathKey(r'd:\work\list'),
+      );
     });
 
     test('posix paths keep case sensitivity', () {
-      expect(canonicalPathKey('/work/List'), isNot(canonicalPathKey('/work/list')));
+      expect(
+        canonicalPathKey('/work/List'),
+        isNot(canonicalPathKey('/work/list')),
+      );
       expect(canonicalPathKey('/work/list/'), canonicalPathKey('/work/list'));
     });
 

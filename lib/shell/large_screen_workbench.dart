@@ -559,46 +559,52 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
               child: RetainedEditorScope(
                 controller: widget.editors,
                 child: ScaffoldMessenger(
-                key: _scaffold,
-                // 磨砂开启时根桌面背景透出原生 Mica/Acrylic，关闭时
-                // 退回不透明柔和底色，两态之间 120ms 淡变。
-                child: Builder(
-                  builder: (context) {
-                    final tokens = workbenchTheme.extension<QfliTokens>();
-                    final scope = WindowBackdropSync.frostedOf(context);
-                    final base = workbenchTheme.colorScheme.surface;
-                    final rootColor = scope && tokens != null
-                        ? base.withValues(alpha: tokens.glassDesktopBgOpacity)
-                        : base;
-                    return TweenAnimationBuilder<Color?>(
-                      tween: ColorTween(end: rootColor),
-                      duration: QfliMotion.duration(context, QfliMotion.swap),
-                      builder: (context, color, child) =>
-                          Material(color: color, child: child),
-                      child: LayoutBuilder(
-                        builder: (context, constraints) {
-                          final width = constraints.maxWidth;
-                          final compact = width < Breakpoints.sidebarPersistent;
-                          _layout.setCompact(compact);
-                          return ListenableBuilder(
-                            listenable: Listenable.merge([
-                              _layout,
-                              _paneLayout,
-                              widget.store,
-                            ]),
-                            builder: (context, _) => _withTitleBar(
-                              context,
-                              width,
-                              SafeArea(child: _body(width, compact)),
-                            ),
-                          );
-                        },
-                      ),
-                    );
-                  },
+                  key: _scaffold,
+                  // 磨砂开启时根桌面背景透出原生 Mica/Acrylic，关闭时
+                  // 退回不透明柔和底色，两态之间 120ms 淡变。
+                  child: Builder(
+                    builder: (context) {
+                      final tokens = workbenchTheme.extension<QfliTokens>();
+                      final scope = WindowBackdropSync.frostedOf(context);
+                      final base = workbenchTheme.colorScheme.surface;
+                      final rootColor = scope && tokens != null
+                          ? base.withValues(
+                              alpha: tokens.glassDesktopBgOpacity,
+                            )
+                          : base;
+                      return TweenAnimationBuilder<Color?>(
+                        tween: ColorTween(end: rootColor),
+                        duration: QfliMotion.duration(
+                          context,
+                          QfliMotion.swap,
+                        ),
+                        builder: (context, color, child) =>
+                            Material(color: color, child: child),
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            final width = constraints.maxWidth;
+                            final compact =
+                                width < Breakpoints.sidebarPersistent;
+                            _layout.setCompact(compact);
+                            return ListenableBuilder(
+                              listenable: Listenable.merge([
+                                _layout,
+                                _paneLayout,
+                                widget.store,
+                              ]),
+                              builder: (context, _) => _withTitleBar(
+                                context,
+                                width,
+                                SafeArea(child: _body(width, compact)),
+                              ),
+                            );
+                          },
+                        ),
+                      );
+                    },
+                  ),
                 ),
               ),
-            ),
             ),
           ),
         ),

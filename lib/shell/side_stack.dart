@@ -304,7 +304,9 @@ class _RunningRow extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: exited ? (tokens?.mute ?? scheme.onSurfaceVariant) : tokens?.ink,
+                  color: exited
+                      ? (tokens?.mute ?? scheme.onSurfaceVariant)
+                      : tokens?.ink,
                   fontSize: 13.5,
                   fontWeight: FontWeight.w500,
                 ),

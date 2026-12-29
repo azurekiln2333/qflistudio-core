@@ -3411,7 +3411,9 @@ class _HomeTabState extends State<HomeTab>
       // HarnessHubScope）里按归一化路径找 cwd 相同的会话，优先工作中/待
       // 处理，其次空闲。找不到就不带，编辑器照常打开。
       final hub = widget.harnessHub ?? HarnessHubScope.read(context);
-      final target = hub == null ? null : _sessionTargetForProject(hub, project);
+      final target = hub == null
+          ? null
+          : _sessionTargetForProject(hub, project);
       await openEditorPage(
         context,
         project: project,
