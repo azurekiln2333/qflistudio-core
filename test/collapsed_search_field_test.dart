@@ -156,7 +156,8 @@ void main() {
     await _settle(tester);
     expect(_visibleNames(tester), ['Beta']);
 
-    await tester.tap(find.byTooltip('退出搜索'));
+    // 搜索展开后返回箭头和关闭钮共用「退出搜索」tooltip，按 key 点关闭钮。
+    await tester.tap(find.byKey(const ValueKey('home-search-close')));
     await _settle(tester);
     expect(find.byType(CollapsedSearchField), findsNothing);
     expect(_visibleNames(tester), unorderedEquals(['Alpha', 'Beta']));
