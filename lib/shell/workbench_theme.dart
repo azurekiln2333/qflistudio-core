@@ -21,52 +21,52 @@ abstract final class WorkbenchTheme {
             onSurfaceVariant: tokens.mute,
           )
         : base.colorScheme;
+    // 品牌字体收口：消费者传进来的纯 ThemeData 也统一换成 Google Sans
+    // Flex + 中文系统回退。已带品牌字体的主题重复应用无副作用。
+    final brandedTextTheme = BrandFonts.applyToTextTheme(base.textTheme);
     return base.copyWith(
       colorScheme: scheme,
-      // 品牌字体收口：消费者传进来的纯 ThemeData 也统一换成 Google Sans
-      // Flex + 中文系统回退。已带品牌字体的主题重复应用无副作用。
-      textTheme: BrandFonts.applyToTextTheme(base.textTheme),
       extensions: [
         ...base.extensions.values.where((e) => e is! QfliTokens),
         if (mint) tokens,
       ],
       // 桌面端文字按 design.md 电脑字体表收口：正文 13.5/20、说明 12.5/18、
-      // 侧栏分组标题 12/550。未列的角色沿用 base（手机那套）。
+      // 侧栏分组标题 12/550。在品牌字体之上叠字号，未列角色沿用 base。
       textTheme: desktop
-          ? base.textTheme.copyWith(
-              titleLarge: base.textTheme.titleLarge?.copyWith(
+          ? brandedTextTheme.copyWith(
+              titleLarge: brandedTextTheme.titleLarge?.copyWith(
                 fontSize: 23,
                 height: 28 / 23,
                 fontWeight: FontWeight.w700,
               ),
-              titleSmall: base.textTheme.titleSmall?.copyWith(
+              titleSmall: brandedTextTheme.titleSmall?.copyWith(
                 fontSize: 14,
                 height: 20 / 14,
                 fontWeight: FontWeight.w600,
               ),
-              bodyLarge: base.textTheme.bodyLarge?.copyWith(
+              bodyLarge: brandedTextTheme.bodyLarge?.copyWith(
                 fontSize: 13.5,
                 height: 20 / 13.5,
               ),
-              bodyMedium: base.textTheme.bodyMedium?.copyWith(
+              bodyMedium: brandedTextTheme.bodyMedium?.copyWith(
                 fontSize: 13.5,
                 height: 20 / 13.5,
               ),
-              bodySmall: base.textTheme.bodySmall?.copyWith(
+              bodySmall: brandedTextTheme.bodySmall?.copyWith(
                 fontSize: 12.5,
                 height: 18 / 12.5,
               ),
-              labelSmall: base.textTheme.labelSmall?.copyWith(
+              labelSmall: brandedTextTheme.labelSmall?.copyWith(
                 fontSize: 12,
                 height: 17 / 12,
                 fontWeight: FontWeight.w500,
               ),
-              labelLarge: base.textTheme.labelLarge?.copyWith(
+              labelLarge: brandedTextTheme.labelLarge?.copyWith(
                 fontSize: 13.5,
                 fontWeight: FontWeight.w600,
               ),
             )
-          : base.textTheme,
+          : brandedTextTheme,
       cardTheme: base.cardTheme.copyWith(color: scheme.surfaceContainerLow),
       visualDensity: desktop ? VisualDensity.compact : VisualDensity.standard,
       materialTapTargetSize: desktop
