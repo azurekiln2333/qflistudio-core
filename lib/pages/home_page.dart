@@ -3426,6 +3426,16 @@ class _HomeTabState extends State<HomeTab>
     final largeScreen = widget.embedded
         ? LargeScreenScope.maybeOf(context)
         : null;
+    if (largeScreen != null && initialOpenFile == null) {
+      // Agent-first project workbench: opening a project shows its conversation
+      // or say-something launcher first; the retained editor stays minimized
+      // until the user explicitly chooses code or a recent file.
+      largeScreen.openProjectWorkbench(project);
+      largeScreen.closeCenterOverlay();
+      if (mounted) setState(() => _gitRefreshRevision++);
+      OpenPerformance.endOpen();
+      return;
+    }
     final editors = largeScreen == null
         ? null
         : RetainedEditorScope.maybeOf(context);

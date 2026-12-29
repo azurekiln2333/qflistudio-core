@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../content/asset_content_repository.dart';
 import '../content/content_repository.dart';
+import '../chat/composer_draft.dart';
 import '../editor/retained_editor_host.dart';
 import '../harness/harness_host.dart';
 import '../harness/herdr/herdr_host.dart';
@@ -39,6 +40,7 @@ import 'command_bar.dart';
 import 'command_field.dart';
 import 'desktop_pane_layout.dart';
 import 'large_screen_controller.dart';
+import 'project_workbench_view.dart';
 import 'side_stack.dart';
 import 'workbench_chrome.dart';
 import 'workbench_herdr_workspace_view.dart';
@@ -113,13 +115,14 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     widget.editors.setRootBackHandling(false);
     widget.editors.addListener(_editorsChanged);
     _paneLayout.attachStore(widget.settings);
+    _layout.bindProjectFileOpener(this, _openProjectWorkbenchFile);
     // 无打开项目时主区就是电脑首页（explorer 页，即 HomeTab 的大屏形态），
     // 替代旧的「从资源管理器选择项目」/ WorkbenchWelcome。编辑器打开时
     // RetainedEditorHost 会把编辑器盖在它上面，首页保留在后台。
     _editorHost = RetainedEditorHost(
       controller: widget.editors,
       showRestoreControl: false,
-      child: _page(WorkbenchActivity.explorer),
+      child: _explorerMain(),
     );
     _page(WorkbenchActivity.explorer);
     if (Platform.isWindows) {
@@ -483,10 +486,73 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     return TutorialsTab(auth: widget.auth);
   }
 
+  /// Explorer main area: the project table, or the Agent-first project page
+  /// once a project is opened. The retained editor remains a sibling above it.
+  Widget _explorerMain() => ListenableBuilder(
+    listenable: _layout,
+    builder: (context, _) {
+      final project = _layout.workbenchProject;
+      if (project == null) return _page(WorkbenchActivity.explorer);
+      return ProjectWorkbenchView(
+        project: project,
+        hub: _agentsHub(),
+        onBackProjects: _layout.showProjects,
+        onOpenFile: _layout.openProjectFile,
+        onModeChanged: (mode) => _projectWorkbenchModeChanged(mode),
+        onStartConversation: (text) =>
+            _startProjectWorkbenchConversation(text),
+      );
+    },
+  );
+
+  void _projectWorkbenchModeChanged(ProjectWorkbenchMode mode) {
+    if (mode == ProjectWorkbenchMode.code) {
+      _openProjectWorkbenchEditor();
+      return;
+    }
+    // Conversation and split keep the code host minimized so the Agent-first
+    // page stays visible; opening a file later resumes the same retained host.
+    widget.editors.minimize();
+  }
+
+  void _openProjectWorkbenchFile(String path) {
+    _openProjectWorkbenchEditor(initialOpenPath: path);
+  }
+
+  void _startProjectWorkbenchConversation(String text) {
+    _openProjectWorkbenchEditor(
+      revealAgentPane: true,
+      composerPrefill: text.trim().isEmpty
+          ? null
+          : ComposerDraft(text: text.trim()),
+    );
+  }
+
+  void _openProjectWorkbenchEditor({
+    String? initialOpenPath,
+    bool revealAgentPane = false,
+    ComposerDraft? composerPrefill,
+  }) {
+    final project = _layout.workbenchProject;
+    if (project == null) return;
+    widget.editors.open(
+      project: project,
+      auth: widget.auth,
+      store: widget.store,
+      settings: widget.settings,
+      initialOpenPath: initialOpenPath,
+      revealAgentPane: revealAgentPane,
+      composerPrefill: composerPrefill,
+      harnessHub: _agentsHub(),
+    );
+    _layout.showFiles();
+  }
+
   @override
   void dispose() {
     _drop?.dispose();
     _sideStackAnim.dispose();
+    _layout.unbindProjectFileOpener(this);
     widget.editors.removeListener(_editorsChanged);
     widget.editors.setRootBackHandling(true);
     _agents?.dispose();
