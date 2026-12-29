@@ -476,18 +476,20 @@ class ProcessCliEnvironmentSource implements CliEnvironmentSource {
     WindowsRegistryReader? registry,
     bool? isWindows,
   }) : _inherited = inherited ?? Platform.environment,
+       _usesDefaultInherited = inherited == null,
        _registry = registry,
        isWindows = isWindows ?? Platform.isWindows;
 
   final Map<String, String> _inherited;
+  final bool _usesDefaultInherited;
   final WindowsRegistryReader? _registry;
 
   /// 目标平台。
   final bool isWindows;
 
-  CliRuntimeEnvironment? _cached;
-  DateTime? _cachedAt;
-  Future<CliRuntimeEnvironment>? _inFlight;
+  static CliRuntimeEnvironment? _sharedCached;
+  static DateTime? _sharedCachedAt;
+  static Future<CliRuntimeEnvironment>? _sharedInFlight;
   static const Duration _cacheTtl = Duration(seconds: 30);
 
   @override
@@ -495,25 +497,25 @@ class ProcessCliEnvironmentSource implements CliEnvironmentSource {
     if (!isWindows) {
       return CliRuntimeEnvironment.inherited(_inherited, isWindows: false);
     }
-    if (_registry == null) {
-      final cached = _cached;
-      final cachedAt = _cachedAt;
+    if (_registry == null && _usesDefaultInherited) {
+      final cached = _sharedCached;
+      final cachedAt = _sharedCachedAt;
       if (cached != null &&
           cachedAt != null &&
           DateTime.now().difference(cachedAt) < _cacheTtl) {
         return cached;
       }
-      final pending = _inFlight;
+      final pending = _sharedInFlight;
       if (pending != null) return pending;
       final future = _readRegistry().then((env) {
-        _cached = env;
-        _cachedAt = DateTime.now();
+        _sharedCached = env;
+        _sharedCachedAt = DateTime.now();
         return env;
       });
-      _inFlight = future.whenComplete(() {
-        if (identical(_inFlight, future)) _inFlight = null;
+      _sharedInFlight = future.whenComplete(() {
+        if (identical(_sharedInFlight, future)) _sharedInFlight = null;
       });
-      return _inFlight!;
+      return _sharedInFlight!;
     }
     return _readRegistry();
   }

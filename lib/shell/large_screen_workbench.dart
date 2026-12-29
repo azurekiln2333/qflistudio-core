@@ -429,112 +429,116 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([widget.editors, _layout]),
-    builder: (context, child) => PopScope(
-      canPop: !widget.editors.isVisible && _layout.showsWorkspace,
-      onPopInvokedWithResult: (didPop, _) {
-        if (didPop) return;
-        if (!_layout.showsWorkspace) {
-          _select(WorkbenchActivity.explorer, toggle: false);
-        } else {
-          unawaited(widget.editors.handleBack());
-        }
-      },
-      child: child!,
-    ),
-    child: Theme(
-      data: WorkbenchTheme.from(
-        Theme.of(context),
-        formFactor:
-            widget.formFactor ??
-            (AppPaths.isDesktop ? AppFormFactor.desktop : AppFormFactor.tablet),
+  Widget build(BuildContext context) {
+    final formFactor =
+        widget.formFactor ??
+        (AppPaths.isDesktop ? AppFormFactor.desktop : AppFormFactor.tablet);
+    final workbenchTheme = WorkbenchTheme.from(
+      Theme.of(context),
+      formFactor: formFactor,
+    );
+    return ListenableBuilder(
+      listenable: Listenable.merge([widget.editors, _layout]),
+      builder: (context, child) => PopScope(
+        canPop: !widget.editors.isVisible && _layout.showsWorkspace,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
+          if (!_layout.showsWorkspace) {
+            _select(WorkbenchActivity.explorer, toggle: false);
+          } else {
+            unawaited(widget.editors.handleBack());
+          }
+        },
+        child: child!,
       ),
-      child: LargeScreenScope(
-        controller: _layout,
-        formFactor:
-            widget.formFactor ??
-            (AppPaths.isDesktop ? AppFormFactor.desktop : AppFormFactor.tablet),
-        child: Shortcuts(
-          shortcuts: {
-            _shortcut(LogicalKeyboardKey.keyN, shift: true):
-                const _ProjectCommandIntent(_ProjectCommand.create),
-            _shortcut(LogicalKeyboardKey.keyO): const _ProjectCommandIntent(
-              _ProjectCommand.openFolder,
-            ),
-            if (StudioProfile.current?.offlineOnly != true)
-              _shortcut(LogicalKeyboardKey.keyG, shift: true):
-                  const _ProjectCommandIntent(_ProjectCommand.clone),
-            _shortcut(LogicalKeyboardKey.keyB): const _ToggleSidebarIntent(),
-            _shortcut(LogicalKeyboardKey.keyK): const _ToggleCommandBarIntent(),
-            _shortcut(LogicalKeyboardKey.keyE, shift: true):
-                const _SelectActivityIntent(WorkbenchActivity.explorer),
-            _shortcut(LogicalKeyboardKey.keyA, shift: true):
-                const _SelectActivityIntent(WorkbenchActivity.agents),
-            _shortcut(LogicalKeyboardKey.comma): const _SelectActivityIntent(
-              WorkbenchActivity.settings,
-            ),
-          },
-          child: Actions(
-            actions: {
-              _ProjectCommandIntent: CallbackAction<_ProjectCommandIntent>(
-                onInvoke: (intent) {
-                  switch (intent.command) {
-                    case _ProjectCommand.create:
-                      _layout.createProject();
-                    case _ProjectCommand.openFolder:
-                      _layout.openFolder();
-                    case _ProjectCommand.clone:
-                      _layout.cloneRepository();
-                  }
-                  return null;
-                },
+      child: Theme(
+        data: workbenchTheme,
+        child: LargeScreenScope(
+          controller: _layout,
+          formFactor: formFactor,
+          child: Shortcuts(
+            shortcuts: {
+              _shortcut(LogicalKeyboardKey.keyN, shift: true):
+                  const _ProjectCommandIntent(_ProjectCommand.create),
+              _shortcut(LogicalKeyboardKey.keyO): const _ProjectCommandIntent(
+                _ProjectCommand.openFolder,
               ),
-              _ToggleSidebarIntent: CallbackAction<_ToggleSidebarIntent>(
-                onInvoke: (_) {
-                  _toggleSidebar();
-                  return null;
-                },
-              ),
-              _ToggleCommandBarIntent: CallbackAction<_ToggleCommandBarIntent>(
-                onInvoke: (_) {
-                  _toggleCommandBar();
-                  return null;
-                },
-              ),
-              _SelectActivityIntent: CallbackAction<_SelectActivityIntent>(
-                onInvoke: (intent) {
-                  _select(intent.activity, toggle: false);
-                  return null;
-                },
+              if (StudioProfile.current?.offlineOnly != true)
+                _shortcut(LogicalKeyboardKey.keyG, shift: true):
+                    const _ProjectCommandIntent(_ProjectCommand.clone),
+              _shortcut(LogicalKeyboardKey.keyB): const _ToggleSidebarIntent(),
+              _shortcut(LogicalKeyboardKey.keyK):
+                  const _ToggleCommandBarIntent(),
+              _shortcut(LogicalKeyboardKey.keyE, shift: true):
+                  const _SelectActivityIntent(WorkbenchActivity.explorer),
+              _shortcut(LogicalKeyboardKey.keyA, shift: true):
+                  const _SelectActivityIntent(WorkbenchActivity.agents),
+              _shortcut(LogicalKeyboardKey.comma): const _SelectActivityIntent(
+                WorkbenchActivity.settings,
               ),
             },
-            child: Focus(
-              autofocus: true,
-              child: RetainedEditorScope(
-                controller: widget.editors,
-                child: ScaffoldMessenger(
-                  key: _scaffold,
-                  child: Material(
-                    color: Theme.of(context).colorScheme.surface,
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final width = constraints.maxWidth;
-                        final compact = width < Breakpoints.sidebarPersistent;
-                        _layout.setCompact(compact);
-                        return ListenableBuilder(
-                          listenable: Listenable.merge([
-                            _layout,
-                            _paneLayout,
-                            widget.store,
-                          ]),
-                          builder: (context, _) => _withTitleBar(
-                            context,
-                            width,
-                            SafeArea(child: _body(width, compact)),
-                          ),
-                        );
+            child: Actions(
+              actions: {
+                _ProjectCommandIntent: CallbackAction<_ProjectCommandIntent>(
+                  onInvoke: (intent) {
+                    switch (intent.command) {
+                      case _ProjectCommand.create:
+                        _layout.createProject();
+                      case _ProjectCommand.openFolder:
+                        _layout.openFolder();
+                      case _ProjectCommand.clone:
+                        _layout.cloneRepository();
+                    }
+                    return null;
+                  },
+                ),
+                _ToggleSidebarIntent: CallbackAction<_ToggleSidebarIntent>(
+                  onInvoke: (_) {
+                    _toggleSidebar();
+                    return null;
+                  },
+                ),
+                _ToggleCommandBarIntent:
+                    CallbackAction<_ToggleCommandBarIntent>(
+                      onInvoke: (_) {
+                        _toggleCommandBar();
+                        return null;
                       },
+                    ),
+                _SelectActivityIntent: CallbackAction<_SelectActivityIntent>(
+                  onInvoke: (intent) {
+                    _select(intent.activity, toggle: false);
+                    return null;
+                  },
+                ),
+              },
+              child: Focus(
+                autofocus: true,
+                child: RetainedEditorScope(
+                  controller: widget.editors,
+                  child: ScaffoldMessenger(
+                    key: _scaffold,
+                    child: Material(
+                      color: workbenchTheme.colorScheme.surface,
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final width = constraints.maxWidth;
+                          final compact = width < Breakpoints.sidebarPersistent;
+                          _layout.setCompact(compact);
+                          return ListenableBuilder(
+                            listenable: Listenable.merge([
+                              _layout,
+                              _paneLayout,
+                              widget.store,
+                            ]),
+                            builder: (context, _) => _withTitleBar(
+                              context,
+                              width,
+                              SafeArea(child: _body(width, compact)),
+                            ),
+                          );
+                        },
+                      ),
                     ),
                   ),
                 ),
@@ -543,8 +547,8 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
   SingleActivator _shortcut(LogicalKeyboardKey key, {bool shift = false}) =>
       SingleActivator(

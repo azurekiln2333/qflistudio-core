@@ -154,45 +154,51 @@ class WorkbenchSidebar extends StatelessWidget {
             else
               const SizedBox(height: 2),
             Expanded(
-              child: ListView(
-                padding: EdgeInsets.zero,
-                children: [
-                  _buildTopNav(
-                    context,
-                    l: l,
-                    scheme: scheme,
-                    tokens: tokens,
-                    iconOnly: iconOnly,
-                    topIndex: topIndex,
-                    slideDuration: slideDuration,
-                    slideCurve: slideCurve,
-                  ),
-                  if (!iconOnly && favorites.isNotEmpty) ...[
-                    const SizedBox(height: 18),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      child: Text(
-                        l.isEnglish ? 'Favorites' : '收藏',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: tokens?.mute ?? scheme.onSurfaceVariant,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
+              child: ScrollConfiguration(
+                behavior: ScrollConfiguration.of(
+                  context,
+                ).copyWith(scrollbars: false),
+                child: ListView(
+                  padding: EdgeInsets.zero,
+                  children: [
+                    _buildTopNav(
+                      context,
+                      l: l,
+                      scheme: scheme,
+                      tokens: tokens,
+                      iconOnly: iconOnly,
+                      topIndex: topIndex,
+                      slideDuration: slideDuration,
+                      slideCurve: slideCurve,
+                    ),
+                    if (!iconOnly && favorites.isNotEmpty) ...[
+                      const SizedBox(height: 18),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        child: Text(
+                          l.isEnglish ? 'Favorites' : '收藏',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(
+                                color: tokens?.mute ?? scheme.onSurfaceVariant,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                              ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    Column(
-                      key: favoriteSectionKey,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (final project in favorites)
-                          _favoriteEntry(context, project, scheme, tokens),
-                      ],
-                    ),
+                      const SizedBox(height: 6),
+                      Column(
+                        key: favoriteSectionKey,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final project in favorites)
+                            _favoriteEntry(context, project, scheme, tokens),
+                        ],
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
             _SidebarEntry(
