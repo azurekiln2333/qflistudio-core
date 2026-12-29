@@ -172,7 +172,10 @@ void main() {
       expect(firstBox.size.width, lessThanOrEqualTo(420));
     });
 
-    testWidgets('主区 600 宽时一行一张', (tester) async {
+    testWidgets('主区 520 宽时一行一张', (tester) async {
+      // 规格：卡宽 260–420，放不下三张就两张，不许硬挤。按
+      // floor((宽+12)/272) 算，600 宽能放两张 294 的卡；一行一张的真实
+      // 阈值是 532 以下，这里用 520。
       final host = FakeHarnessHost(
         id: 'local',
         label: '本机',
@@ -182,7 +185,7 @@ void main() {
           session(id: 's2', hostId: 'local'),
         ],
       );
-      await pumpRow(tester, hosts: [host], width: 600);
+      await pumpRow(tester, hosts: [host], width: 520);
 
       final first = tester.getTopLeft(
         find.byKey(const ValueKey('desktop-waiting-s1')),
