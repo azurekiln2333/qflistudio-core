@@ -435,6 +435,8 @@ class _FileExplorerState extends State<FileExplorer> {
     _restoring = Future.wait([
       for (final project in _workspace) _restoreExpanded(project),
     ]).then((_) {});
+    // 根集合变了，开着搜索就按新根重查，不展示旧根的结果。
+    if (_searchOpen && _searchQuery.trim().isNotEmpty) _runSearch();
   }
 
   /// Explicitly saves or updates this editor's workspace.
