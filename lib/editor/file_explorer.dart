@@ -1429,7 +1429,9 @@ class _FileExplorerState extends State<FileExplorer> {
             answered = true;
             apply(results);
           })
-          .onError<Object>((_, _) => fallback()),
+          .onError<Object>((_, _) {
+            fallback();
+          }),
     );
     // 后台路径连个错误都不回（始终 pend 的嵌套 VM）时，定时器再走同步
     // 兑底；2 秒留给正常 isolate 充分时间。
