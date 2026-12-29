@@ -148,10 +148,14 @@ class SideStack extends StatelessWidget {
     // 父级高度无界时（可滚动/不限高宿主）退回自然高度：Expanded/Flexible
     // 在无界约束下会在 performLayout 抛断言，卡内 ListView 也不滚。
     final bounded = constraints.hasBoundedHeight;
+    final twoCards = sessions.isNotEmpty && hosts.isNotEmpty;
+    // 只有「有界 + 双卡」走 Expanded 分配；单卡会放进滚动容器，
+    // 高度又变成无界，所以列表和卡都按自然高度排。
+    final flexed = bounded && twoCards;
     final runningList = ListView(
       padding: EdgeInsets.zero,
-      shrinkWrap: !bounded,
-      physics: bounded ? null : const NeverScrollableScrollPhysics(),
+      shrinkWrap: !flexed,
+      physics: flexed ? null : const NeverScrollableScrollPhysics(),
       children: [
         if (sessions.length > 1)
           Padding(
@@ -177,8 +181,8 @@ class SideStack extends StatelessWidget {
     );
     final hostsList = ListView(
       padding: EdgeInsets.zero,
-      shrinkWrap: !bounded,
-      physics: bounded ? null : const NeverScrollableScrollPhysics(),
+      shrinkWrap: !flexed,
+      physics: flexed ? null : const NeverScrollableScrollPhysics(),
       children: [
         for (var i = 0; i < hosts.length; i++) ...[
           if (i > 0) const SizedBox(height: 10),
@@ -189,13 +193,13 @@ class SideStack extends StatelessWidget {
     final runningCard = _Card(
       title: l.isEnglish ? 'Running' : '在跑',
       trailing: _collapseButton(l, context),
-      expand: bounded,
+      expand: flexed,
       child: runningList,
     );
     final hostsCard = _Card(
       title: l.isEnglish ? 'Where it runs' : '在哪跑',
       trailing: sessions.isEmpty ? _collapseButton(l, context) : null,
-      expand: bounded,
+      expand: flexed,
       child: hostsList,
     );
 
@@ -208,12 +212,11 @@ class SideStack extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (sessions.isNotEmpty) runningCard,
-                if (sessions.isNotEmpty && hosts.isNotEmpty)
-                  const SizedBox(height: 12),
+                if (twoCards) const SizedBox(height: 12),
                 if (hosts.isNotEmpty) hostsCard,
               ],
             )
-          : sessions.isNotEmpty && hosts.isNotEmpty
+          : twoCards
           ? Column(
               children: [
                 Expanded(flex: 3, child: runningCard),
@@ -240,6 +243,8 @@ class SideStack extends StatelessWidget {
           title: l.isEnglish ? 'Progress' : '进度',
           titleKey: const ValueKey('side-stack-title'),
           trailing: _collapseButton(l, context),
+          // ListView 高度无界，卡按内容收缩。
+          expand: false,
           child: Text(
             l.isEnglish ? 'No active task' : '没有正在做的事',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(

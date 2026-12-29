@@ -602,9 +602,11 @@ class _ExplorerFixture {
 }
 
 Future<void> _waitForIo(WidgetTester tester, bool Function() complete) async {
-  for (var attempt = 0; attempt < 100 && !complete(); attempt++) {
+  // 搜索在后台 isolate 里跑：isolate 拉起加目录递归在 CI 分片上可能远超
+  // 500ms，等的是真实 IO 不是动画，所以给足轮询预算。
+  for (var attempt = 0; attempt < 600 && !complete(); attempt++) {
     await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 5)),
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
     );
     await tester.pump();
   }
