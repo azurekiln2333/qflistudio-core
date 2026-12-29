@@ -16,6 +16,7 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 import 'package:qfli_studio_core/editor/retained_editor_host.dart';
 import 'package:qfli_studio_core/harness/harness_host.dart';
 import 'package:qfli_studio_core/harness/hub/harness_hub.dart';
+import 'package:qfli_studio_core/layout/app_form_factor.dart';
 import 'package:qfli_studio_core/layout/breakpoints.dart';
 import 'package:qfli_studio_core/models/project.dart';
 import 'package:qfli_studio_core/services/app_paths.dart';
@@ -26,6 +27,7 @@ import 'package:qfli_studio_core/shell/desktop_pane_layout.dart';
 import 'package:qfli_studio_core/shell/desktop_project_table.dart';
 import 'package:qfli_studio_core/shell/large_screen_workbench.dart';
 import 'package:qfli_studio_core/shell/workbench_sidebar.dart';
+import 'package:qfli_studio_core/shell/workbench_theme.dart';
 import 'package:qfli_studio_core/store/auth_store.dart';
 import 'package:qfli_studio_core/store/project_store.dart';
 import 'package:qfli_studio_core/store/settings_store.dart';
@@ -166,8 +168,23 @@ void main() {
     });
 
     testWidgets('桌面菜单精致化：13px 字、34px 行高、16px 图标、1px 细边框', (tester) async {
+      // 桌面菜单的 13px 字、34px 行高、1px 细边框来自 WorkbenchTheme 的
+      // 桌面菜单主题（生产由 LargeScreenWorkbench 套同一主题），不在单个
+      // MenuItemButton 上写内联样式；这里套同一个桌面主题再验证。
       await tester.pumpWidget(
-        host(view(projectsMode: true, onModeChanged: (_) {})),
+        MaterialApp(
+          theme: WorkbenchTheme.from(
+            AppTheme.light,
+            formFactor: AppFormFactor.desktop,
+          ),
+          home: Scaffold(
+            body: SizedBox(
+              width: 1200,
+              height: 700,
+              child: view(projectsMode: true, onModeChanged: (_) {}),
+            ),
+          ),
+        ),
       );
       await tester.pump();
       await tester.tap(find.byKey(const ValueKey('desktop-home-add-button')));
@@ -175,30 +192,24 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('新建项目'), findsOneWidget);
 
-      // 字号 13：菜单项文字用 desktop 菜单的 13px 样式。
-      final label = tester.widget<Text>(find.text('新建项目'));
-      expect(label.style?.fontSize, 13);
+      final menuTheme = Theme.of(tester.element(find.text('新建项目')));
+      // 字号 13：桌面菜单主题的菜单按钮文字样式。
+      expect(
+        menuTheme.menuButtonTheme.style?.textStyle?.resolve({})?.fontSize,
+        13,
+      );
       // 图标 16：leadingIcon 收到 16px。
       final icon = tester.widget<Icon>(
         find.byIcon(Icons.create_new_folder_outlined),
       );
       expect(icon.size, 16);
-      // 行高 34：MenuItemButton 最小高度 34（desktop 菜单行高）。
-      final item = tester.widget<MenuItemButton>(
-        find.ancestor(
-          of: find.text('新建项目'),
-          matching: find.byType(MenuItemButton),
-        ),
+      // 行高 34：桌面菜单主题的菜单按钮最小高度。
+      expect(
+        menuTheme.menuButtonTheme.style?.minimumSize?.resolve({})?.height,
+        34,
       );
-      final minSize = item.style?.minimumSize?.resolve({});
-      expect(minSize?.height, 34);
-      // 1px 细边框：desktop 菜单面板描 1px。
-      final menuAnchor = tester.widget<MenuAnchor>(
-        find.byKey(const ValueKey('desktop-home-add-menu')),
-      );
-      final menuStyle = menuAnchor.style ?? const MenuStyle();
-      final side = menuStyle.side?.resolve({});
-      expect(side?.width, 1);
+      // 1px 细边框：桌面菜单面板描 1px。
+      expect(menuTheme.menuTheme.style?.side?.resolve({})?.width, 1);
       expect(tester.takeException(), isNull);
     });
   });

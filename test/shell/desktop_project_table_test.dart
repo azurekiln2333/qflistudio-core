@@ -78,8 +78,9 @@ void main() {
 
     // 表头与行共用同一套 Flex 比例列宽：每列的 Expanded 边界上下对齐。
     // 「项目」列行内是头像加名字，头像是该列第一个 widget，left 即列的
-    // Expanded 左缘，与表头「项目」Text 的 left 严格对齐（同一份 rowPadding
-    // 与 flex 比例）。比直接比 name Text 更准：name Text 有头像缩进。
+    // Expanded 左缘，与表头「项目」Text 的 left 严格对齐（行内容左缘 =
+    // 高亮带 8px 内缩 + rowPadding，表头内边距取同值，flex 比例同一份）。
+    // 比直接比 name Text 更准：name Text 有头像缩进。
     final firstRow = find.byKey(const ValueKey('desktop-project-row-a'));
     expect(firstRow, findsOneWidget);
     final headerName = find.descendant(of: header, matching: find.text('项目'));
@@ -243,8 +244,14 @@ void main() {
     final tableLeft = tester.getTopLeft(
       find.byKey(DesktopProjectTable.tableKey),
     );
-    final rowRect = (String id) =>
-        tester.getRect(find.byKey(ValueKey('desktop-project-row-$id')));
+    // 行本体铺满整宽（悬停热区与行顶分隔线都在里面）；8px 留白落在行内
+    // 的高亮带上，所以量每行 AnimatedContainer（高亮带）的左缘。
+    final bandRect = (String id) => tester.getRect(
+      find.descendant(
+        of: find.byKey(ValueKey('desktop-project-row-$id')),
+        matching: find.byType(AnimatedContainer),
+      ),
+    );
     BoxDecoration? highlightOf(String id) {
       final row = find.byKey(ValueKey('desktop-project-row-$id'));
       final container = tester.widget<AnimatedContainer>(
@@ -259,7 +266,7 @@ void main() {
     final selectedDecoration = highlightOf('a');
     expect(selectedDecoration?.color, tokens.sunkDeep);
     expect(selectedDecoration?.borderRadius, BorderRadius.circular(8));
-    expect(rowRect('a').left - tableLeft.dx, 8);
+    expect(bandRect('a').left - tableLeft.dx, 8);
     // 未选中且未悬停的行（b）：不高亮。
     expect(highlightOf('b')?.color, Colors.transparent);
 
@@ -272,7 +279,7 @@ void main() {
     );
     await tester.pump();
     expect(highlightOf('b')?.color, tokens.sunk);
-    expect(rowRect('b').left - tableLeft.dx, 8);
+    expect(bandRect('b').left - tableLeft.dx, 8);
   });
 
   testWidgets('项目表质感对齐原型：方形彩色头像、13.5px 主文、薄荷推送标签', (tester) async {
@@ -298,9 +305,13 @@ void main() {
     await tester.pump();
 
     // 1) 项目名左侧是方形彩色头像（原型 .av b 用 border-radius:8 的圆角
-    // 方块，不是圆形），淡色底 + 深色字，按项目 id 稳定配色。
+    // 方块，不是圆形），淡色底 + 深色字，按项目 id 稳定配色。两行头像共用
+    // 同一个静态 key，取 a 行那一个。
     final face = tester.widget<Container>(
-      find.byKey(const ValueKey('project-avatar-face')),
+      find.descendant(
+        of: find.byKey(const ValueKey('desktop-project-row-a')),
+        matching: find.byKey(const ValueKey('project-avatar-face')),
+      ),
     );
     final faceDecoration = face.decoration! as BoxDecoration;
     expect(faceDecoration.shape, BoxShape.rectangle);

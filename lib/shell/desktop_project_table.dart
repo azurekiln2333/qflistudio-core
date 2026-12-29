@@ -41,6 +41,12 @@ const double desktopProjectTableRowPadding = 10;
 /// 这条盖过原型的贴边全宽）。高亮带左右各内缩约 8px、圆角 8。
 const double desktopProjectTableRowHighlightInset = 8;
 
+/// 表头左右内边距：行的高亮带内缩 [desktopProjectTableRowHighlightInset]，
+/// 行内容再留 [desktopProjectTableRowPadding]，所以表头取两者之和，表头
+/// 列名与行的比例列内容上下严格对齐。
+const double desktopProjectTableHeaderPadding =
+    desktopProjectTableRowHighlightInset + desktopProjectTableRowPadding;
+
 /// 比例列宽（preview .tr grid-template-columns: 1.25fr 1.55fr 1.05fr .6fr
 /// .68fr 1.1fr .62fr）。表头与每一行都从这同一套比例取，上下严格对齐。
 class DesktopProjectTableColumns {
@@ -364,7 +370,7 @@ class _DesktopProjectHeader extends StatelessWidget {
       key: DesktopProjectTable.headerKey,
       height: desktopProjectTableHeaderHeight,
       padding: const EdgeInsets.symmetric(
-        horizontal: desktopProjectTableRowPadding,
+        horizontal: desktopProjectTableHeaderPadding,
       ),
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: tokens.line)),
