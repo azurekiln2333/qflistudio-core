@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
 import '../content/asset_content_repository.dart';
@@ -12,7 +13,11 @@ import '../github/github_auth_controller.dart';
 import '../github/github_models.dart';
 import '../github/github_scope.dart';
 import '../github/github_project_links.dart';
+import '../harness/harness_host.dart';
+import '../harness/harness_session_target.dart';
+import '../harness/hub/agents_index.dart';
 import '../harness/hub/harness_hub.dart';
+import '../harness/hub/harness_hub_scope.dart';
 import '../harness/hub/harness_hosts.dart';
 import '../harness/ui/agent_session_details_page.dart';
 import '../harness/ui/agents_entry.dart';
@@ -28,6 +33,7 @@ import '../git/git_backend.dart';
 import '../services/example_code_store.dart';
 import '../services/git_clone_service.dart';
 import '../services/project_templates.dart';
+import '../services/path_key.dart';
 import '../services/picker_service.dart';
 import '../services/project_zip_service.dart';
 import '../services/studio_profile.dart';
@@ -35,6 +41,15 @@ import '../services/task_activity_service.dart';
 import '../store/auth_store.dart';
 import '../store/project_store.dart';
 import '../store/settings_store.dart';
+import '../theme/qfli_tokens.dart';
+import '../theme/qfli_motion.dart';
+import '../workbench/account_project_store.dart';
+import '../workbench/local_copy.dart';
+import '../widgets/home_project_filters.dart';
+import '../widgets/home_project_swipe.dart';
+import '../widgets/project_activity_sections.dart';
+import '../theme/qfli_glass.dart';
+import '../theme/qfli_glass_enabled_builder.dart';
 import '../widgets/collapsed_search_field.dart';
 import 'git/git_clone_dialog.dart';
 import 'git/github_repository_list.dart';
@@ -46,16 +61,26 @@ import '../i18n/studio_localizations.dart';
 import 'community/post_list_page.dart';
 import '../widgets/home_git_clone_tasks.dart';
 import '../widgets/project_card.dart';
+import '../widgets/project_card_action.dart';
+import '../widgets/project_detail_sheet.dart';
 import '../widgets/project_dialogs.dart';
+import '../widgets/project_list_view.dart';
 import '../widgets/retained_page.dart';
+import '../widgets/scan_projects_dialog.dart';
 import 'profile_page.dart';
 import '../services/local_audit_service.dart';
 import '../editor/open_performance.dart';
 import '../services/local_stats_service.dart';
+import '../workspace/saved_workspace.dart';
 import '../workspace/saved_workspaces_tab.dart';
-import '../shell/workbench_explorer.dart';
+import '../workspace/workspace_store.dart';
+import '../shell/desktop_home_view.dart';
 import '../services/file_service.dart';
+import '../shell/side_stack.dart';
 import '../shell/large_screen_controller.dart';
+import '../workspace/workspace_dialogs.dart';
+import '../workspace/workspace_member_editor.dart';
+import '../workspace/workspace_picker_sheet.dart';
 
 /// 应用外壳：功能、教程、示例和个人页均为独立页面。
 class HomePage extends StatefulWidget {
@@ -64,11 +89,17 @@ class HomePage extends StatefulWidget {
     required this.store,
     required this.auth,
     required this.settings,
+    this.workspaceStore,
   });
 
   final ProjectStore store;
   final AuthStore auth;
   final SettingsStore settings;
+
+  /// Optional workspace store. Tests inject a per-fixture store so the shared
+  /// `WorkspaceStore.instance` `_pending` queue never leaks across scenes;
+  /// production leaves this null and [HomeTab] uses the singleton.
+  final WorkspaceStore? workspaceStore;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -77,6 +108,7 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   final _currentIndex = ValueNotifier<int>(0);
   final _examples = ExampleCodeStore();
+
   ContentRepository? _contentRepository;
 
   // Tutorial and example tabs share one lazy asset load and parse.
@@ -193,46 +225,64 @@ class _HomePageState extends State<HomePage> {
         label: l10n.profile,
       ),
     ];
-    return Scaffold(
-      body: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (wide) ...[
-            ValueListenableBuilder<int>(
-              valueListenable: _currentIndex,
-              builder: (context, selected, _) => NavigationRail(
-                selectedIndex: selected,
-                onDestinationSelected: _selectPage,
-                extended: extendedRail,
-                labelType: extendedRail
-                    ? NavigationRailLabelType.none
-                    : NavigationRailLabelType.all,
-                groupAlignment: -0.7,
-                destinations: [
-                  for (final destination in destinations)
-                    NavigationRailDestination(
-                      icon: destination.icon,
-                      selectedIcon: destination.selectedIcon,
-                      label: Text(destination.label),
+    return QfliGlassEnabledBuilder(
+      settings: widget.settings,
+      builder: (context, enabled) {
+        final useGlass = enabled && (ModalRoute.isCurrentOf(context) ?? true);
+        return BackdropGroup(
+          child: _HomeGlass(
+            enabled: useGlass,
+            child: Scaffold(
+              extendBody: !wide && useGlass,
+              body: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (wide) ...[
+                    ValueListenableBuilder<int>(
+                      valueListenable: _currentIndex,
+                      builder: (context, selected, _) => NavigationRail(
+                        selectedIndex: selected,
+                        onDestinationSelected: _selectPage,
+                        extended: extendedRail,
+                        labelType: extendedRail
+                            ? NavigationRailLabelType.none
+                            : NavigationRailLabelType.all,
+                        groupAlignment: -0.7,
+                        destinations: [
+                          for (final destination in destinations)
+                            NavigationRailDestination(
+                              icon: destination.icon,
+                              selectedIcon: destination.selectedIcon,
+                              label: Text(destination.label),
+                            ),
+                        ],
+                      ),
                     ),
+                    const VerticalDivider(width: 1, thickness: 1),
+                  ],
+                  Expanded(child: _pageView),
                 ],
               ),
+              bottomNavigationBar: wide
+                  ? null
+                  : ValueListenableBuilder<int>(
+                      valueListenable: _currentIndex,
+                      builder: (context, selected, _) => QfliGlass(
+                        role: QfliGlassRole.bar,
+                        enabled: useGlass,
+                        child: NavigationBar(
+                          backgroundColor: Colors.transparent,
+                          elevation: 0,
+                          selectedIndex: selected,
+                          onDestinationSelected: _selectPage,
+                          destinations: destinations,
+                        ),
+                      ),
+                    ),
             ),
-            const VerticalDivider(width: 1, thickness: 1),
-          ],
-          Expanded(child: _pageView),
-        ],
-      ),
-      bottomNavigationBar: wide
-          ? null
-          : ValueListenableBuilder<int>(
-              valueListenable: _currentIndex,
-              builder: (context, selected, _) => NavigationBar(
-                selectedIndex: selected,
-                onDestinationSelected: _selectPage,
-                destinations: destinations,
-              ),
-            ),
+          ),
+        );
+      },
     );
   }
 
@@ -247,6 +297,7 @@ class _HomePageState extends State<HomePage> {
         store: widget.store,
         auth: widget.auth,
         settings: widget.settings,
+        workspaceStore: widget.workspaceStore,
         onOpenProfile: () => _selectPage(3),
       ),
       1 => FunctionsTab(
@@ -305,7 +356,9 @@ class HomeTab extends StatefulWidget {
     required this.auth,
     required this.settings,
     this.tabOrderStore,
+    this.workspaceStore,
     this.agentsTabBuilder,
+    this.harnessHub,
     this.embedded = false,
     this.showAgentsScope = true,
     this.onOpenProfile,
@@ -321,10 +374,15 @@ class HomeTab extends StatefulWidget {
   /// Where the dragged tab order is saved. The app leaves this null and uses
   /// the file-backed store; tests inject an in-memory backend.
   final HomeTabOrderStore? tabOrderStore;
+  final WorkspaceStore? workspaceStore;
 
   /// Overrides session content without replacing Home's navigation. Called
   /// only on first selection, so navigation tests need no host or disk access.
   final WidgetBuilder? agentsTabBuilder;
+
+  /// The hub the Agents tab and the 「说件事」 launcher share. Null in the app,
+  /// which lazily builds the real one; tests inject a fake-backed hub.
+  final HarnessHub? harnessHub;
 
   @override
   State<HomeTab> createState() => _HomeTabState();
@@ -346,16 +404,43 @@ class _HomeCloneTaskState {
   bool cancelling = false;
 }
 
+/// 手机端首页的两段：项目 / 工作区。screens.md 第 1 节。
+enum _HomeSegment { projects, workspaces }
+
+enum _DesktopQuickFilter { none, unpushed, notDownloaded }
+
 /// 主页 Tab 的状态：项目列表 + 搜索 + 更多操作 + 可拖动的项目页签。
 class _HomeTabState extends State<HomeTab>
     with TickerProviderStateMixin, AutomaticKeepAliveClientMixin {
+  WorkspaceStore get _workspaces =>
+      widget.workspaceStore ?? WorkspaceStore.instance;
   final _searchController = TextEditingController();
+  final _searchButtonFocus = FocusNode();
   bool _searchOpen = false;
   String _query = '';
   String _languageFilter = '';
+
+  bool _scrolled = false;
+  late final _glassFade = AnimationController(
+    vsync: this,
+    duration: QfliMotion.enter,
+    reverseDuration: QfliMotion.exit,
+  );
+  AccountProjectStore? _accountProjects;
+
+  void _bindAccountProjects() {
+    _accountProjects?.dispose();
+    final scope = _cloudActions.scope;
+    _accountProjects = scope == null ? null : AccountProjectStore(scope: scope);
+    final store = _accountProjects;
+    if (store != null) unawaited(store.load());
+  }
+
   int _gitRefreshRevision = 0;
   RetainedEditorController? _retainedEditor;
   LargeScreenController? _workbenchLayout;
+  LocalCopyResolver? _localCopies;
+  int _localCopiesGeneration = 0;
   bool _retainedEditorVisible = false;
   String? _archiveBusyLabel;
   final Map<int, _HomeCloneTaskState> _cloneTasks = {};
@@ -388,11 +473,14 @@ class _HomeTabState extends State<HomeTab>
       (_github!.hasConnection ||
           _github!.status == GitHubAuthStatus.authenticated);
 
-  List<ProjectScope> get _availableScopes => defaultProjectScopes(
-    StudioProfile.current,
-    githubConnected: _githubConnected,
-    showAgents: widget.showAgentsScope,
-  );
+  List<ProjectScope> get _availableScopes =>
+      defaultProjectScopes(
+            StudioProfile.current,
+            githubConnected: _githubConnected,
+            showAgents: widget.showAgentsScope,
+          )
+          .where((scope) => widget.embedded || scope != ProjectScope.workspace)
+          .toList();
 
   List<ProjectScope> get _allScopes => defaultProjectScopes(
     StudioProfile.current,
@@ -404,6 +492,27 @@ class _HomeTabState extends State<HomeTab>
 
   /// 首页持有的 hub。跳转时交给编辑器，避免同一台电脑开两条连接。
   HarnessHub? _agentsHub;
+
+  /// The hub the Agents tab and the 「说件事」 launcher share. An injected
+  /// [HomeTab.harnessHub] wins (tests); otherwise the real one is built once.
+  HarnessHub _ensureAgentsHub() {
+    final injected = widget.harnessHub;
+    if (injected != null) return injected;
+    return _agentsHub ??= HarnessHub(
+      hosts: HarnessHosts.build(
+        HubHostContext(
+          auth: widget.auth,
+          projectStore: widget.store,
+          settings: widget.settings,
+          // 首页没有打开的项目：内置 Agent 主机不在这里装配。
+          projectRoot: '',
+          desktop: AppPaths.isDesktop,
+        ),
+      ),
+      desktop: AppPaths.isDesktop,
+      hostBuildError: HarnessHosts.lastBuildError,
+    );
+  }
 
   // Capture the live AuthStore revision, not only its delayed notification.
   // The pair also invalidates work when this Home swaps its auth/store objects.
@@ -420,6 +529,36 @@ class _HomeTabState extends State<HomeTab>
     vsync: this,
   );
 
+  _HomeSegment _segment = _HomeSegment.projects;
+  bool _segmentChosen = false;
+  // 电脑首页的「项目 / 工作区」切换（screens.md §1/§1.1）。默认停在上次看的
+  // 那个，沿用 HomeTabOrderStore.workspaceSelected 存。
+  bool _desktopProjectsMode = true;
+  bool _desktopModeChosen = false;
+  _DesktopQuickFilter _desktopFilter = _DesktopQuickFilter.none;
+  final ProjectSelectionController _selection = ProjectSelectionController();
+  bool get _workspaceOffered =>
+      !widget.embedded &&
+      (StudioProfile.current?.supportsSavedWorkspaces ?? true);
+  bool get _inWorkspace =>
+      _workspaceOffered && _segment == _HomeSegment.workspaces;
+
+  void _selectSegment(_HomeSegment segment) {
+    if (!_workspaceOffered || segment == _segment) return;
+    _segmentChosen = true;
+    _selection.cancel();
+    setState(() => _segment = segment);
+    unawaited(_tabOrderStore.saveWorkspaceSelected(_inWorkspace));
+  }
+
+  int _scopeIndex = 0;
+
+  void _onScopeChanged() {
+    if (_scopeIndex == _projectTabs.index) return;
+    _scopeIndex = _projectTabs.index;
+    if (_selection.selection.active) _selection.cancel();
+  }
+
   @override
   bool get wantKeepAlive => true;
 
@@ -433,13 +572,31 @@ class _HomeTabState extends State<HomeTab>
     _cloudActions = CloudProjectActions(auth: widget.auth, store: widget.store)
       ..addListener(_onCloudChanged);
     widget.auth.addListener(_onAuthChanged);
+    _projectTabs.addListener(_onScopeChanged);
+    _bindAccountProjects();
     if (_loggedIn && StudioProfile.current?.offlineOnly != true) {
       unawaited(TaskActivityService.instance.refreshIfDue(widget.auth));
       unawaited(_inspectCloudCaches());
     }
   }
 
-  /// R8: restore manifest metadata for scoped registry rows on first display.
+  /// 玻璃开关 = 已滚动 && 没有弹层在前。滚动中不改模糊参数，这里只
+  bool _onScrollNotification(ScrollNotification notification) {
+    final metrics = notification.metrics;
+    if (metrics.axis != Axis.vertical) return false;
+    final scrolled = metrics.extentBefore > 0;
+    if (scrolled == _scrolled) return false;
+    _scrolled = scrolled;
+    if (QfliMotion.reduceMotionOf(context)) {
+      _glassFade.value = scrolled ? 1 : 0;
+    } else if (scrolled) {
+      _glassFade.forward();
+    } else {
+      _glassFade.reverse();
+    }
+    return false;
+  }
+
   /// A folder's mere existence never marks a cache complete.
   Future<void> _inspectCloudCaches() async {
     final generation = _accountGeneration;
@@ -463,7 +620,7 @@ class _HomeTabState extends State<HomeTab>
       _github = github;
       _githubVisited = false;
     }
-    _applyTabOrder(_completeOrder.isEmpty ? _orderedScopes : _completeOrder);
+    _applyTabOrder(_completeOrder);
     final retainedEditor = RetainedEditorScope.maybeOf(context);
     if (!identical(_retainedEditor, retainedEditor)) {
       _retainedEditor?.removeListener(_onRetainedEditorChanged);
@@ -506,14 +663,31 @@ class _HomeTabState extends State<HomeTab>
 
   /// Applies the saved tab order once the store has read it. A product whose
   /// scopes change still gets a valid bar: missing scopes are appended and
-  /// unknown saved identifiers are dropped.
+  /// unknown saved identifiers are dropped. Also restores the last segment
+  /// (projects / workspaces) the user was on.
   Future<void> _applySavedTabOrder() async {
     _savedTabOrderRequested = true;
     await _tabOrderStore.load();
     if (!mounted) return;
     final saved = _tabOrderStore.order;
-    if (saved.isEmpty) return;
-    _applyTabOrder(saved);
+    if (saved.isNotEmpty) _applyTabOrder(saved);
+    if (_workspaceOffered &&
+        !_segmentChosen &&
+        _tabOrderStore.workspaceSelected) {
+      setState(() => _segment = _HomeSegment.workspaces);
+    }
+    // 电脑首页记住上次看的「项目 / 工作区」。
+    if (widget.embedded && !_desktopModeChosen) {
+      setState(() => _desktopProjectsMode = !_tabOrderStore.workspaceSelected);
+    }
+  }
+
+  /// 电脑首页切换「项目 / 工作区」。
+  void _setDesktopProjectsMode(bool projectsMode) {
+    if (projectsMode == _desktopProjectsMode) return;
+    _desktopModeChosen = true;
+    setState(() => _desktopProjectsMode = projectsMode);
+    unawaited(_tabOrderStore.saveWorkspaceSelected(!projectsMode));
   }
 
   /// Re-derives the rendered order from [saved] and the scopes the product
@@ -545,8 +719,9 @@ class _HomeTabState extends State<HomeTab>
             ? ordered.indexOf(ProjectScope.history)
             : nextIndex,
         vsync: this,
-      );
+      )..addListener(_onScopeChanged);
     });
+    _scopeIndex = _projectTabs.index;
     previousController.dispose();
   }
 
@@ -570,6 +745,7 @@ class _HomeTabState extends State<HomeTab>
         auth: widget.auth,
         store: widget.store,
       )..addListener(_onCloudChanged);
+      _bindAccountProjects();
       widget.auth.addListener(_onAuthChanged);
       _loggedIn = widget.auth.isLoggedIn;
     }
@@ -592,6 +768,7 @@ class _HomeTabState extends State<HomeTab>
       _accountIdentity = identity;
       _accountToken = token;
       _authSessionGeneration = sessionGeneration;
+      _bindAccountProjects();
       _refreshRequest = null;
       _deletingCloudProjects.clear();
       if (loggedIn && StudioProfile.current?.offlineOnly != true) {
@@ -611,20 +788,29 @@ class _HomeTabState extends State<HomeTab>
       task.cancellation.cancel();
     }
     _workbenchLayout?.unbindProjectActions(this);
+    _localCopies?.dispose();
     _retainedEditor?.removeListener(_onRetainedEditorChanged);
     _homeGeneration++;
     _cloudActions.removeListener(_onCloudChanged);
     _cloudActions.dispose();
     widget.auth.removeListener(_onAuthChanged);
     _searchController.dispose();
+    _searchButtonFocus.dispose();
+    _selection.dispose();
+    _accountProjects?.dispose();
+    _glassFade.dispose();
     _projectTabs.dispose();
-    _agentsHub?.dispose();
+    // 注入的 hub（widget.harnessHub）归调用方释放；只有自己建的才在这里放。
+    if (widget.harnessHub == null) {
+      _agentsHub?.dispose();
+    }
     _agentsHub = null;
     super.dispose();
   }
 
   void _openSearch() {
     setState(() {
+      _selection.cancel();
       _searchOpen = true;
       _query = '';
       _languageFilter = '';
@@ -638,6 +824,217 @@ class _HomeTabState extends State<HomeTab>
       _query = '';
       _searchController.clear();
     });
+    // The expanded field is unmounted with the search. Return focus to the
+    // button that opened it so the system back gesture (and the close arrow)
+    // leaves keyboard and screen-reader focus on a real control. The button is
+    // only rebuilt after this frame, so the request waits for it to mount.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _searchButtonFocus.requestFocus();
+    });
+  }
+
+  /// 只允许在本机项目目录里发起会话。
+  Future<void> _saySheet(
+    BuildContext context, {
+    Project? initialProject,
+  }) async {
+    final locals = widget.store.projects
+        .where((project) => !project.isCloud)
+        .toList();
+    if (locals.isEmpty) {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('先有一个项目'),
+          content: const Text('说件事要在一个项目里干。先新建或打开一个项目，再让 AI 上手。'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('知道了'),
+            ),
+            FilledButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                unawaited(_createFromCurrentScope(context));
+              },
+              child: Text(StudioLocalizations.of(context).createProject),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+    final hub = _ensureAgentsHub();
+    var launchMenu = hub.launchMenu();
+    Project selected = locals.contains(initialProject)
+        ? initialProject!
+        : locals.first;
+    String? providerId;
+    final useGlass = _HomeGlass.of(context);
+    final launched = await showModalBottomSheet<bool>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        return QfliGlass(
+          role: QfliGlassRole.overlay,
+          enabled: useGlass,
+          borderRadius: QfliTokens.radiusTop,
+          child: StatefulBuilder(
+            builder: (sheetContext, setSheetState) {
+              final bottomInset = MediaQuery.viewInsetsOf(sheetContext).bottom;
+              return SafeArea(
+                child: SingleChildScrollView(
+                  key: const ValueKey('home-say-sheet'),
+                  padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + bottomInset),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        '说件事',
+                        style: Theme.of(sheetContext).textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<Project>(
+                        initialValue: selected,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: '在哪个项目里干',
+                          border: OutlineInputBorder(),
+                        ),
+                        items: [
+                          for (final project in locals)
+                            DropdownMenuItem(
+                              value: project,
+                              child: Text(
+                                project.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                        ],
+                        onChanged: (project) {
+                          if (project != null) {
+                            setSheetState(() => selected = project);
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        '谁来做',
+                        style: Theme.of(sheetContext).textTheme.labelLarge,
+                      ),
+                      const SizedBox(height: 4),
+                      FutureBuilder<List<HarnessProviderInfo>>(
+                        future: launchMenu,
+                        builder: (context, snapshot) {
+                          final providers =
+                              snapshot.data ?? const <HarnessProviderInfo>[];
+                          if (snapshot.connectionState !=
+                              ConnectionState.done) {
+                            return const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 12),
+                              child: Center(child: CircularProgressIndicator()),
+                            );
+                          }
+                          if (!providers.any(
+                            (provider) => provider.available,
+                          )) {
+                            return Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                for (final provider in providers)
+                                  ListTile(
+                                    enabled: false,
+                                    title: Text(provider.label),
+                                    subtitle: const Text('未安装'),
+                                  ),
+                                Text(
+                                  snapshot.hasError ? '无法读取可用的助手' : '当前没有可用的助手',
+                                ),
+                                TextButton(
+                                  onPressed: () => setSheetState(() {
+                                    providerId = null;
+                                    launchMenu = hub.launchMenu();
+                                  }),
+                                  child: const Text('重试'),
+                                ),
+                              ],
+                            );
+                          }
+                          // 默认选中第一个可用的；赋值发生在这个 builder 里，
+                          // 「开始」按钮也在同一个 builder 里，同一帧重建，
+                          // 不会出现按钮还在禁用态的瞬间。
+                          providerId ??= providers
+                              .firstWhere((entry) => entry.available)
+                              .id;
+                          return RadioGroup<String>(
+                            groupValue: providerId!,
+                            onChanged: (value) =>
+                                setSheetState(() => providerId = value),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                for (final provider in providers)
+                                  RadioListTile<String>(
+                                    title: Text(provider.label),
+                                    subtitle: provider.available
+                                        ? null
+                                        : const Text('未安装'),
+                                    value: provider.id,
+                                    enabled: provider.available,
+                                  ),
+                                const SizedBox(height: 8),
+                                FilledButton(
+                                  onPressed: providerId == null
+                                      ? null
+                                      : () => Navigator.of(
+                                          sheetContext,
+                                        ).pop(true),
+                                  child: const Text('开始'),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        );
+      },
+    );
+    if (launched != true || providerId == null || !context.mounted) return;
+    try {
+      final handle = await hub.launch(
+        HarnessLaunchRequest(providerId: providerId!, cwd: selected.path),
+      );
+      if (!context.mounted) return;
+      await openEditorPage(
+        context,
+        project: selected,
+        auth: widget.auth,
+        store: widget.store,
+        settings: widget.settings,
+        revealAgentPane: true,
+        harnessSession: HarnessSessionTarget(
+          hostId: handle.info.hostId,
+          sessionId: handle.info.id,
+        ),
+        harnessHub: hub,
+      );
+    } on Object catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text('启动失败：$error')));
+    }
   }
 
   @override
@@ -647,197 +1044,177 @@ class _HomeTabState extends State<HomeTab>
       return _workbenchProjects(context);
     }
     final l10n = StudioLocalizations.of(context);
-    return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: _searchOpen
-            ? collapsedSearchToolbarHeight(context)
-            : null,
-        leading: _searchOpen
-            ? IconButton(
-                tooltip: l10n.exitSearch,
-                icon: const Icon(Icons.arrow_back),
-                onPressed: _closeSearch,
-              )
-            : null,
-        automaticallyImplyLeading: false,
-        centerTitle: false,
-        title: _searchOpen
-            ? _buildSearchField()
-            : Text(
-                widget.embedded
-                    ? l10n.allProjects
-                    : StudioProfile.current?.appTitle ?? 'QFLIStudioN',
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  color: Theme.of(context).colorScheme.primary,
+    final editorVisible =
+        RetainedEditorScope.maybeOf(context)?.isVisible ?? false;
+    return ListenableBuilder(
+      listenable: _selection,
+      builder: (context, child) => PopScope(
+        canPop: editorVisible || (!_searchOpen && !_selection.selection.active),
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop || editorVisible) return;
+          if (_selection.selection.active) {
+            _selection.cancel();
+          } else if (_searchOpen) {
+            _closeSearch();
+          }
+        },
+        child: Scaffold(
+          appBar: _buildGlassAppBar(context, l10n),
+          floatingActionButton:
+              _searchOpen || widget.embedded || _selection.selection.active
+              ? null
+              : FloatingActionButton.extended(
+                  key: const ValueKey('home-say-fab'),
+                  tooltip: '说件事',
+                  onPressed: () => _saySheet(context),
+                  icon: const Icon(Icons.auto_awesome_outlined),
+                  label: const Text('说件事'),
                 ),
-              ),
-        actions: _searchOpen
-            ? const [SizedBox(width: 8)]
-            : [
-                CollapsedSearchButton(
-                  tooltip: l10n.searchProjects,
-                  onPressed: _openSearch,
-                ),
-                PopupMenuButton<String>(
-                  tooltip: l10n.more,
-                  icon: const Icon(Icons.more_vert),
-                  onSelected: (value) {
-                    switch (value) {
-                      case 'add_existing':
-                        unawaited(_addExistingProject());
-                      case 'remove_missing':
-                        _removeMissingProjects(context);
-                      case 'import_project':
-                        unawaited(_importProjectArchive());
-                      case 'clone_repository':
-                        unawaited(_cloneRepository());
-                      case 'create_project':
-                        unawaited(_createFromCurrentScope(context));
-                    }
-                  },
-                  itemBuilder: (context) => [
-                    if (widget.embedded)
-                      PopupMenuItem(
-                        value: 'create_project',
-                        child: Text(l10n.createProject),
-                      ),
-                    PopupMenuItem(
-                      value: 'import_project',
-                      enabled: _archiveBusyLabel == null,
-                      child: const Row(
-                        children: [
-                          Icon(Icons.unarchive_outlined, size: 20),
-                          SizedBox(width: 12),
-                          Text('导入项目（.qsz）'),
-                        ],
-                      ),
-                    ),
-                    if (StudioProfile.current?.offlineOnly != true)
-                      PopupMenuItem(
-                        value: 'clone_repository',
-                        enabled: _archiveBusyLabel == null,
-                        child: const Row(
-                          children: [
-                            Icon(Icons.cloud_download_outlined, size: 20),
-                            SizedBox(width: 12),
-                            Flexible(child: Text('克隆 Git 仓库')),
-                          ],
-                        ),
-                      ),
-                    if (AppPaths.isDesktop)
-                      PopupMenuItem(
-                        value: 'add_existing',
-                        child: Row(
-                          children: [
-                            Icon(Icons.folder_open_outlined, size: 20),
-                            SizedBox(width: 12),
-                            // 窄视口（以及系统字体放大）下菜单文字会超宽，
-                            // 用 Flexible 包住让它们换行，而不是溢出报错。
-                            Flexible(child: Text(l10n.addExistingProject)),
-                          ],
-                        ),
-                      ),
-                    PopupMenuItem(
-                      value: 'remove_missing',
-                      child: Row(
-                        children: [
-                          Icon(Icons.folder_delete_outlined, size: 20),
-                          SizedBox(width: 12),
-                          Flexible(child: Text(l10n.removeMissingProjects)),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(width: 8),
-              ],
+          extendBody: true,
+          body: child,
+        ),
       ),
-      floatingActionButton: _searchOpen || widget.embedded
-          ? null
-          : FloatingActionButton.extended(
-              onPressed: () => _createFromCurrentScope(context),
-              icon: const Icon(Icons.create_new_folder_outlined),
-              label: Text(l10n.createProject),
-            ),
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final taskPanelHeight = (constraints.maxHeight * 0.35)
-              .clamp(0.0, HomeGitCloneTasks.defaultMaxHeight)
-              .toDouble();
-          return Column(
-            children: [
-              if (_archiveBusyLabel != null)
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
-                  ),
-                  child: Row(
-                    children: [
-                      const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          _archiveBusyLabel!,
-                          key: const ValueKey('project-archive-progress'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              HomeGitCloneTasks(
-                maxHeight: taskPanelHeight,
-                tasks: [
-                  for (final task in _cloneTasks.values)
-                    HomeGitCloneTask(
-                      id: task.id,
-                      name: task.name,
-                      progress: task.progress,
-                      cancelling: task.cancelling,
-                      onCancel: () => _cancelClone(task.id),
+      child: NotificationListener<ScrollNotification>(
+        onNotification: _onScrollNotification,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final taskPanelHeight = (constraints.maxHeight * 0.35)
+                .clamp(0.0, HomeGitCloneTasks.defaultMaxHeight)
+                .toDouble();
+            return Column(
+              children: [
+                if (_refreshRequest != null)
+                  const LinearProgressIndicator(minHeight: 2),
+                if (_archiveBusyLabel != null)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
                     ),
-                ],
-              ),
-              Expanded(
-                child: ListenableBuilder(
-                  listenable: widget.store,
-                  builder: (context, _) {
-                    if (_searchOpen) {
-                      return _buildProjectList(
-                        context,
-                        scope: ProjectScope.all,
-                        keyword: _query,
-                      );
-                    }
-                    return Column(
+                    child: Row(
                       children: [
-                        _buildScopeTabBar(context, l10n),
+                        const SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                        const SizedBox(width: 12),
                         Expanded(
-                          child: TabBarView(
-                            controller: _projectTabs,
-                            children: [
-                              for (final scope in _orderedScopes)
-                                _buildScopePage(context, scope),
-                            ],
+                          child: Text(
+                            _archiveBusyLabel!,
+                            key: const ValueKey('project-archive-progress'),
                           ),
                         ),
                       ],
-                    );
-                  },
+                    ),
+                  ),
+                if (_github?.status == GitHubAuthStatus.error &&
+                    _github?.errorStatusCode == 401 &&
+                    StudioProfile.current?.offlineOnly != true)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            l10n.isEnglish
+                                ? 'GitHub sign-in expired'
+                                : 'GitHub 登录过期了',
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: _openGitHubProfile,
+                          child: Text(l10n.isEnglish ? 'Sign in' : '重新登录'),
+                        ),
+                      ],
+                    ),
+                  ),
+                HomeGitCloneTasks(
+                  maxHeight: taskPanelHeight,
+                  tasks: [
+                    for (final task in _cloneTasks.values)
+                      HomeGitCloneTask(
+                        id: task.id,
+                        name: task.name,
+                        progress: task.progress,
+                        cancelling: task.cancelling,
+                        onCancel: () => _cancelClone(task.id),
+                      ),
+                  ],
                 ),
-              ),
-            ],
-          );
-        },
+                Expanded(
+                  child: ListenableBuilder(
+                    listenable: widget.store,
+                    builder: (context, _) {
+                      if (!_searchOpen &&
+                          !_inWorkspace &&
+                          widget.store.loading &&
+                          widget.store.projects.isEmpty) {
+                        return const _InitialProjects();
+                      }
+                      if (_searchOpen) {
+                        // 工作区段的搜索：切到工作区时，搜索按工作区名和
+                        // 成员名找（screens.md §1.1）。不换成项目清单，
+                        // 留在工作区页，把查询传下去。
+                        if (_segment == _HomeSegment.workspaces &&
+                            _workspaceOffered) {
+                          return SavedWorkspacesTab(
+                            workspaceStore: _workspaces,
+                            key: const ValueKey('home-search-workspaces'),
+                            store: widget.store,
+                            auth: widget.auth,
+                            settings: widget.settings,
+                            searchQuery: _query,
+                          );
+                        }
+                        return _buildProjectList(
+                          context,
+                          scope: ProjectScope.all,
+                          keyword: _query,
+                        );
+                      }
+                      return Column(
+                        children: [
+                          _buildSegmentSwitcher(context),
+                          if (!_inWorkspace) _buildScopeTabBar(context, l10n),
+                          Expanded(
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                Offstage(
+                                  offstage: _inWorkspace,
+                                  child: TickerMode(
+                                    enabled: !_inWorkspace,
+                                    child: TabBarView(
+                                      controller: _projectTabs,
+                                      children: [
+                                        for (final scope in _orderedScopes)
+                                          _buildScopePage(context, scope),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                if (_inWorkspace)
+                                  _buildScopePage(
+                                    context,
+                                    ProjectScope.workspace,
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
 
   Widget _workbenchProjects(BuildContext context) {
-    final l = StudioLocalizations.of(context);
     final layout = LargeScreenScope.maybeOf(context)!;
     _workbenchLayout = layout;
     // All project command entry points share Home's existing scope-aware flow.
@@ -845,18 +1222,10 @@ class _HomeTabState extends State<HomeTab>
       this,
       create: () => unawaited(_createFromCurrentScope(context)),
       openFolder: () => unawaited(_addExistingProject()),
+      scanProjects: () => unawaited(_scanProjects()),
       clone: () => unawaited(_cloneRepository()),
       openRecent: (project) => unawaited(_openProject(context, project)),
     );
-    String scopeLabel(ProjectScope scope) => switch (scope) {
-      ProjectScope.all => l.allProjects,
-      ProjectScope.history => l.historyProjects,
-      ProjectScope.favorite => l.favoriteProjects,
-      ProjectScope.workspace => l.isEnglish ? 'Workspaces' : '工作区',
-      ProjectScope.cloud => l.cloudProjects,
-      ProjectScope.github => 'GitHub',
-      ProjectScope.agents => l.agentsTab,
-    };
     return ListenableBuilder(
       listenable: Listenable.merge([widget.store, _projectTabs]),
       builder: (context, _) {
@@ -877,33 +1246,274 @@ class _HomeTabState extends State<HomeTab>
               .where((project) => project.language == _languageFilter)
               .toList();
         }
+        // 电脑首页按最近使用排序（screens.md §1：历史就是默认的最近排序）。
+        projects = [...projects]
+          ..sort((a, b) => b.lastOpenedAt.compareTo(a.lastOpenedAt));
+        // Resolve real on-this-computer state for the 「这台电脑」 column once
+        // per project set + refresh revision. The resolver owns the background
+        // LocalCopyInspector pass and the cloud cache listen; the table only
+        // reads the already-resolved map. Missing ids leave the column blank.
+        final resolverGeneration = Object.hash(
+          _gitRefreshRevision,
+          projects.length,
+          Object.hashAll(projects.map((project) => project.id)),
+        );
+        if (_localCopies == null ||
+            _localCopiesGeneration != resolverGeneration) {
+          _localCopies?.dispose();
+          _localCopiesGeneration = resolverGeneration;
+          _localCopies = LocalCopyResolver(
+            projects: projects,
+            revision: _gitRefreshRevision,
+            cloudActions: _cloudActions,
+          );
+        }
         final current = _retainedEditor?.activeProject;
         final opened = _retainedEditor?.sessionInfos;
-        final special =
-            scope == ProjectScope.workspace || scope == ProjectScope.github;
-        return WorkbenchProjectsPanel(
-          searchController: _searchController,
-          onSearchChanged: (value) => setState(() => _query = value),
-          onCreate: layout.createProject,
-          onOpenFolder: AppPaths.isDesktop ? () => layout.openFolder() : null,
-          onClone: StudioProfile.current?.offlineOnly == true
-              ? null
-              : () => layout.cloneRepository(),
-          filterItems: [
-            for (final value in _orderedScopes)
-              MenuItemButton(
-                leadingIcon: Icon(
-                  scope == value ? Icons.check : null,
-                  size: 18,
+        final l10n = StudioLocalizations.of(context);
+        final hub = _ensureAgentsHub();
+        final openedIds = <String>{
+          for (final session in opened ?? const []) session.project.id,
+        };
+        return ListenableBuilder(
+          listenable: Listenable.merge([_localCopies!, _workspaces]),
+          builder: (context, _) {
+            final statuses = _localCopies!.statuses;
+            final visibleProjects = switch (_desktopFilter) {
+              _DesktopQuickFilter.none => projects,
+              _DesktopQuickFilter.unpushed => [
+                for (final project in projects)
+                  if ((statuses[project.id]?.unpushed ?? 0) > 0) project,
+              ],
+              _DesktopQuickFilter.notDownloaded => [
+                for (final project in projects)
+                  if (statuses[project.id]?.phase ==
+                      LocalCopyPhase.notDownloaded)
+                    project,
+              ],
+            };
+            return DesktopHomeView(
+              projectsMode: _desktopProjectsMode,
+              onModeChanged: _setDesktopProjectsMode,
+              projects: visibleProjects,
+              statuses: statuses,
+              hub: hub,
+              currentId: current?.id,
+              openedIds: openedIds,
+              onOpenProject: (project) =>
+                  unawaited(_openProject(context, project)),
+              projectMenuBuilder: (project) =>
+                  _desktopProjectMenu(project, l10n),
+              workspaces: _workspaces.workspaces,
+              onOpenWorkspace: (workspace) =>
+                  unawaited(_openDesktopWorkspace(workspace)),
+              workspaceMenuBuilder: (workspace) =>
+                  _desktopWorkspaceMenu(workspace),
+              onSay: () => unawaited(_saySheet(this.context)),
+              onCreateProject: () =>
+                  unawaited(_createFromCurrentScope(context)),
+              onOpenFolder: () => unawaited(_addExistingProject()),
+              onScanProjects: () => unawaited(_scanProjects()),
+              onCloneRepository: StudioProfile.current?.offlineOnly == true
+                  ? null
+                  : () => unawaited(_cloneRepository()),
+              onCreateWorkspace: () => unawaited(_createDesktopWorkspace()),
+              onOpenSession: (session) =>
+                  unawaited(_openDesktopSession(hub, session)),
+              onOpenSessionDetails: (session) =>
+                  _openDesktopSessionDetails(hub, session),
+              onDownloadProject: (project) => unawaited(_cacheProject(project)),
+              onPushProject: (project) =>
+                  unawaited(_openProject(context, project)),
+              filterChips: _desktopFilterChips(l10n),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  /// 电脑首页「项目」态的项目菜单：打开、收藏、在文件管理器显示、导出、
+  /// 分享、云端缓存、删除，与 HomeTab 现有的菜单同一套动作。
+  List<Widget> _desktopProjectMenu(Project project, StudioLocalizations l) => [
+    MenuItemButton(
+      onPressed: () => unawaited(_openProject(context, project)),
+      child: Text(l.isEnglish ? 'Open' : '打开'),
+    ),
+    MenuItemButton(
+      onPressed: () => unawaited(_openWorkbenchDetails(context, project)),
+      child: Text(l.isEnglish ? 'Details' : '详情'),
+    ),
+    MenuItemButton(
+      onPressed: () => widget.store.setFavorite(project, !project.favorite),
+      child: Text(
+        project.favorite
+            ? (l.isEnglish ? 'Unfavorite' : '取消收藏')
+            : l.favoriteProjects,
+      ),
+    ),
+    if (AppPaths.isDesktop && !project.isCloud)
+      MenuItemButton(
+        onPressed: () =>
+            unawaited(FileService.revealInFileManager(project.path)),
+        child: Text(l.isEnglish ? 'Show in file manager' : '在资源管理器中显示'),
+      ),
+    if (!project.isCloud)
+      MenuItemButton(
+        onPressed: () => unawaited(_exportProjectArchive(project)),
+        child: Text(l.isEnglish ? 'Export project' : '压缩导出项目'),
+      ),
+    MenuItemButton(
+      onPressed: !project.isCloud || !_cloudActions.isBusy(project)
+          ? () => unawaited(_shareProject(project))
+          : null,
+      child: Text(l.shareProjectZip),
+    ),
+    if (project.isCloud) ...[
+      MenuItemButton(
+        onPressed: !_cloudActions.isBusy(project)
+            ? () => unawaited(_cacheProject(project))
+            : null,
+        child: Text(l.updateProjectCache),
+      ),
+      MenuItemButton(
+        onPressed: !_cloudActions.isBusy(project)
+            ? () => unawaited(_clearProjectCache(project))
+            : null,
+        child: Text(l.clearProjectCache),
+      ),
+    ],
+    const Divider(),
+    MenuItemButton(
+      onPressed:
+          !project.isCloud ||
+              (!_cloudActions.isBusy(project) &&
+                  !_deletingCloudProjects.contains(project.id))
+          ? () => unawaited(_deleteProject(context, project))
+          : null,
+      child: Text(l.isEnglish ? 'Delete' : '删除'),
+    ),
+  ];
+
+  /// 电脑首页筛选条：无边框扁平芯片（照参考图 reference/desktop-home.png）。
+  /// 全部 / 收藏映射到现有 scope，没推送 / 没下载基于真实 LocalCopyStatus，
+  /// 按语言复用 _languageFilter。
+  List<Widget> _desktopFilterChips(StudioLocalizations l) {
+    final tokens = qfliTokens(context);
+    final scope = _orderedScopes[_projectTabs.index];
+    final swapDuration = QfliMotion.duration(context, QfliMotion.swap);
+    final swapCurve = QfliMotion.curve(context, QfliMotion.move);
+    Widget pill({
+      required String label,
+      required bool selected,
+      required VoidCallback onTap,
+      IconData? trailingIcon,
+    }) {
+      return Padding(
+        padding: const EdgeInsets.only(right: 2),
+        child: AnimatedContainer(
+          duration: swapDuration,
+          curve: swapCurve,
+          height: 30,
+          decoration: BoxDecoration(
+            // 照 preview .flt .on：选中态用浅底 sunk + 深字 ink，不抢主按钮薄荷色。
+            color: selected ? tokens.sunk : Colors.transparent,
+            borderRadius: QfliTokens.radiusAll,
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              borderRadius: QfliTokens.radiusAll,
+              hoverColor: selected ? Colors.transparent : tokens.sunk,
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 11),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      label,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: selected ? tokens.ink : tokens.mute,
+                        fontSize: 13.5,
+                        fontWeight: selected
+                            ? FontWeight.w600
+                            : FontWeight.w500,
+                      ),
+                    ),
+                    if (trailingIcon != null) ...[
+                      const SizedBox(width: 2),
+                      Icon(
+                        trailingIcon,
+                        size: 15,
+                        color: selected ? tokens.ink : tokens.mute,
+                      ),
+                    ],
+                  ],
                 ),
-                onPressed: () {
-                  _projectTabs.index = _orderedScopes.indexOf(value);
-                  setState(() {});
-                },
-                child: Text(scopeLabel(value)),
               ),
-            const Divider(),
+            ),
+          ),
+        ),
+      );
+    }
+
+    void selectScope(
+      ProjectScope target, {
+      _DesktopQuickFilter quick = _DesktopQuickFilter.none,
+    }) {
+      final index = _orderedScopes.indexOf(target);
+      if (index >= 0) {
+        _projectTabs.index = index;
+      }
+      setState(() => _desktopFilter = quick);
+    }
+
+    return [
+      pill(
+        label: l.isEnglish ? 'All' : '全部',
+        selected:
+            scope == ProjectScope.all &&
+            _desktopFilter == _DesktopQuickFilter.none,
+        onTap: () => selectScope(ProjectScope.all),
+      ),
+      pill(
+        label: l.isEnglish ? 'Favorites' : '收藏',
+        selected:
+            scope == ProjectScope.favorite &&
+            _desktopFilter == _DesktopQuickFilter.none,
+        onTap: () => selectScope(ProjectScope.favorite),
+      ),
+      pill(
+        label: l.isEnglish ? 'Unpushed' : '没推送',
+        selected: _desktopFilter == _DesktopQuickFilter.unpushed,
+        onTap: () => selectScope(
+          ProjectScope.all,
+          quick: _desktopFilter == _DesktopQuickFilter.unpushed
+              ? _DesktopQuickFilter.none
+              : _DesktopQuickFilter.unpushed,
+        ),
+      ),
+      pill(
+        label: l.isEnglish ? 'Not downloaded' : '没下载',
+        selected: _desktopFilter == _DesktopQuickFilter.notDownloaded,
+        onTap: () => selectScope(
+          ProjectScope.all,
+          quick: _desktopFilter == _DesktopQuickFilter.notDownloaded
+              ? _DesktopQuickFilter.none
+              : _DesktopQuickFilter.notDownloaded,
+        ),
+      ),
+      // 按语言筛选下拉。
+      Padding(
+        padding: const EdgeInsets.only(right: 4),
+        child: MenuAnchor(
+          menuChildren: [
             MenuItemButton(
+              leadingIcon: Icon(
+                _languageFilter.isEmpty ? Icons.check : null,
+                size: 18,
+              ),
               onPressed: () => setState(() => _languageFilter = ''),
               child: Text(l.allLanguages),
             ),
@@ -917,142 +1527,242 @@ class _HomeTabState extends State<HomeTab>
                 child: Text(language),
               ),
           ],
-          moreItems: [
-            MenuItemButton(
-              onPressed: () => unawaited(_refreshProjects(scope)),
-              leadingIcon: const Icon(Icons.refresh, size: 18),
-              child: Text(l.refresh),
-            ),
-            MenuItemButton(
-              onPressed: _archiveBusyLabel == null
-                  ? () => unawaited(_importProjectArchive())
-                  : null,
-              child: Text(l.isEnglish ? 'Import project (.qsz)' : '导入项目（.qsz）'),
-            ),
-            MenuItemButton(
-              onPressed: () => unawaited(_removeMissingProjects(context)),
-              child: Text(l.removeMissingProjects),
-            ),
-          ],
-          progress: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (_archiveBusyLabel case final message?)
-                Padding(padding: const EdgeInsets.all(8), child: Text(message)),
-              HomeGitCloneTasks(
-                maxHeight: 140,
-                tasks: [
-                  for (final task in _cloneTasks.values)
-                    HomeGitCloneTask(
-                      id: task.id,
-                      name: task.name,
-                      progress: task.progress,
-                      cancelling: task.cancelling,
-                      onCancel: () => _cancelClone(task.id),
+          builder: (context, controller, _) => pill(
+            label: _languageFilter.isEmpty
+                ? (l.isEnglish ? 'Language' : '按语言')
+                : _languageFilter,
+            selected: _languageFilter.isNotEmpty,
+            trailingIcon: Icons.keyboard_arrow_down,
+            onTap: () =>
+                controller.isOpen ? controller.close() : controller.open(),
+          ),
+        ),
+      ),
+    ];
+  }
+
+  /// 电脑首页「工作区」态的菜单：打开、改名、加减成员、设主项目、删除，
+  /// 沿用 WorkspaceStore 的公开方法与既有确认对话框。
+  List<Widget> _desktopWorkspaceMenu(SavedWorkspace workspace) => [
+    MenuItemButton(
+      onPressed: () => unawaited(_openDesktopWorkspace(workspace)),
+      child: const Text('打开'),
+    ),
+    MenuItemButton(
+      onPressed: () => unawaited(_renameDesktopWorkspace(workspace)),
+      child: const Text('改名'),
+    ),
+    MenuItemButton(
+      onPressed: () => unawaited(_editDesktopWorkspaceMembers(workspace)),
+      child: const Text('加减成员'),
+    ),
+    MenuItemButton(
+      onPressed: () => unawaited(_setDesktopWorkspacePrimary(workspace)),
+      child: const Text('设主项目'),
+    ),
+    const Divider(),
+    MenuItemButton(
+      onPressed: () => unawaited(_deleteDesktopWorkspace(workspace)),
+      child: const Text('删除工作区'),
+    ),
+  ];
+
+  /// 打开工作区：解析成员，有成员找不到或没下载时给出与 SavedWorkspacesTab
+  /// 一致的处理，能打开就经 openEditorPage 进同一个编辑器。
+  Future<void> _openDesktopWorkspace(SavedWorkspace workspace) async {
+    if (!_workspaces.loaded) await _workspaces.load();
+    if (!mounted) return;
+    final latest = _workspaces.byId(workspace.id);
+    if (latest == null) {
+      await _workspaces.load(force: true);
+      return;
+    }
+    final resolution = await _workspaces.resolve(latest, widget.store);
+    if (!mounted) return;
+    if (resolution.isEmpty) return;
+    final primary = resolution.primary;
+    if (primary == null) return;
+    widget.store.touch(primary);
+    await openEditorPage(
+      context,
+      project: primary,
+      auth: widget.auth,
+      store: widget.store,
+      settings: widget.settings,
+      workspace: latest,
+      workspaceProjects: resolution.projects,
+      workspaceStore: widget.workspaceStore,
+    );
+  }
+
+  Future<void> _renameDesktopWorkspace(SavedWorkspace workspace) async {
+    final controller = TextEditingController(text: workspace.name);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('改名'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 60,
+          decoration: const InputDecoration(labelText: '工作区名称'),
+          onSubmitted: (value) => Navigator.pop(context, value),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, controller.text),
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+    if (name == null || name.trim().isEmpty || !mounted) return;
+    await _workspaces.rename(workspace.id, name);
+  }
+
+  Future<void> _editDesktopWorkspaceMembers(SavedWorkspace workspace) async {
+    if (!_workspaces.loaded) await _workspaces.load();
+    if (!mounted) return;
+    final latest = _workspaces.byId(workspace.id);
+    if (latest == null) return;
+    final result = await showWorkspaceMemberEditor(
+      context,
+      workspace: latest,
+      projects: widget.store.projects,
+    );
+    if (result == null || result.isEmpty || !mounted) return;
+    if (result.added.isNotEmpty) {
+      final additions = [
+        for (final project in widget.store.projects)
+          if (result.added.any(
+            (path) => workspacePathKey(path) == workspacePathKey(project.path),
+          ))
+            project,
+      ];
+      await _workspaces.addMembers(latest.id, additions);
+    }
+    if (result.removed.isNotEmpty) {
+      await _workspaces.removeMembers(latest.id, result.removed);
+    }
+  }
+
+  Future<void> _setDesktopWorkspacePrimary(SavedWorkspace workspace) async {
+    final chosen = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('设为主项目'),
+        children: [
+          for (final member in workspace.members)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, member.path),
+              child: Row(
+                children: [
+                  if (member.primary)
+                    Icon(
+                      Icons.star,
+                      size: 18,
+                      color: Theme.of(context).colorScheme.primary,
+                    )
+                  else
+                    const SizedBox(width: 18),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      member.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
+                  ),
                 ],
               ),
-            ],
-          ),
-          body: special
-              ? _buildScopePage(context, scope)
-              : projects.isEmpty
-              ? Center(
-                  child: Text(
-                    query.isEmpty
-                        ? l.noProjects
-                        : l.isEnglish
-                        ? 'No matching projects'
-                        : '没有匹配的项目',
-                  ),
-                )
-              : ListView.builder(
-                  padding: EdgeInsets.zero,
-                  itemCount: projects.length,
-                  itemBuilder: (context, index) {
-                    final project = projects[index];
-                    return WorkbenchProjectRow(
-                      project: project,
-                      current:
-                          current != null && _sameProjectPath(current, project),
-                      opened:
-                          opened?.any(
-                            (session) =>
-                                _sameProjectPath(session.project, project),
-                          ) ??
-                          false,
-                      onOpen: () => unawaited(_openProject(context, project)),
-                      menuItems: [
-                        MenuItemButton(
-                          onPressed: () => widget.store.setFavorite(
-                            project,
-                            !project.favorite,
-                          ),
-                          child: Text(
-                            project.favorite
-                                ? (l.isEnglish ? 'Unfavorite' : '取消收藏')
-                                : l.favoriteProjects,
-                          ),
-                        ),
-                        if (AppPaths.isDesktop && !project.isCloud)
-                          MenuItemButton(
-                            onPressed: () => unawaited(
-                              FileService.revealInFileManager(project.path),
-                            ),
-                            child: Text(
-                              l.isEnglish
-                                  ? 'Show in file manager'
-                                  : '在资源管理器中显示',
-                            ),
-                          ),
-                        if (!project.isCloud)
-                          MenuItemButton(
-                            onPressed: () =>
-                                unawaited(_exportProjectArchive(project)),
-                            child: Text(
-                              l.isEnglish ? 'Export project' : '压缩导出项目',
-                            ),
-                          ),
-                        MenuItemButton(
-                          onPressed:
-                              !project.isCloud || !_cloudActions.isBusy(project)
-                              ? () => unawaited(_shareProject(project))
-                              : null,
-                          child: Text(l.shareProjectZip),
-                        ),
-                        if (project.isCloud) ...[
-                          MenuItemButton(
-                            onPressed: !_cloudActions.isBusy(project)
-                                ? () => unawaited(_cacheProject(project))
-                                : null,
-                            child: Text(l.updateProjectCache),
-                          ),
-                          MenuItemButton(
-                            onPressed: !_cloudActions.isBusy(project)
-                                ? () => unawaited(_clearProjectCache(project))
-                                : null,
-                            child: Text(l.clearProjectCache),
-                          ),
-                        ],
-                        const Divider(),
-                        MenuItemButton(
-                          onPressed:
-                              !project.isCloud ||
-                                  (!_cloudActions.isBusy(project) &&
-                                      !_deletingCloudProjects.contains(
-                                        project.id,
-                                      ))
-                              ? () =>
-                                    unawaited(_deleteProject(context, project))
-                              : null,
-                          child: Text(l.isEnglish ? 'Delete' : '删除'),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-        );
-      },
+            ),
+        ],
+      ),
+    );
+    if (chosen == null || !mounted) return;
+    await _workspaces.setPrimary(workspace.id, chosen);
+  }
+
+  Future<void> _deleteDesktopWorkspace(SavedWorkspace workspace) async {
+    if (!await confirmWorkspaceDelete(context, workspace)) return;
+    if (!mounted) return;
+    await _workspaces.remove(workspace.id);
+  }
+
+  /// 工作区态标题行的「新建工作区」：勾本地项目、起名、保存。
+  Future<void> _createDesktopWorkspace() async {
+    final localProjects = [
+      for (final project in widget.store.projects)
+        if (!project.isCloud) project,
+    ];
+    if (localProjects.isEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('还没有本地项目可加入工作区')));
+      return;
+    }
+    final result = await showWorkspacePickerSheet(
+      context,
+      projects: localProjects,
+    );
+    if (result == null || !mounted) return;
+    final saved = await _workspaces.save(
+      name: result.name,
+      members: result.projects,
+      primary: result.projects.first,
+    );
+    if (!mounted) return;
+    if (saved.error != null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(saved.error!)));
+    }
+  }
+
+  /// 「等你」卡片「去处理」：回到对应会话。
+  Future<void> _openDesktopSession(
+    HarnessHub hub,
+    HarnessSessionInfo session,
+  ) async {
+    final row = _agentsIndexRow(hub, session);
+    if (row == null) return;
+    await openAgentSession(
+      context,
+      row: row,
+      auth: widget.auth,
+      store: widget.store,
+      settings: widget.settings,
+      harnessHub: hub,
+    );
+  }
+
+  void _openDesktopSessionDetails(HarnessHub hub, HarnessSessionInfo session) {
+    final row = _agentsIndexRow(hub, session);
+    if (row == null) return;
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => AgentSessionDetailsPage(row: row),
+      ),
+    );
+  }
+
+  AgentsIndexRow? _agentsIndexRow(HarnessHub hub, HarnessSessionInfo session) {
+    final host = hub.hostById(session.hostId);
+    if (host == null) return null;
+    final device = harnessDeviceOf(host);
+    return AgentsIndexRow(
+      session: session,
+      hostKind: host.kind,
+      hostLabel: agentsHostLabel(
+        kind: host.kind,
+        hostLabel: host.label,
+        device: device,
+      ),
+      device: device,
     );
   }
 
@@ -1117,10 +1827,14 @@ class _HomeTabState extends State<HomeTab>
         ),
       ),
       ProjectScope.workspace => SavedWorkspacesTab(
+        workspaceStore: _workspaces,
         key: key,
         store: widget.store,
         auth: widget.auth,
         settings: widget.settings,
+        // 工作区段的搜索：顶栏搜索框的同一串文本，按工作区名与成员名过滤
+        //（screens.md §1.1 搜索）。空串显示全部。
+        searchQuery: _query,
       ),
       _ => KeyedSubtree(
         key: key,
@@ -1134,20 +1848,7 @@ class _HomeTabState extends State<HomeTab>
   /// hub 由首页持有：跳转时交给编辑器，同一台电脑只开一条连接。
   /// 已绑定电脑是异步打开存储的，由标签自己在打开时补接，这里只给个接线口。
   Widget _buildAgentsTab(BuildContext context) {
-    final hub = _agentsHub ??= HarnessHub(
-      hosts: HarnessHosts.build(
-        HubHostContext(
-          auth: widget.auth,
-          projectStore: widget.store,
-          settings: widget.settings,
-          // 首页没有打开的项目：内置 Agent 主机不在这里装配。
-          projectRoot: '',
-          desktop: AppPaths.isDesktop,
-        ),
-      ),
-      desktop: AppPaths.isDesktop,
-      hostBuildError: HarnessHosts.lastBuildError,
-    );
+    final hub = _ensureAgentsHub();
     return HomeAgentsTab(
       auth: widget.auth,
       store: widget.store,
@@ -1169,12 +1870,270 @@ class _HomeTabState extends State<HomeTab>
     );
   }
 
-  /// The project scope bar.
-  ///
-  /// Long-press starts a drag reorder: each tab carries a [LongPressDraggable]
-  /// and a [DragTarget] sits between neighbouring tabs, because this Flutter
-  /// version's `TabBar` reports `onLongPress` but has no `onReorder` of its own.
-  /// A short tap still selects, a horizontal drag still scrolls the strip.
+  /// 标题栏只在列表滚动后显示玻璃底。
+  PreferredSizeWidget _buildGlassAppBar(
+    BuildContext context,
+    StudioLocalizations l10n,
+  ) {
+    final toolbarHeight = _searchOpen
+        ? collapsedSearchToolbarHeight(context)
+        : kToolbarHeight;
+    final appBar = AppBar(
+      toolbarHeight: _searchOpen ? toolbarHeight : null,
+      leading: _searchOpen
+          ? IconButton(
+              tooltip: l10n.exitSearch,
+              icon: Icon(Icons.arrow_back, semanticLabel: l10n.exitSearch),
+              onPressed: _closeSearch,
+            )
+          : null,
+      automaticallyImplyLeading: false,
+      centerTitle: false,
+      // 玻璃底色由 QfliGlass 提供，AppBar 本身透明，不叠第二份底。
+      backgroundColor: Colors.transparent,
+      surfaceTintColor: Colors.transparent,
+      scrolledUnderElevation: 0,
+      elevation: 0,
+      title: _searchOpen
+          ? _buildSearchField()
+          : Text(
+              widget.embedded
+                  ? l10n.allProjects
+                  : StudioProfile.current?.appTitle ?? 'QFLIStudioN',
+              key: const ValueKey('home-title'),
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                color: qfliTokens(context).runningText,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+      actions: _searchOpen
+          ? [
+              IconButton(
+                key: const ValueKey('home-search-close'),
+                onPressed: _closeSearch,
+                tooltip: l10n.exitSearch,
+                icon: Icon(Icons.close, semanticLabel: l10n.exitSearch),
+              ),
+            ]
+          : [
+              CollapsedSearchButton(
+                tooltip: l10n.searchProjects,
+                onPressed: _openSearch,
+                focusNode: _searchButtonFocus,
+              ),
+              _buildActionsMenu(context, l10n),
+              const SizedBox(width: 8),
+            ],
+    );
+    return PreferredSize(
+      preferredSize: Size.fromHeight(toolbarHeight),
+      child: AnimatedBuilder(
+        animation: _glassFade,
+        child: appBar,
+        builder: (context, child) => QfliGlass(
+          role: QfliGlassRole.bar,
+          enabled: _HomeGlass.of(context) && _glassFade.value > 0,
+          showTopBorder: false,
+          opacity: _glassFade.value,
+          child: child!,
+        ),
+      ),
+    );
+  }
+
+  /// 右上角菜单。玻璃顶栏与普通顶栏共用这份菜单，两个 build 路径不复制。
+  Widget _buildActionsMenu(BuildContext context, StudioLocalizations l10n) {
+    Project? firstLocal() {
+      if (_inWorkspace) return null;
+      final scope = _orderedScopes[_projectTabs.index];
+      return _projectsFor(scope)
+          .where(
+            (p) =>
+                !p.isCloud &&
+                (scope != ProjectScope.all ||
+                    _languageFilter.isEmpty ||
+                    p.language == _languageFilter),
+          )
+          .firstOrNull;
+    }
+
+    return PopupMenuButton<String>(
+      key: const ValueKey('home-actions-menu'),
+      tooltip: l10n.more,
+      icon: const Icon(Icons.more_vert),
+      onSelected: (value) {
+        switch (value) {
+          case 'add_existing':
+            unawaited(_addExistingProject());
+          case 'scan_projects':
+            unawaited(_scanProjects());
+          case 'remove_missing':
+            _removeMissingProjects(context);
+          case 'import_project':
+            unawaited(_importProjectArchive());
+          case 'clone_repository':
+            unawaited(_cloneRepository());
+          case 'create_project':
+            unawaited(_createFromCurrentScope(context));
+          case 'refresh_projects':
+            // 刷新当前停留的 scope；与下拉刷新同一条路径。
+            unawaited(
+              _refreshProjects(
+                _inWorkspace
+                    ? ProjectScope.workspace
+                    : _orderedScopes[_projectTabs.index],
+              ),
+            );
+          case 'choose_projects':
+            // 进入多选：ProjectSelection.enter 需要一个真实项目
+            // 才激活选择模式。选当前 scope 第一个本地项目；云项
+            // 目永不可选。列表出现「已选 N 个 / 合成工作区」条。
+            final project = firstLocal();
+            if (project != null) _selection.enter(project);
+          case 'reorder_hint':
+            _showReorderHint(context);
+        }
+      },
+      itemBuilder: (context) => [
+        // 新建项目原来在右下角主按钮；主按钮改成「说件事」后
+        // 挪进菜单，入口不丢（screens.md 导航节）。
+        PopupMenuItem(
+          value: 'create_project',
+          child: Row(
+            children: [
+              const Icon(Icons.create_new_folder_outlined, size: 20),
+              const SizedBox(width: 12),
+              Flexible(child: Text(l10n.createProject)),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: 'import_project',
+          enabled: _archiveBusyLabel == null,
+          child: const Row(
+            children: [
+              Icon(Icons.unarchive_outlined, size: 20),
+              SizedBox(width: 12),
+              Flexible(child: Text('导入项目（.qsz）')),
+            ],
+          ),
+        ),
+        if (StudioProfile.current?.offlineOnly != true)
+          PopupMenuItem(
+            value: 'clone_repository',
+            enabled: _archiveBusyLabel == null,
+            child: const Row(
+              children: [
+                Icon(Icons.cloud_download_outlined, size: 20),
+                SizedBox(width: 12),
+                Flexible(child: Text('克隆 Git 仓库')),
+              ],
+            ),
+          ),
+        if (AppPaths.isDesktop) ...[
+          PopupMenuItem(
+            value: 'add_existing',
+            child: Row(
+              children: [
+                Icon(Icons.folder_open_outlined, size: 20),
+                SizedBox(width: 12),
+                // 窄视口（以及系统字体放大）下菜单文字会超宽，
+                // 用 Flexible 包住让它们换行，而不是溢出报错。
+                Flexible(child: Text(l10n.addExistingProject)),
+              ],
+            ),
+          ),
+          PopupMenuItem(
+            value: 'scan_projects',
+            child: Row(
+              children: [
+                const Icon(Icons.manage_search_outlined, size: 20),
+                const SizedBox(width: 12),
+                Flexible(
+                  child: Text(l10n.isEnglish ? 'Scan projects' : '扫描项目'),
+                ),
+              ],
+            ),
+          ),
+        ],
+        PopupMenuItem(
+          value: 'remove_missing',
+          child: Row(
+            children: [
+              Icon(Icons.folder_delete_outlined, size: 20),
+              SizedBox(width: 12),
+              Flexible(child: Text(l10n.removeMissingProjects)),
+            ],
+          ),
+        ),
+        const PopupMenuDivider(),
+        // 多选合成工作区。手机端项目列表才有效；工作区段显示时
+        // 禁用（工作区本身不是可选中的项目行）。
+        PopupMenuItem(
+          value: 'choose_projects',
+          enabled: firstLocal() != null,
+          child: Row(
+            children: [
+              const Icon(Icons.check_circle_outline, size: 20),
+              const SizedBox(width: 12),
+              Flexible(child: Text(l10n.isEnglish ? 'Select' : '选择')),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: 'refresh_projects',
+          child: Row(
+            children: [
+              const Icon(Icons.refresh, size: 20),
+              const SizedBox(width: 12),
+              Flexible(child: Text(l10n.refresh)),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: 'reorder_hint',
+          enabled: _segment == _HomeSegment.projects,
+          child: Row(
+            children: [
+              const Icon(Icons.swap_vert, size: 20),
+              const SizedBox(width: 12),
+              Flexible(child: Text(l10n.isEnglish ? 'Reorder tabs' : '排序页签')),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSegmentSwitcher(BuildContext context) {
+    if (!_workspaceOffered) return const SizedBox.shrink();
+    final l10n = StudioLocalizations.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: SizedBox(
+        width: double.infinity,
+        child: SegmentedButton<_HomeSegment>(
+          key: const ValueKey('home-segment-switcher'),
+          segments: [
+            ButtonSegment(
+              value: _HomeSegment.projects,
+              label: Text(l10n.isEnglish ? 'Projects' : '项目'),
+              icon: const Icon(Icons.folder_outlined, size: 18),
+            ),
+            ButtonSegment(
+              value: _HomeSegment.workspaces,
+              label: Text(l10n.isEnglish ? 'Workspaces' : '工作区'),
+              icon: const Icon(Icons.workspaces_outlined, size: 18),
+            ),
+          ],
+          selected: {_segment},
+          onSelectionChanged: (selection) => _selectSegment(selection.first),
+          showSelectedIcon: false,
+        ),
+      ),
+    );
+  }
+
   Widget _buildScopeTabBar(BuildContext context, StudioLocalizations l10n) {
     String labelOf(ProjectScope scope) => switch (scope) {
       ProjectScope.all => l10n.allProjects,
@@ -1187,7 +2146,7 @@ class _HomeTabState extends State<HomeTab>
     };
     Widget content(ProjectScope scope) => Tab(
       key: ValueKey('home-scope-tab-${scope.name}'),
-      height: 36,
+      height: 46,
       child: Center(child: Text(labelOf(scope))),
     );
     Widget target(int index, Widget child) => DragTarget<int>(
@@ -1224,7 +2183,7 @@ class _HomeTabState extends State<HomeTab>
               feedback: Material(
                 color: Theme.of(context).colorScheme.surfaceContainerHigh,
                 elevation: 4,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: QfliTokens.radiusAll,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
@@ -1268,9 +2227,7 @@ class _HomeTabState extends State<HomeTab>
     if (!mounted) return;
     final merged = mergeProjectScopeOrder(
       previous: previous,
-      applied: _tabOrderStore.order.isEmpty
-          ? _completeOrder
-          : _tabOrderStore.order,
+      applied: _tabOrderStore.order.isEmpty ? _allScopes : _tabOrderStore.order,
       next: ordered,
       available: _allScopes,
       moved: previous[oldIndex],
@@ -1291,7 +2248,11 @@ class _HomeTabState extends State<HomeTab>
       controller: _searchController,
       label: l10n.searchProjectHint,
       clearTooltip: l10n.clear,
+      clearIcon: Icons.clear,
       onChanged: (value) => setState(() => _query = value),
+      // Escape closes the search the same way the close arrow and the system
+      // back gesture do: clear the query, restore the list, return focus.
+      onEscape: _closeSearch,
     );
   }
 
@@ -1348,32 +2309,7 @@ class _HomeTabState extends State<HomeTab>
           .toList();
     }
     if (scope == ProjectScope.all) {
-      // 语言筛选 chips（全部项目页签），始终显示全部语言。
-      final chipList = [
-        Padding(
-          padding: const EdgeInsets.only(right: 4),
-          child: FilterChip(
-            label: Text(StudioLocalizations.of(context).allLanguages),
-            selected: _languageFilter.isEmpty,
-            visualDensity: VisualDensity.compact,
-            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            onSelected: (_) => setState(() => _languageFilter = ''),
-          ),
-        ),
-        for (final lang in _languageChips)
-          Padding(
-            padding: const EdgeInsets.only(right: 4),
-            child: FilterChip(
-              label: Text(lang),
-              selected: _languageFilter == lang,
-              visualDensity: VisualDensity.compact,
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              onSelected: (_) => setState(() {
-                _languageFilter = _languageFilter == lang ? '' : lang;
-              }),
-            ),
-          ),
-      ];
+      final languages = _languageChips;
       if (_languageFilter.isNotEmpty) {
         projects = projects
             .where((p) => p.language == _languageFilter)
@@ -1382,22 +2318,35 @@ class _HomeTabState extends State<HomeTab>
       final body = projects.isEmpty
           ? _emptyScrollable(
               searching || _languageFilter.isNotEmpty
-                  ? const _EmptySearchResult()
-                  : _EmptyState(onCreate: () => _createProject(context)),
+                  ? _EmptySearchResult(
+                      onCreate: keyword.trim().isEmpty
+                          ? null
+                          : () => _createProject(
+                              context,
+                              initialName: keyword.trim(),
+                            ),
+                    )
+                  : _EmptyState(
+                      onCreate: () => _createProject(context),
+                      onOpen: _addExistingProject,
+                      onConnect:
+                          StudioProfile.current?.offlineOnly == true ||
+                              _github == null
+                          ? null
+                          : _openGitHubProfile,
+                    ),
             )
           : _buildGridOrList(context, projects);
-      // Single-language products can hide language chips without losing scopes.
-      final showLanguageChips =
-          (StudioProfile.current?.showHomeTabs ?? true) && chipList.length > 1;
       return Column(
         children: [
-          if (showLanguageChips)
-            // 高度随内容收缩；左右 12 与卡片外边距、TabBar labelPadding 对齐。
-            // 下边距为 0：下方列表自带 8 的顶部内边距，避免叠成 16 的双倍空隙。
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-              child: Row(children: chipList),
+          if ((StudioProfile.current?.showHomeTabs ?? true) &&
+              languages.isNotEmpty)
+            ProjectFilterChips(
+              languages: languages,
+              selected: _languageFilter,
+              onSelected: (value) => setState(() {
+                _languageFilter = _languageFilter == value ? '' : value;
+              }),
             ),
           Expanded(child: _refreshable(scope, body)),
         ],
@@ -1420,9 +2369,35 @@ class _HomeTabState extends State<HomeTab>
         _ =>
           searching
               ? const _EmptySearchResult()
-              : _EmptyState(onCreate: () => _createProject(context)),
+              : _EmptyState(
+                  onCreate: () => _createProject(context),
+                  onOpen: _addExistingProject,
+                  onConnect:
+                      StudioProfile.current?.offlineOnly == true ||
+                          _github == null
+                      ? null
+                      : _openGitHubProfile,
+                ),
       };
       return _refreshable(scope, _emptyScrollable(empty));
+    }
+    if (scope == ProjectScope.history && !widget.embedded) {
+      return HomeProjectFilters(
+        projects: projects,
+        revision: _gitRefreshRevision,
+        auth: widget.auth,
+        github: _github,
+        cloudActions: _cloudActions,
+        accountStore: _accountProjects,
+        builder: (context, filtered) => _refreshable(
+          scope,
+          _buildGridOrList(
+            context,
+            filtered,
+            showActivity: filtered.length == projects.length,
+          ),
+        ),
+      );
     }
     return _refreshable(scope, _buildGridOrList(context, projects));
   }
@@ -1441,13 +2416,18 @@ class _HomeTabState extends State<HomeTab>
   );
 
   Future<void> _refreshProjects(ProjectScope scope) async {
-    if (_refreshRequest != null) return _refreshRequest;
+    final pending = _refreshRequest;
+    if (pending != null) return pending;
     final request = _reloadProjects(scope);
-    _refreshRequest = request;
+    setState(() {
+      _refreshRequest = request;
+    });
     try {
       await request;
     } finally {
-      if (identical(_refreshRequest, request)) _refreshRequest = null;
+      if (mounted && identical(_refreshRequest, request)) {
+        setState(() => _refreshRequest = null);
+      }
     }
   }
 
@@ -1456,12 +2436,18 @@ class _HomeTabState extends State<HomeTab>
     final actions = _cloudActions;
     try {
       await widget.store.refresh();
+      if (scope == ProjectScope.workspace) {
+        await _workspaces.load(force: true);
+      }
       if (!mounted || generation != _accountGeneration) return;
       setState(() => _gitRefreshRevision++);
       if (StudioProfile.current?.offlineOnly == true || !actions.available) {
         return;
       }
-      if (scope != ProjectScope.cloud && scope != ProjectScope.all) return;
+      if (scope != ProjectScope.cloud &&
+          scope != ProjectScope.all &&
+          scope != ProjectScope.history)
+        return;
       // R3: C owns list generations, scoped merging and deletion tombstones.
       // Never merge an independent cloud response here after a delete.
       await actions.refresh();
@@ -1512,7 +2498,57 @@ class _HomeTabState extends State<HomeTab>
     );
   }
 
-  Widget _buildGridOrList(BuildContext context, List<Project> projects) {
+  Widget _homeActivity(HarnessHub hub, List<Project> projects) {
+    AgentsIndexRow? resolve(HarnessSessionInfo session) {
+      final host = hub.hostById(session.hostId);
+      if (host == null) return null;
+      final device = harnessDeviceOf(host);
+      return AgentsIndexRow(
+        session: session,
+        hostKind: host.kind,
+        hostLabel: agentsHostLabel(
+          kind: host.kind,
+          hostLabel: host.label,
+          device: device,
+        ),
+        device: device,
+      );
+    }
+
+    return ProjectActivitySections(
+      hub: hub,
+      projects: projects,
+      onOpenSession: (session) {
+        final row = resolve(session);
+        if (row == null) return;
+        unawaited(
+          openAgentSession(
+            context,
+            row: row,
+            auth: widget.auth,
+            store: widget.store,
+            settings: widget.settings,
+            harnessHub: hub,
+          ),
+        );
+      },
+      onOpenDetails: (session) {
+        final row = resolve(session);
+        if (row == null) return;
+        Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => AgentSessionDetailsPage(row: row),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildGridOrList(
+    BuildContext context,
+    List<Project> projects, {
+    bool showActivity = false,
+  }) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final wide = constraints.maxWidth > 720;
@@ -1522,44 +2558,161 @@ class _HomeTabState extends State<HomeTab>
           // R8: make room for snapshot state/time/count/bytes on cloud cards.
           final hasCloud = projects.any((project) => project.isCloud);
           final itemExtent =
-              ((hasCloud ? 40 : 24) + (hasCloud ? 68 : 38) * scale)
-                  .clamp(hasCloud ? 132.0 : 90.0, hasCloud ? 260.0 : 180.0)
+              ((hasCloud ? 54 : 44) + (hasCloud ? 104 : 68) * scale)
+                  .clamp(hasCloud ? 158.0 : 112.0, hasCloud ? 320.0 : 244.0)
                   .toDouble();
-          return Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1360),
-              child: GridView.builder(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: padding,
-                gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 420,
-                  mainAxisSpacing: 8,
-                  crossAxisSpacing: 8,
-                  mainAxisExtent: itemExtent,
-                ),
-                itemCount: projects.length,
-                itemBuilder: (context, i) => _buildCard(context, projects[i]),
-              ),
+          // 宽屏网格与窄屏共用同一个 ProjectSelectionController：菜单「选择」、
+          // 键盘/长按、这里的选择条永远指向同一份选择。网格卡仍用项目行
+          // 的八动作与视觉，只多出选择态。Esc 退出选择。
+          return CallbackShortcuts(
+            bindings: {
+              const SingleActivator(LogicalKeyboardKey.escape): () {
+                if (_selection.selection.active) _selection.cancel();
+              },
+            },
+            child: ListenableBuilder(
+              listenable: _selection,
+              builder: (context, _) {
+                final selection = _selection.selection;
+                return Column(
+                  children: [
+                    if (selection.active) _buildWideSelectionBar(projects),
+                    Expanded(
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 1360),
+                          child: GridView.builder(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: padding,
+                            gridDelegate:
+                                SliverGridDelegateWithMaxCrossAxisExtent(
+                                  maxCrossAxisExtent: 420,
+                                  mainAxisSpacing: 8,
+                                  crossAxisSpacing: 8,
+                                  mainAxisExtent: itemExtent,
+                                ),
+                            itemCount: projects.length,
+                            itemBuilder: (context, i) {
+                              final project = projects[i];
+                              return _buildSelectableCard(
+                                context,
+                                project,
+                                selectionMode: selection.active,
+                                selected: selection.selects(project),
+                                onToggleSelect: project.isCloud
+                                    ? null
+                                    : () => _selection.toggle(project),
+                                onLongPress: () => _selection.enter(project),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
           );
         }
-        return ListView.builder(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: padding,
-          itemCount: projects.length,
-          itemBuilder: (context, i) => Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: _buildCard(context, projects[i]),
-          ),
+        return ProjectListView(
+          workspaceStore: _workspaces,
+          header: showActivity && widget.showAgentsScope
+              ? ListenableBuilder(
+                  listenable: _projectTabs,
+                  builder: (context, _) {
+                    final hub = widget.harnessHub ?? _agentsHub;
+                    return hub == null
+                        ? const SizedBox.shrink()
+                        : _homeActivity(hub, projects);
+                  },
+                )
+              : null,
+          projects: projects,
+          selectionController: _selection,
+          itemBuilder:
+              (
+                context,
+                project, {
+                required selectionMode,
+                required selected,
+                required onToggleSelect,
+                required onLongPress,
+              }) {
+                return _buildSelectableCard(
+                  context,
+                  project,
+                  selectionMode: selectionMode,
+                  selected: selected,
+                  onToggleSelect: onToggleSelect,
+                  onLongPress: onLongPress,
+                );
+              },
         );
       },
     );
   }
 
-  Widget _buildCard(BuildContext context, Project project) {
+  /// 宽屏网格的选择条：已选 N 个、合成工作区、取消。与窄屏 ProjectListView
+  /// 的顶条同一份选择，同一份合成。
+  Widget _buildWideSelectionBar(List<Project> projects) {
+    final scheme = Theme.of(context).colorScheme;
+    final selected = _selection.mergeableProjects(projects);
+    return Material(
+      color: scheme.surfaceContainerLow,
+      child: SizedBox(
+        height: 48,
+        child: Row(
+          children: [
+            const SizedBox(width: 16),
+            Expanded(
+              child: Text(
+                '已选 ${selected.length} 个',
+                key: const ValueKey('project-selection-count'),
+              ),
+            ),
+            TextButton(
+              onPressed: selected.isEmpty
+                  ? null
+                  : () => unawaited(_mergeWideSelection(selected)),
+              child: Text(
+                StudioLocalizations.of(context).isEnglish ? 'Merge' : '合成工作区',
+              ),
+            ),
+            TextButton(
+              onPressed: _selection.cancel,
+              child: Text(StudioLocalizations.of(context).cancel),
+            ),
+            const SizedBox(width: 8),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 宽屏与窄屏共用 saveProjectSelection。保存成功后
+  /// 退出选择态。
+  Future<void> _mergeWideSelection(List<Project> selected) async {
+    final saved = await saveProjectSelection(context, _workspaces, selected);
+    if (mounted && saved) _selection.cancel();
+  }
+
+  /// 保留项目操作，长按进入多选。
+  Widget _buildSelectableCard(
+    BuildContext context,
+    Project project, {
+    required bool selectionMode,
+    required bool selected,
+    required VoidCallback? onToggleSelect,
+    required VoidCallback onLongPress,
+  }) {
     final card = ProjectCard(
       project: project,
       gitRefreshRevision: _gitRefreshRevision,
+      selectionMode: selectionMode,
+      selected: selected,
+      onToggleSelect: onToggleSelect,
+      onLongPress: onLongPress,
       onOpen: () => _openProject(context, project),
       onRemove: () => _deleteProject(context, project),
       onToggleFavorite: (value) => widget.store.setFavorite(project, value),
@@ -1579,52 +2732,32 @@ class _HomeTabState extends State<HomeTab>
           ? () => unawaited(_clearProjectCache(project))
           : null,
     );
-    if (!widget.embedded || LargeScreenScope.maybeOf(context) == null) {
+    if (selectionMode ||
+        project.isCloud ||
+        widget.embedded ||
+        MediaQuery.sizeOf(context).width > 720)
       return card;
-    }
-    final editors = _retainedEditor;
-    final opened =
-        editors?.sessionInfos.any(
-          (session) => _sameProjectPath(session.project, project),
-        ) ??
-        false;
-    final current = editors?.activeProject;
-    final active = current != null && _sameProjectPath(current, project);
-    final l = StudioLocalizations.of(context);
-    final label = active
-        ? (l.isEnglish
-              ? 'Current project'
-              : l.isTraditionalChinese
-              ? '目前專案'
-              : '当前项目')
-        : (l.isEnglish
-              ? 'Open project'
-              : l.isTraditionalChinese
-              ? '已開啟'
-              : '已打开');
-    return Semantics(
-      label: opened ? label : null,
-      selected: active,
-      child: Stack(
-        children: [
-          card,
-          if (opened)
-            Positioned(
-              left: 4,
-              top: 4,
-              child: IgnorePointer(
-                child: Tooltip(
-                  message: label,
-                  child: Icon(
-                    active ? Icons.radio_button_checked : Icons.circle_outlined,
-                    size: 12,
-                    color: Theme.of(context).colorScheme.primary,
-                    semanticLabel: label,
-                  ),
-                ),
-              ),
-            ),
-        ],
+    return HomeProjectSwipe(
+      key: ValueKey('home-swipe-${project.id}'),
+      favorite: project.favorite,
+      onFavorite: () =>
+          unawaited(widget.store.setFavorite(project, !project.favorite)),
+      onSay: () => unawaited(_saySheet(this.context, initialProject: project)),
+      child: card,
+    );
+  }
+
+  /// 「排序页签」菜单项的说明：页签排序靠长按筛选条拖动，没有单独的弹窗。
+  /// 菜单项给一句指引，不假装有一个不存在的排序对话框。
+  void _showReorderHint(BuildContext context) {
+    final l10n = StudioLocalizations.of(context);
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(
+          l10n.isEnglish
+              ? 'Long-press a filter tab above and drag to reorder.'
+              : '长按上面的筛选页签，拖动即可排序。',
+        ),
       ),
     );
   }
@@ -1635,6 +2768,141 @@ class _HomeTabState extends State<HomeTab>
     return Platform.isWindows
         ? first.toLowerCase() == second.toLowerCase()
         : first == second;
+  }
+
+  /// Opens the project detail sheet for the workbench table's 空格 / detail
+  /// entry. The sheet reuses the same eight real actions as the row menu, so
+  /// no second menu is written. 进项目 opens the same editor as a row tap.
+  Future<void> _openWorkbenchDetails(
+    BuildContext context,
+    Project project,
+  ) async {
+    final l10n = StudioLocalizations.of(context);
+    final result = await showProjectDetailSheet(
+      context,
+      project: project,
+      actions: [
+        PopupMenuItem(
+          value: ProjectCardAction.favorite,
+          child: Row(
+            children: [
+              Icon(
+                project.favorite
+                    ? Icons.star_rounded
+                    : Icons.star_outline_rounded,
+                size: 20,
+              ),
+              const SizedBox(width: 12),
+              Text(project.favorite ? '取消收藏' : '收藏'),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: ProjectCardAction.open,
+          child: Row(
+            children: [
+              Icon(Icons.open_in_new, size: 20),
+              SizedBox(width: 12),
+              Text(l10n.isEnglish ? 'Open project' : '打开项目'),
+            ],
+          ),
+        ),
+        if (AppPaths.isDesktop && !project.isCloud)
+          PopupMenuItem(
+            value: ProjectCardAction.reveal,
+            child: Row(
+              children: [
+                Icon(Icons.launch_outlined, size: 20),
+                SizedBox(width: 12),
+                Text(l10n.isEnglish ? 'Show in file manager' : '在资源管理器中显示'),
+              ],
+            ),
+          ),
+        if (!project.isCloud)
+          PopupMenuItem(
+            value: ProjectCardAction.export,
+            child: Row(
+              children: [
+                Icon(Icons.archive_outlined, size: 20),
+                SizedBox(width: 12),
+                Text(l10n.isEnglish ? 'Export project' : '压缩导出项目'),
+              ],
+            ),
+          ),
+        PopupMenuItem(
+          value: ProjectCardAction.share,
+          enabled: !project.isCloud || !_cloudActions.isBusy(project),
+          child: Row(
+            children: [
+              const Icon(Icons.share_outlined, size: 20),
+              const SizedBox(width: 12),
+              Flexible(child: Text(l10n.shareProjectZip)),
+            ],
+          ),
+        ),
+        if (project.isCloud) ...[
+          PopupMenuItem(
+            value: ProjectCardAction.cache,
+            enabled: !_cloudActions.isBusy(project),
+            child: Row(
+              children: [
+                const Icon(Icons.download_outlined, size: 20),
+                const SizedBox(width: 12),
+                Flexible(child: Text(l10n.updateProjectCache)),
+              ],
+            ),
+          ),
+          PopupMenuItem(
+            value: ProjectCardAction.clearCache,
+            enabled: !_cloudActions.isBusy(project),
+            child: Row(
+              children: [
+                const Icon(Icons.cleaning_services_outlined, size: 20),
+                const SizedBox(width: 12),
+                Flexible(child: Text(l10n.clearProjectCache)),
+              ],
+            ),
+          ),
+        ],
+        PopupMenuItem(
+          value: ProjectCardAction.remove,
+          enabled:
+              !project.isCloud ||
+              (!_cloudActions.isBusy(project) &&
+                  !_deletingCloudProjects.contains(project.id)),
+          child: Row(
+            children: [
+              Icon(Icons.delete_outline, size: 20),
+              SizedBox(width: 12),
+              Text(l10n.isEnglish ? 'Delete' : '删除'),
+            ],
+          ),
+        ),
+      ],
+    );
+    if (!mounted || result == null || result == ProjectCardAction.detail) {
+      return;
+    }
+    switch (result) {
+      case ProjectCardAction.open:
+        unawaited(_openProject(context, project));
+      case ProjectCardAction.reveal:
+        unawaited(FileService.revealInFileManager(project.path));
+      case ProjectCardAction.remove:
+        unawaited(_deleteProject(context, project));
+      case ProjectCardAction.favorite:
+        await widget.store.setFavorite(project, !project.favorite);
+      case ProjectCardAction.export:
+        unawaited(_exportProjectArchive(project));
+      case ProjectCardAction.share:
+        unawaited(_shareProject(project));
+      case ProjectCardAction.cache:
+        unawaited(_cacheProject(project));
+      case ProjectCardAction.clearCache:
+        unawaited(_clearProjectCache(project));
+      case ProjectCardAction.detail:
+        break;
+    }
   }
 
   // R5/R6: capture the account generation before download/ZIP/native handoff.
@@ -1850,6 +3118,7 @@ class _HomeTabState extends State<HomeTab>
         _searchController.clear();
         _searchOpen = false;
       });
+      if (_inWorkspace) _selectSegment(_HomeSegment.projects);
       _projectTabs.animateTo(_orderedScopes.indexOf(ProjectScope.all));
       _showArchiveMessage('已导入项目「${result.project!.name}」');
     } on Object catch (error) {
@@ -1874,6 +3143,20 @@ class _HomeTabState extends State<HomeTab>
     if (project != null && mounted && widget.embedded) {
       await _openProject(context, project);
     }
+  }
+
+  Future<void> _scanProjects() async {
+    final imported = await showScanProjectsDialog(context, widget.store);
+    if (!mounted || imported <= 0) return;
+    setState(() {
+      _languageFilter = '';
+      _query = '';
+      _searchController.clear();
+      _searchOpen = false;
+      _desktopProjectsMode = true;
+    });
+    if (_inWorkspace) _selectSegment(_HomeSegment.projects);
+    _showArchiveMessage('已导入 $imported 个项目');
   }
 
   void _openGitHubProfile() {
@@ -1975,6 +3258,7 @@ class _HomeTabState extends State<HomeTab>
         _searchOpen = false;
       });
       if (!keepScope) {
+        if (_inWorkspace) _selectSegment(_HomeSegment.projects);
         _projectTabs.animateTo(_orderedScopes.indexOf(ProjectScope.all));
       }
       _showArchiveMessage('已克隆项目「${project.name}」');
@@ -2006,17 +3290,12 @@ class _HomeTabState extends State<HomeTab>
 
   /// Creates what the visible tab implies.
   ///
-  /// On the cloud scope the FAB opens the cloud project flow that used to live
-  /// in the overflow menu; everywhere else it keeps the local project dialog it
-  /// always opened. A cloud scope only exists for a logged-in networked
-  /// product, and tapping before the session lands asks the user to sign in
-  /// rather than silently creating something local.
   Future<void> _createFromCurrentScope(BuildContext context) async {
     final index = _projectTabs.index;
     final scope = index >= 0 && index < _orderedScopes.length
         ? _orderedScopes[index]
         : ProjectScope.all;
-    if (scope != ProjectScope.cloud) {
+    if (_inWorkspace || scope != ProjectScope.cloud) {
       await _createProject(context);
       return;
     }
@@ -2031,8 +3310,15 @@ class _HomeTabState extends State<HomeTab>
     await _createCloudProject(context);
   }
 
-  Future<void> _createProject(BuildContext context) async {
-    final result = await showCreateProjectDialog(context, widget.store);
+  Future<void> _createProject(
+    BuildContext context, {
+    String initialName = '',
+  }) async {
+    final result = await showCreateProjectDialog(
+      context,
+      widget.store,
+      initialName: initialName,
+    );
     if (result != null && context.mounted) {
       TaskActivityService.report(widget.auth, 'create_project');
       unawaited(
@@ -2086,6 +3372,7 @@ class _HomeTabState extends State<HomeTab>
       OpenPerformance.endOpen();
       return;
     }
+    if (!mounted) return;
     widget.store.touch(project);
     TaskActivityService.report(widget.auth, 'open_project');
     unawaited(
@@ -2122,6 +3409,13 @@ class _HomeTabState extends State<HomeTab>
         current.isNotEmpty ? current.first.key : sessions.first.key,
       );
     } else {
+      // 打开项目时直接带上该项目正在跑的会话：共享 hub（工作台装配，见
+      // HarnessHubScope）里按归一化路径找 cwd 相同的会话，优先工作中/待
+      // 处理，其次空闲。找不到就不带，编辑器照常打开。
+      final hub = widget.harnessHub ?? HarnessHubScope.read(context);
+      final target = hub == null
+          ? null
+          : _sessionTargetForProject(hub, project);
       await openEditorPage(
         context,
         project: project,
@@ -2129,13 +3423,45 @@ class _HomeTabState extends State<HomeTab>
         store: widget.store,
         settings: widget.settings,
         initialOpenPath: initialOpenFile,
+        harnessSession: target,
+        harnessHub: hub,
       );
     }
-    // Reopening the already visible session must still leave Projects.
     largeScreen?.closeCenterOverlay();
     largeScreen?.showFiles();
     if (mounted) setState(() => _gitRefreshRevision++);
     OpenPerformance.endOpen();
+  }
+
+  /// 按项目找共享 hub 里的会话：cwd 归一化后与项目路径一致即命中。
+  /// 优先级：工作中/待处理 > 空闲 > 已完成/未知 > 已结束；同级取最近更新。
+  HarnessSessionTarget? _sessionTargetForProject(
+    HarnessHub hub,
+    Project project,
+  ) {
+    if (project.isCloud) return null;
+    final key = canonicalPathKey(project.path);
+    if (key.isEmpty) return null;
+    final matches = [
+      for (final session in hub.allSessions)
+        if (session.cwd != null && canonicalPathKey(session.cwd!) == key)
+          session,
+    ];
+    if (matches.isEmpty) return null;
+    matches.sort((a, b) {
+      final rank = SideStack.statusSortRank(
+        a.status,
+      ).compareTo(SideStack.statusSortRank(b.status));
+      if (rank != 0) return rank;
+      final at = a.updatedAt;
+      final bt = b.updatedAt;
+      if (at == null && bt == null) return 0;
+      if (at == null) return 1;
+      if (bt == null) return -1;
+      return bt.compareTo(at);
+    });
+    final best = matches.first;
+    return HarnessSessionTarget(hostId: best.hostId, sessionId: best.id);
   }
 
   Future<void> _deleteProject(BuildContext context, Project project) async {
@@ -2390,7 +3716,9 @@ class _HomeTabState extends State<HomeTab>
 }
 
 class _EmptySearchResult extends StatelessWidget {
-  const _EmptySearchResult();
+  const _EmptySearchResult({this.onCreate});
+
+  final VoidCallback? onCreate;
 
   @override
   Widget build(BuildContext context) {
@@ -2414,6 +3742,14 @@ class _EmptySearchResult extends StatelessWidget {
               color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
+          if (onCreate != null)
+            FilledButton(
+              key: const ValueKey('home-create-search'),
+              onPressed: onCreate,
+              child: Text(
+                l10n.isEnglish ? 'Create with this name' : '用这个名字新建项目',
+              ),
+            ),
         ],
       ),
     );
@@ -2421,9 +3757,15 @@ class _EmptySearchResult extends StatelessWidget {
 }
 
 class _EmptyState extends StatelessWidget {
-  const _EmptyState({required this.onCreate});
+  const _EmptyState({
+    required this.onCreate,
+    required this.onOpen,
+    this.onConnect,
+  });
 
   final VoidCallback onCreate;
+  final VoidCallback onOpen;
+  final VoidCallback? onConnect;
 
   @override
   Widget build(BuildContext context) {
@@ -2450,10 +3792,26 @@ class _EmptyState extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 24),
-          FilledButton.icon(
-            onPressed: onCreate,
-            icon: const Icon(Icons.create_new_folder_outlined),
-            label: Text(l10n.createProject),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.icon(
+                onPressed: onCreate,
+                icon: const Icon(Icons.create_new_folder_outlined),
+                label: Text(l10n.createProject),
+              ),
+              OutlinedButton(
+                onPressed: onOpen,
+                child: Text(l10n.isEnglish ? 'Open local folder' : '打开本机文件夹'),
+              ),
+              if (onConnect != null)
+                OutlinedButton(
+                  onPressed: onConnect,
+                  child: Text(l10n.isEnglish ? 'Connect GitHub' : '连接 GitHub'),
+                ),
+            ],
           ),
         ],
       ),
@@ -2483,4 +3841,65 @@ class DiscussionTab extends StatelessWidget {
   Widget build(BuildContext context) {
     return PostListPage(type: 'discussion', auth: auth);
   }
+}
+
+/// 等待 300 毫秒仍未读到本机清单时显示五行占位。
+class _InitialProjects extends StatefulWidget {
+  const _InitialProjects();
+
+  @override
+  State<_InitialProjects> createState() => _InitialProjectsState();
+}
+
+class _InitialProjectsState extends State<_InitialProjects> {
+  Timer? _delay;
+  bool _visible = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _delay = Timer(const Duration(milliseconds: 300), () {
+      setState(() => _visible = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _delay?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_visible) return const SizedBox.shrink();
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        for (var i = 0; i < 5; i++)
+          Container(
+            key: ValueKey('home-loading-$i'),
+            height: 64,
+            margin: const EdgeInsets.only(bottom: 8),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surfaceContainerHighest,
+              borderRadius: QfliTokens.radiusAll,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// 首页顶栏和底部导航共用一次系统能力探测。
+class _HomeGlass extends InheritedWidget {
+  const _HomeGlass({required this.enabled, required super.child});
+
+  final bool enabled;
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_HomeGlass>()?.enabled ??
+      false;
+
+  @override
+  bool updateShouldNotify(_HomeGlass oldWidget) => enabled != oldWidget.enabled;
 }

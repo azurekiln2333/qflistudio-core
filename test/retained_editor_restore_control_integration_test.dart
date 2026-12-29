@@ -92,7 +92,8 @@ void main() {
     // State object and the same position/mode must come back.
     await tester.tap(find.byType(FloatingActionButton));
     await _pumpFrames(tester);
-    expect(find.byType(AlertDialog), findsOneWidget);
+    final launchSheet = find.byKey(const ValueKey('home-say-sheet'));
+    expect(launchSheet, findsOneWidget);
     expect(
       find.byKey(const ValueKey('restore-control-expanded')),
       findsNothing,
@@ -103,12 +104,10 @@ void main() {
       reason: 'the modal must not remount the control',
     );
 
-    // Cancel the dialog and confirm the control returns unchanged.
-    await tester.tap(
-      find.descendant(of: find.byType(AlertDialog), matching: find.text('取消')),
-    );
+    // Dismiss the launch sheet and confirm the control returns unchanged.
+    await tester.binding.handlePopRoute();
     await _pumpFrames(tester);
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(launchSheet, findsNothing);
     expect(
       tester.state<RetainedEditorRestoreControlState>(control),
       same(state),
@@ -253,7 +252,11 @@ class _Fixture {
   final Directory directory;
   final List<String> projectNames;
   final auth = AuthStore();
-  final settings = SettingsStore();
+  // Keep the solid-bar layout: with the branch's glass bar the phone home
+  // extends its body under the translucent NavigationBar, which slides the
+  // HomeTab FAB under the bar (reported to the shell owner). The restore
+  // control contract is exercised against the solid bar, matching main.
+  final settings = SettingsStore()..glassPreference = 'off';
   late final ProjectStore store;
 
   Future<void> mount(WidgetTester tester) async {

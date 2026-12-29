@@ -25,6 +25,7 @@ import 'store/auth_store.dart';
 import 'store/project_store.dart';
 import 'store/settings_store.dart';
 import 'theme/app_theme.dart';
+import 'workspace/workspace_store.dart';
 
 class QfliApp extends StatefulWidget {
   const QfliApp({
@@ -36,6 +37,7 @@ class QfliApp extends StatefulWidget {
     this.navigatorKey,
     this.formFactor,
     this.githubController,
+    this.workspaceStore,
   });
 
   final ProjectStore store;
@@ -52,6 +54,11 @@ class QfliApp extends StatefulWidget {
   /// Lets a product push routes from outside the widget tree, e.g. when the
   /// OS opens a document with this app.
   final GlobalKey<NavigatorState>? navigatorKey;
+
+  /// Optional workspace store. Tests inject a per-fixture store so the shared
+  /// `WorkspaceStore.instance` `_pending` queue never leaks across scenes;
+  /// production leaves this null and uses the singleton.
+  final WorkspaceStore? workspaceStore;
 
   static const Color brandSeed = AppTheme.brandSeed;
 
@@ -255,6 +262,7 @@ class _QfliAppState extends State<QfliApp> {
                 store: widget.store,
                 auth: widget.auth,
                 settings: settings,
+                workspaceStore: widget.workspaceStore,
               )
             : LargeScreenWorkbench(
                 formFactor: _formFactor,

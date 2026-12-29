@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../git/git_branch_label.dart';
 import '../models/project.dart';
@@ -9,20 +10,20 @@ import '../models/cloud_project.dart';
 import '../i18n/studio_localizations.dart';
 import '../services/app_paths.dart';
 import '../services/file_service.dart';
+import '../theme/qfli_tokens.dart';
 import 'language_badge.dart';
+import 'project_row.dart';
+import 'project_card_action.dart';
+import 'project_detail_sheet.dart';
 
-enum ProjectCardAction {
-  open,
-  reveal,
-  remove,
-  favorite,
-  export,
-  share,
-  cache,
-  clearCache,
-}
+export 'project_card_action.dart' show ProjectCardAction;
 
-/// 主页的项目卡片 — MD3 outlined 风格。
+/// 主页的项目行：名称、收藏、语言、本机状态与八个操作。
+///
+/// 视觉上是「整块列表」里的一行，不是独立卡片：没有自己的描边、阴影或
+/// 外边距，圆角由外层 `ProjectListView` 的整块裁出（见 design.md「一组列表
+/// 是一整块」）。头像方块的圆角与全应用一致为 8。所有操作回调与云端缓存
+/// 摘要保持不变。
 class ProjectCard extends StatefulWidget {
   const ProjectCard({
     super.key,
@@ -37,12 +38,36 @@ class ProjectCard extends StatefulWidget {
     this.onCache,
     this.onClearCache,
     this.gitRefreshRevision = 0,
+    this.selectionMode = false,
+    this.selected = false,
+    this.onToggleSelect,
+    this.onLongPress,
+    this.onOpenWorkbench,
   });
 
   final Project project;
   final VoidCallback onOpen;
   final VoidCallback onRemove;
   final int gitRefreshRevision;
+
+  /// Whether the list is in multi-select mode. In selection mode tapping the
+  /// row toggles the checkbox instead of opening the project, and the menu
+  /// button is hidden in favour of the selection state.
+  final bool selectionMode;
+
+  /// Whether this row is currently selected. Only meaningful in selection mode.
+  final bool selected;
+
+  /// Toggles this row's selection. Null when the row cannot be selected (cloud
+  /// projects cannot join a workspace).
+  final VoidCallback? onToggleSelect;
+
+  /// Long-press on the row; the list uses it to enter multi-select mode.
+  final VoidCallback? onLongPress;
+
+  /// Workbench entry for the detail sheet's 「进项目」. Null keeps the sheet on
+  /// the row's own open action, so 进项目 opens the same editor as a tap.
+  final VoidCallback? onOpenWorkbench;
 
   /// 本地项目压缩导出；仅在项目目录存在时显示。
   final VoidCallback? onExport;
@@ -64,7 +89,6 @@ class ProjectCard extends StatefulWidget {
 }
 
 class _ProjectCardState extends State<ProjectCard> with WidgetsBindingObserver {
-  bool _hovering = false;
   bool _canExport = false;
   String? _gitBranch;
   String? _gitProjectPath;
@@ -136,6 +160,196 @@ class _ProjectCardState extends State<ProjectCard> with WidgetsBindingObserver {
     setState(() => _canExport = exists);
   }
 
+  /// Row tap. In selection mode any tap toggles the checkbox; outside it a
+  /// Ctrl+click enters multi-select with this row selected (design.md 动效
+  /// 表: 电脑端按住 Ctrl 点击进入多选), reusing the long-press enter
+  /// callback. A plain click opens the project as before. Ctrl is read from
+  /// the keyboard API, not from an outer gesture recognizer.
+  void _handleTap() {
+    if (widget.selectionMode) {
+      widget.onToggleSelect?.call();
+      return;
+    }
+    final ctrlPressed = HardwareKeyboard.instance.isControlPressed;
+    if (ctrlPressed && widget.onToggleSelect != null) {
+      // The list wires onLongPress to "enter selection with this row", so a
+      // Ctrl+click reuses that entry point to select the first row.
+      widget.onLongPress?.call();
+      return;
+    }
+    widget.onOpen();
+  }
+
+  /// The row's full menu. The same entries feed both the trailing ⋯ button and
+  /// the detail sheet's 「更多」 list, so the two always agree on which actions
+  /// exist and which are enabled.
+  List<PopupMenuEntry<ProjectCardAction>> _menuEntries(
+    StudioLocalizations l10n,
+  ) {
+    final project = widget.project;
+    return [
+      if (widget.onToggleFavorite != null)
+        PopupMenuItem(
+          value: ProjectCardAction.favorite,
+          child: Row(
+            children: [
+              Icon(
+                project.favorite
+                    ? Icons.star_rounded
+                    : Icons.star_outline_rounded,
+                size: 20,
+              ),
+              const SizedBox(width: 12),
+              Text(project.favorite ? '取消收藏' : '收藏'),
+            ],
+          ),
+        ),
+      const PopupMenuItem(
+        value: ProjectCardAction.open,
+        child: Row(
+          children: [
+            Icon(Icons.open_in_new, size: 20),
+            SizedBox(width: 12),
+            Text('打开项目'),
+          ],
+        ),
+      ),
+      if (AppPaths.isDesktop && !project.isCloud)
+        const PopupMenuItem(
+          value: ProjectCardAction.reveal,
+          child: Row(
+            children: [
+              Icon(Icons.launch_outlined, size: 20),
+              SizedBox(width: 12),
+              Text('在资源管理器中显示'),
+            ],
+          ),
+        ),
+      if (_canExport && widget.onExport != null && !project.isCloud)
+        const PopupMenuItem(
+          value: ProjectCardAction.export,
+          child: Row(
+            children: [
+              Icon(Icons.archive_outlined, size: 20),
+              SizedBox(width: 12),
+              Text('压缩导出项目'),
+            ],
+          ),
+        ),
+      // R5/R6: cloud sharing downloads a complete snapshot first.
+      if (widget.onShare != null && (project.isCloud || _canExport))
+        PopupMenuItem(
+          value: ProjectCardAction.share,
+          enabled: !widget.cloudBusy,
+          child: Row(
+            children: [
+              const Icon(Icons.share_outlined, size: 20),
+              const SizedBox(width: 12),
+              Flexible(child: Text(l10n.shareProjectZip)),
+            ],
+          ),
+        ),
+      // R8: update/clear never alias the remote delete command.
+      if (project.isCloud && widget.onCache != null)
+        PopupMenuItem(
+          value: ProjectCardAction.cache,
+          enabled: !widget.cloudBusy,
+          child: Row(
+            children: [
+              const Icon(Icons.download_outlined, size: 20),
+              const SizedBox(width: 12),
+              Flexible(
+                child: Text(
+                  widget.cacheStatus?.cachedAt == null
+                      ? l10n.cacheProject
+                      : l10n.updateProjectCache,
+                ),
+              ),
+            ],
+          ),
+        ),
+      if (project.isCloud && widget.onClearCache != null)
+        PopupMenuItem(
+          value: ProjectCardAction.clearCache,
+          enabled: !widget.cloudBusy,
+          child: Row(
+            children: [
+              const Icon(Icons.cleaning_services_outlined, size: 20),
+              const SizedBox(width: 12),
+              Flexible(child: Text(l10n.clearProjectCache)),
+            ],
+          ),
+        ),
+      PopupMenuItem(
+        value: ProjectCardAction.remove,
+        enabled: !widget.cloudBusy,
+        child: Row(
+          children: [
+            Icon(Icons.delete_outline, size: 20),
+            SizedBox(width: 12),
+            Text('删除'),
+          ],
+        ),
+      ),
+      const PopupMenuDivider(),
+      const PopupMenuItem(
+        value: ProjectCardAction.detail,
+        child: Row(
+          children: [
+            Icon(Icons.info_outline, size: 20),
+            SizedBox(width: 12),
+            Text('详情'),
+          ],
+        ),
+      ),
+    ];
+  }
+
+  /// Routes one of the eight real actions to its callback. `detail` never
+  /// arrives here from the dispatch path; it is handled by [_openDetails].
+  void _dispatch(ProjectCardAction action) {
+    final project = widget.project;
+    switch (action) {
+      case ProjectCardAction.open:
+        widget.onOpen();
+      case ProjectCardAction.reveal:
+        unawaited(FileService.revealInFileManager(project.path));
+      case ProjectCardAction.remove:
+        widget.onRemove();
+      case ProjectCardAction.favorite:
+        widget.onToggleFavorite?.call(!project.favorite);
+      case ProjectCardAction.export:
+        widget.onExport?.call();
+      case ProjectCardAction.share:
+        widget.onShare?.call();
+      case ProjectCardAction.cache:
+        widget.onCache?.call();
+      case ProjectCardAction.clearCache:
+        widget.onClearCache?.call();
+      case ProjectCardAction.detail:
+        unawaited(_openDetails());
+    }
+  }
+
+  /// Independent detail entry. It shows the sheet with this row's own menu, so
+  /// every action it can pop stays in sync with the ⋯ menu. A plain row tap
+  /// still opens the project; only this menu item opens the sheet.
+  Future<void> _openDetails() async {
+    final l10n = StudioLocalizations.of(context);
+    final result = await showProjectDetailSheet(
+      context,
+      project: widget.project,
+      actions: _menuEntries(l10n),
+      branch: _gitBranch,
+      onOpenWorkbench: widget.onOpenWorkbench,
+    );
+    if (!mounted || result == null) return;
+    // The sheet's own 「更多」 list contains the detail item too; picking it
+    // there pops `detail`, which must not open another sheet on top.
+    if (result == ProjectCardAction.detail) return;
+    _dispatch(result);
+  }
+
   /// 友好的时间距离文本。
   String _timeAgo(DateTime dt) {
     final diff = DateTime.now().difference(dt);
@@ -147,343 +361,176 @@ class _ProjectCardState extends State<ProjectCard> with WidgetsBindingObserver {
     return '${diff.inDays ~/ 365} 年前';
   }
 
-  @override
-  Widget build(BuildContext context) {
+  /// 多选态的头像槽：勾选框。非多选返回 null，行用默认 ProjectAvatar。
+  Widget? _buildLeading(BuildContext context) {
+    if (!widget.selectionMode) return null;
+    final scheme = Theme.of(context).colorScheme;
+    final selectable = widget.onToggleSelect != null;
+    return Container(
+      key: const ValueKey('project-avatar'),
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(
+        color: widget.selected ? scheme.primary : null,
+        borderRadius: QfliTokens.radiusAll,
+        border: widget.selected
+            ? null
+            : Border.all(color: scheme.outline, width: 1.5),
+      ),
+      child: Icon(
+        widget.selected ? Icons.check : (selectable ? null : Icons.block),
+        size: 22,
+        color: widget.selected ? scheme.onPrimary : scheme.onSurfaceVariant,
+      ),
+    );
+  }
+
+  /// 副标题：收藏星与语言、路径/分支/时间、云端缓存摘要。保留原有所有
+  /// key（call_split_outlined、cloud-cache-status、cloud-cache-time）与
+  /// 截断、Tooltip、200% 不溢出的逻辑，只把原本分散在行内的几块收进
+  /// ProjectRow 的 subtitle 槽。
+  Widget _buildSubtitle(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final project = widget.project;
-    final l10n = StudioLocalizations.of(context);
-
-    // 云端项目用 tertiary 色系区分。
-    final iconBg = project.isCloud
-        ? scheme.tertiaryContainer
-        : scheme.primaryContainer;
-    final iconFg = project.isCloud
-        ? scheme.onTertiaryContainer
-        : scheme.onPrimaryContainer;
-
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovering = true),
-      onExit: (_) => setState(() => _hovering = false),
-      child: Card(
-        margin: EdgeInsets.zero,
-        elevation: _hovering ? 1 : 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(
-            color: _hovering
-                ? scheme.outline.withValues(alpha: 0.5)
-                : scheme.outlineVariant.withValues(alpha: 0.6),
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: widget.onOpen,
-          borderRadius: BorderRadius.circular(16),
-          child: Padding(
-            padding: const EdgeInsets.only(
-              left: 14,
-              top: 12,
-              bottom: 12,
-              right: 4,
-            ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // 收藏星与语言：原名字行的附属，挪到副标题顶部。行上语言只用字色，
+        // 不画底（小标签画底会变胶囊，违反单一圆角）。
+        if (project.favorite || project.language.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 2),
             child: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                // 项目类型图标。
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: iconBg,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(
-                    project.isCloud
-                        ? Icons.cloud_outlined
-                        : Icons.folder_outlined,
-                    size: 22,
-                    color: iconFg,
-                  ),
-                ),
-                const SizedBox(width: 14),
-
-                // ── 中间信息 ──
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      // 第一行：名称 + 收藏 + 语言
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              project.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w600,
-                                letterSpacing: 0.1,
-                              ),
-                            ),
-                          ),
-                          if (project.favorite) ...[
-                            const SizedBox(width: 4),
-                            Icon(
-                              Icons.star_rounded,
-                              size: 15,
-                              color: scheme.tertiary,
-                            ),
-                          ],
-                          if (project.language.isNotEmpty) ...[
-                            const SizedBox(width: 6),
-                            LanguageBadge(language: project.language, size: 26),
-                          ],
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-
-                      // 第二行：路径 + 时间
-                      LayoutBuilder(
-                        builder: (context, constraints) {
-                          final scale = MediaQuery.textScalerOf(
-                            context,
-                          ).scale(1);
-                          final showOpenedAt =
-                              constraints.maxWidth >= 172 && scale < 1.6;
-                          return Row(
-                            children: [
-                              Expanded(
-                                child: Tooltip(
-                                  message: project.path,
-                                  waitDuration: const Duration(
-                                    milliseconds: 500,
-                                  ),
-                                  child: _LeftEllipsisText(
-                                    project.path,
-                                    style: textTheme.bodySmall?.copyWith(
-                                      color: scheme.onSurfaceVariant.withValues(
-                                        alpha: 0.7,
-                                      ),
-                                      fontSize: 11,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              if (_gitBranch != null) ...[
-                                const SizedBox(width: 8),
-                                ConstrainedBox(
-                                  constraints: BoxConstraints(
-                                    maxWidth: constraints.maxWidth * 0.5,
-                                  ),
-                                  child: Tooltip(
-                                    message: _gitBranch!,
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          Icons.call_split_outlined,
-                                          size: 12,
-                                          color: scheme.onSurfaceVariant,
-                                        ),
-                                        const SizedBox(width: 4),
-                                        Flexible(
-                                          child: Text(
-                                            _gitBranch!,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: textTheme.bodySmall
-                                                ?.copyWith(
-                                                  color:
-                                                      scheme.onSurfaceVariant,
-                                                  fontSize: 11,
-                                                ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ] else if (showOpenedAt) ...[
-                                const SizedBox(width: 8),
-                                ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    maxWidth: 88,
-                                  ),
-                                  child: Text(
-                                    _timeAgo(project.lastOpenedAt),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: textTheme.labelSmall?.copyWith(
-                                      color: scheme.onSurfaceVariant.withValues(
-                                        alpha: 0.5,
-                                      ),
-                                      fontSize: 10,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          );
-                        },
-                      ),
-                      if (project.isCloud && widget.cacheStatus != null) ...[
-                        const SizedBox(height: 6),
-                        _CloudCacheSummary(status: widget.cacheStatus!),
-                      ],
-                    ],
-                  ),
-                ),
-
-                // ── 右侧菜单 ──
-                PopupMenuButton<ProjectCardAction>(
-                  tooltip: '更多操作',
-                  icon: Icon(
-                    Icons.more_vert,
-                    size: 20,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                  padding: EdgeInsets.zero,
-                  splashRadius: 20,
-                  onSelected: (action) {
-                    switch (action) {
-                      case ProjectCardAction.open:
-                        widget.onOpen();
-                      case ProjectCardAction.reveal:
-                        unawaited(
-                          FileService.revealInFileManager(project.path),
-                        );
-                      case ProjectCardAction.remove:
-                        widget.onRemove();
-                      case ProjectCardAction.favorite:
-                        widget.onToggleFavorite?.call(!project.favorite);
-                      case ProjectCardAction.export:
-                        widget.onExport?.call();
-                      case ProjectCardAction.share:
-                        widget.onShare?.call();
-                      case ProjectCardAction.cache:
-                        widget.onCache?.call();
-                      case ProjectCardAction.clearCache:
-                        widget.onClearCache?.call();
-                    }
-                  },
-                  itemBuilder: (context) => [
-                    PopupMenuItem(
-                      value: ProjectCardAction.favorite,
-                      child: Row(
-                        children: [
-                          Icon(
-                            project.favorite
-                                ? Icons.star_rounded
-                                : Icons.star_outline_rounded,
-                            size: 20,
-                          ),
-                          const SizedBox(width: 12),
-                          Text(project.favorite ? '取消收藏' : '收藏'),
-                        ],
+                if (project.favorite) ...[
+                  Icon(Icons.star_rounded, size: 14, color: scheme.tertiary),
+                  const SizedBox(width: 4),
+                ],
+                if (project.language.isNotEmpty)
+                  Flexible(
+                    child: Text(
+                      languageLabel(project.language),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.labelSmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                        fontSize: 11,
                       ),
                     ),
-                    const PopupMenuItem(
-                      value: ProjectCardAction.open,
-                      child: Row(
-                        children: [
-                          Icon(Icons.open_in_new, size: 20),
-                          SizedBox(width: 12),
-                          Text('打开项目'),
-                        ],
-                      ),
-                    ),
-                    if (AppPaths.isDesktop && !project.isCloud)
-                      const PopupMenuItem(
-                        value: ProjectCardAction.reveal,
-                        child: Row(
-                          children: [
-                            Icon(Icons.launch_outlined, size: 20),
-                            SizedBox(width: 12),
-                            Text('在资源管理器中显示'),
-                          ],
-                        ),
-                      ),
-                    if (_canExport &&
-                        widget.onExport != null &&
-                        !project.isCloud)
-                      const PopupMenuItem(
-                        value: ProjectCardAction.export,
-                        child: Row(
-                          children: [
-                            Icon(Icons.archive_outlined, size: 20),
-                            SizedBox(width: 12),
-                            Text('压缩导出项目'),
-                          ],
-                        ),
-                      ),
-                    // R5/R6: cloud sharing downloads a complete snapshot first.
-                    if (widget.onShare != null &&
-                        (project.isCloud || _canExport))
-                      PopupMenuItem(
-                        value: ProjectCardAction.share,
-                        enabled: !widget.cloudBusy,
-                        child: Row(
-                          children: [
-                            const Icon(Icons.share_outlined, size: 20),
-                            const SizedBox(width: 12),
-                            Flexible(child: Text(l10n.shareProjectZip)),
-                          ],
-                        ),
-                      ),
-                    // R8: update/clear never alias the remote delete command.
-                    if (project.isCloud && widget.onCache != null)
-                      PopupMenuItem(
-                        value: ProjectCardAction.cache,
-                        enabled: !widget.cloudBusy,
-                        child: Row(
-                          children: [
-                            const Icon(Icons.download_outlined, size: 20),
-                            const SizedBox(width: 12),
-                            Flexible(
-                              child: Text(
-                                widget.cacheStatus?.cachedAt == null
-                                    ? l10n.cacheProject
-                                    : l10n.updateProjectCache,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    if (project.isCloud && widget.onClearCache != null)
-                      PopupMenuItem(
-                        value: ProjectCardAction.clearCache,
-                        enabled: !widget.cloudBusy,
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.cleaning_services_outlined,
-                              size: 20,
-                            ),
-                            const SizedBox(width: 12),
-                            Flexible(child: Text(l10n.clearProjectCache)),
-                          ],
-                        ),
-                      ),
-                    PopupMenuItem(
-                      value: ProjectCardAction.remove,
-                      enabled: !widget.cloudBusy,
-                      child: Row(
-                        children: [
-                          Icon(Icons.delete_outline, size: 20),
-                          SizedBox(width: 12),
-                          Text('删除'),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
               ],
             ),
           ),
+        // 路径 + 分支 / 时间。
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final scale = MediaQuery.textScalerOf(context).scale(1);
+            final showOpenedAt = constraints.maxWidth >= 172 && scale < 1.6;
+            return Row(
+              children: [
+                Expanded(
+                  child: Tooltip(
+                    message: project.path,
+                    waitDuration: const Duration(milliseconds: 500),
+                    child: _LeftEllipsisText(
+                      project.path,
+                      style: textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
+                        fontSize: 11,
+                      ),
+                    ),
+                  ),
+                ),
+                if (_gitBranch != null) ...[
+                  const SizedBox(width: 8),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: constraints.maxWidth * 0.5,
+                    ),
+                    child: Tooltip(
+                      message: _gitBranch!,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.call_split_outlined,
+                            size: 12,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              _gitBranch!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.bodySmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ] else if (showOpenedAt) ...[
+                  const SizedBox(width: 8),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 88),
+                    child: Text(
+                      _timeAgo(project.lastOpenedAt),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.labelSmall?.copyWith(
+                        color: scheme.onSurfaceVariant.withValues(alpha: 0.5),
+                        fontSize: 10,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            );
+          },
         ),
-      ),
+        // 云端缓存摘要。
+        if (project.isCloud && widget.cacheStatus != null) ...[
+          const SizedBox(height: 6),
+          _CloudCacheSummary(status: widget.cacheStatus!),
+        ],
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final project = widget.project;
+
+    // 行主体用第 2 步共用件 ProjectRow。三点直接弹详情（_openDetails），
+    // 不再先出一份 PopupMenu 再点一次；八个动作与门槛由 _menuEntries 经
+    // 详情弹层的「更多」与底排保留。多选态三点让位。
+    return ProjectRow(
+      projectId: project.id,
+      name: project.name,
+      statusLabel: '',
+      subtitle: _buildSubtitle(context),
+      leading: _buildLeading(context),
+      selected: widget.selectionMode && widget.selected,
+      onTap: _handleTap,
+      onLongPress: widget.onLongPress,
+      trailing: widget.selectionMode
+          ? null
+          : IconButton(
+              key: const ValueKey('project-card-more'),
+              tooltip: '更多操作',
+              icon: const Icon(Icons.more_vert, size: 20),
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              padding: EdgeInsets.zero,
+              visualDensity: VisualDensity.compact,
+              onPressed: () => unawaited(_openDetails()),
+            ),
     );
   }
 }

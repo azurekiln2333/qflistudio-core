@@ -108,17 +108,20 @@ void main() {
         'cloud',
         'agents',
       ];
+      // The workspace scope is no longer a tab: it stays in the saved order but
+      // does not render in the filter bar.
+      final rendered = saved.where((value) => value != 'workspace').toList();
       final backend = LocalMemoryBackend(
         jsonEncode({'version': 1, 'order': saved}),
       );
       await _mount(tester, fixture, backend: backend);
-      expect(_order(tester), saved);
+      expect(_order(tester), rendered);
       await _select(tester, 'github');
       fixture.github.disconnectForTest();
       await _settle(tester);
       expect(
         _order(tester),
-        saved.where((value) => value != 'github').toList(),
+        rendered.where((value) => value != 'github').toList(),
       );
       final controller = tester.widget<TabBar>(find.byType(TabBar)).controller!;
       expect(_order(tester)[controller.index], 'history');
@@ -126,7 +129,7 @@ void main() {
       expect(Directory(fixture.project.path).existsSync(), isTrue);
       fixture.github.connect();
       await _settle(tester);
-      expect(_order(tester), saved);
+      expect(_order(tester), rendered);
       expect(fixture.projects.projects.single.id, fixture.project.id);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());

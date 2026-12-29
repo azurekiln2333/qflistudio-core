@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, feat/formal-phone-home]
   workflow_dispatch:
 
 permissions:
@@ -673,6 +673,39 @@ jobs:
         env:
           TEST_LOG: ${{ runner.temp }}/tutorial-shots.json
         run: *report-failed-tests
+      - name: Capture the phone home page and workspace list
+        id: phone-shots
+        env:
+          QFLI_SCREENSHOTS: '1'
+        run: |
+          set -euo pipefail
+          flutter test --no-pub test/screenshots/formal_phone_home_shots_test.dart --reporter json 2>&1 | tee "$RUNNER_TEMP/phone-shots.json"
+          for png in build/screenshots/phone-home-{light,dark}-{100,200}-{projects,multiselect,workspaces,search}.png; do
+            test -s "$png" || { echo "::error::Missing $png"; exit 1; }
+            echo "Verified $png"
+          done
+      - name: Report failed phone home screenshot tests
+        if: ${{ !cancelled() && steps.phone-shots.outcome == 'failure' }}
+        env:
+          TEST_LOG: ${{ runner.temp }}/phone-shots.json
+        run: *report-failed-tests
+      - name: Capture desktop command bar and side stack
+        id: desktop-panels-shots
+        working-directory: qfli_studio_core
+        env:
+          QFLI_SCREENSHOTS: '1'
+        run: |
+          set -euo pipefail
+          flutter test --no-pub test/screenshots/desktop_panels_shots_test.dart --reporter json 2>&1 | tee "$RUNNER_TEMP/desktop-panels-shots.json"
+          for png in build/screenshots/{command-bar,side-stack}-{light-100,dark-200}.png; do
+            test -s "$png" || { echo "::error::Missing $png"; exit 1; }
+            echo "Verified $png"
+          done
+      - name: Report failed desktop panel screenshot tests
+        if: ${{ !cancelled() && steps.desktop-panels-shots.outcome == 'failure' }}
+        env:
+          TEST_LOG: ${{ runner.temp }}/desktop-panels-shots.json
+        run: *report-failed-tests
       - name: Capture task work page screenshots
         id: task-work-shots
         working-directory: qfli_studio_core
@@ -682,7 +715,7 @@ jobs:
           set -euo pipefail
           flutter test --no-pub test/screenshots/task_work_page_shots_test.dart --reporter json 2>&1 | tee "$RUNNER_TEMP/task-work-shots.json"
           for png in build/screenshots/task-work-390x844-light-100.png build/screenshots/task-work-390x844-dark-200.png; do
-            test -s "$png"
+            test -s "$png" || { echo "::error::Missing $png"; exit 1; }
             echo "Verified $png"
           done
       - name: Report failed task work screenshot tests
@@ -762,6 +795,8 @@ jobs:
             ${{ runner.temp }}/theme-shots.json
             ${{ runner.temp }}/component-shots.json
             ${{ runner.temp }}/tutorial-shots.json
+            ${{ runner.temp }}/phone-shots.json
+            ${{ runner.temp }}/desktop-panels-shots.json
             ${{ runner.temp }}/task-work-shots.json
           if-no-files-found: warn
       - name: Upload paired conversation timeline screenshots

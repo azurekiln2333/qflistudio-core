@@ -1,0 +1,461 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../i18n/studio_localizations.dart';
+import '../models/project.dart';
+import '../theme/qfli_glass.dart';
+import '../theme/qfli_motion.dart';
+import '../theme/qfli_tokens.dart';
+import 'command_bar.dart';
+
+/// 电脑顶部居中的常显输入框。
+///
+/// 一直显示，不是按 Ctrl K 才出来（Ctrl K / ⌘K 只是把焦点移进来）。同时能
+/// 找项目和说件事：聚焦或输入时在正下方浮出结果，先匹配 [projects]（名称
+/// 或路径），再匹配 [actions]（空查询时全列）。上下键在合并列表里移动，
+/// 回车执行高亮项（没有高亮项就当说件事提交），Esc 清空并失焦。
+///
+/// 430 宽、34 高，输入框纯色，结果浮层按 design.md 使用磨砂玻璃叠加淡入。
+class CommandField extends StatefulWidget {
+  const CommandField({
+    super.key,
+    this.focusNode,
+    this.onSearch,
+    this.onSubmit,
+    this.projects = const <Project>[],
+    this.actions = const <CommandBarAction>[],
+    this.onOpenProject,
+    this.maxResults = 6,
+  });
+
+  /// 接线方传入的 FocusNode；Ctrl K 快捷键聚焦时用它。null 时内部自建。
+  final FocusNode? focusNode;
+
+  final ValueChanged<String>? onSearch;
+  final ValueChanged<String>? onSubmit;
+
+  /// 已注册项目，用于本地匹配展示。展示层，不改查询语义。
+  final List<Project> projects;
+
+  /// 空查询时列出、输入时按名字匹配的动作。
+  final List<CommandBarAction> actions;
+
+  /// 打开选中项目。复用 workbench 的编辑器打开动作。
+  final ValueChanged<Project>? onOpenProject;
+
+  /// 匹配项目最多展示的条数。
+  final int maxResults;
+
+  static const double width = 430;
+  static const double height = 34;
+
+  static const ValueKey<String> fieldKey = ValueKey<String>(
+    'command-field-input',
+  );
+  static const ValueKey<String> overlayKey = ValueKey<String>(
+    'command-field-results',
+  );
+
+  @override
+  State<CommandField> createState() => _CommandFieldState();
+}
+
+sealed class _Entry {
+  const _Entry();
+}
+
+class _ProjectEntry extends _Entry {
+  const _ProjectEntry(this.project);
+  final Project project;
+}
+
+class _ActionEntry extends _Entry {
+  const _ActionEntry(this.action);
+  final CommandBarAction action;
+}
+
+class _CommandFieldState extends State<CommandField> {
+  final _controller = TextEditingController();
+  final _layerLink = LayerLink();
+  final _overlayController = OverlayPortalController();
+  final _tapRegionGroup = Object();
+  late final FocusNode _focusNode = widget.focusNode ?? FocusNode();
+  int _highlighted = 0;
+  bool _focused = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _focusNode.addListener(_focusChanged);
+  }
+
+  void _syncOverlay() {
+    final shouldShow = _showOverlay && _entries(_controller.text).isNotEmpty;
+    if (shouldShow && !_overlayController.isShowing) {
+      _overlayController.show();
+    } else if (!shouldShow && _overlayController.isShowing) {
+      _overlayController.hide();
+    }
+  }
+
+  void _focusChanged() {
+    final focused = _focusNode.hasFocus;
+    if (focused != _focused) {
+      setState(() {
+        _focused = focused;
+        _syncOverlay();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _focusNode.removeListener(_focusChanged);
+    if (widget.focusNode == null) _focusNode.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  bool get _showOverlay => _focused || _controller.text.trim().isNotEmpty;
+
+  List<Project> _matchProjects(String query) {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return const <Project>[];
+    final results = widget.projects
+        .where(
+          (project) =>
+              project.name.toLowerCase().contains(q) ||
+              project.path.toLowerCase().contains(q),
+        )
+        .toList();
+    if (results.length <= widget.maxResults) return results;
+    return results.sublist(0, widget.maxResults);
+  }
+
+  List<CommandBarAction> _matchActions(String query) {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return widget.actions;
+    return widget.actions
+        .where((action) => action.label.toLowerCase().contains(q))
+        .toList();
+  }
+
+  List<_Entry> _entries(String query) {
+    final q = query.trim();
+    if (q.isEmpty) {
+      return [for (final action in widget.actions) _ActionEntry(action)];
+    }
+    return [
+      for (final project in _matchProjects(q)) _ProjectEntry(project),
+      for (final action in _matchActions(q)) _ActionEntry(action),
+    ];
+  }
+
+  void _runEntry(_Entry entry) {
+    switch (entry) {
+      case _ProjectEntry(:final project):
+        if (widget.onOpenProject == null) return;
+        widget.onOpenProject!.call(project);
+        _dismiss();
+      case _ActionEntry(:final action):
+        action.onRun();
+        _dismiss();
+    }
+  }
+
+  /// 执行完一项或 Esc：清空并失焦，结果浮层收起。
+  void _dismiss() {
+    _controller.clear();
+    setState(() {
+      _highlighted = 0;
+      if (_overlayController.isShowing) _overlayController.hide();
+    });
+    _focusNode.unfocus();
+  }
+
+  void _submit(String value) {
+    // 中文输入法 composing 回车是上屏，不当提交/打开。
+    if (_controller.value.composing.isValid) return;
+    final entries = _entries(_controller.text);
+    if (entries.isNotEmpty && _highlighted < entries.length) {
+      final entry = entries[_highlighted];
+      if (entry is _ActionEntry || widget.onOpenProject != null) {
+        _runEntry(entry);
+        return;
+      }
+    }
+    widget.onSubmit?.call(value);
+    _dismiss();
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    // 中文输入法 composing 时把按键留给输入法选字/取消。
+    if (_controller.value.composing.isValid) return KeyEventResult.ignored;
+    final entries = _entries(_controller.text);
+    if (event.logicalKey == LogicalKeyboardKey.escape) {
+      _dismiss();
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
+      if (entries.isNotEmpty) {
+        setState(() => _highlighted = (_highlighted + 1) % entries.length);
+      }
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
+      if (entries.isNotEmpty) {
+        setState(
+          () => _highlighted =
+              (_highlighted - 1 + entries.length) % entries.length,
+        );
+      }
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  Widget _buildOverlay(BuildContext context) {
+    final entries = _entries(_controller.text);
+    if (!_showOverlay || entries.isEmpty) return const SizedBox.shrink();
+    final scheme = Theme.of(context).colorScheme;
+    final tokens = Theme.of(context).extension<QfliTokens>();
+    if (_highlighted >= entries.length) {
+      _highlighted = entries.length - 1;
+    }
+    final list = ListView.builder(
+      shrinkWrap: true,
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      itemCount: entries.length,
+      itemBuilder: (context, index) {
+        final entry = entries[index];
+        final highlighted = index == _highlighted;
+        return InkWell(
+          key: ValueKey('command-field-result-$index'),
+          onTap: () => _runEntry(entry),
+          child: AnimatedContainer(
+            duration: QfliMotion.duration(context, QfliMotion.tap),
+            color: highlighted
+                ? (tokens?.tonal ?? scheme.primary.withValues(alpha: 0.12))
+                : Colors.transparent,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: switch (entry) {
+              _ProjectEntry(:final project) => Row(
+                children: [
+                  Icon(
+                    Icons.folder_outlined,
+                    size: 18,
+                    color: tokens?.mute ?? scheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          project.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(
+                            context,
+                          ).textTheme.bodySmall?.copyWith(color: tokens?.ink),
+                        ),
+                        Text(
+                          project.path,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(
+                                color: tokens?.mute ?? scheme.onSurfaceVariant,
+                              ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              _ActionEntry(:final action) => Row(
+                children: [
+                  Icon(
+                    action.icon,
+                    size: 18,
+                    color: tokens?.mute ?? scheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      action.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(color: tokens?.ink),
+                    ),
+                  ),
+                  if (action.hint case final hint?)
+                    Text(
+                      hint,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: tokens?.mute ?? scheme.onSurfaceVariant,
+                      ),
+                    ),
+                ],
+              ),
+            },
+          ),
+        );
+      },
+    );
+    return CompositedTransformFollower(
+      link: _layerLink,
+      showWhenUnlinked: false,
+      offset: const Offset(0, CommandField.height + 6),
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: TapRegion(
+          groupId: _tapRegionGroup,
+          child: TweenAnimationBuilder<double>(
+            tween: Tween<double>(begin: 0, end: 1),
+            duration: QfliMotion.duration(context, QfliMotion.swap),
+            curve: QfliMotion.curve(context, QfliMotion.enterCurve),
+            builder: (context, value, child) => Opacity(
+              opacity: value,
+              child: Transform.translate(
+                offset: Offset(0, (1 - value) * -4),
+                child: child,
+              ),
+            ),
+            child: Material(
+              type: MaterialType.transparency,
+              child: Container(
+                key: CommandField.overlayKey,
+                width: CommandField.width,
+                constraints: const BoxConstraints(maxHeight: 320),
+                decoration: BoxDecoration(
+                  color: tokens == null
+                      ? scheme.surfaceContainerHigh
+                      : Colors.transparent,
+                  borderRadius: QfliTokens.radiusAll,
+                  border: Border.all(
+                    color: tokens?.line ?? scheme.outlineVariant,
+                    width: 0.75,
+                  ),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x18000000),
+                      blurRadius: 16,
+                      offset: Offset(0, 6),
+                    ),
+                  ],
+                ),
+                child: tokens == null
+                    ? list
+                    : QfliGlass(
+                        role: QfliGlassRole.overlay,
+                        enabled: !MediaQuery.highContrastOf(context),
+                        borderRadius: QfliTokens.radiusAll,
+                        showTopBorder: false,
+                        child: list,
+                      ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final tokens = Theme.of(context).extension<QfliTokens>();
+    final l = StudioLocalizations.of(context);
+    final entries = _entries(_controller.text);
+    if (_highlighted >= entries.length) {
+      _highlighted = entries.isEmpty ? 0 : entries.length - 1;
+    }
+    final fillColor = tokens?.panel ?? scheme.surfaceContainerHigh;
+    final mutedColor = tokens?.mute ?? scheme.onSurfaceVariant;
+    return OverlayPortal(
+      controller: _overlayController,
+      overlayChildBuilder: _buildOverlay,
+      child: CompositedTransformTarget(
+        link: _layerLink,
+        child: TapRegion(
+          groupId: _tapRegionGroup,
+          child: SizedBox(
+            width: CommandField.width,
+            height: CommandField.height,
+            child: Focus(
+              onKeyEvent: _onKey,
+              child: TextField(
+                key: CommandField.fieldKey,
+                controller: _controller,
+                focusNode: _focusNode,
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: tokens?.ink),
+                decoration: InputDecoration(
+                  hintText: l.isEnglish
+                      ? 'Find a project, or say something to do'
+                      : '找项目，或者说一件要做的事',
+                  hintStyle: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: mutedColor),
+                  isDense: true,
+                  filled: true,
+                  fillColor: fillColor,
+                  border: OutlineInputBorder(
+                    borderRadius: QfliTokens.radiusAll,
+                    borderSide: BorderSide.none,
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: QfliTokens.radiusAll,
+                    borderSide: BorderSide(
+                      color: tokens?.brand ?? scheme.primary,
+                      width: 1.25,
+                    ),
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 8,
+                  ),
+                  prefixIcon: Icon(Icons.search, size: 17, color: mutedColor),
+                  prefixIconConstraints: const BoxConstraints(
+                    minWidth: 32,
+                    minHeight: 0,
+                  ),
+                  suffixIcon: Padding(
+                    padding: const EdgeInsets.only(right: 10),
+                    child: Center(
+                      widthFactor: 1,
+                      child: Text(
+                        'Ctrl K',
+                        style: Theme.of(
+                          context,
+                        ).textTheme.labelSmall?.copyWith(color: mutedColor),
+                      ),
+                    ),
+                  ),
+                  suffixIconConstraints: const BoxConstraints(
+                    minWidth: 0,
+                    minHeight: 0,
+                  ),
+                ),
+                onChanged: (value) {
+                  setState(() {
+                    _highlighted = 0;
+                    _syncOverlay();
+                  });
+                  widget.onSearch?.call(value);
+                },
+                onSubmitted: _submit,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -192,10 +192,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     await tester.tap(divider);
     await tester.pump(const Duration(milliseconds: 350));
-    expect(controller.sidebarWidth, 300);
+    expect(controller.sidebarWidth, 208);
     controller.setSidebarWidth(double.nan);
     controller.setSidebarWidth(double.infinity);
-    expect(controller.sidebarWidth, 300);
+    expect(controller.sidebarWidth, 208);
   });
 
   testWidgets('touch workbench divider exposes a 48dp target', (tester) async {

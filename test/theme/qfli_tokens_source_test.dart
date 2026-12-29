@@ -30,8 +30,6 @@ const _legacy = {
   'pages/about_page': 'size/4 12',
   'pages/community/post_detail_page': '20',
   'pages/file_history_page': '12 8 6',
-  'pages/git/git_local_view': '10 20',
-  'pages/home_page': '8',
   'pages/local_stats_audit_pages': '8 4 3 2',
   'pages/offline_tool_pages': '10',
   'pages/profile_page': '8 2',
@@ -47,8 +45,6 @@ const _legacy = {
   'remote_control/widgets/session_card': '16 12 6',
   'remote_control/widgets/tool_format': '10',
   'shell/ui_zoom': '8',
-  'shell/workbench_chrome': 'StadiumBorder 20',
-  'shell/workbench_explorer': '6 6 6',
   'terminal/theme/app_theme': '12 10 12 28 16 8 3',
   'terminal/widgets/key_cap': 'flat?0:(dense?8:9',
   'terminal/widgets/shortcut_bar': 'LinearGradient 10',
@@ -60,9 +56,7 @@ const _legacy = {
   'vibe_coding/vibe_coding_widgets': '12 12',
   'widgets/code_snippet': '8 8',
   'widgets/language_badge': 'size/2',
-  'widgets/project_card': '16 16 12',
   'widgets/tool_widgets': 'cardRadius ToolsTheme.cardRadius',
-  'workspace/saved_workspaces_tab': '12',
 };
 
 final _styles = RegExp(

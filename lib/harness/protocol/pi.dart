@@ -100,10 +100,14 @@ class PiRpcAdapter implements AgentProtocolAdapter {
   }) async {
     _ensureActive();
     ProtocolHistoryPage.validateLimit(limit);
-    final refs = await _inventory.listSessions(
-      maxSessions: maxInventorySessions,
-    );
-    if (refs.length >= maxInventorySessions) {
+    // Unfiltered first-page reads (e.g. periodic LocalHarnessHost refresh)
+    // only need enough newest files to fill [limit], rather than opening and
+    // JSON-decoding 5,000 log files on the UI isolate every 20 seconds.
+    final cappedToPage =
+        cwd.isEmpty && cursor == null && limit + 16 < maxInventorySessions;
+    final fetchLimit = cappedToPage ? limit + 16 : maxInventorySessions;
+    final refs = await _inventory.listSessions(maxSessions: fetchLimit);
+    if (!cappedToPage && refs.length >= maxInventorySessions) {
       throw PiHistorySnapshotLimitException(maxInventorySessions);
     }
     final sessions = <ProtocolSessionRef>[];

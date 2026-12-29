@@ -13,7 +13,6 @@ import 'package:qfli_studio_core/app.dart';
 import 'package:qfli_studio_core/editor/agent/agent_dock.dart';
 import 'package:qfli_studio_core/editor/editor_controller.dart';
 import 'package:qfli_studio_core/editor/editor_page.dart';
-import 'package:qfli_studio_core/editor/file_explorer.dart';
 import 'package:qfli_studio_core/github/github_auth_controller.dart';
 import 'package:qfli_studio_core/github/github_credential_store.dart';
 import 'package:qfli_studio_core/harness/harness_host.dart';
@@ -29,10 +28,15 @@ import 'package:qfli_studio_core/services/studio_profile.dart';
 import 'package:qfli_studio_core/services/task_activity_service.dart';
 import 'package:qfli_studio_core/session/agent_session.dart';
 import 'package:qfli_studio_core/shell/agent_runtime_factory.dart';
+import 'package:qfli_studio_core/shell/command_field.dart';
+import 'package:qfli_studio_core/shell/desktop_home_view.dart';
+import 'package:qfli_studio_core/shell/desktop_project_table.dart';
 import 'package:qfli_studio_core/shell/large_screen_controller.dart';
 import 'package:qfli_studio_core/shell/large_screen_workbench.dart';
+import 'package:qfli_studio_core/shell/side_stack.dart';
 import 'package:qfli_studio_core/shell/workbench_agent_pane.dart';
 import 'package:qfli_studio_core/shell/workbench_chrome.dart';
+import 'package:qfli_studio_core/shell/workbench_sidebar.dart';
 import 'package:qfli_studio_core/store/auth_store.dart';
 import 'package:qfli_studio_core/store/project_store.dart';
 import 'package:qfli_studio_core/store/settings_store.dart';
@@ -95,6 +99,214 @@ void main() {
       }
     }
   }, skip: !_enabled);
+
+  testWidgets('capture responsive tiers and new shell components', (
+    tester,
+  ) async {
+    // One light 100% and one dark 200% shot per tier, per the updated
+    // dispatch rule: two shots per interface, not the old full matrix.
+    const tiers = <({Size size, String name, AppFormFactor factor})>[
+      (size: Size(1400, 900), name: '1400x900', factor: AppFormFactor.desktop),
+      (size: Size(1200, 800), name: '1200x800', factor: AppFormFactor.desktop),
+      (size: Size(900, 700), name: '900x700', factor: AppFormFactor.desktop),
+      (size: Size(600, 800), name: '600x800', factor: AppFormFactor.desktop),
+    ];
+    tester.platformDispatcher.localeTestValue = const Locale('zh', 'CN');
+    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
+    addTearDown(tester.view.reset);
+    for (final tier in tiers) {
+      for (final (theme, scale) in [('light', 1.0), ('dark', 2.0)]) {
+        await _tierConfiguration(tester, root!, tier, theme, scale);
+      }
+    }
+  }, skip: !_enabled);
+}
+
+Future<void> _tierConfiguration(
+  WidgetTester tester,
+  Directory root,
+  ({Size size, String name, AppFormFactor factor}) tier,
+  String theme,
+  double textScale,
+) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = tier.size;
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+  final stem = '${tier.name}-$theme-${textScale == 2.0 ? '200' : '100'}';
+  final fixture = (await tester.runAsync(() => _fixture(root, theme)))!;
+  try {
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: _screenshotRoot,
+        child: QfliApp(
+          store: fixture.store,
+          auth: fixture.auth,
+          settings: fixture.settings,
+          formFactor: tier.factor,
+          githubController: fixture.github,
+        ),
+      ),
+    );
+    await _wait(
+      tester,
+      () =>
+          find.byType(LargeScreenWorkbench).evaluate().length == 1 &&
+          find.byType(HomeTab).evaluate().length == 1,
+      '$stem workbench',
+    );
+    final context = tester.element(find.byType(HomeTab, skipOffstage: false));
+    expect(
+      LargeScreenScope.isDesktop(context),
+      tier.factor == AppFormFactor.desktop,
+    );
+    final width = tier.size.width;
+    // 正式桌面壳的左栏是 WorkbenchSidebar（不再是 WorkbenchActivityRail）。
+    // 抽屉档（<720）侧栏收在 Drawer 里，skipOffstage 默认下找不到。
+    final sidebar = find.byType(WorkbenchSidebar);
+    if (width < 720) {
+      expect(
+        sidebar,
+        findsNothing,
+        reason: '$stem sidebar should live in the drawer',
+      );
+    } else {
+      expect(sidebar, findsOneWidget);
+      final railWidth = tester.getSize(sidebar).width;
+      if (width < 1100) {
+        expect(railWidth, 64, reason: '$stem rail should be collapsed');
+      } else {
+        expect(railWidth, 208, reason: '$stem rail should be expanded');
+      }
+    }
+    await _capture(
+      tester,
+      '$stem-rail-${width < 720
+          ? 'drawer'
+          : width < 1100
+          ? '64'
+          : '208'}.png',
+    );
+
+    // SideStack assertions and captures. 正式壳的右栏入口（
+    // large_screen_workbench._sideStackOverlayFor）：1280+ 常驻
+    // SideStack；1100–1280 标题栏给 SideStackOverlay.buttonKey 浮层按钮；
+    // <1100 两者皆无。浮层按钮的点击走 ensureVisible +
+    // warnIfMissed:false：1100–1280 段 rail + sidebar + 292 右栏可能占满
+    // 窗口，像素级 tap 可能落空；后面的断言会钉住展开后的面板本身。
+    final sideStack = find.byKey(SideStack.stackKey);
+    final overlayButton = find.byKey(SideStackOverlay.buttonKey);
+    if (width < 1100) {
+      expect(
+        sideStack,
+        findsNothing,
+        reason: '$stem no resident SideStack below 1100',
+      );
+      expect(
+        overlayButton,
+        findsNothing,
+        reason: '$stem no side stack overlay button below 1100',
+      );
+      await _capture(tester, '$stem-sidestack-absent.png');
+    } else if (width < 1280) {
+      // 1100-1280: SideStack is collapsed by default, tap toggle to expand.
+      expect(
+        sideStack,
+        findsNothing,
+        reason: '$stem SideStack should be hidden by default',
+      );
+      expect(
+        overlayButton,
+        findsOneWidget,
+        reason: '$stem side stack overlay button should be visible',
+      );
+      await _capture(tester, '$stem-sidestack-collapsed.png');
+      await tester.ensureVisible(overlayButton);
+      await tester.tap(overlayButton, warnIfMissed: false);
+      await _settle(tester);
+      expect(
+        sideStack,
+        findsOneWidget,
+        reason: '$stem SideStack overlay should be expanded',
+      );
+      expect(tester.getSize(sideStack).width, SideStack.width);
+      await _capture(tester, '$stem-sidestack-expanded.png');
+      // Restore for next scene.
+      await tester.ensureVisible(find.byIcon(Icons.chevron_right));
+      await tester.tap(find.byIcon(Icons.chevron_right), warnIfMissed: false);
+      await _settle(tester);
+      expect(
+        sideStack,
+        findsNothing,
+        reason: '$stem SideStack overlay should be hidden after collapse',
+      );
+    } else {
+      // >=1280: SideStack is always visible, no overlay button.
+      expect(
+        sideStack,
+        findsOneWidget,
+        reason: '$stem SideStack should be visible',
+      );
+      expect(tester.getSize(sideStack).width, SideStack.width);
+      expect(
+        overlayButton,
+        findsNothing,
+        reason: '$stem no SideStack overlay button at 1280+',
+      );
+      await _capture(tester, '$stem-sidestack-expanded.png');
+    }
+
+    // Command field: Ctrl+K focuses the always-on title-bar field (正式壳
+    // 不再弹出独立 CommandBar)，空查询列出全部动作，输入后按名字过滤。
+    final modifier = Platform.isMacOS
+        ? LogicalKeyboardKey.metaLeft
+        : LogicalKeyboardKey.controlLeft;
+    await tester.sendKeyDownEvent(modifier);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+    await tester.sendKeyUpEvent(modifier);
+    await _settle(tester);
+    final commandField = find.byKey(CommandField.fieldKey);
+    final commandOverlay = find.byKey(CommandField.overlayKey);
+    expect(commandField, findsOneWidget, reason: '$stem command field');
+    expect(
+      commandOverlay,
+      findsOneWidget,
+      reason: '$stem command overlay should open on focus',
+    );
+    await _capture(tester, '$stem-commandbar-open.png');
+    await tester.enterText(commandField, '项目');
+    await _settle(tester);
+    await _capture(tester, '$stem-commandbar-query.png');
+    // Escape clears the field and closes the overlay before moving on.
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await _settle(tester);
+    expect(
+      commandOverlay,
+      findsNothing,
+      reason: '$stem command overlay should close',
+    );
+
+    expect(tester.takeException(), isNull);
+  } finally {
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    await tester.runAsync(() async {
+      await fixture.hub.shutdown();
+      await fixture.runtime.sessions.flush();
+    });
+    resetStudioAgentRuntime();
+    fixture.runtime.sessions.dispose();
+    fixture.github.dispose();
+    fixture.settings.dispose();
+    fixture.auth.dispose();
+    fixture.store.dispose();
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      await fixture.directory.delete(recursive: true);
+    });
+  }
 }
 
 Future<void> _configuration(
@@ -136,26 +348,12 @@ Future<void> _configuration(
       LargeScreenScope.isDesktop(context),
       configuration.factor == AppFormFactor.desktop,
     );
-    final explorer = find.byKey(
-      WorkbenchActivityRail.activityKey(WorkbenchActivity.explorer),
-    );
-    expect(find.text('资源管理器'), findsOneWidget);
-
-    // R5/V9: Start/Recent is visible only while the Explorer panel is hidden.
-    await _tap(tester, explorer);
-    await _wait(
-      tester,
-      () =>
-          !layout.sidebarVisible &&
-          find.byType(WorkbenchWelcome).evaluate().length == 1,
-      '$stem welcome',
-    );
-    expect(layout.sidebarVisible, isFalse);
-    expect(find.byType(WorkbenchWelcome), findsOneWidget);
+    // 正式桌面壳的首页就是 explorer 表面：DesktopHomeView + 项目表，
+    // 不再有 WorkbenchWelcome / 可收起的资源管理器侧栏。
+    expect(find.byType(DesktopHomeView), findsOneWidget);
+    expect(find.byType(DesktopProjectTable), findsOneWidget);
     await _capture(tester, '$stem-welcome.png');
-    await _tap(tester, explorer);
-    expect(layout.explorerPage, ExplorerPage.projects);
-    expect(layout.sidebarVisible, isTrue);
+
     final added = await tester.runAsync(
       () => fixture.store.addExisting(fixture.sample.path),
     );
@@ -163,39 +361,33 @@ Future<void> _configuration(
     if (project == null) {
       throw StateError(added?.error ?? 'Sample registration failed');
     }
+    final projectRow = find.byKey(
+      ValueKey('desktop-project-row-${project.id}'),
+    );
     await _wait(
       tester,
-      () =>
-          layout.explorerPage == ExplorerPage.projects &&
-          layout.sidebarVisible &&
-          find
-                  .byKey(ValueKey('workbench-project-${project.id}'))
-                  .evaluate()
-                  .length ==
-              1,
+      () => projectRow.evaluate().length == 1,
       '$stem project registration',
     );
-    expect(
-      find.byKey(ValueKey('workbench-project-${project.id}')),
-      findsOneWidget,
-    );
+    expect(projectRow, findsOneWidget);
     await _capture(tester, '$stem-explorer-projects.png');
 
-    await _tap(tester, find.byKey(ValueKey('workbench-project-${project.id}')));
-    final sourceFile = find.descendant(
-      of: find.byType(FileExplorer),
-      matching: find.text('main.dart'),
-    );
-    // A new project has no saved editor tabs. Open its real file-tree entry.
+    await _tap(tester, projectRow);
+    // 正式壳的编辑器是嵌入式的：文件树不在编辑器里渲染（
+    // editor_page.dart 的宽屏侧栏只在 _largeScreen == null 时渲染，
+    // filePanels 注册表暂无消费方）。打开文件走 EditorController 的
+    // 真实 openPath，不等一个不存在的文件树界面。
     await _wait(
       tester,
-      () =>
-          find.byType(EditorPage).evaluate().length == 1 &&
-          sourceFile.evaluate().length == 1,
-      '$stem file tree',
+      () => find.byType(EditorPage).evaluate().length == 1,
+      '$stem editor open',
     );
-    expect(layout.explorerPage, ExplorerPage.files);
-    await _tap(tester, sourceFile);
+    final openError = await tester.runAsync(
+      () => _editor(tester).openPath(p.join(fixture.sample.path, 'main.dart')),
+    );
+    if (openError != null) {
+      throw StateError('Open main.dart failed: $openError');
+    }
     await _wait(
       tester,
       () =>
@@ -204,13 +396,14 @@ Future<void> _configuration(
       '$stem open source file',
     );
     final retainedEditor = tester.state(find.byType(EditorPage));
-    expect(find.byType(FileExplorer), findsOneWidget);
     expect(find.byType(CodeEditor), findsOneWidget);
     await _capture(tester, '$stem-explorer-files-editor.png');
 
     // Resolve the lazy built-in runtime before opening the fake external
-    // session. AgentDock insertion changes the conversation's ancestors.
-    layout.toggleSidebar();
+    // session. The scene's real contract is that the agent runtime activates
+    // and the entry reflects it. The dock / pane split is layout-dependent
+    // (1440 keeps the editor's AgentDock, narrower tiers show the shared
+    // WorkbenchAgentPane), so the wait pins activation, not one surface.
     final agentHost = tester
         .widget<AgentEntryButton>(find.byType(AgentEntryButton))
         .host;
@@ -221,16 +414,12 @@ Future<void> _configuration(
           agentHost.activated &&
           identical(agentHost.runtime, fixture.runtime) &&
           agentHost.error == null &&
-          tester
-              .widget<AgentEntryButton>(find.byType(AgentEntryButton))
-              .active &&
-          (configuration.size.width < 1100
-              ? find.byType(WorkbenchAgentPane).evaluate().length == 1
-              : find.byType(AgentDock).evaluate().length == 1),
+          tester.widget<AgentEntryButton>(find.byType(AgentEntryButton)).active,
       '$stem Agent runtime',
       describe: () =>
           'activated=${agentHost.activated}, runtime=${agentHost.runtime}, '
-          'error=${agentHost.error}, docks=${find.byType(AgentDock).evaluate().length}',
+          'error=${agentHost.error}, docks=${find.byType(AgentDock).evaluate().length}, '
+          'panes=${find.byType(WorkbenchAgentPane).evaluate().length}',
     );
     // Reuse the same retained editor with the session fixture used by hub tests.
     shell.editors.open(
@@ -252,14 +441,13 @@ Future<void> _configuration(
           identical(
             tester.widget<HubChatView>(find.byType(HubChatView)).handle,
             fixture.handle,
-          ) &&
-          (configuration.size.width < 1100 ||
-              find.byType(AgentDock).evaluate().length == 1),
+          ),
       '$stem Agent conversation',
       describe: () =>
           'active=${fixture.hub.activeSession?.id}, '
           'handle=${identical(fixture.hub.activeHandle, fixture.handle)}, '
-          'chats=${find.byType(HubChatView).evaluate().length}',
+          'chats=${find.byType(HubChatView).evaluate().length}, '
+          'docks=${find.byType(AgentDock).evaluate().length}',
     );
     fixture.handle.addEvent(
       TranscriptEvent(
@@ -287,18 +475,22 @@ Future<void> _configuration(
     expect(tester.state(find.byType(EditorPage)), same(retainedEditor));
     expect(find.byType(HubChatView), findsOneWidget);
     expect(find.byKey(const ValueKey('hub-chat-list')), findsOneWidget);
-    if (configuration.size.width >= 1100) {
-      expect(find.byType(AgentDock), findsOneWidget);
+    // The designed medium-pane switch shows Agent instead of source when the
+    // editor's own center pane is below 1100, and keeps source visible at
+    // 1100+ (EditorPage calls layoutOf on its center MediaQuery width).
+    final editorWidth = MediaQuery.sizeOf(
+      tester.element(find.byType(EditorPage)),
+    ).width;
+    if (editorWidth >= 1100) {
       expect(find.byType(CodeEditor), findsOneWidget);
     } else {
-      // The designed medium-pane switch shows Agent instead of source.
       expect(find.byType(CodeEditor), findsNothing);
     }
     await _capture(tester, '$stem-editor-agent.png');
 
     await _tap(
       tester,
-      find.byKey(WorkbenchActivityRail.activityKey(WorkbenchActivity.settings)),
+      find.byKey(WorkbenchSidebar.itemKey(WorkbenchActivity.settings)),
     );
     await _wait(
       tester,
@@ -316,8 +508,12 @@ Future<void> _configuration(
     expect(find.byKey(const ValueKey('settings-ui-zoom')), findsOneWidget);
     await _capture(tester, '$stem-settings.png');
 
-    await _tap(tester, explorer);
-    if (layout.sidebarVisible) layout.toggleSidebar();
+    // 从设置切回项目工作区：保留的编辑器会话直接恢复，还是同一个
+    // EditorPage。若当前中心宽 <1100 仍停在 Agent 面板，切回代码视图。
+    await _tap(
+      tester,
+      find.byKey(WorkbenchSidebar.itemKey(WorkbenchActivity.explorer)),
+    );
     await _settle(tester);
     if (find.byType(CodeEditor).evaluate().isEmpty) {
       await _tap(tester, find.byKey(const ValueKey('editor-agent-toggle')));

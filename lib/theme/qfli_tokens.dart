@@ -62,6 +62,7 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
     required this.glassNavOpacity,
     required this.glassSheetOpacity,
     required this.glassSigma,
+    required this.glassDesktopBgOpacity,
     required this.avatarHue25,
     required this.avatarHue55,
     required this.avatarHue85,
@@ -74,14 +75,14 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
 
   /// Light tokens.
   const QfliTokens.light()
-    : brand = const Color(0xFF1FCBA1),
+    : brand = const Color(0xFF4FA08A),
       onBrand = const Color(0xFF04261D),
-      tonal = const Color(0xFFC9F5E8),
-      onTonal = const Color(0xFF003F30),
-      indicator = const Color(0xFFAEEEDB),
-      bg = const Color(0xFFEFF5F3),
-      bgDesktop = const Color(0xFFE0EFEA),
-      panel = const Color(0xFFF3FAF8),
+      tonal = const Color(0xFFD8EBE3),
+      onTonal = const Color(0xFF1E4A3E),
+      indicator = const Color(0xFFC4E3D8),
+      bg = const Color(0xFFF0F4F2),
+      bgDesktop = const Color(0xFFE3ECE9),
+      panel = const Color(0xFFF4F8F6),
       card = const Color(0xFFFFFFFF),
       sunk = const Color(0xFFEEF3F2),
       container = const Color(0xFFE0E9E6),
@@ -90,16 +91,17 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
       line = const Color(0x140E1B2C),
       outline = const Color(0x330E1B2C),
       track = const Color(0x1F0E1B2C),
-      running = const Color(0xFF1FCBA1),
-      runningText = const Color(0xFF00755A),
+      running = const Color(0xFF4FA08A),
+      runningText = const Color(0xFF2F6B5B),
       wait = const Color(0xFFFFA928),
       waitText = const Color(0xFFA35200),
       error = const Color(0xFFFF5F66),
       errorText = const Color(0xFFC5303A),
-      glassNavBg = const Color(0xFFEFF5F3),
-      glassNavOpacity = 0.91,
-      glassSheetOpacity = 0.93,
+      glassNavBg = const Color(0xFFF0F4F2),
+      glassNavOpacity = 0.85,
+      glassSheetOpacity = 0.90,
       glassSigma = 24,
+      glassDesktopBgOpacity = 0.75,
       avatarHue25 = const QfliAvatarHue(
         bg: Color(0xFFFFE0DD),
         ink: Color(0xFF6E3330),
@@ -135,13 +137,13 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
 
   /// Dark tokens.
   const QfliTokens.dark()
-    : brand = const Color(0xFF1FCBA1),
+    : brand = const Color(0xFF6FBFA8),
       onBrand = const Color(0xFF04261D),
-      tonal = const Color(0xFF0F3F35),
-      onTonal = const Color(0xFF9DF3DA),
-      indicator = const Color(0xFF14594A),
+      tonal = const Color(0xFF1C3630),
+      onTonal = const Color(0xFFBFE3D6),
+      indicator = const Color(0xFF264A40),
       bg = const Color(0xFF0D131A),
-      bgDesktop = const Color(0xFF0A1216),
+      bgDesktop = const Color(0xFF0E1519),
       panel = const Color(0xFF141F24),
       card = const Color(0xFF18202A),
       sunk = const Color(0xFF1F2934),
@@ -151,16 +153,17 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
       line = const Color(0x14FFFFFF),
       outline = const Color(0x38FFFFFF),
       track = const Color(0x24FFFFFF),
-      running = const Color(0xFF4FDFBA),
-      runningText = const Color(0xFF4FDFBA),
+      running = const Color(0xFF6FBFA8),
+      runningText = const Color(0xFF6FBFA8),
       wait = const Color(0xFFFFA928),
       waitText = const Color(0xFFFFBD59),
       error = const Color(0xFFFF5F66),
       errorText = const Color(0xFFFF8A8E),
       glassNavBg = const Color(0xFF141C25),
-      glassNavOpacity = 0.90,
-      glassSheetOpacity = 0.93,
+      glassNavOpacity = 0.82,
+      glassSheetOpacity = 0.90,
       glassSigma = 24,
+      glassDesktopBgOpacity = 0.72,
       avatarHue25 = const QfliAvatarHue(
         bg: Color(0xFF462A28),
         ink: Color(0xFFFFC6C0),
@@ -196,14 +199,14 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
 
   /// Desktop-light tokens (differs only in card / sunk / mute).
   const QfliTokens.lightDesktop()
-    : brand = const Color(0xFF1FCBA1),
+    : brand = const Color(0xFF4FA08A),
       onBrand = const Color(0xFF04261D),
-      tonal = const Color(0xFFC9F5E8),
-      onTonal = const Color(0xFF003F30),
-      indicator = const Color(0xFFAEEEDB),
-      bg = const Color(0xFFEFF5F3),
-      bgDesktop = const Color(0xFFE0EFEA),
-      panel = const Color(0xFFF3FAF8),
+      tonal = const Color(0xFFD8EBE3),
+      onTonal = const Color(0xFF1E4A3E),
+      indicator = const Color(0xFFC4E3D8),
+      bg = const Color(0xFFF0F4F2),
+      bgDesktop = const Color(0xFFE3ECE9),
+      panel = const Color(0xFFF4F8F6),
       card = const Color(0xFFFFFFFF),
       sunk = const Color(0xFFEEF3F2),
       container = const Color(0xFFE0E9E6),
@@ -212,16 +215,17 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
       line = const Color(0x140E1B2C),
       outline = const Color(0x330E1B2C),
       track = const Color(0x1F0E1B2C),
-      running = const Color(0xFF1FCBA1),
-      runningText = const Color(0xFF00755A),
+      running = const Color(0xFF4FA08A),
+      runningText = const Color(0xFF2F6B5B),
       wait = const Color(0xFFFFA928),
       waitText = const Color(0xFFA35200),
       error = const Color(0xFFFF5F66),
       errorText = const Color(0xFFC5303A),
-      glassNavBg = const Color(0xFFEFF5F3),
-      glassNavOpacity = 0.91,
-      glassSheetOpacity = 0.93,
+      glassNavBg = const Color(0xFFF0F4F2),
+      glassNavOpacity = 0.85,
+      glassSheetOpacity = 0.90,
       glassSigma = 24,
+      glassDesktopBgOpacity = 0.75,
       avatarHue25 = const QfliAvatarHue(
         bg: Color(0xFFFFE0DD),
         ink: Color(0xFF6E3330),
@@ -257,13 +261,13 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
 
   /// Desktop-dark tokens (differs only in card / sunk / mute).
   const QfliTokens.darkDesktop()
-    : brand = const Color(0xFF1FCBA1),
+    : brand = const Color(0xFF6FBFA8),
       onBrand = const Color(0xFF04261D),
-      tonal = const Color(0xFF0F3F35),
-      onTonal = const Color(0xFF9DF3DA),
-      indicator = const Color(0xFF14594A),
+      tonal = const Color(0xFF1C3630),
+      onTonal = const Color(0xFFBFE3D6),
+      indicator = const Color(0xFF264A40),
       bg = const Color(0xFF0D131A),
-      bgDesktop = const Color(0xFF0A1216),
+      bgDesktop = const Color(0xFF0E1519),
       panel = const Color(0xFF141F24),
       card = const Color(0xFF141B24),
       sunk = const Color(0xFF1C2530),
@@ -273,16 +277,17 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
       line = const Color(0x14FFFFFF),
       outline = const Color(0x38FFFFFF),
       track = const Color(0x24FFFFFF),
-      running = const Color(0xFF4FDFBA),
-      runningText = const Color(0xFF4FDFBA),
+      running = const Color(0xFF6FBFA8),
+      runningText = const Color(0xFF6FBFA8),
       wait = const Color(0xFFFFA928),
       waitText = const Color(0xFFFFBD59),
       error = const Color(0xFFFF5F66),
       errorText = const Color(0xFFFF8A8E),
       glassNavBg = const Color(0xFF141C25),
-      glassNavOpacity = 0.90,
-      glassSheetOpacity = 0.93,
+      glassNavOpacity = 0.82,
+      glassSheetOpacity = 0.90,
       glassSigma = 24,
+      glassDesktopBgOpacity = 0.72,
       avatarHue25 = const QfliAvatarHue(
         bg: Color(0xFF462A28),
         ink: Color(0xFFFFC6C0),
@@ -323,7 +328,7 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
   /// Brand colour: primary buttons, ring, check marks, progress.
   final Color brand;
 
-  /// Text on brand colour (contrast 7.8 on light, 7.8 on dark).
+  /// Text on brand colour (contrast 5.2 on light, 7.5 on dark).
   final Color onBrand;
 
   /// Tonal container: secondary buttons, selected filter chips.
@@ -455,6 +460,14 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
   /// Blur sigma for glass effects.
   final double glassSigma;
 
+  /// Opacity of the translucent desktop window background.
+  ///
+  /// Desktop only: while the glass preference resolves to enabled, the root
+  /// window background and the title bar use `bgDesktop` at this opacity so
+  /// the native Mica/Acrylic backdrop shows through. With glass off the same
+  /// surfaces fall back to the opaque `bgDesktop`.
+  final double glassDesktopBgOpacity;
+
   // -----------------------------------------------------------------------
   // Radius
   // -----------------------------------------------------------------------
@@ -519,6 +532,7 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
     double? glassNavOpacity,
     double? glassSheetOpacity,
     double? glassSigma,
+    double? glassDesktopBgOpacity,
     QfliAvatarHue? avatarHue25,
     QfliAvatarHue? avatarHue55,
     QfliAvatarHue? avatarHue85,
@@ -555,6 +569,8 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
       glassNavOpacity: glassNavOpacity ?? this.glassNavOpacity,
       glassSheetOpacity: glassSheetOpacity ?? this.glassSheetOpacity,
       glassSigma: glassSigma ?? this.glassSigma,
+      glassDesktopBgOpacity:
+          glassDesktopBgOpacity ?? this.glassDesktopBgOpacity,
       avatarHue25: avatarHue25 ?? this.avatarHue25,
       avatarHue55: avatarHue55 ?? this.avatarHue55,
       avatarHue85: avatarHue85 ?? this.avatarHue85,
@@ -600,6 +616,11 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
         t,
       ),
       glassSigma: lerpDouble(glassSigma, other.glassSigma, t),
+      glassDesktopBgOpacity: lerpDouble(
+        glassDesktopBgOpacity,
+        other.glassDesktopBgOpacity,
+        t,
+      ),
       avatarHue25: avatarHue25.lerp(other.avatarHue25, t),
       avatarHue55: avatarHue55.lerp(other.avatarHue55, t),
       avatarHue85: avatarHue85.lerp(other.avatarHue85, t),

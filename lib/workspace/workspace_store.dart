@@ -19,13 +19,25 @@ class WorkspaceResolution {
     required this.workspace,
     required this.projects,
     required this.missing,
+    required this.notDownloaded,
     required this.primary,
     required this.primaryMissing,
   });
 
   final SavedWorkspace workspace;
+
+  /// Members that can be opened right now: registered, local, directory exists.
   final List<Project> projects;
+
+  /// Members that are gone: not in the registry, or a local directory that no
+  /// longer exists. Opening skips these; the UI offers to remove them.
   final List<WorkspaceMember> missing;
+
+  /// Members that are registered cloud projects with no local checkout yet.
+  /// These are not "missing" — they can be downloaded. Opening offers
+  /// "download then open" guidance (screens.md §1.1 有成员没下载).
+  final List<WorkspaceMember> notDownloaded;
+
   final Project? primary;
   final bool primaryMissing;
 
@@ -179,7 +191,7 @@ class WorkspaceStore extends ChangeNotifier {
     final ordered = <WorkspaceMember>[];
     final seen = <String>{};
     for (final project in [primary, ...members]) {
-      if (project.isCloud || !seen.add(workspacePathKey(project.path))) {
+      if (!seen.add(workspacePathKey(project.path))) {
         continue;
       }
       ordered.add(
@@ -293,6 +305,127 @@ class WorkspaceStore extends ChangeNotifier {
     });
   }
 
+  /// Renames a saved workspace. The name is trimmed and must not collide with
+  /// another workspace's name (case-insensitive) in the current disk state.
+  /// Returns the updated workspace, or null when the workspace is missing, the
+  /// name is empty, or the name is already taken. Members and session are kept.
+  Future<SavedWorkspace?> rename(String workspaceId, String name) {
+    final trimmed = name.trim();
+    return _serialize(() async {
+      await _ensureLoaded();
+      return _atRoot((root) async {
+        final currentList = await _readAll(root);
+        final current = _find(currentList, workspaceId);
+        if (current == null || trimmed.isEmpty) return null;
+        final taken = currentList.any(
+          (workspace) =>
+              workspace.id != workspaceId &&
+              workspace.name.toLowerCase() == trimmed.toLowerCase(),
+        );
+        if (taken) return null;
+        if (current.name == trimmed) return current;
+        final updated = current.copyWith(
+          name: trimmed,
+          updatedAt: DateTime.now(),
+        );
+        await _write(_fileFor(root, workspaceId), updated);
+        currentList.removeWhere((item) => item.id == workspaceId);
+        currentList.add(updated);
+        _publish(currentList);
+        return updated;
+      });
+    });
+  }
+
+  /// Removes members by project path (or project id). The primary falls to the
+  /// first surviving member when it is removed. Returns the updated workspace;
+  /// returns the current record when nothing matches; returns null when the
+  /// workspace is missing or removal would empty it (delete instead).
+  Future<SavedWorkspace?> removeMembers(
+    String workspaceId,
+    Iterable<String> pathOrIds,
+  ) {
+    final keys = <String>{};
+    for (final value in pathOrIds) {
+      keys.add(value);
+      // A project id never equals a normalized path key, so keeping both forms
+      // in one set cannot produce a false positive.
+      keys.add(workspacePathKey(value));
+    }
+    if (keys.isEmpty) return Future.value();
+    return _serialize(() async {
+      await _ensureLoaded();
+      return _atRoot((root) async {
+        final currentList = await _readAll(root);
+        final current = _find(currentList, workspaceId);
+        if (current == null) return null;
+        bool matches(WorkspaceMember member) =>
+            keys.contains(member.projectId) ||
+            keys.contains(workspacePathKey(member.path));
+        final kept = <WorkspaceMember>[];
+        for (final member in current.members) {
+          if (!matches(member)) kept.add(member);
+        }
+        if (kept.isEmpty) return null;
+        if (kept.length == current.members.length) return current;
+        final primarySurvives = kept.any((member) => member.primary);
+        final reordered = [
+          for (var i = 0; i < kept.length; i++)
+            kept[i].copyWith(
+              primary: primarySurvives ? kept[i].primary : i == 0,
+            ),
+        ];
+        final updated = current.copyWith(
+          updatedAt: DateTime.now(),
+          members: reordered,
+        );
+        await _write(_fileFor(root, workspaceId), updated);
+        currentList.removeWhere((item) => item.id == workspaceId);
+        currentList.add(updated);
+        _publish(currentList);
+        return updated;
+      });
+    });
+  }
+
+  /// Moves the primary flag to the member identified by project path or id.
+  /// Returns the updated workspace; returns the current record when the target
+  /// is already primary; returns null when the workspace or member is missing.
+  Future<SavedWorkspace?> setPrimary(String workspaceId, String pathOrId) {
+    final key = workspacePathKey(pathOrId);
+    return _serialize(() async {
+      await _ensureLoaded();
+      return _atRoot((root) async {
+        final currentList = await _readAll(root);
+        final current = _find(currentList, workspaceId);
+        if (current == null) return null;
+        final index = current.members.indexWhere(
+          (member) =>
+              member.projectId == pathOrId ||
+              workspacePathKey(member.path) == key,
+        );
+        if (index < 0) return null;
+        if (current.members[index].primary &&
+            current.members.where((member) => member.primary).length == 1) {
+          return current;
+        }
+        final reordered = [
+          for (var i = 0; i < current.members.length; i++)
+            current.members[i].copyWith(primary: i == index),
+        ];
+        final updated = current.copyWith(
+          updatedAt: DateTime.now(),
+          members: reordered,
+        );
+        await _write(_fileFor(root, workspaceId), updated);
+        currentList.removeWhere((item) => item.id == workspaceId);
+        currentList.add(updated);
+        _publish(currentList);
+        return updated;
+      });
+    });
+  }
+
   /// Updates only the session. Stale retained editors cannot recreate a deleted
   /// workspace; disappearance is observed in the same transaction as the write.
   Future<void> saveSession(
@@ -327,15 +460,33 @@ class WorkspaceStore extends ChangeNotifier {
   }
 
   /// Waits for previously invoked work, including transactions shared with
-  /// another store for this application. Failed operations do not poison queues.
+  /// another store for the SAME root. Failed operations do not poison queues.
+  ///
+  /// This store only waits for its own `_pending` lane and for the single
+  /// `_rootOperations` entry keyed by its own root. The map is static and
+  /// shared by every store instance and every root, so waiting on all of it
+  /// (the old behaviour) let one instance's stuck write block an unrelated
+  /// instance's settle forever — in widget tests a leaked write under a
+  /// discarded temp root starved every later `settle()` into a timeout.
   Future<void> settle() async {
+    final key = await _rootKey();
     while (true) {
       final pending = _pending;
       await pending;
-      final transactions = _rootOperations.values.toList(growable: false);
-      await Future.wait(transactions);
-      if (identical(pending, _pending) && _rootOperations.isEmpty) return;
+      final transaction = _rootOperations[key];
+      if (transaction != null) await transaction;
+      if (identical(pending, _pending) && !_rootOperations.containsKey(key)) {
+        return;
+      }
     }
+  }
+
+  /// The normalized transaction key of this store's root, matching the key
+  /// [_atRoot] uses for its lane. Resolved once per call so a settle never
+  /// latches onto another root's queue.
+  Future<String> _rootKey() async {
+    final root = await _root();
+    return workspacePathKey(root.resolveSymbolicLinksSync());
   }
 
   /// Deletes metadata only. A failed delete throws and keeps the list entry so
@@ -354,12 +505,19 @@ class WorkspaceStore extends ChangeNotifier {
   });
 
   /// Missing members are skipped; a surviving member replaces a missing primary.
+  ///
+  /// A registered cloud project whose local checkout does not exist yet is
+  /// reported in [WorkspaceResolution.notDownloaded], not [WorkspaceResolution.missing]:
+  /// it can still be downloaded, so the open flow offers download guidance
+  /// instead of treating it as gone. A cloud project that already has a local
+  /// checkout opens like a local one.
   Future<WorkspaceResolution> resolve(
     SavedWorkspace workspace,
     ProjectStore store,
   ) async {
     final projects = <Project>[];
     final missing = <WorkspaceMember>[];
+    final notDownloaded = <WorkspaceMember>[];
     final seen = <String>{};
     final registered = store.projects;
     for (final member in workspace.members) {
@@ -379,9 +537,21 @@ class WorkspaceStore extends ChangeNotifier {
           }
         }
       }
-      if (match == null ||
-          match.isCloud ||
-          !await Directory(match.path).exists()) {
+      if (match == null) {
+        missing.add(member);
+        continue;
+      }
+      if (match.isCloud) {
+        // A cloud project is "downloaded" only when its local checkout exists.
+        // Without it the member is not openable here, but it is recoverable.
+        if (await Directory(match.path).exists()) {
+          if (seen.add(workspacePathKey(match.path))) projects.add(match);
+        } else {
+          notDownloaded.add(member);
+        }
+        continue;
+      }
+      if (!await Directory(match.path).exists()) {
         missing.add(member);
         continue;
       }
@@ -405,6 +575,7 @@ class WorkspaceStore extends ChangeNotifier {
       workspace: workspace,
       projects: List.unmodifiable(projects),
       missing: List.unmodifiable(missing),
+      notDownloaded: List.unmodifiable(notDownloaded),
       primary: primary,
       primaryMissing: primaryMissing,
     );

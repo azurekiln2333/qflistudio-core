@@ -2,11 +2,13 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
 
 import '../git/git_backend.dart';
 import '../host/remote_identity.dart';
 import '../models/cloud_project.dart';
 import '../models/project.dart';
+import '../services/cloud_project_actions.dart';
 import 'account_project.dart';
 
 /// How much of a project this device holds.
@@ -69,9 +71,9 @@ class LocalCopyStatus {
 /// Reads the state of project folders. It never contacts a network.
 class LocalCopyInspector {
   const LocalCopyInspector({GitBackend Function(String root)? openGit})
-    : _openGit = openGit ?? GitBackendFactory.open;
+    : _openGit = openGit;
 
-  final GitBackend Function(String root) _openGit;
+  final GitBackend Function(String root)? _openGit;
 
   Future<LocalCopyStatus> inspect(Project project) async {
     if (project.isCloud) {
@@ -84,9 +86,19 @@ class LocalCopyInspector {
         project.placeholder || (project.isDevice && !project.filesPulled)
         ? LocalCopyPhase.partial
         : LocalCopyPhase.complete;
+    final openGit = _openGit;
+    // Skip spawning a Git child for a folder without a `.git` entry so plain
+    // directories do not fork `git rev-parse` or leave fake-async timeout
+    // timers pending in widget tests.
+    if (openGit == null) {
+      final gitMarker = p.join(project.path, '.git');
+      final isGitCheckout =
+          await Directory(gitMarker).exists() || await File(gitMarker).exists();
+      if (!isGitCheckout) return LocalCopyStatus(phase: files);
+    }
     GitBackend? git;
     try {
-      git = _openGit(project.path);
+      git = (openGit ?? GitBackendFactory.open)(project.path);
       final snapshot = await git.snapshot();
       if (!snapshot.isRepository) return LocalCopyStatus(phase: files);
       final tracking = git is GitTrackingReader
@@ -176,4 +188,96 @@ class LocalCopyInspector {
     }
     return bytes;
   });
+}
+
+/// Resolves the real on-this-computer [LocalCopyStatus] for a project list.
+///
+/// Local folders are inspected once in the background by [LocalCopyInspector]
+/// and cached per [revision]; cloud projects reuse the cache state that
+/// [CloudProjectActions] already holds (no new download, no new request). The
+/// map is rebuilt only when the project set, [revision] or the cloud cache
+/// changes, so repeated builds never re-read the disk synchronously.
+///
+/// This is the shared source of truth for the workbench project table's
+/// 「这台电脑」 column. A missing entry means the inspector has not reported
+/// yet; the column stays blank rather than guessing a state.
+class LocalCopyResolver extends ChangeNotifier {
+  LocalCopyResolver({
+    required this.projects,
+    required this.revision,
+    this.cloudActions,
+    LocalCopyInspector? inspector,
+  }) : _inspector = inspector ?? const LocalCopyInspector() {
+    cloudActions?.addListener(_onCloudChanged);
+    _scheduleInspect();
+  }
+
+  final List<Project> projects;
+  final int revision;
+  final CloudProjectActions? cloudActions;
+  final LocalCopyInspector _inspector;
+
+  Map<String, LocalCopyStatus> _statuses = const {};
+  int _inspectedRevision = -1;
+  bool _disposed = false;
+
+  /// The resolved statuses keyed by project id. Missing ids are unknown, not
+  /// failures: the inspector reports asynchronously and a retry only happens
+  /// on the next [revision].
+  Map<String, LocalCopyStatus> get statuses => _statuses;
+
+  void _onCloudChanged() {
+    if (_disposed) return;
+    _rebuildCloudStatuses();
+  }
+
+  void _scheduleInspect() {
+    final locals = [
+      for (final project in projects)
+        if (!project.isCloud) project,
+    ];
+    _rebuildCloudStatuses();
+    if (locals.isEmpty || _inspectedRevision == revision) return;
+    final captured = revision;
+    _inspector
+        .inspectAll(locals)
+        .then((result) {
+          if (_disposed || _inspectedRevision == captured) return;
+          _inspectedRevision = captured;
+          final next = Map<String, LocalCopyStatus>.of(_statuses)
+            ..addAll(result);
+          _statuses = next;
+          notifyListeners();
+        })
+        .onError<Object>((_, _) {
+          // Keep the previous map. A refresh or account change reads again.
+        });
+  }
+
+  void _rebuildCloudStatuses() {
+    final actions = cloudActions;
+    if (actions == null) return;
+    var changed = false;
+    final next = Map<String, LocalCopyStatus>.of(_statuses);
+    for (final project in projects) {
+      if (!project.isCloud) continue;
+      final status = LocalCopyInspector.fromCloudCache(actions.status(project));
+      if (next[project.id] != status) {
+        next[project.id] = status;
+        changed = true;
+      }
+    }
+    if (changed) {
+      _statuses = next;
+      notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    cloudActions?.removeListener(_onCloudChanged);
+    _inspectedRevision = revision;
+    super.dispose();
+  }
 }

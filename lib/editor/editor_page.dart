@@ -342,7 +342,7 @@ class EditorPage extends StatefulWidget {
 }
 
 class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
-  static const double _sidebarWidth = Breakpoints.sidebarWidth;
+  static const double _sidebarWidth = 300;
   static const double _cardMargin = 12;
   static const double _wideBreakpoint = 720;
 

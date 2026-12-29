@@ -312,5 +312,20 @@ Future<void> _drainMetadata(WidgetTester tester) async {
 
 Future<void> _unmount(WidgetTester tester) async {
   await tester.pumpWidget(const SizedBox.shrink());
-  await _drainMetadata(tester);
+  for (var attempt = 0; attempt < 15; attempt++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 40)),
+    );
+    await tester.pump();
+  }
+  // CliGitBackend._waitForExit arms a 2-minute timeout timer per queued git
+  // command in the fake zone. Advance past multiple queued commands (initial
+  // mount + minimize refresh) so every queued snapshot drains cleanly.
+  for (var round = 0; round < 6; round++) {
+    await tester.pump(const Duration(minutes: 3));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 40)),
+    );
+    await tester.pump();
+  }
 }

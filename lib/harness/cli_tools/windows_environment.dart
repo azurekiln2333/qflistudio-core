@@ -476,24 +476,60 @@ class ProcessCliEnvironmentSource implements CliEnvironmentSource {
     WindowsRegistryReader? registry,
     bool? isWindows,
   }) : _inherited = inherited ?? Platform.environment,
+       _usesDefaultInherited = inherited == null,
        _registry = registry,
        isWindows = isWindows ?? Platform.isWindows;
 
   final Map<String, String> _inherited;
+  final bool _usesDefaultInherited;
   final WindowsRegistryReader? _registry;
 
   /// 目标平台。
   final bool isWindows;
+
+  static CliRuntimeEnvironment? _sharedCached;
+  static DateTime? _sharedCachedAt;
+  static Future<CliRuntimeEnvironment>? _sharedInFlight;
+  static const Duration _cacheTtl = Duration(seconds: 30);
 
   @override
   Future<CliRuntimeEnvironment> read() async {
     if (!isWindows) {
       return CliRuntimeEnvironment.inherited(_inherited, isWindows: false);
     }
+    if (_registry == null && _usesDefaultInherited) {
+      final cached = _sharedCached;
+      final cachedAt = _sharedCachedAt;
+      if (cached != null &&
+          cachedAt != null &&
+          DateTime.now().difference(cachedAt) < _cacheTtl) {
+        return cached;
+      }
+      final pending = _sharedInFlight;
+      if (pending != null) return pending;
+      final future = _readRegistry().then((env) {
+        _sharedCached = env;
+        _sharedCachedAt = DateTime.now();
+        return env;
+      });
+      _sharedInFlight = future.whenComplete(() {
+        if (identical(_sharedInFlight, future)) _sharedInFlight = null;
+      });
+      return _sharedInFlight!;
+    }
+    return _readRegistry();
+  }
+
+  Future<CliRuntimeEnvironment> _readRegistry() async {
     final registry = _registry ?? RegQueryWindowsRegistryReader();
-    final machine = await _readValues(registry, kMachineEnvironmentKey);
-    final user = await _readValues(registry, kUserEnvironmentKey);
-    final volatileValues = await _readValues(registry, kVolatileEnvironmentKey);
+    final results = await Future.wait<Map<String, String>?>([
+      _readValues(registry, kMachineEnvironmentKey),
+      _readValues(registry, kUserEnvironmentKey),
+      _readValues(registry, kVolatileEnvironmentKey),
+    ]);
+    final machine = results[0];
+    final user = results[1];
+    final volatileValues = results[2];
     final diagnostics = <String>[
       if (machine == null) 'machine_environment_unreadable',
       if (user == null) 'user_environment_unreadable',

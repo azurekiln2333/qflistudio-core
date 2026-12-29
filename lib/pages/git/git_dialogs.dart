@@ -3,6 +3,18 @@ import 'package:flutter/material.dart';
 import '../../git/git_backend.dart';
 import '../../git/git_models.dart';
 import '../../services/git_clone_service.dart';
+import '../../theme/qfli_tokens.dart';
+
+/// Dialogs are floating surfaces (design.md §玻璃拟态), but the radius stays
+/// the single [QfliTokens.radius] like every other rounded surface. Setting
+/// the shape here keeps the radius correct even while `app_theme` still ships
+/// a 28 dialog default.
+const ShapeBorder _kDialogShape = QfliTokens.shape;
+
+/// The single radius for every outlined text field in these dialogs.
+const OutlineInputBorder _kInputBorder = OutlineInputBorder(
+  borderRadius: QfliTokens.radiusAll,
+);
 
 /// Opens a Git dialog that stays usable when the keyboard shrinks the surface.
 ///
@@ -30,6 +42,7 @@ Future<void> showGitAlert(
     context: context,
     builder: (dialogContext) => AlertDialog(
       scrollable: true,
+      shape: _kDialogShape,
       title: Text(title),
       content: Text(message),
       actions: [
@@ -168,6 +181,7 @@ class _GitCommitDialogState extends State<_GitCommitDialog> {
     return AlertDialog(
       key: const ValueKey('git-commit-dialog'),
       scrollable: true,
+      shape: _kDialogShape,
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       title: Text(widget.title),
       content: Column(
@@ -188,9 +202,9 @@ class _GitCommitDialogState extends State<_GitCommitDialog> {
             minLines: 2,
             maxLines: 5,
             textInputAction: TextInputAction.newline,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: '提交信息',
-              border: OutlineInputBorder(),
+              border: _kInputBorder,
             ),
           ),
           const SizedBox(height: 16),
@@ -200,10 +214,7 @@ class _GitCommitDialogState extends State<_GitCommitDialog> {
             key: const ValueKey('git-identity-name'),
             controller: _name,
             textInputAction: TextInputAction.next,
-            decoration: const InputDecoration(
-              labelText: '姓名',
-              border: OutlineInputBorder(),
-            ),
+            decoration: InputDecoration(labelText: '姓名', border: _kInputBorder),
           ),
           const SizedBox(height: 8),
           TextField(
@@ -212,10 +223,7 @@ class _GitCommitDialogState extends State<_GitCommitDialog> {
             keyboardType: TextInputType.emailAddress,
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _submit(),
-            decoration: const InputDecoration(
-              labelText: '邮箱',
-              border: OutlineInputBorder(),
-            ),
+            decoration: InputDecoration(labelText: '邮箱', border: _kInputBorder),
           ),
           if (_error != null) ...[
             const SizedBox(height: 12),
@@ -230,11 +238,14 @@ class _GitCommitDialogState extends State<_GitCommitDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
+          // 移动端触达目标至少 48dp；M3 按钮默认 40dp，这里抬到 48。
+          style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
           child: const Text('取消'),
         ),
         FilledButton(
           key: const ValueKey('git-commit-confirm'),
           onPressed: _submit,
+          style: FilledButton.styleFrom(minimumSize: const Size(64, 48)),
           child: Text(widget.confirmLabel),
         ),
       ],
@@ -282,6 +293,7 @@ class _GitIdentityDialogState extends State<_GitIdentityDialog> {
     return AlertDialog(
       key: const ValueKey('git-identity-dialog'),
       scrollable: true,
+      shape: _kDialogShape,
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       title: const Text('设置提交作者'),
       content: Column(
@@ -295,10 +307,7 @@ class _GitIdentityDialogState extends State<_GitIdentityDialog> {
             controller: _name,
             autofocus: true,
             textInputAction: TextInputAction.next,
-            decoration: const InputDecoration(
-              labelText: '姓名',
-              border: OutlineInputBorder(),
-            ),
+            decoration: InputDecoration(labelText: '姓名', border: _kInputBorder),
           ),
           const SizedBox(height: 8),
           TextField(
@@ -307,10 +316,7 @@ class _GitIdentityDialogState extends State<_GitIdentityDialog> {
             keyboardType: TextInputType.emailAddress,
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _submit(),
-            decoration: const InputDecoration(
-              labelText: '邮箱',
-              border: OutlineInputBorder(),
-            ),
+            decoration: InputDecoration(labelText: '邮箱', border: _kInputBorder),
           ),
           if (_error != null) ...[
             const SizedBox(height: 12),
@@ -354,6 +360,7 @@ class GitDiffDialog extends StatelessWidget {
     return AlertDialog(
       key: const ValueKey('git-diff-dialog'),
       scrollable: true,
+      shape: _kDialogShape,
       insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 24),
       title: Text('差异 · $path', maxLines: 2, overflow: TextOverflow.ellipsis),
       content: Column(
@@ -401,6 +408,7 @@ class GitHistoryDialog extends StatelessWidget {
     return AlertDialog(
       key: const ValueKey('git-history-dialog'),
       scrollable: true,
+      shape: _kDialogShape,
       insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 24),
       title: const Text('提交历史'),
       content: Column(
@@ -471,6 +479,7 @@ Future<GitBranchChoice?> showGitBranchesDialog(
       return AlertDialog(
         key: const ValueKey('git-branches-dialog'),
         scrollable: true,
+        shape: _kDialogShape,
         insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
         title: const Text('分支'),
         content: Column(
@@ -619,6 +628,7 @@ class _GitMergeDialogState extends State<_GitMergeDialog> {
     return AlertDialog(
       key: const ValueKey('git-merge-dialog'),
       scrollable: true,
+      shape: _kDialogShape,
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       title: const Text('合并分支'),
       content: Column(
@@ -648,9 +658,9 @@ class _GitMergeDialogState extends State<_GitMergeDialog> {
             controller: _ref,
             textInputAction: TextInputAction.done,
             onSubmitted: _submit,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: '合并目标',
-              border: OutlineInputBorder(),
+              border: _kInputBorder,
               hintText: 'origin/main',
             ),
           ),
@@ -739,6 +749,7 @@ class _GitRemoteDialogState extends State<_GitRemoteDialog> {
     return AlertDialog(
       key: const ValueKey('git-remote-dialog'),
       scrollable: true,
+      shape: _kDialogShape,
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       title: const Text('远程仓库'),
       content: Column(
@@ -752,10 +763,7 @@ class _GitRemoteDialogState extends State<_GitRemoteDialog> {
             controller: _name,
             autofocus: true,
             textInputAction: TextInputAction.next,
-            decoration: const InputDecoration(
-              labelText: '名称',
-              border: OutlineInputBorder(),
-            ),
+            decoration: InputDecoration(labelText: '名称', border: _kInputBorder),
           ),
           const SizedBox(height: 8),
           TextField(
@@ -764,10 +772,10 @@ class _GitRemoteDialogState extends State<_GitRemoteDialog> {
             keyboardType: TextInputType.url,
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _submit(),
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: '仓库地址',
               hintText: 'https://github.com/user/repo.git',
-              border: OutlineInputBorder(),
+              border: _kInputBorder,
             ),
           ),
           if (_error != null) ...[
@@ -861,6 +869,7 @@ class _GitCredentialsDialogState extends State<_GitCredentialsDialog> {
     return AlertDialog(
       key: const ValueKey('git-credentials-dialog'),
       scrollable: true,
+      shape: _kDialogShape,
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       title: const Text('HTTPS 凭据'),
       content: Column(
@@ -874,9 +883,9 @@ class _GitCredentialsDialogState extends State<_GitCredentialsDialog> {
             controller: _username,
             autofocus: true,
             textInputAction: TextInputAction.next,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: '用户名',
-              border: OutlineInputBorder(),
+              border: _kInputBorder,
             ),
           ),
           const SizedBox(height: 8),
@@ -888,10 +897,7 @@ class _GitCredentialsDialogState extends State<_GitCredentialsDialog> {
             autocorrect: false,
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _submit(),
-            decoration: const InputDecoration(
-              labelText: '令牌',
-              border: OutlineInputBorder(),
-            ),
+            decoration: InputDecoration(labelText: '令牌', border: _kInputBorder),
           ),
           if (_error != null) ...[
             const SizedBox(height: 8),
@@ -965,6 +971,7 @@ class _GitTextPromptDialogState extends State<_GitTextPromptDialog> {
     return AlertDialog(
       key: widget.dialogKey,
       scrollable: true,
+      shape: _kDialogShape,
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       title: Text(widget.title),
       content: Column(
@@ -978,7 +985,7 @@ class _GitTextPromptDialogState extends State<_GitTextPromptDialog> {
             onSubmitted: (_) => _submit(),
             decoration: InputDecoration(
               labelText: widget.label,
-              border: const OutlineInputBorder(),
+              border: _kInputBorder,
             ),
           ),
           if (_error != null) ...[

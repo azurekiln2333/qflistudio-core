@@ -1,0 +1,370 @@
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:qfli_studio_core/harness/harness_host.dart';
+import 'package:qfli_studio_core/models/project.dart';
+import 'package:qfli_studio_core/shell/desktop_project_table.dart';
+import 'package:qfli_studio_core/theme/app_theme.dart';
+import 'package:qfli_studio_core/widgets/project_avatar.dart';
+import 'package:qfli_studio_core/workbench/local_copy.dart';
+
+Project _project(
+  String id,
+  String name, {
+  String? path,
+  DateTime? lastOpenedAt,
+}) => Project(
+  id: id,
+  name: name,
+  path: path ?? '/tmp/$id',
+  createdAt: DateTime(2026, 12, 1),
+  lastOpenedAt: lastOpenedAt ?? DateTime(2026, 12, 20, 10, 30),
+);
+
+HarnessSessionInfo _session({
+  required String id,
+  required String cwd,
+  String title = '改代码',
+  HarnessSessionStatus status = HarnessSessionStatus.working,
+  DateTime? updatedAt,
+}) => HarnessSessionInfo(
+  id: id,
+  hostId: 'local',
+  providerId: 'pi',
+  title: title,
+  status: status,
+  capabilities: const {HarnessCapability.transcript},
+  cwd: cwd,
+  updatedAt: updatedAt,
+);
+
+Widget _wrap(Widget child, {double width = 1200}) {
+  return MaterialApp(
+    theme: AppTheme.light,
+    home: Scaffold(
+      body: Center(
+        child: SizedBox(width: width, height: 480, child: child),
+      ),
+    ),
+  );
+}
+
+void main() {
+  testWidgets('表头七列，与行用同一套比例列宽，上下对齐', (tester) async {
+    final projects = [_project('a', '旅行清单'), _project('b', '小博客')];
+    await tester.pumpWidget(
+      _wrap(
+        DesktopProjectTable(
+          projects: projects,
+          currentId: null,
+          openedIds: const {},
+          onOpen: (_) {},
+          menuBuilder: (_) => const [],
+        ),
+      ),
+    );
+
+    final header = find.byKey(DesktopProjectTable.headerKey);
+    expect(header, findsOneWidget);
+    for (final label in ['项目', '在做的事', '这台电脑', '分支', '大小', '备份或来源', '最近']) {
+      expect(
+        find.descendant(of: header, matching: find.text(label)),
+        findsOneWidget,
+        reason: '表头缺 $label',
+      );
+    }
+
+    // 表头与行共用同一套 Flex 比例列宽：每列的 Expanded 边界上下对齐。
+    // 「项目」列行内是头像加名字，头像是该列第一个 widget，left 即列的
+    // Expanded 左缘，与表头「项目」Text 的 left 严格对齐（同一份 rowPadding
+    // 与 flex 比例）。比直接比 name Text 更准：name Text 有头像缩进。
+    final firstRow = find.byKey(const ValueKey('desktop-project-row-a'));
+    expect(firstRow, findsOneWidget);
+    final headerName = find.descendant(of: header, matching: find.text('项目'));
+    final rowAvatar = find.descendant(
+      of: firstRow,
+      matching: find.byType(ProjectAvatar),
+    );
+    expect(rowAvatar, findsOneWidget);
+    expect(
+      tester.getTopLeft(headerName).dx,
+      closeTo(tester.getTopLeft(rowAvatar).dx, 0.01),
+      reason: '「项目」列表头与行未按同一比例对齐',
+    );
+  });
+
+  testWidgets('主区不足 760 时只留项目、在做的事、这台电脑、最近四列', (tester) async {
+    final projects = [
+      _project(
+        'a',
+        '旅行清单',
+        lastOpenedAt: DateTime.now().subtract(const Duration(days: 3)),
+      ),
+    ];
+    await tester.pumpWidget(
+      _wrap(
+        DesktopProjectTable(
+          projects: projects,
+          currentId: null,
+          openedIds: const {},
+          onOpen: (_) {},
+          menuBuilder: (_) => const [],
+          compact: true,
+          statuses: const {
+            'a': LocalCopyStatus(
+              phase: LocalCopyPhase.complete,
+              branch: 'main',
+            ),
+          },
+        ),
+        width: 720,
+      ),
+    );
+
+    final header = find.byKey(DesktopProjectTable.headerKey);
+    expect(
+      find.descendant(of: header, matching: find.text('项目')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: header, matching: find.text('在做的事')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: header, matching: find.text('这台电脑')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: header, matching: find.text('最近')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: header, matching: find.text('分支')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: header, matching: find.text('大小')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: header, matching: find.text('备份或来源')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('没数据的格子留空，不编', (tester) async {
+    final projects = [_project('a', '旅行清单')];
+    await tester.pumpWidget(
+      _wrap(
+        DesktopProjectTable(
+          projects: projects,
+          currentId: null,
+          openedIds: const {},
+          onOpen: (_) {},
+          menuBuilder: (_) => const [],
+        ),
+      ),
+    );
+
+    final row = find.byKey(const ValueKey('desktop-project-row-a'));
+    expect(row, findsOneWidget);
+    // 没有 LocalCopyStatus：分支列、这台电脑列都是空文本，不显示占位词。
+    expect(find.text('已下载'), findsNothing);
+    expect(find.text('没下载'), findsNothing);
+    expect(find.text('未知'), findsNothing);
+    // 没有会话：在做的事列空。
+    expect(find.text('改代码'), findsNothing);
+    // 没有大小与备份标签：不显示编出来的字。
+    expect(find.textContaining('MB'), findsNothing);
+    expect(find.text('已备份'), findsNothing);
+  });
+
+  testWidgets('悬停整行浅底，最近列换成终端、下载、更多三个图标', (tester) async {
+    final project = _project('a', '旅行清单');
+    await tester.pumpWidget(
+      _wrap(
+        DesktopProjectTable(
+          projects: [project],
+          currentId: null,
+          openedIds: const {},
+          onOpen: (_) {},
+          menuBuilder: (_) => const [Text('菜单项')],
+          statuses: const {'a': LocalCopyStatus.notDownloaded},
+          onDownload: (_) {},
+        ),
+      ),
+    );
+
+    // 未悬停：没有三个动作图标。
+    expect(
+      find.byKey(const ValueKey('desktop-row-action-terminal')),
+      findsNothing,
+    );
+
+    // 指针悬停到行上。
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await gesture.addPointer(location: Offset.zero);
+    addTearDown(gesture.removePointer);
+    final row = find.byKey(const ValueKey('desktop-project-row-a'));
+    await gesture.moveTo(tester.getCenter(row));
+    await tester.pump();
+
+    expect(
+      find.byKey(const ValueKey('desktop-row-action-terminal')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('desktop-row-action-download')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('desktop-row-action-more')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('点开更多菜单后移出鼠标到选项上，菜单保持打开且可点击', (tester) async {
+    final project = _project('a', '旅行清单');
+    var opened = false;
+    await tester.pumpWidget(
+      _wrap(
+        DesktopProjectTable(
+          projects: [project],
+          currentId: null,
+          openedIds: const {},
+          onOpen: (_) {},
+          menuBuilder: (_) => [
+            MenuItemButton(
+              onPressed: () => opened = true,
+              child: const Text('打开项目'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await gesture.addPointer(location: Offset.zero);
+    addTearDown(gesture.removePointer);
+
+    final row = find.byKey(const ValueKey('desktop-project-row-a'));
+    await gesture.moveTo(tester.getCenter(row));
+    await tester.pumpAndSettle();
+
+    final moreButton = find.descendant(
+      of: find.byKey(const ValueKey('desktop-row-action-more')),
+      matching: find.byType(IconButton),
+    );
+    await tester.tap(moreButton);
+    await tester.pumpAndSettle();
+
+    final menuItem = find.text('打开项目');
+    expect(menuItem, findsOneWidget);
+
+    // 模拟鼠标离开项目行、移动到弹出菜单选项上。
+    await gesture.moveTo(tester.getCenter(menuItem));
+    await tester.pumpAndSettle();
+    expect(menuItem, findsOneWidget);
+
+    await tester.tap(menuItem);
+    await tester.pumpAndSettle();
+    expect(opened, isTrue);
+  });
+
+  testWidgets('在做的事第二行显示绿色状态加用时', (tester) async {
+    // desktopDoingFromSession 用真实 DateTime.now() 算用时（widget 不接注入
+    // 时钟），所以 updatedAt 取「现在往前 1 分 40 秒」，format 后是 1:40。
+    final project = _project('a', '旅行清单', path: '/work/list');
+    await tester.pumpWidget(
+      _wrap(
+        DesktopProjectTable(
+          projects: [project],
+          currentId: null,
+          openedIds: const {},
+          onOpen: (_) {},
+          menuBuilder: (_) => const [],
+          sessions: [
+            _session(
+              id: 's1',
+              cwd: '/work/list',
+              title: '行李可以按天分组',
+              updatedAt: DateTime.now().subtract(
+                const Duration(minutes: 1, seconds: 40),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    expect(find.text('行李可以按天分组'), findsOneWidget);
+    // 第二行：状态加用时（1:40）。
+    expect(find.textContaining('正在改'), findsOneWidget);
+    expect(find.textContaining('1:40'), findsOneWidget);
+  });
+
+  testWidgets('在做的事：Windows 路径斜杠与盘符大小写不同也能匹配', (tester) async {
+    // 项目注册的路径与会话上报的 cwd 在 Windows 上可能差斜杠方向、盘符
+    // 大小写或末尾斜杠（见 services/path_key.dart）。在 Linux CI 上跑时
+    // 归一化逻辑同样生效。
+    final project = _project('a', '旅行清单', path: r'D:\Work\List');
+    await tester.pumpWidget(
+      _wrap(
+        DesktopProjectTable(
+          projects: [project],
+          currentId: null,
+          openedIds: const {},
+          onOpen: (_) {},
+          menuBuilder: (_) => const [],
+          sessions: [
+            _session(id: 's1', cwd: r'd:\work\list\', title: '行李可以按天分组'),
+          ],
+        ),
+      ),
+    );
+
+    expect(find.text('行李可以按天分组'), findsOneWidget);
+  });
+
+  testWidgets('「这台电脑」列：没推送显示推送按钮，下载中显示进度加百分比', (tester) async {
+    final projects = [
+      _project('push', '菜谱盒子'),
+      _project('dl', '颜色卡片'),
+      _project('only', '算法练习'),
+    ];
+    var pushed = false;
+    await tester.pumpWidget(
+      _wrap(
+        DesktopProjectTable(
+          projects: projects,
+          currentId: null,
+          openedIds: const {},
+          onOpen: (_) {},
+          menuBuilder: (_) => const [],
+          statuses: const {
+            'push': LocalCopyStatus(
+              phase: LocalCopyPhase.complete,
+              unpushed: 2,
+            ),
+            'dl': LocalCopyStatus(
+              phase: LocalCopyPhase.downloading,
+              progress: 0.62,
+            ),
+            'only': LocalCopyStatus(phase: LocalCopyPhase.complete),
+          },
+          onPush: (_) {},
+        ),
+      ),
+    );
+
+    // 推送按钮按真实的 unpushed 计数。本组件的 onPush 是空回调，所以只
+    // 验证按钮存在，点击不验证跳转（接线在 p16）。
+    expect(find.text('推送 2 个提交'), findsOneWidget);
+    // 下载中：进度条 + 62%。
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(find.text('62%'), findsOneWidget);
+    // 已下载。
+    expect(find.text('已下载'), findsOneWidget);
+    expect(pushed, isFalse);
+  });
+}

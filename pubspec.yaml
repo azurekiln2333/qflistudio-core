@@ -26,6 +26,7 @@ dependencies:
   crypto: ^3.0.6
   flutter_secure_storage: ^11.2.0
   web_socket_channel: ^3.0.3
+  window_manager: ^0.5.1
   qfli_git:
     git:
       url: https://github.com/azurekiln2333/qflistudio-git.git

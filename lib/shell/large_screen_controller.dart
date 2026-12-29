@@ -13,7 +13,7 @@ enum ExplorerPage { projects, files }
 class LargeScreenController extends ChangeNotifier {
   static const double minSidebarWidth = 220;
   static const double maxSidebarWidth = 480;
-  static const double defaultSidebarWidth = Breakpoints.sidebarWidth;
+  static const double defaultSidebarWidth = Breakpoints.sidebarExpandedWidth;
 
   WorkbenchActivity _activity = WorkbenchActivity.explorer;
   ExplorerPage _explorerPage = ExplorerPage.projects;
@@ -35,6 +35,7 @@ class LargeScreenController extends ChangeNotifier {
   Object? _projectActionsOwner;
   VoidCallback? _createProject;
   VoidCallback? _openFolder;
+  VoidCallback? _scanProjects;
   VoidCallback? _cloneRepository;
   ValueChanged<Project>? _openRecent;
 
@@ -44,12 +45,14 @@ class LargeScreenController extends ChangeNotifier {
     Object owner, {
     required VoidCallback create,
     required VoidCallback openFolder,
+    VoidCallback? scanProjects,
     required VoidCallback clone,
     required ValueChanged<Project> openRecent,
   }) {
     _projectActionsOwner = owner;
     _createProject = create;
     _openFolder = openFolder;
+    _scanProjects = scanProjects;
     _cloneRepository = clone;
     _openRecent = openRecent;
   }
@@ -57,12 +60,13 @@ class LargeScreenController extends ChangeNotifier {
   void unbindProjectActions(Object owner) {
     if (!identical(owner, _projectActionsOwner)) return;
     _projectActionsOwner = null;
-    _createProject = _openFolder = _cloneRepository = null;
+    _createProject = _openFolder = _scanProjects = _cloneRepository = null;
     _openRecent = null;
   }
 
   void createProject() => _createProject?.call();
   void openFolder() => _openFolder?.call();
+  void scanProjects() => _scanProjects?.call();
   void cloneRepository() => _cloneRepository?.call();
   void openRecent(Project project) => _openRecent?.call(project);
   Object? get activeEditor => _activeEditor;
