@@ -68,7 +68,6 @@ Future<String?> locateHerdrAppExecutable({
     if (fromPath != null) return fromPath;
   }
 
-  final lister = listDirectory ?? tui.defaultHerdrListDirectory;
   for (final candidate in _commonHerdrAppLocations(
     env: env,
     windows: windows,
@@ -219,7 +218,9 @@ class HerdrAppCliRunner {
     return tui.runSupervisedHerdrProcess(
       _supervisor,
       executable: executable,
-      arguments: argv,
+      // 第一个 argv 元素是历史上的发现结果，从不作为覆盖；与 TUI 一致，
+      // 实际参数从 argv[1] 开始。
+      arguments: argv.sublist(1),
       workingDirectory: workingDirectory,
       environment: environment,
       timeout: timeout,
