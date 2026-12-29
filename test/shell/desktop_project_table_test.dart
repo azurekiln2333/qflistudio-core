@@ -5,6 +5,7 @@ import 'package:qfli_studio_core/harness/harness_host.dart';
 import 'package:qfli_studio_core/models/project.dart';
 import 'package:qfli_studio_core/shell/desktop_project_table.dart';
 import 'package:qfli_studio_core/theme/app_theme.dart';
+import 'package:qfli_studio_core/widgets/project_avatar.dart';
 import 'package:qfli_studio_core/workbench/local_copy.dart';
 
 Project _project(
@@ -73,17 +74,23 @@ void main() {
       );
     }
 
-    // 表头与第一行的「项目」列 left 对齐（同一套比例 + 同一份 padding）。
-    final headerName = find.descendant(of: header, matching: find.text('项目'));
-    final rowName = find.text('旅行清单');
-    expect(
-      tester.getTopLeft(headerName).dx,
-      closeTo(tester.getTopLeft(rowName).dx, 0.01),
-    );
-    // 「最近」列 right 也一致（同一套比例分配出的宽度相同）。
-    final headerRecent = find.descendant(of: header, matching: find.text('最近'));
+    // 表头与行共用同一套 Flex 比例列宽：每列的 Expanded 边界上下对齐。
+    // 「项目」列行内是头像加名字，头像是该列第一个 widget，left 即列的
+    // Expanded 左缘，与表头「项目」Text 的 left 严格对齐（同一份 rowPadding
+    // 与 flex 比例）。比直接比 name Text 更准：name Text 有头像缩进。
     final firstRow = find.byKey(const ValueKey('desktop-project-row-a'));
     expect(firstRow, findsOneWidget);
+    final headerName = find.descendant(of: header, matching: find.text('项目'));
+    final rowAvatar = find.descendant(
+      of: firstRow,
+      matching: find.byType(ProjectAvatar),
+    );
+    expect(rowAvatar, findsOneWidget);
+    expect(
+      tester.getTopLeft(headerName).dx,
+      closeTo(tester.getTopLeft(rowAvatar).dx, 0.01),
+      reason: '「项目」列表头与行未按同一比例对齐',
+    );
   });
 
   testWidgets('主区不足 760 时只留项目、在做的事、这台电脑、最近四列', (tester) async {
@@ -217,7 +224,8 @@ void main() {
   });
 
   testWidgets('在做的事第二行显示绿色状态加用时', (tester) async {
-    final now = DateTime(2026, 12, 28, 12, 0, 0);
+    // desktopDoingFromSession 用真实 DateTime.now() 算用时（widget 不接注入
+    // 时钟），所以 updatedAt 取「现在往前 1 分 40 秒」，format 后是 1:40。
     final project = _project('a', '旅行清单', path: '/work/list');
     await tester.pumpWidget(
       _wrap(
@@ -232,7 +240,9 @@ void main() {
               id: 's1',
               cwd: '/work/list',
               title: '行李可以按天分组',
-              updatedAt: now.subtract(const Duration(minutes: 1, seconds: 40)),
+              updatedAt: DateTime.now().subtract(
+                const Duration(minutes: 1, seconds: 40),
+              ),
             ),
           ],
         ),

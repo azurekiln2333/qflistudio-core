@@ -24,6 +24,7 @@ class WorkbenchSidebar extends StatelessWidget {
     this.avatarImage,
     this.accountLabel,
     this.width = Breakpoints.sidebarExpandedWidth,
+    this.showBrand = true,
   });
 
   final WorkbenchActivity selected;
@@ -33,6 +34,7 @@ class WorkbenchSidebar extends StatelessWidget {
   final ImageProvider? avatarImage;
   final String? accountLabel;
   final double width;
+  final bool showBrand;
 
   static const ValueKey<String> sidebarKey = ValueKey<String>(
     'workbench-sidebar',
@@ -75,7 +77,7 @@ class WorkbenchSidebar extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _brand(scheme, iconOnly),
+            if (showBrand) _brand(scheme, iconOnly) else const SizedBox(height: 8),
             for (final activity in _top)
               _entry(context, activity, l, scheme, iconOnly),
             if (!iconOnly && favorites.isNotEmpty) ...[
@@ -170,7 +172,7 @@ class WorkbenchSidebar extends StatelessWidget {
             ),
             const SizedBox(width: 10),
             Text(
-              'QFLI',
+              'QFLIStudioN',
               style: TextStyle(
                 color: scheme.onSurface,
                 fontWeight: FontWeight.w700,

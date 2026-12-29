@@ -1065,7 +1065,7 @@ class DesktopWorkspaceTableRow extends StatelessWidget {
                 child: doing == null
                     ? const SizedBox.shrink()
                     : Text(
-                        doing!.title,
+                        doing.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: bodyStyle,

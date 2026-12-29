@@ -103,8 +103,8 @@ class DesktopPaneLayout extends ChangeNotifier {
 
   /// 窗口宽度变了。先缩右栏到最小，再缩左栏，还不够返回 [PaneFit.collapse]。
   /// 窗口变宽时 [_leftUser]/[_rightUser] 没变，自然恢复用户拖过的宽度。
-  PaneFit applyWindowWidth(double windowWidth) =>
-      _applyWindowWidth(windowWidth, notify: true);
+  PaneFit applyWindowWidth(double windowWidth, {bool notify = true}) =>
+      _applyWindowWidth(windowWidth, notify: notify);
 
   PaneFit _applyWindowWidth(double windowWidth, {bool notify = false}) {
     _windowWidth = windowWidth;

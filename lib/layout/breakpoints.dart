@@ -58,6 +58,12 @@ abstract final class Breakpoints {
   ///
   /// 400 而不是 360：360 时输入卡片的权限与推理强度只剩图标。
   static const double agentPaneWidth = 400;
+
+  /// 桌面窗口最小宽度。屏幕可用区域更小时以屏幕为准。
+  static const double windowMinWidth = 900;
+
+  /// 桌面窗口最小高度。屏幕可用区域更小时以屏幕为准。
+  static const double windowMinHeight = 560;
 }
 
 /// 工作台的三种宽度形态。

@@ -71,9 +71,12 @@ import '../editor/open_performance.dart';
 import '../services/local_stats_service.dart';
 import '../workspace/saved_workspaces_tab.dart';
 import '../workspace/workspace_store.dart';
-import '../shell/workbench_explorer.dart';
+import '../shell/desktop_home_view.dart';
 import '../services/file_service.dart';
 import '../shell/large_screen_controller.dart';
+import '../workspace/workspace_dialogs.dart';
+import '../workspace/workspace_member_editor.dart';
+import '../workspace/workspace_picker_sheet.dart';
 
 /// 应用外壳：功能、教程、示例和个人页均为独立页面。
 class HomePage extends StatefulWidget {
@@ -522,6 +525,10 @@ class _HomeTabState extends State<HomeTab>
 
   _HomeSegment _segment = _HomeSegment.projects;
   bool _segmentChosen = false;
+  // 电脑首页的「项目 / 工作区」切换（screens.md §1/§1.1）。默认停在上次看的
+  // 那个，沿用 HomeTabOrderStore.workspaceSelected 存。
+  bool _desktopProjectsMode = true;
+  bool _desktopModeChosen = false;
   final ProjectSelectionController _selection = ProjectSelectionController();
   bool get _workspaceOffered =>
       !widget.embedded &&
@@ -662,6 +669,18 @@ class _HomeTabState extends State<HomeTab>
         _tabOrderStore.workspaceSelected) {
       setState(() => _segment = _HomeSegment.workspaces);
     }
+    // 电脑首页记住上次看的「项目 / 工作区」。
+    if (widget.embedded && !_desktopModeChosen) {
+      setState(() => _desktopProjectsMode = !_tabOrderStore.workspaceSelected);
+    }
+  }
+
+  /// 电脑首页切换「项目 / 工作区」。
+  void _setDesktopProjectsMode(bool projectsMode) {
+    if (projectsMode == _desktopProjectsMode) return;
+    _desktopModeChosen = true;
+    setState(() => _desktopProjectsMode = projectsMode);
+    unawaited(_tabOrderStore.saveWorkspaceSelected(!projectsMode));
   }
 
   /// Re-derives the rendered order from [saved] and the scopes the product
@@ -1187,7 +1206,6 @@ class _HomeTabState extends State<HomeTab>
   }
 
   Widget _workbenchProjects(BuildContext context) {
-    final l = StudioLocalizations.of(context);
     final layout = LargeScreenScope.maybeOf(context)!;
     _workbenchLayout = layout;
     // All project command entry points share Home's existing scope-aware flow.
@@ -1198,15 +1216,6 @@ class _HomeTabState extends State<HomeTab>
       clone: () => unawaited(_cloneRepository()),
       openRecent: (project) => unawaited(_openProject(context, project)),
     );
-    String scopeLabel(ProjectScope scope) => switch (scope) {
-      ProjectScope.all => l.allProjects,
-      ProjectScope.history => l.historyProjects,
-      ProjectScope.favorite => l.favoriteProjects,
-      ProjectScope.workspace => l.isEnglish ? 'Workspaces' : '工作区',
-      ProjectScope.cloud => l.cloudProjects,
-      ProjectScope.github => 'GitHub',
-      ProjectScope.agents => l.agentsTab,
-    };
     return ListenableBuilder(
       listenable: Listenable.merge([widget.store, _projectTabs]),
       builder: (context, _) {
@@ -1227,6 +1236,9 @@ class _HomeTabState extends State<HomeTab>
               .where((project) => project.language == _languageFilter)
               .toList();
         }
+        // 电脑首页按最近使用排序（screens.md §1：历史就是默认的最近排序）。
+        projects = [...projects]
+          ..sort((a, b) => b.lastOpenedAt.compareTo(a.lastOpenedAt));
         // Resolve real on-this-computer state for the 「这台电脑」 column once
         // per project set + refresh revision. The resolver owns the background
         // LocalCopyInspector pass and the cloud cache listen; the table only
@@ -1248,182 +1260,454 @@ class _HomeTabState extends State<HomeTab>
         }
         final current = _retainedEditor?.activeProject;
         final opened = _retainedEditor?.sessionInfos;
-        final special =
-            scope == ProjectScope.workspace || scope == ProjectScope.github;
+        final l10n = StudioLocalizations.of(context);
+        final hub = _ensureAgentsHub();
+        final openedIds = {
+          for (final session in opened ?? const []) session.project.id,
+        };
         return ListenableBuilder(
-          listenable: _localCopies!,
-          builder: (context, _) => WorkbenchProjectsPanel(
-            searchController: _searchController,
-            onSearchChanged: (value) => setState(() => _query = value),
-            onCreate: layout.createProject,
-            onOpenFolder: AppPaths.isDesktop ? () => layout.openFolder() : null,
-            onClone: StudioProfile.current?.offlineOnly == true
+          listenable: Listenable.merge([_localCopies!, _workspaces]),
+          builder: (context, _) => DesktopHomeView(
+            projectsMode: _desktopProjectsMode,
+            onModeChanged: _setDesktopProjectsMode,
+            projects: projects,
+            statuses: _localCopies!.statuses,
+            hub: hub,
+            currentId: current?.id,
+            openedIds: openedIds,
+            onOpenProject: (project) =>
+                unawaited(_openProject(context, project)),
+            projectMenuBuilder: (project) => _desktopProjectMenu(project, l10n),
+            workspaces: _workspaces.workspaces,
+            onOpenWorkspace: (workspace) =>
+                unawaited(_openDesktopWorkspace(workspace)),
+            workspaceMenuBuilder: (workspace) =>
+                _desktopWorkspaceMenu(workspace),
+            onSay: () => unawaited(_saySheet(this.context)),
+            onCreateProject: () =>
+                unawaited(_createFromCurrentScope(context)),
+            onOpenFolder: () => unawaited(_addExistingProject()),
+            onCloneRepository:
+                StudioProfile.current?.offlineOnly == true
                 ? null
-                : () => layout.cloneRepository(),
-            filterItems: [
-              for (final value in _orderedScopes)
-                MenuItemButton(
-                  leadingIcon: Icon(
-                    scope == value ? Icons.check : null,
-                    size: 18,
-                  ),
-                  onPressed: () {
-                    _projectTabs.index = _orderedScopes.indexOf(value);
-                    setState(() {});
-                  },
-                  child: Text(scopeLabel(value)),
-                ),
-              const Divider(),
-              MenuItemButton(
-                onPressed: () => setState(() => _languageFilter = ''),
-                child: Text(l.allLanguages),
-              ),
-              for (final language in _languageChips)
-                MenuItemButton(
-                  leadingIcon: Icon(
-                    _languageFilter == language ? Icons.check : null,
-                    size: 18,
-                  ),
-                  onPressed: () => setState(() => _languageFilter = language),
-                  child: Text(language),
-                ),
-            ],
-            moreItems: [
-              MenuItemButton(
-                onPressed: () => unawaited(_refreshProjects(scope)),
-                leadingIcon: const Icon(Icons.refresh, size: 18),
-                child: Text(l.refresh),
-              ),
-              MenuItemButton(
-                onPressed: _archiveBusyLabel == null
-                    ? () => unawaited(_importProjectArchive())
-                    : null,
-                child: Text(
-                  l.isEnglish ? 'Import project (.qsz)' : '导入项目（.qsz）',
-                ),
-              ),
-              MenuItemButton(
-                onPressed: () => unawaited(_removeMissingProjects(context)),
-                child: Text(l.removeMissingProjects),
-              ),
-            ],
-            progress: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (_archiveBusyLabel case final message?)
-                  Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: Text(message),
-                  ),
-                HomeGitCloneTasks(
-                  maxHeight: 140,
-                  tasks: [
-                    for (final task in _cloneTasks.values)
-                      HomeGitCloneTask(
-                        id: task.id,
-                        name: task.name,
-                        progress: task.progress,
-                        cancelling: task.cancelling,
-                        onCancel: () => _cancelClone(task.id),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-            body: special
-                ? _buildScopePage(context, scope)
-                : projects.isEmpty
-                ? Center(
-                    child: Text(
-                      query.isEmpty
-                          ? l.noProjects
-                          : l.isEnglish
-                          ? 'No matching projects'
-                          : '没有匹配的项目',
-                    ),
-                  )
-                : WorkbenchProjectTable(
-                    projects: projects,
-                    currentId: current?.id,
-                    openedIds: {
-                      for (final session in opened ?? const [])
-                        session.project.id,
-                    },
-                    onOpen: (project) =>
-                        unawaited(_openProject(context, project)),
-                    onDetails: (project) =>
-                        unawaited(_openWorkbenchDetails(context, project)),
-                    statuses: _localCopies!.statuses,
-                    narrow:
-                        MediaQuery.sizeOf(context).width <
-                        Breakpoints.sidebarPersistent,
-                    menuBuilder: (project) => [
-                      MenuItemButton(
-                        onPressed: () => widget.store.setFavorite(
-                          project,
-                          !project.favorite,
-                        ),
-                        child: Text(
-                          project.favorite
-                              ? (l.isEnglish ? 'Unfavorite' : '取消收藏')
-                              : l.favoriteProjects,
-                        ),
-                      ),
-                      if (AppPaths.isDesktop && !project.isCloud)
-                        MenuItemButton(
-                          onPressed: () => unawaited(
-                            FileService.revealInFileManager(project.path),
-                          ),
-                          child: Text(
-                            l.isEnglish ? 'Show in file manager' : '在资源管理器中显示',
-                          ),
-                        ),
-                      if (!project.isCloud)
-                        MenuItemButton(
-                          onPressed: () =>
-                              unawaited(_exportProjectArchive(project)),
-                          child: Text(
-                            l.isEnglish ? 'Export project' : '压缩导出项目',
-                          ),
-                        ),
-                      MenuItemButton(
-                        onPressed:
-                            !project.isCloud || !_cloudActions.isBusy(project)
-                            ? () => unawaited(_shareProject(project))
-                            : null,
-                        child: Text(l.shareProjectZip),
-                      ),
-                      if (project.isCloud) ...[
-                        MenuItemButton(
-                          onPressed: !_cloudActions.isBusy(project)
-                              ? () => unawaited(_cacheProject(project))
-                              : null,
-                          child: Text(l.updateProjectCache),
-                        ),
-                        MenuItemButton(
-                          onPressed: !_cloudActions.isBusy(project)
-                              ? () => unawaited(_clearProjectCache(project))
-                              : null,
-                          child: Text(l.clearProjectCache),
-                        ),
-                      ],
-                      const Divider(),
-                      MenuItemButton(
-                        onPressed:
-                            !project.isCloud ||
-                                (!_cloudActions.isBusy(project) &&
-                                    !_deletingCloudProjects.contains(
-                                      project.id,
-                                    ))
-                            ? () => unawaited(_deleteProject(context, project))
-                            : null,
-                        child: Text(l.isEnglish ? 'Delete' : '删除'),
-                      ),
-                    ],
-                  ),
+                : () => unawaited(_cloneRepository()),
+            onCreateWorkspace: () => unawaited(_createDesktopWorkspace()),
+            onOpenSession: (session) =>
+                unawaited(_openDesktopSession(hub, session)),
+            onOpenSessionDetails: (session) =>
+                _openDesktopSessionDetails(hub, session),
+            onDownloadProject: (project) =>
+                unawaited(_cacheProject(project)),
+            onPushProject: (project) =>
+                unawaited(_openProject(context, project)),
+            filterChips: _desktopFilterChips(l10n),
           ),
         );
       },
+    );
+  }
+
+  /// 电脑首页「项目」态的项目菜单：打开、收藏、在文件管理器显示、导出、
+  /// 分享、云端缓存、删除，与 HomeTab 现有的菜单同一套动作。
+  List<Widget> _desktopProjectMenu(Project project, StudioLocalizations l) =>
+      [
+        MenuItemButton(
+          onPressed: () => unawaited(_openProject(context, project)),
+          child: Text(l.isEnglish ? 'Open' : '打开'),
+        ),
+        MenuItemButton(
+          onPressed: () => widget.store.setFavorite(
+            project,
+            !project.favorite,
+          ),
+          child: Text(
+            project.favorite
+                ? (l.isEnglish ? 'Unfavorite' : '取消收藏')
+                : l.favoriteProjects,
+          ),
+        ),
+        if (AppPaths.isDesktop && !project.isCloud)
+          MenuItemButton(
+            onPressed: () => unawaited(
+              FileService.revealInFileManager(project.path),
+            ),
+            child: Text(
+              l.isEnglish ? 'Show in file manager' : '在资源管理器中显示',
+            ),
+          ),
+        if (!project.isCloud)
+          MenuItemButton(
+            onPressed: () =>
+                unawaited(_exportProjectArchive(project)),
+            child: Text(l.isEnglish ? 'Export project' : '压缩导出项目'),
+          ),
+        MenuItemButton(
+          onPressed:
+              !project.isCloud || !_cloudActions.isBusy(project)
+              ? () => unawaited(_shareProject(project))
+              : null,
+          child: Text(l.shareProjectZip),
+        ),
+        if (project.isCloud) ...[
+          MenuItemButton(
+            onPressed: !_cloudActions.isBusy(project)
+                ? () => unawaited(_cacheProject(project))
+                : null,
+            child: Text(l.updateProjectCache),
+          ),
+          MenuItemButton(
+            onPressed: !_cloudActions.isBusy(project)
+                ? () => unawaited(_clearProjectCache(project))
+                : null,
+            child: Text(l.clearProjectCache),
+          ),
+        ],
+        const Divider(),
+        MenuItemButton(
+          onPressed:
+              !project.isCloud ||
+                  (!_cloudActions.isBusy(project) &&
+                      !_deletingCloudProjects.contains(project.id))
+              ? () => unawaited(_deleteProject(context, project))
+              : null,
+          child: Text(l.isEnglish ? 'Delete' : '删除'),
+        ),
+      ];
+
+  /// 电脑首页筛选条：全部、收藏、没推送、没备份、没下载、复刻来的，加按语言。
+  ///
+  /// 筛选条现在映射到 HomeTab 现有的 scope 与语言筛选：全部 / 收藏切 scope，
+  /// 语言下拉复用 _languageFilter。「没推送 / 没备份 / 没下载 / 复刻来的」
+  /// 没有数据模型（feature-preservation-audit 禁编造），不渲染。
+  List<Widget> _desktopFilterChips(StudioLocalizations l) {
+    final tokens = qfliTokens(context);
+    final scope = _orderedScopes[_projectTabs.index];
+    Widget chip({
+      required String label,
+      required bool selected,
+      required VoidCallback onTap,
+    }) {
+      return Padding(
+        padding: const EdgeInsets.only(right: 6),
+        child: FilterChip(
+          label: Text(label),
+          selected: selected,
+          onSelected: (_) => onTap(),
+          showCheckmark: false,
+          backgroundColor: Colors.transparent,
+          selectedColor: tokens.tonal,
+          labelStyle: Theme.of(context).textTheme.labelMedium?.copyWith(
+            color: selected ? tokens.onTonal : tokens.mute,
+          ),
+          side: BorderSide(
+            color: selected ? Colors.transparent : tokens.outline,
+          ),
+          shape: const RoundedRectangleBorder(
+            borderRadius: QfliTokens.radiusAll,
+          ),
+        ),
+      );
+    }
+
+    void toScope(ProjectScope target) {
+      final index = _orderedScopes.indexOf(target);
+      if (index >= 0) {
+        _projectTabs.index = index;
+        setState(() {});
+      }
+    }
+
+    return [
+      chip(
+        label: l.allProjects,
+        selected: scope == ProjectScope.all,
+        onTap: () => toScope(ProjectScope.all),
+      ),
+      chip(
+        label: l.favoriteProjects,
+        selected: scope == ProjectScope.favorite,
+        onTap: () => toScope(ProjectScope.favorite),
+      ),
+      // 按语言筛选下拉。
+      Padding(
+        padding: const EdgeInsets.only(right: 6),
+        child: MenuAnchor(
+          menuChildren: [
+            MenuItemButton(
+              leadingIcon: Icon(
+                _languageFilter.isEmpty ? Icons.check : null,
+                size: 18,
+              ),
+              onPressed: () => setState(() => _languageFilter = ''),
+              child: Text(l.allLanguages),
+            ),
+            for (final language in _languageChips)
+              MenuItemButton(
+                leadingIcon: Icon(
+                  _languageFilter == language ? Icons.check : null,
+                  size: 18,
+                ),
+                onPressed: () => setState(() => _languageFilter = language),
+                child: Text(language),
+              ),
+          ],
+          builder: (context, controller, _) => FilterChip(
+            label: Text(
+              _languageFilter.isEmpty
+                  ? (l.isEnglish ? 'Language' : '按语言')
+                  : _languageFilter,
+            ),
+            selected: _languageFilter.isNotEmpty,
+            onSelected: (_) => controller.isOpen
+                ? controller.close()
+                : controller.open(),
+            showCheckmark: false,
+            backgroundColor: Colors.transparent,
+            selectedColor: tokens.tonal,
+            labelStyle: Theme.of(context).textTheme.labelMedium?.copyWith(
+              color:
+                  _languageFilter.isNotEmpty ? tokens.onTonal : tokens.mute,
+            ),
+            side: BorderSide(
+              color:
+                  _languageFilter.isNotEmpty
+                  ? Colors.transparent
+                  : tokens.outline,
+            ),
+            shape: const RoundedRectangleBorder(
+              borderRadius: QfliTokens.radiusAll,
+            ),
+          ),
+        ),
+      ),
+    ];
+  }
+
+  /// 电脑首页「工作区」态的菜单：打开、改名、加减成员、设主项目、删除，
+  /// 沿用 WorkspaceStore 的公开方法与既有确认对话框。
+  List<Widget> _desktopWorkspaceMenu(SavedWorkspace workspace) => [
+        MenuItemButton(
+          onPressed: () => unawaited(_openDesktopWorkspace(workspace)),
+          child: const Text('打开'),
+        ),
+        MenuItemButton(
+          onPressed: () => unawaited(_renameDesktopWorkspace(workspace)),
+          child: const Text('改名'),
+        ),
+        MenuItemButton(
+          onPressed: () => unawaited(_editDesktopWorkspaceMembers(workspace)),
+          child: const Text('加减成员'),
+        ),
+        MenuItemButton(
+          onPressed: () => unawaited(_setDesktopWorkspacePrimary(workspace)),
+          child: const Text('设主项目'),
+        ),
+        const Divider(),
+        MenuItemButton(
+          onPressed: () => unawaited(_deleteDesktopWorkspace(workspace)),
+          child: const Text('删除工作区'),
+        ),
+      ];
+
+  /// 打开工作区：解析成员，有成员找不到或没下载时给出与 SavedWorkspacesTab
+  /// 一致的处理，能打开就经 openEditorPage 进同一个编辑器。
+  Future<void> _openDesktopWorkspace(SavedWorkspace workspace) async {
+    if (!_workspaces.loaded) await _workspaces.load();
+    if (!mounted) return;
+    final latest = _workspaces.byId(workspace.id);
+    if (latest == null) {
+      await _workspaces.load(force: true);
+      return;
+    }
+    final resolution = await _workspaces.resolve(latest, widget.store);
+    if (!mounted) return;
+    if (resolution.isEmpty) return;
+    final primary = resolution.primary;
+    if (primary == null) return;
+    widget.store.touch(primary);
+    await openEditorPage(
+      context,
+      project: primary,
+      auth: widget.auth,
+      store: widget.store,
+      settings: widget.settings,
+      workspace: latest,
+      workspaceProjects: resolution.projects,
+      workspaceStore: widget.workspaceStore,
+    );
+  }
+
+  Future<void> _renameDesktopWorkspace(SavedWorkspace workspace) async {
+    final controller = TextEditingController(text: workspace.name);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('改名'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 60,
+          decoration: const InputDecoration(labelText: '工作区名称'),
+          onSubmitted: (value) => Navigator.pop(context, value),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, controller.text),
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+    if (name == null || name.trim().isEmpty || !mounted) return;
+    await _workspaces.rename(workspace.id, name);
+  }
+
+  Future<void> _editDesktopWorkspaceMembers(SavedWorkspace workspace) async {
+    if (!_workspaces.loaded) await _workspaces.load();
+    if (!mounted) return;
+    final latest = _workspaces.byId(workspace.id);
+    if (latest == null) return;
+    final result = await showWorkspaceMemberEditor(
+      context,
+      workspace: latest,
+      projects: widget.store.projects,
+    );
+    if (result == null || result.isEmpty || !mounted) return;
+    if (result.added.isNotEmpty) {
+      final additions = [
+        for (final project in widget.store.projects)
+          if (result.added.any(
+            (path) => workspacePathKey(path) == workspacePathKey(project.path),
+          ))
+            project,
+      ];
+      await _workspaces.addMembers(latest.id, additions);
+    }
+    if (result.removed.isNotEmpty) {
+      await _workspaces.removeMembers(latest.id, result.removed);
+    }
+  }
+
+  Future<void> _setDesktopWorkspacePrimary(SavedWorkspace workspace) async {
+    final chosen = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('设为主项目'),
+        children: [
+          for (final member in workspace.members)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, member.path),
+              child: Row(
+                children: [
+                  if (member.primary)
+                    Icon(
+                      Icons.star,
+                      size: 18,
+                      color: Theme.of(context).colorScheme.primary,
+                    )
+                  else
+                    const SizedBox(width: 18),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      member.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    if (chosen == null || !mounted) return;
+    await _workspaces.setPrimary(workspace.id, chosen);
+  }
+
+  Future<void> _deleteDesktopWorkspace(SavedWorkspace workspace) async {
+    if (!await confirmWorkspaceDelete(context, workspace)) return;
+    if (!mounted) return;
+    await _workspaces.remove(workspace.id);
+  }
+
+  /// 工作区态标题行的「新建工作区」：勾本地项目、起名、保存。
+  Future<void> _createDesktopWorkspace() async {
+    final localProjects = [
+      for (final project in widget.store.projects)
+        if (!project.isCloud) project,
+    ];
+    if (localProjects.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('还没有本地项目可加入工作区')),
+      );
+      return;
+    }
+    final result = await showWorkspacePickerSheet(
+      context,
+      projects: localProjects,
+    );
+    if (result == null || !mounted) return;
+    final saved = await _workspaces.save(
+      name: result.name,
+      members: result.projects,
+      primary: result.projects.first,
+    );
+    if (!mounted) return;
+    if (saved.error != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(saved.error!)),
+      );
+    }
+  }
+
+  /// 「等你」卡片「去处理」：回到对应会话。
+  Future<void> _openDesktopSession(
+    HarnessHub hub,
+    HarnessSessionInfo session,
+  ) async {
+    final row = _agentsIndexRow(hub, session);
+    if (row == null) return;
+    await openAgentSession(
+      context,
+      row: row,
+      auth: widget.auth,
+      store: widget.store,
+      settings: widget.settings,
+      harnessHub: hub,
+    );
+  }
+
+  void _openDesktopSessionDetails(
+    HarnessHub hub,
+    HarnessSessionInfo session,
+  ) {
+    final row = _agentsIndexRow(hub, session);
+    if (row == null) return;
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => AgentSessionDetailsPage(row: row),
+      ),
+    );
+  }
+
+  AgentsIndexRow? _agentsIndexRow(HarnessHub hub, HarnessSessionInfo session) {
+    final host = hub.hostById(session.hostId);
+    if (host == null) return null;
+    final device = harnessDeviceOf(host);
+    return AgentsIndexRow(
+      session: session,
+      hostKind: host.kind,
+      hostLabel: agentsHostLabel(
+        kind: host.kind,
+        hostLabel: host.label,
+        device: device,
+      ),
+      device: device,
     );
   }
 

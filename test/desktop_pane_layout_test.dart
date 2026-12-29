@@ -84,10 +84,17 @@ void main() {
       expect(layout.applyWindowWidth(1600), PaneFit.fits);
       // Below the default sum the right rail gives first (left stays 208).
       expect(layout.applyWindowWidth(1110), PaneFit.shrinkRight);
-      // Right at min 260, the left shrinks below its dragged width.
+      // Widen again, then drag the left rail out to its max while the window
+      // still has room, so the shrink states below see a real dragged width.
+      layout.applyWindowWidth(1600);
       layout.dragLeftBy(112); // left user width 320
-      layout.applyWindowWidth(1090);
+      expect(layout.leftUserWidth, Breakpoints.railMax);
+      // 320 + 260 + 640 = 1220: at 1190 the right rail is already at min and
+      // the left rail must shrink below its dragged 320.
+      layout.applyWindowWidth(1190);
       expect(layout.fit, PaneFit.shrinkLeft);
+      expect(layout.rightWidth, Breakpoints.sideMin);
+      expect(layout.leftWidth, lessThan(Breakpoints.railMax));
       // 180 + 260 + 640 = 1080; below that the rails no longer fit.
       expect(layout.applyWindowWidth(1000), PaneFit.collapse);
       expect(layout.fits, isFalse);

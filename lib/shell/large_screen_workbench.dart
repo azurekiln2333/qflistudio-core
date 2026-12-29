@@ -32,6 +32,7 @@ import '../store/project_store.dart';
 import '../store/settings_store.dart';
 import 'command_bar.dart';
 import 'command_field.dart';
+import 'desktop_pane_layout.dart';
 import 'large_screen_controller.dart';
 import 'side_stack.dart';
 import 'workbench_chrome.dart';
@@ -76,6 +77,9 @@ class LargeScreenWorkbench extends StatefulWidget {
 
 class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
   final _layout = LargeScreenController();
+  // 左右两栏拖宽（所有者第 13 条）：左 180–320 默认 208，右 260–420 默认
+  // 292，主区保底 640，宽度存进 settings。
+  final _paneLayout = DesktopPaneLayout();
   final _examples = ExampleCodeStore();
   final _pages = <WorkbenchActivity, Widget>{};
   final _scaffold = GlobalKey<ScaffoldMessengerState>();
@@ -95,39 +99,14 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
     super.initState();
     widget.editors.setRootBackHandling(false);
     widget.editors.addListener(_editorsChanged);
+    _paneLayout.attachStore(widget.settings);
+    // 无打开项目时主区就是电脑首页（explorer 页，即 HomeTab 的大屏形态），
+    // 替代旧的「从资源管理器选择项目」/ WorkbenchWelcome。编辑器打开时
+    // RetainedEditorHost 会把编辑器盖在它上面，首页保留在后台。
     _editorHost = RetainedEditorHost(
       controller: widget.editors,
       showRestoreControl: false,
-      child: ListenableBuilder(
-        listenable: Listenable.merge([widget.store, _layout]),
-        builder: (context, _) {
-          if (_layout.activity == WorkbenchActivity.explorer &&
-              _layout.sidebarVisible) {
-            final l = StudioLocalizations.of(context);
-            return Center(
-              child: Text(
-                l.isEnglish
-                    ? 'Choose a project from Explorer'
-                    : l.isTraditionalChinese
-                    ? '從資源管理器選擇專案'
-                    : '从资源管理器选择项目',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-            );
-          }
-          return WorkbenchWelcome(
-            onOpenProject: _layout.openFolder,
-            onCreateProject: _layout.createProject,
-            onCloneRepository: StudioProfile.current?.offlineOnly == true
-                ? null
-                : _layout.cloneRepository,
-            projects: widget.store.projects
-                .where((project) => !project.isCloud)
-                .toList(),
-            onOpenRecent: _layout.openRecent,
-          );
-        },
-      ),
+      child: _page(WorkbenchActivity.explorer),
     );
     _page(WorkbenchActivity.explorer);
     if (Platform.isWindows) {
@@ -410,6 +389,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
     _examples.dispose();
     _commandFocus.dispose();
     _pages.clear();
+    _paneLayout.dispose();
     _layout.dispose();
     super.dispose();
   }
@@ -513,7 +493,10 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
                                 width < Breakpoints.sidebarPersistent;
                             _layout.setCompact(compact);
                             return ListenableBuilder(
-                              listenable: _layout,
+                              listenable: Listenable.merge([
+                                _layout,
+                                _paneLayout,
+                              ]),
                               builder: (context, _) => _body(width, compact),
                             );
                           },
@@ -538,15 +521,16 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
         shift: shift,
       );
 
+  bool get _isDesktopFormFactor =>
+      (widget.formFactor ??
+          (AppPaths.isDesktop
+              ? AppFormFactor.desktop
+              : AppFormFactor.tablet)) ==
+      AppFormFactor.desktop;
+
   /// 桌面平台在内容上面加一行自绘标题栏；其他平台原样返回。
   Widget _withTitleBar(BuildContext context, Widget child) {
-    final desktop =
-        (widget.formFactor ??
-            (AppPaths.isDesktop
-                ? AppFormFactor.desktop
-                : AppFormFactor.tablet)) ==
-        AppFormFactor.desktop;
-    if (!desktop) return child;
+    if (!_isDesktopFormFactor) return child;
     return Column(
       children: [
         WindowTitleBar(
@@ -578,9 +562,15 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
 
   Widget _body(double width, bool compact) {
     final workspace = _layout.showsWorkspace;
+    // 窗口宽度喂给拖宽控制：先缩右、再缩左、再按四档收起。
+    _paneLayout.applyWindowWidth(width, notify: false);
     final railWidth = railWidthOf(width);
+    // 展开带字档（1100+）用用户拖的左栏宽并放分隔线；图标条与抽屉不拖。
+    final railExpanded = !compact && width >= Breakpoints.threePane;
+    final leftWidth = railExpanded ? _paneLayout.leftWidth : railWidth;
     final sideStackVisible = _sideStackVisibleFor(width);
     final sideStackOverlay = _sideStackOverlayFor(width);
+    final rightWidth = _paneLayout.rightWidth;
     _page(_layout.activity);
     final user = widget.auth.user;
     final avatar = user?.avatarUrl ?? '';
@@ -598,7 +588,8 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
             unawaited(_openProjectFromSidebar(project)),
         accountLabel: user?.nickname,
         avatarImage: avatar.isEmpty ? null : NetworkImage(avatar),
-        width: compact ? Breakpoints.sidebarExpandedWidth : railWidth,
+        width: compact ? Breakpoints.sidebarExpandedWidth : leftWidth,
+        showBrand: compact || !_isDesktopFormFactor,
       ),
     );
 
@@ -606,15 +597,27 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
       children: [
         Positioned.fill(
           key: const ValueKey('workbench-center'),
-          right: sideStackVisible ? Breakpoints.sideStackWidth : 0,
+          right: sideStackVisible ? rightWidth : 0,
           child: _center(workspace),
         ),
+        // 右栏与主区之间的分隔线：向左拖右栏变宽。只在常驻档渲染。
+        if (sideStackVisible)
+          Positioned(
+            key: const ValueKey('workbench-side-divider'),
+            right: rightWidth,
+            top: 0,
+            bottom: 0,
+            child: PaneDivider(
+              onDragBy: (dx) => _paneLayout.dragRightBy(-dx),
+              onReset: _paneLayout.resetRight,
+            ),
+          ),
         Positioned(
           key: const ValueKey('workbench-side-stack-slot'),
           right: 0,
           top: 0,
           bottom: 0,
-          width: sideStackVisible ? Breakpoints.sideStackWidth : 0,
+          width: sideStackVisible ? rightWidth : 0,
           child: SideStack(
             visible: sideStackVisible,
             onToggle: _toggleSideStack,
@@ -640,7 +643,13 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SizedBox(width: railWidth, child: sidebar),
+        SizedBox(width: leftWidth, child: sidebar),
+        // 左栏与主区之间的分隔线：只在展开带字档渲染，图标条和抽屉不拖。
+        if (railExpanded)
+          PaneDivider(
+            onDragBy: _paneLayout.dragLeftBy,
+            onReset: _paneLayout.resetLeft,
+          ),
         Expanded(child: mainArea),
       ],
     );
@@ -671,14 +680,17 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
           body: Stack(
             fit: StackFit.expand,
             children: [
+              // 编辑器宿主只在「项目」工作区显示；选中会话、工具等其他活动
+              // 时隐藏，让对应面板露出。
               _retain(
                 key: const ValueKey('workbench-editor-host'),
-                visible: workspace && _layout.centerOverlay == null,
+                visible: workspace &&
+                    _layout.activity == WorkbenchActivity.explorer &&
+                    _layout.centerOverlay == null,
                 child: _editorHost,
               ),
               for (final entry in _pages.entries)
-                if (entry.key != WorkbenchActivity.explorer &&
-                    entry.key != WorkbenchActivity.agents)
+                if (entry.key != WorkbenchActivity.explorer)
                   _retain(
                     key: ValueKey(entry.key),
                     visible: entry.key == _layout.activity,

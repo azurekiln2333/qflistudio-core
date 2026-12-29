@@ -30,6 +30,7 @@ import 'package:qfli_studio_core/store/settings_store.dart';
 import 'package:qfli_studio_core/shell/large_screen_workbench.dart';
 import 'package:qfli_studio_core/shell/workbench_explorer.dart';
 import 'package:qfli_studio_core/shell/workbench_chrome.dart';
+import 'package:qfli_studio_core/shell/workbench_sidebar.dart';
 import 'package:qfli_studio_core/editor/file_explorer.dart';
 import 'package:qfli_studio_core/shell/large_screen_controller.dart';
 import 'package:re_editor/re_editor.dart';
@@ -89,7 +90,9 @@ void main() {
             ? VisualDensity.compact
             : VisualDensity.standard,
       );
-      final rail = find.byType(WorkbenchActivityRail);
+      // The desktop shell's left column is the new 208-wide WorkbenchSidebar,
+      // which replaces the retired 80dp WorkbenchActivityRail (dispatch #5).
+      final rail = find.byType(WorkbenchSidebar);
       final rootNavigator = Navigator.of(tester.element(rail));
       await fixture.open(tester, 'Alpha');
       expect(rootNavigator.canPop(), isFalse);
@@ -101,10 +104,6 @@ void main() {
             .getSize(find.byKey(const ValueKey('workbench-editor-title-bar')))
             .height,
         family == AppFormFactor.desktop ? 40 : 48,
-      );
-      expect(
-        tester.getSize(find.byKey(WorkbenchSidebarDivider.dividerKey)).width,
-        family == AppFormFactor.desktop ? 6 : 48,
       );
       final open = alpha.current!;
       open.controller.text = '// kept edit\nclass Main {}';
@@ -135,10 +134,24 @@ void main() {
       expect(open.controller.selection, selection);
 
       Future<void> select(WorkbenchActivity activity) async {
-        await tester.tap(
-          find.byKey(WorkbenchActivityRail.activityKey(activity)),
-        );
+        final item = find.byKey(WorkbenchSidebar.itemKey(activity));
+        // In the compact (<720) drawer band the sidebar lives inside a closed
+        // Drawer; open it from the center's Scaffold before tapping (dispatch
+        // #5: below 720 the rail becomes a drawer, not an always-on column).
+        if (item.evaluate().isEmpty) {
+          final center = tester.element(
+            find.byKey(const ValueKey('workbench-center')),
+          );
+          Scaffold.of(center).openDrawer();
+          await _pumpFrames(tester);
+        }
+        await tester.tap(item);
         await _pumpFrames(tester);
+        // Close the drawer again so the next assertion reads the center.
+        if (find.byType(Drawer).evaluate().isNotEmpty) {
+          await tester.tapAt(const Offset(600, 400));
+          await _pumpFrames(tester);
+        }
       }
 
       // R10–R14/V2, design §11.2: one Explorer replaces Projects/Files.
@@ -157,7 +170,7 @@ void main() {
       expect(tester.state(find.byType(EditorPage)), same(alphaState));
       expect(_editor(tester), same(alpha));
 
-      await tester.tap(find.byKey(WorkbenchActivityRail.avatarKey));
+      await tester.tap(find.byKey(WorkbenchSidebar.itemKey(WorkbenchActivity.profile)));
       await _pumpFrames(tester);
       expect(find.byType(ProfileTab), findsOneWidget);
       expect(find.byType(EditorPage), findsNothing);
@@ -194,7 +207,7 @@ void main() {
       expect(tester.state<TerminalPaneState>(terminalFinder), same(terminal));
       expect(input.controller!.text, 'unfinished local command');
       final avatar = tester.getRect(
-        find.byKey(WorkbenchActivityRail.avatarKey),
+        find.byKey(WorkbenchSidebar.itemKey(WorkbenchActivity.profile)),
       );
       expect(avatar.left, lessThan(WorkbenchActivityRail.expandedWidth));
       expect(avatar.bottom, greaterThan(800));
