@@ -8,6 +8,7 @@ import 'package:qfli_studio_core/models/project.dart';
 import 'package:qfli_studio_core/shell/command_bar.dart';
 import 'package:qfli_studio_core/shell/command_field.dart';
 import 'package:qfli_studio_core/shell/workbench_theme.dart';
+import 'package:qfli_studio_core/widgets/material_symbols.dart';
 
 Widget _host(Widget child, {Size size = const Size(1200, 800)}) => MaterialApp(
   localizationsDelegates: const [
@@ -39,13 +40,13 @@ void main() {
     List<CommandBarAction> actions(Map<String, int> runs) => [
       CommandBarAction(
         id: 'create',
-        icon: Icons.add,
+        icon: MaterialSymbols.add,
         label: 'New project',
         onRun: () => runs['create'] = (runs['create'] ?? 0) + 1,
       ),
       CommandBarAction(
         id: 'settings',
-        icon: Icons.settings_outlined,
+        icon: MaterialSymbols.settings,
         label: 'Settings',
         onRun: () => runs['settings'] = (runs['settings'] ?? 0) + 1,
       ),

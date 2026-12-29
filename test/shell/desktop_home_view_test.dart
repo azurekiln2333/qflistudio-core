@@ -28,6 +28,7 @@ import 'package:qfli_studio_core/shell/desktop_project_table.dart';
 import 'package:qfli_studio_core/shell/large_screen_workbench.dart';
 import 'package:qfli_studio_core/shell/workbench_sidebar.dart';
 import 'package:qfli_studio_core/shell/workbench_theme.dart';
+import 'package:qfli_studio_core/widgets/material_symbols.dart';
 import 'package:qfli_studio_core/store/auth_store.dart';
 import 'package:qfli_studio_core/store/project_store.dart';
 import 'package:qfli_studio_core/store/settings_store.dart';
@@ -198,9 +199,15 @@ void main() {
         menuTheme.menuButtonTheme.style?.textStyle?.resolve({})?.fontSize,
         13,
       );
-      // 图标 16：leadingIcon 收到 16px。
-      final icon = tester.widget<Icon>(
-        find.byIcon(Icons.create_new_folder_outlined),
+      // 图标 16：leadingIcon 收到 16px（Material Symbols 自绘 SymbolIcon）。
+      final icon = tester.widget<SymbolIcon>(
+        find.descendant(
+          of: find.ancestor(
+            of: find.text('新建项目'),
+            matching: find.byType(MenuItemButton),
+          ),
+          matching: find.byType(SymbolIcon),
+        ),
       );
       expect(icon.size, 16);
       // 行高 34：桌面菜单主题的菜单按钮最小高度。

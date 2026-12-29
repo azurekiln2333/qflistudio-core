@@ -6,6 +6,7 @@ import 'package:qfli_studio_core/harness/hub/harness_hub.dart';
 import 'package:qfli_studio_core/i18n/studio_localizations.dart';
 import 'package:qfli_studio_core/layout/app_form_factor.dart';
 import 'package:qfli_studio_core/shell/side_stack.dart';
+import 'package:qfli_studio_core/widgets/material_symbols.dart';
 import 'package:qfli_studio_core/shell/workbench_theme.dart';
 
 import 'support/fake_harness_host.dart';
@@ -478,7 +479,7 @@ void main() {
         _host(SideStack(visible: true, onToggle: () => toggled++)),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.chevron_right));
+      await tester.tap(find.byType(SymbolIcon));
       expect(toggled, 1);
     });
 

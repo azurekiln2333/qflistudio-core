@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../i18n/studio_localizations.dart';
 import '../models/project.dart';
 import '../theme/qfli_tokens.dart';
+import '../widgets/material_symbols.dart';
 
 /// 命令面板里的一条动作：新建项目、打开文件夹、克隆、切到某个页签。
 ///
@@ -20,7 +21,8 @@ class CommandBarAction {
   /// 稳定 id，键盘与测试结果行用它做 key 的一部分。
   final String id;
 
-  final IconData icon;
+  /// [MaterialSymbols] 里的一个图标名，由 [SymbolIcon] 绘制。
+  final String icon;
 
   /// 显示与匹配用的名字。输入时按小写包含匹配。
   final String label;
@@ -300,7 +302,10 @@ class _CommandBarState extends State<CommandBar> {
                           suffixIcon: IconButton(
                             tooltip: l.isEnglish ? 'Close' : '关闭',
                             onPressed: widget.onClose,
-                            icon: const Icon(Icons.close, size: 18),
+                            icon: const SymbolIcon(
+                              MaterialSymbols.close,
+                              size: 18,
+                            ),
                           ),
                         ),
                         onChanged: (value) {
@@ -349,8 +354,8 @@ class _CommandBarState extends State<CommandBar> {
                                 child: switch (entry) {
                                   _ProjectEntry(:final project) => Row(
                                     children: [
-                                      Icon(
-                                        Icons.folder_outlined,
+                                      SymbolIcon(
+                                        MaterialSymbols.folder,
                                         size: 18,
                                         color: scheme.onSurfaceVariant,
                                       ),
@@ -388,7 +393,7 @@ class _CommandBarState extends State<CommandBar> {
                                   ),
                                   _ActionEntry(:final action) => Row(
                                     children: [
-                                      Icon(
+                                      SymbolIcon(
                                         action.icon,
                                         size: 18,
                                         color: scheme.onSurfaceVariant,

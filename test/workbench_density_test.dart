@@ -5,6 +5,7 @@ import 'package:qfli_studio_core/layout/app_form_factor.dart';
 import 'package:qfli_studio_core/models/project.dart';
 import 'package:qfli_studio_core/shell/large_screen_controller.dart';
 import 'package:qfli_studio_core/shell/workbench_chrome.dart';
+import 'package:qfli_studio_core/widgets/material_symbols.dart';
 import 'package:qfli_studio_core/shell/workbench_explorer.dart';
 import 'package:qfli_studio_core/shell/workbench_theme.dart';
 
@@ -312,15 +313,15 @@ void main() {
       find.descendant(of: row, matching: find.byType(Material)).first,
     );
     expect(material.color, theme.colorScheme.secondaryContainer);
-    expect(find.byIcon(Icons.radio_button_checked), findsOneWidget);
+    expect(find.byType(SymbolIcon), findsOneWidget);
     await tester.enterText(
       find.byKey(const ValueKey('workbench-project-search')),
       'alpha',
     );
     expect(query, 'alpha');
-    await tester.tap(find.byIcon(Icons.create_new_folder_outlined));
+    await tester.tap(find.byType(SymbolIcon).first);
     expect(creates, 1);
-    await tester.tap(find.byIcon(Icons.more_vert));
+    await tester.tap(find.byType(SymbolIcon).last);
     await tester.pumpAndSettle();
     expect(find.text('New project command'), findsOneWidget);
     final menu = tester.widget<MenuItemButton>(

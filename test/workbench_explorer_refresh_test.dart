@@ -6,6 +6,7 @@ import 'package:qfli_studio_core/layout/app_form_factor.dart';
 import 'package:qfli_studio_core/models/project.dart';
 import 'package:qfli_studio_core/shell/large_screen_controller.dart';
 import 'package:qfli_studio_core/shell/workbench_explorer.dart';
+import 'package:qfli_studio_core/widgets/material_symbols.dart';
 import 'package:qfli_studio_core/shell/workbench_theme.dart';
 import 'package:qfli_studio_core/workbench/local_copy.dart';
 import 'package:qfli_studio_core/workspace/saved_workspace.dart';
@@ -179,7 +180,7 @@ void main() {
         );
         expect(find.text('Alpha'), findsOneWidget);
         // Real, non-fake secondary data: favourite marker, language and time.
-        expect(find.byIcon(Icons.star), findsOneWidget);
+        expect(find.byType(SymbolIcon), findsOneWidget);
         expect(find.text('Dart'), findsOneWidget);
         expect(find.textContaining('2026'), findsOneWidget);
         expect(tester.takeException(), isNull);

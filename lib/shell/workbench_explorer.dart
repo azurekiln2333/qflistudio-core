@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../i18n/studio_localizations.dart';
 import '../models/project.dart';
 import '../theme/qfli_tokens.dart';
+import '../widgets/material_symbols.dart';
 import '../workbench/local_copy.dart';
 import '../workspace/saved_workspace.dart';
 import 'shortcut_label.dart';
@@ -129,7 +130,7 @@ class _WorkbenchExplorerState extends State<WorkbenchExplorer>
                             key: WorkbenchExplorer.backKey,
                             tooltip: projectsLabel,
                             onPressed: widget.controller.showProjects,
-                            icon: const Icon(Icons.arrow_back),
+                            icon: const SymbolIcon(MaterialSymbols.arrowBack),
                           ),
                           Expanded(
                             child: Text(
@@ -238,7 +239,7 @@ class WorkbenchProjectsPanel extends StatelessWidget {
     final showProjects =
         !showSegments || segment == WorkbenchExplorerSegment.projects;
     Widget button(
-      IconData icon,
+      String icon,
       String label,
       String keys,
       VoidCallback? action,
@@ -248,9 +249,9 @@ class WorkbenchProjectsPanel extends StatelessWidget {
       padding: EdgeInsets.zero,
       iconSize: 18,
       onPressed: action,
-      icon: Icon(icon),
+      icon: SymbolIcon(icon),
     );
-    Widget menu(IconData icon, String label, List<Widget> items) => MenuAnchor(
+    Widget menu(String icon, String label, List<Widget> items) => MenuAnchor(
       menuChildren: items,
       builder: (context, controller, _) => IconButton(
         tooltip: label,
@@ -259,7 +260,7 @@ class WorkbenchProjectsPanel extends StatelessWidget {
         iconSize: 18,
         onPressed: () =>
             controller.isOpen ? controller.close() : controller.open(),
-        icon: Icon(icon),
+        icon: SymbolIcon(icon),
       ),
     );
     return Material(
@@ -297,26 +298,26 @@ class WorkbenchProjectsPanel extends StatelessWidget {
                     ),
                   ),
                 button(
-                  Icons.create_new_folder_outlined,
+                  MaterialSymbols.createNewFolder,
                   l.createProject,
                   'Ctrl+Shift+N',
                   onCreate,
                 ),
                 if (onOpenFolder != null)
                   button(
-                    Icons.folder_open_outlined,
+                    MaterialSymbols.folderOpen,
                     l.addExistingProject,
                     'Ctrl+O',
                     onOpenFolder,
                   ),
                 if (onClone != null)
                   button(
-                    Icons.cloud_download_outlined,
+                    MaterialSymbols.cloudDownload,
                     l.isEnglish ? 'Clone repository' : '克隆仓库',
                     'Ctrl+Shift+G',
                     onClone,
                   ),
-                menu(Icons.more_vert, l.more, moreItems),
+                menu(MaterialSymbols.moreVert, l.more, moreItems),
               ],
             ),
           ),
@@ -337,7 +338,10 @@ class WorkbenchProjectsPanel extends StatelessWidget {
                         isDense: true,
                         filled: true,
                         fillColor: theme.colorScheme.surfaceContainerHigh,
-                        prefixIcon: const Icon(Icons.search, size: 18),
+                        prefixIcon: const SymbolIcon(
+                          MaterialSymbols.search,
+                          size: 18,
+                        ),
                         prefixIconConstraints: const BoxConstraints(
                           minWidth: 32,
                         ),
@@ -364,7 +368,7 @@ class WorkbenchProjectsPanel extends StatelessWidget {
                   ),
                 ),
                 menu(
-                  Icons.filter_list,
+                  MaterialSymbols.filterList,
                   l.isEnglish ? 'Filter projects' : '筛选项目',
                   filterItems,
                 ),
@@ -584,10 +588,10 @@ class WorkbenchProjectRow extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(horizontal: 10),
                         child: Row(
                           children: [
-                            Icon(
+                            SymbolIcon(
                               project.isCloud
-                                  ? Icons.cloud_outlined
-                                  : Icons.folder_outlined,
+                                  ? MaterialSymbols.cloud
+                                  : MaterialSymbols.folder,
                               size: 18,
                               color: foreground,
                             ),
@@ -605,8 +609,8 @@ class WorkbenchProjectRow extends StatelessWidget {
                             if (showColumns && project.favorite)
                               Padding(
                                 padding: const EdgeInsets.only(right: 4),
-                                child: Icon(
-                                  Icons.star,
+                                child: SymbolIcon(
+                                  MaterialSymbols.star,
                                   size: 14,
                                   color: scheme.tertiary,
                                 ),
@@ -659,10 +663,10 @@ class WorkbenchProjectRow extends StatelessWidget {
                                 ),
                               ),
                             if (opened)
-                              Icon(
+                              SymbolIcon(
                                 current
-                                    ? Icons.radio_button_checked
-                                    : Icons.circle_outlined,
+                                    ? MaterialSymbols.radioButtonChecked
+                                    : MaterialSymbols.radioButtonUnchecked,
                                 size: 12,
                                 color: foreground,
                               ),
@@ -681,7 +685,11 @@ class WorkbenchProjectRow extends StatelessWidget {
                       height: desktop ? 32 : 48,
                     ),
                     padding: EdgeInsets.zero,
-                    icon: Icon(Icons.more_horiz, size: 16, color: foreground),
+                    icon: SymbolIcon(
+                      MaterialSymbols.moreHoriz,
+                      size: 16,
+                      color: foreground,
+                    ),
                     onPressed: () => controller.isOpen
                         ? controller.close()
                         : controller.open(),
@@ -872,8 +880,8 @@ class _WorkbenchWorkspaceTableState extends State<WorkbenchWorkspaceTable> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                Icons.workspaces_outline,
+              SymbolIcon(
+                MaterialSymbols.workspaces,
                 size: 48,
                 color: scheme.onSurfaceVariant,
               ),
@@ -1001,8 +1009,8 @@ class _WorkbenchWorkspaceTableState extends State<WorkbenchWorkspaceTable> {
                               flex: 3,
                               child: Row(
                                 children: [
-                                  Icon(
-                                    Icons.workspaces_outline,
+                                  SymbolIcon(
+                                    MaterialSymbols.workspaces,
                                     size: 16,
                                     color: scheme.primary,
                                   ),
@@ -1066,8 +1074,8 @@ class _WorkbenchWorkspaceTableState extends State<WorkbenchWorkspaceTable> {
                                   tooltip: l.more,
                                   padding: EdgeInsets.zero,
                                   iconSize: 16,
-                                  icon: Icon(
-                                    Icons.more_horiz,
+                                  icon: SymbolIcon(
+                                    MaterialSymbols.moreHoriz,
                                     color: scheme.onSurfaceVariant,
                                   ),
                                   onPressed: () => widget.onMenu!(workspace),

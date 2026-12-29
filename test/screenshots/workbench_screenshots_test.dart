@@ -34,6 +34,7 @@ import 'package:qfli_studio_core/shell/desktop_project_table.dart';
 import 'package:qfli_studio_core/shell/large_screen_controller.dart';
 import 'package:qfli_studio_core/shell/large_screen_workbench.dart';
 import 'package:qfli_studio_core/shell/side_stack.dart';
+import 'package:qfli_studio_core/widgets/material_symbols.dart';
 import 'package:qfli_studio_core/shell/workbench_agent_pane.dart';
 import 'package:qfli_studio_core/shell/workbench_chrome.dart';
 import 'package:qfli_studio_core/shell/workbench_sidebar.dart';
@@ -232,8 +233,12 @@ Future<void> _tierConfiguration(
       expect(tester.getSize(sideStack).width, SideStack.width);
       await _capture(tester, '$stem-sidestack-expanded.png');
       // Restore for next scene.
-      await tester.ensureVisible(find.byIcon(Icons.chevron_right));
-      await tester.tap(find.byIcon(Icons.chevron_right), warnIfMissed: false);
+      // 收起右栏：按 SymbolIcon（Material Symbols 自绘）而非内置 Icons。
+      await tester.ensureVisible(find.byType(SymbolIcon).first);
+      await tester.tap(
+        find.byType(SymbolIcon).first,
+        warnIfMissed: false,
+      );
       await _settle(tester);
       expect(
         sideStack,

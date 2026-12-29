@@ -9,6 +9,7 @@ import '../harness/ui/hub_chat_view.dart';
 import '../store/auth_store.dart';
 import '../store/project_store.dart';
 import '../store/settings_store.dart';
+import '../widgets/material_symbols.dart';
 import 'large_screen_controller.dart';
 import 'workbench_local_session_view.dart';
 
@@ -184,7 +185,7 @@ class _WorkbenchSessionViewState extends State<WorkbenchSessionView> {
             child: Row(
               children: [
                 const SizedBox(width: 12),
-                const Icon(Icons.forum_outlined, size: 18),
+                const SymbolIcon(MaterialSymbols.forum, size: 18),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -214,7 +215,7 @@ class _WorkbenchSessionViewState extends State<WorkbenchSessionView> {
                   ),
                   padding: EdgeInsets.zero,
                   onPressed: _close,
-                  icon: const Icon(Icons.close, size: 20),
+                  icon: const SymbolIcon(MaterialSymbols.close, size: 20),
                 ),
               ],
             ),
@@ -236,14 +237,14 @@ class _WorkbenchSessionViewState extends State<WorkbenchSessionView> {
                       key: const ValueKey('workbench-session-open-error'),
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.error_outline),
+                        const SymbolIcon(MaterialSymbols.error),
                         const SizedBox(height: 8),
                         Text('无法打开此会话：$_error', textAlign: TextAlign.center),
                         const SizedBox(height: 12),
                         FilledButton.icon(
                           key: const ValueKey('workbench-session-retry'),
                           onPressed: _open,
-                          icon: const Icon(Icons.refresh),
+                          icon: const SymbolIcon(MaterialSymbols.refresh),
                           label: const Text('重试'),
                         ),
                       ],
