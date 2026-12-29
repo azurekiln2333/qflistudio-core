@@ -225,7 +225,7 @@ void main() {
     );
   });
 
-  testWidgets('悬停/选中高亮左右留白不贴边，选中比 hover 稍深的中性底', (
+  testWidgets('悬停/选中高亮整行贴边铺满，选中比 hover 稍深的中性底', (
     tester,
   ) async {
     final tokens = AppTheme.light.extension<QfliTokens>()!;
@@ -242,12 +242,6 @@ void main() {
     );
     await tester.pump();
 
-    final tableLeft = tester.getTopLeft(
-      find.byKey(DesktopProjectTable.tableKey),
-    );
-    final rowRect = (String id) => tester.getRect(
-      find.byKey(ValueKey('desktop-project-row-$id')),
-    );
     BoxDecoration? highlightOf(String id) {
       final row = find.byKey(ValueKey('desktop-project-row-$id'));
       final container = tester.widget<AnimatedContainer>(
@@ -257,15 +251,15 @@ void main() {
       return decoration is BoxDecoration ? decoration : null;
     }
 
-    // 选中行（a）：无悬停也按稍深的中性 sunkDeep 高亮，圆角 8、左右留 8px。
+    // 高亮整行贴边铺满（原型 .tr{margin:0 -10px} + .hov 全宽），不内缩。
+    // 选中行（a）：无悬停也按稍深的中性 sunkDeep 高亮，圆角 8。
     final selectedDecoration = highlightOf('a');
     expect(selectedDecoration?.color, tokens.sunkDeep);
     expect(selectedDecoration?.borderRadius, BorderRadius.circular(8));
-    expect(rowRect('a').left - tableLeft.dx, 8);
     // 未选中且未悬停的行（b）：不高亮。
     expect(highlightOf('b')?.color, Colors.transparent);
 
-    // 悬停到 b 行：b 用柔和 sunk（比选中的 sunkDeep 浅），同样左右留白。
+    // 悬停到 b 行：b 用柔和 sunk（比选中的 sunkDeep 浅）。
     final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await gesture.addPointer(location: Offset.zero);
     addTearDown(gesture.removePointer);
@@ -274,12 +268,12 @@ void main() {
     ));
     await tester.pump();
     expect(highlightOf('b')?.color, tokens.sunk);
-    expect(rowRect('b').left - tableLeft.dx, 8);
   });
 
-  testWidgets('项目表质感对齐设计图：圆头像、13px 主文、薄荷推送标签', (
+  testWidgets('项目表质感对齐原型：方形彩色头像、13.5px 主文、薄荷推送标签', (
     tester,
   ) async {
+    final tokens = AppTheme.light.extension<QfliTokens>()!;
     await tester.pumpWidget(
       _wrap(
         DesktopProjectTable(
@@ -300,38 +294,33 @@ void main() {
     );
     await tester.pump();
 
-    // 1) 项目名左侧是圆形彩色头像（设计图圆头像，不是方形）。
+    // 1) 项目名左侧是方形彩色头像（原型 .av b 用 border-radius:8 的圆角
+    // 方块，不是圆形），淡色底 + 深色字，按项目 id 稳定配色。
     final face = tester.widget<Container>(
       find.byKey(const ValueKey('project-avatar-face')),
     );
     final faceDecoration = face.decoration! as BoxDecoration;
-    expect(faceDecoration.shape, BoxShape.circle);
-    // 淡色底 + 深色字，按项目 id 稳定配色。
-    expect(
-      faceDecoration.color,
-      avatarHueFor(AppTheme.light.extension<QfliTokens>()!, 'a').bg,
-    );
+    expect(faceDecoration.shape, BoxShape.rectangle);
+    expect(faceDecoration.borderRadius, BorderRadius.circular(8));
+    expect(faceDecoration.color, avatarHueFor(tokens, 'a').bg);
 
-    // 2) 「项目」主文 13px。
+    // 2) 「项目」主文 13.5px、字重 550（原型 design.md 行标题）。
     final name = tester.widget<Text>(find.text('旅行清单'));
-    expect(name.style?.fontSize, 13);
+    expect(name.style?.fontSize, 13.5);
+    expect(name.style?.fontWeight, FontWeight.w500);
 
-    // 3) 「推送 2 个提交」是薄荷浅底小圆角标签（tonal 底 + onTonal 字）。
-    final tokens = AppTheme.light.extension<QfliTokens>()!;
+    // 3) 「推送 2 个提交」是薄荷浅底小圆角标签（原型 .pc .mini：tonal 底
+    // + onTonal 字、12.5px、高 28）。
     final pushButton = tester.widget<TextButton>(
       find.ancestor(
         of: find.text('推送 2 个提交'),
         matching: find.byType(TextButton),
       ),
     );
-    expect(
-      pushButton.style?.backgroundColor?.resolve({}),
-      tokens.tonal,
-    );
-    expect(
-      pushButton.style?.textStyle?.resolve({})?.fontSize,
-      12,
-    );
+    expect(pushButton.style?.backgroundColor?.resolve({}), tokens.tonal);
+    expect(pushButton.style?.foregroundColor?.resolve({}), tokens.onTonal);
+    expect(pushButton.style?.textStyle?.resolve({})?.fontSize, 12.5);
+    expect(pushButton.style?.minimumSize?.resolve({})?.height, 28);
   });
 
   testWidgets('点开更多菜单后移出鼠标到选项上，菜单保持打开且可点击', (tester) async {

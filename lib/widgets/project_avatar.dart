@@ -108,7 +108,6 @@ class ProjectAvatar extends StatelessWidget {
     this.downloadProgress,
     this.repaint,
     this.hueOverride,
-    this.circular = false,
   });
 
   /// 项目编号：只用来散列取色相。
@@ -133,10 +132,6 @@ class ProjectAvatar extends StatelessWidget {
 
   /// 测试用的色相覆写。产品代码传 null。
   final QfliAvatarHue? hueOverride;
-
-  /// 画成圆形（桌面项目表按设计图用圆头像）。默认 false 保留方形，
-  /// 不影响侧栏 / 项目卡 / 手机端的方形头像。
-  final bool circular;
 
   /// 小尺寸阈值。小于此值时：静态只画方块；有环的只留字和环，
   /// 不画内部方块，线宽取 [RingGeometry.smallStroke]。
@@ -165,7 +160,6 @@ class ProjectAvatar extends StatelessWidget {
           : (showRing ? _ringAvatarSize : size * 0.9),
       hueOverride: hueOverride,
       faceless: small && showRing,
-      circular: circular,
     );
     return SizedBox.square(
       dimension: size,
@@ -218,7 +212,6 @@ class _AvatarFace extends StatelessWidget {
     required this.size,
     this.hueOverride,
     this.faceless = false,
-    this.circular = false,
   });
 
   final String projectId;
@@ -228,9 +221,6 @@ class _AvatarFace extends StatelessWidget {
 
   /// 只留字不画方块（小尺寸有环头像）。
   final bool faceless;
-
-  /// 画成圆形（桌面项目表）；默认 false 保留方形。
-  final bool circular;
 
   @override
   Widget build(BuildContext context) {
@@ -264,8 +254,7 @@ class _AvatarFace extends StatelessWidget {
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: hue.bg,
-        shape: circular ? BoxShape.circle : BoxShape.rectangle,
-        borderRadius: circular ? null : QfliTokens.radiusAll,
+        borderRadius: QfliTokens.radiusAll,
       ),
       child: FittedBox(
         child: Padding(padding: const EdgeInsets.all(2), child: text),

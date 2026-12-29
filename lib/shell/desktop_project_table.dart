@@ -37,9 +37,6 @@ const double desktopProjectTableColumnGap = 14;
 /// 行内左右内边距（preview .tr{padding:0 10px}）。
 const double desktopProjectTableRowPadding = 10;
 
-/// 悬停/选中高亮带的左右留白：高亮不再贴边（行 hover/选中边距约 8px）。
-const double desktopProjectTableRowHighlightInset = 8;
-
 /// 比例列宽（preview .tr grid-template-columns: 1.25fr 1.55fr 1.05fr .6fr
 /// .68fr 1.1fr .62fr）。表头与每一行都从这同一套比例取，上下严格对齐。
 class DesktopProjectTableColumns {
@@ -471,12 +468,12 @@ class _DesktopProjectTableRowState extends State<DesktopProjectTableRow> {
 
     final nameStyle = theme.textTheme.bodySmall?.copyWith(
       color: tokens.ink,
-      fontSize: 13,
+      fontSize: 13.5,
       fontWeight: FontWeight.w500,
     );
     final bodyStyle = theme.textTheme.bodySmall?.copyWith(
       color: tokens.ink,
-      fontSize: 13,
+      fontSize: 13.5,
     );
     final mutedStyle = theme.textTheme.bodySmall?.copyWith(
       color: tokens.mute,
@@ -499,6 +496,7 @@ class _DesktopProjectTableRowState extends State<DesktopProjectTableRow> {
 
     final tapDuration = QfliMotion.duration(context, QfliMotion.tap);
     // hover 用柔和 sunk，选中用稍深的中性 sunkDeep（不铺薄荷大色块）。
+    // 高亮整行贴边铺满（原型 .tr{margin:0 -10px} + .hov 全宽），不内缩。
     final highlightColor = widget.current
         ? tokens.sunkDeep
         : (hover ? tokens.sunk : Colors.transparent);
@@ -513,31 +511,27 @@ class _DesktopProjectTableRowState extends State<DesktopProjectTableRow> {
       },
       child: Stack(
         children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: desktopProjectTableRowHighlightInset,
+          AnimatedContainer(
+            duration: tapDuration,
+            height: desktopProjectTableRowHeight,
+            decoration: BoxDecoration(
+              color: highlightColor,
+              borderRadius: QfliTokens.radiusAll,
             ),
-            child: AnimatedContainer(
-              duration: tapDuration,
-              height: desktopProjectTableRowHeight,
-              decoration: BoxDecoration(
-                color: highlightColor,
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                onTap: widget.onOpen,
+                mouseCursor: SystemMouseCursors.click,
                 borderRadius: QfliTokens.radiusAll,
-              ),
-              child: Material(
-                type: MaterialType.transparency,
-                child: InkWell(
-                  onTap: widget.onOpen,
-                  mouseCursor: SystemMouseCursors.click,
-                  borderRadius: QfliTokens.radiusAll,
-                  hoverColor: Colors.transparent,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: desktopProjectTableRowPadding,
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
+                hoverColor: Colors.transparent,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: desktopProjectTableRowPadding,
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
                       // 项目：带环头像 + 名字。
                       Expanded(
                         flex: DesktopProjectTableColumns.name,
@@ -547,7 +541,6 @@ class _DesktopProjectTableRowState extends State<DesktopProjectTableRow> {
                               projectId: project.id,
                               name: project.name,
                               size: 28,
-                              circular: true,
                               steps: _avatarSteps(session),
                               repaint: widget.ringPulse,
                               downloadProgress:
@@ -681,7 +674,6 @@ class _DesktopProjectTableRowState extends State<DesktopProjectTableRow> {
                         ),
                       ),
                     ],
-                    ),
                   ),
                 ),
               ),
@@ -835,20 +827,21 @@ class _DesktopPushChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final tokens = qfliTokens(context);
-    // 薄荷浅底小圆角标签（照设计图「推送 2 个提交」）。
+    // 薄荷浅底小圆角标签（原型 .pc .mini：tonal 底 + onTonal 字、12.5px、
+    // 高 28、左右内边距 10）。
     return SizedBox(
-      height: 24,
+      height: 28,
       child: TextButton(
         onPressed: onPressed,
         style: TextButton.styleFrom(
           backgroundColor: tokens.tonal,
           foregroundColor: tokens.onTonal,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          textStyle: theme.textTheme.labelMedium?.copyWith(fontSize: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          textStyle: theme.textTheme.labelMedium?.copyWith(fontSize: 12.5),
           shape: const RoundedRectangleBorder(
             borderRadius: QfliTokens.radiusAll,
           ),
-          minimumSize: const Size(0, 24),
+          minimumSize: const Size(0, 28),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           visualDensity: VisualDensity.compact,
         ),
