@@ -68,7 +68,10 @@ void main() {
 
     expect(find.byType(CollapsedSearchButton), findsOneWidget);
     expect(find.byType(CollapsedSearchField), findsNothing);
-    expect(find.byKey(const ValueKey('home-project-search-field')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('home-project-search-field')),
+      findsNothing,
+    );
     // The collapsed state keeps the product title.
     expect(find.text('QFLIStudioN'), findsOneWidget);
 
@@ -197,9 +200,7 @@ void main() {
 /// Reads the cards rather than the text widgets, so a neighbouring page that
 /// [TabBarView] keeps alive cannot contribute names to the result.
 List<String> _visibleNames(WidgetTester tester) => [
-  for (final element in find
-      .byType(ProjectCard, skipOffstage: true)
-      .evaluate())
+  for (final element in find.byType(ProjectCard, skipOffstage: true).evaluate())
     (element.widget as ProjectCard).project.name,
 ];
 

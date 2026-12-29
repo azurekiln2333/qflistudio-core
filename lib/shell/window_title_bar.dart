@@ -12,9 +12,7 @@ import '../theme/qfli_tokens.dart';
 /// 标题栏与窗口背景共用的原生通道。与 qflistudio-next runner 约定：
 ///   - `setMaximizeButtonRect`：Windows Snap Layouts 命中矩形。
 ///   - `setWindowBackdrop`：切换原生窗口磨砂材质（见 [setWindowBackdrop]）。
-const MethodChannel qfliTitleBarChannel = MethodChannel(
-  'qflistudio/title_bar',
-);
+const MethodChannel qfliTitleBarChannel = MethodChannel('qflistudio/title_bar');
 
 bool get _isDesktopPlatform =>
     Platform.isWindows || Platform.isMacOS || Platform.isLinux;
@@ -104,8 +102,7 @@ class _WindowBackdropSyncState extends State<WindowBackdropSync> {
   @override
   void didUpdateWidget(WindowBackdropSync oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.frosted != widget.frosted ||
-        oldWidget.dark != widget.dark) {
+    if (oldWidget.frosted != widget.frosted || oldWidget.dark != widget.dark) {
       unawaited(_sync());
     }
   }

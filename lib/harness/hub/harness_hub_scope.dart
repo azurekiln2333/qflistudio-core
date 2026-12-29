@@ -19,14 +19,13 @@ class HarnessHubScope extends InheritedNotifier<HarnessHub> {
   }) : super(notifier: hub);
 
   /// 共享的 hub；子树里没有作用域时为 null。
-  static HarnessHub? maybeOf(BuildContext context) => context
-      .dependOnInheritedWidgetOfExactType<HarnessHubScope>()
-      ?.notifier;
+  static HarnessHub? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<HarnessHubScope>()?.notifier;
 
   /// 只读 hub 不订阅重建：打开项目这类一次性动作用它。
   static HarnessHub? read(BuildContext context) {
-    final element =
-        context.getElementForInheritedWidgetOfExactType<HarnessHubScope>();
+    final element = context
+        .getElementForInheritedWidgetOfExactType<HarnessHubScope>();
     final widget = element?.widget;
     return widget is HarnessHubScope ? widget.notifier : null;
   }

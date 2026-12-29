@@ -287,9 +287,7 @@ class _DesktopProjectTableState extends State<DesktopProjectTable>
             itemCount: widget.projects.length,
             itemBuilder: (context, index) {
               final project = widget.projects[index];
-              final session = sessionsByProject[
-                canonicalPathKey(project.path),
-              ];
+              final session = sessionsByProject[canonicalPathKey(project.path)];
               final hideTopDivider =
                   index == 0 ||
                   activeHover == index ||

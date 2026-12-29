@@ -568,16 +568,11 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
                       final scope = WindowBackdropSync.frostedOf(context);
                       final base = workbenchTheme.colorScheme.surface;
                       final rootColor = scope && tokens != null
-                          ? base.withValues(
-                              alpha: tokens.glassDesktopBgOpacity,
-                            )
+                          ? base.withValues(alpha: tokens.glassDesktopBgOpacity)
                           : base;
                       return TweenAnimationBuilder<Color?>(
                         tween: ColorTween(end: rootColor),
-                        duration: QfliMotion.duration(
-                          context,
-                          QfliMotion.swap,
-                        ),
+                        duration: QfliMotion.duration(context, QfliMotion.swap),
                         builder: (context, color, child) =>
                             Material(color: color, child: child),
                         child: LayoutBuilder(

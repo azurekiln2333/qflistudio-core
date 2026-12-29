@@ -41,7 +41,6 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('DesktopHomeView「项目 / 工作区」切换（第 12 条）', () {
-
     DesktopHomeView view({
       required bool projectsMode,
       required ValueChanged<bool> onModeChanged,
@@ -178,15 +177,7 @@ void main() {
       );
       await tester.pump();
       final header = find.byKey(DesktopProjectTable.headerKey);
-      for (final label in [
-        '项目',
-        '在做的事',
-        '这台电脑',
-        '分支',
-        '大小',
-        '备份或来源',
-        '最近',
-      ]) {
+      for (final label in ['项目', '在做的事', '这台电脑', '分支', '大小', '备份或来源', '最近']) {
         expect(
           find.descendant(of: header, matching: find.text(label)),
           findsOneWidget,
@@ -317,10 +308,9 @@ void main() {
     );
 
     /// 左栏当前显示宽度：WorkbenchSidebar 组件拿到的 width。
-    double leftRailWidth(WidgetTester tester) =>
-        tester.widget<WorkbenchSidebar>(
-          find.byKey(WorkbenchSidebar.sidebarKey),
-        ).width;
+    double leftRailWidth(WidgetTester tester) => tester
+        .widget<WorkbenchSidebar>(find.byKey(WorkbenchSidebar.sidebarKey))
+        .width;
 
     /// 右栏当前显示宽度：右栏槽位 Positioned 的宽度。
     double rightPaneWidth(WidgetTester tester) {

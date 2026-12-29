@@ -127,12 +127,7 @@ void main() {
 
     test('重开后写入不影响其他设置', () async {
       final store = await openStore();
-      await store.setWindowPlacement(
-        left: 1,
-        top: 2,
-        width: 1000,
-        height: 800,
-      );
+      await store.setWindowPlacement(left: 1, top: 2, width: 1000, height: 800);
       final data = jsonDecode(await storage().readAsString());
       // 其他设置键照常落盘，不被窗口位置覆盖。
       expect(data['minimap'], store.minimap);

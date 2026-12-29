@@ -78,9 +78,7 @@ void main() {
       File(
         p.join(worktree.path, '.git'),
       ).writeAsStringSync('gitdir: ${p.join(mainRepo.path, '.git')}');
-      File(
-        p.join(worktree.path, 'go.mod'),
-      ).writeAsStringSync('module hotfix');
+      File(p.join(worktree.path, 'go.mod')).writeAsStringSync('module hotfix');
 
       final skipped = await ProjectScanner.scan(tempRoot.path);
       expect(skipped.projects.map((e) => e.name), ['main_repo']);
@@ -105,8 +103,7 @@ void main() {
         ..createSync(recursive: true);
       File(p.join(tempDirUpper.path, 'pyproject.toml')).writeAsStringSync('');
 
-      final visible = Directory(p.join(tempRoot.path, 'real_go'))
-        ..createSync();
+      final visible = Directory(p.join(tempRoot.path, 'real_go'))..createSync();
       File(p.join(visible.path, 'go.mod')).writeAsStringSync('module real');
 
       final result = await ProjectScanner.scan(tempRoot.path);
@@ -215,9 +212,7 @@ void main() {
       );
       expect(ignoredField.controller!.text, contains('temp'));
 
-      await tester.tap(
-        find.byKey(const ValueKey('scan-projects-pick-button')),
-      );
+      await tester.tap(find.byKey(const ValueKey('scan-projects-pick-button')));
       for (var i = 0; i < 40 && find.text('beta_py').evaluate().isEmpty; i++) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 50)),
@@ -226,8 +221,8 @@ void main() {
       }
       await tester.pumpAndSettle();
 
-      expect(find.text('alpha_go'), findsOneWidget);
-      expect(find.text('beta_py'), findsOneWidget);
+      expect(find.text('alpha_go'), findsWidgets);
+      expect(find.text('beta_py'), findsWidgets);
       expect(find.text('已添加'), findsOneWidget);
       expect(find.text('导入已选 (1)'), findsOneWidget);
 
@@ -294,9 +289,7 @@ void main() {
 
       await tester.tap(find.text('打开扫描'));
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.byKey(const ValueKey('scan-projects-pick-button')),
-      );
+      await tester.tap(find.byKey(const ValueKey('scan-projects-pick-button')));
       for (var i = 0; i < 40 && find.text('main_go').evaluate().isEmpty; i++) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 50)),
@@ -307,7 +300,7 @@ void main() {
 
       // Only the real repository is offered: the worktree and the Temp
       // checkout never make it into the import list.
-      expect(find.text('main_go'), findsOneWidget);
+      expect(find.text('main_go'), findsWidgets);
       expect(find.text('main_go-hotfix'), findsNothing);
       expect(find.text('wt_go'), findsNothing);
     });

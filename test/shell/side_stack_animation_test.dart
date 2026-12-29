@@ -89,17 +89,15 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
   }
 
-  double centerRightInset(WidgetTester tester) =>
-      tester
-          .widget<Positioned>(find.byKey(const ValueKey('workbench-center')))
-          .right!;
+  double centerRightInset(WidgetTester tester) => tester
+      .widget<Positioned>(find.byKey(const ValueKey('workbench-center')))
+      .right!;
 
-  double slotWidth(WidgetTester tester) =>
-      tester
-          .widget<Positioned>(
-            find.byKey(const ValueKey('workbench-side-stack-slot')),
-          )
-          .width!;
+  double slotWidth(WidgetTester tester) => tester
+      .widget<Positioned>(
+        find.byKey(const ValueKey('workbench-side-stack-slot')),
+      )
+      .width!;
 
   testWidgets('收起动画播完才卸载槽位，展开动画期间槽位已挂载', (tester) async {
     await mount(tester);

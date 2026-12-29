@@ -728,9 +728,8 @@ List<String> _tabTexts(WidgetTester tester) {
 /// a project name, the search field's EditableText also matches
 /// `find.text(name)`; this finder matches only the row's Text so the count and
 /// the tap stay unambiguous.
-Finder _rowText(String name) => find.byWidgetPredicate(
-  (widget) => widget is Text && widget.data == name,
-);
+Finder _rowText(String name) =>
+    find.byWidgetPredicate((widget) => widget is Text && widget.data == name);
 
 Future<void> _drainIo(WidgetTester tester) async {
   for (var attempt = 0; attempt < 8; attempt++) {

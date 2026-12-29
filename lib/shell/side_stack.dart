@@ -56,9 +56,10 @@ class SideStack extends StatelessWidget {
   /// 右栏要展示的会话：全部在线会话按状态排序，空闲会话不再被丢弃。
   static List<HarnessSessionInfo> visibleSessions(
     Iterable<HarnessSessionInfo> sessions,
-  ) => [...sessions]..sort(
-    (a, b) => statusSortRank(a.status).compareTo(statusSortRank(b.status)),
-  );
+  ) => [...sessions]
+    ..sort(
+      (a, b) => statusSortRank(a.status).compareTo(statusSortRank(b.status)),
+    );
 
   /// 右栏常驻宽度。数值由 design.md 定死（292）；断点集中管理后由接线方
   /// 从 Breakpoints 传入同名值覆盖。

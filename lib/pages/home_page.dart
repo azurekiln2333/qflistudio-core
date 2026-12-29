@@ -3447,9 +3447,9 @@ class _HomeTabState extends State<HomeTab>
     ];
     if (matches.isEmpty) return null;
     matches.sort((a, b) {
-      final rank = SideStack.statusSortRank(a.status).compareTo(
-        SideStack.statusSortRank(b.status),
-      );
+      final rank = SideStack.statusSortRank(
+        a.status,
+      ).compareTo(SideStack.statusSortRank(b.status));
       if (rank != 0) return rank;
       final at = a.updatedAt;
       final bt = b.updatedAt;

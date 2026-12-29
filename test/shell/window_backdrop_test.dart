@@ -43,21 +43,17 @@ void main() {
     expect(ok, isTrue);
     expect(calls, hasLength(1));
     expect(calls.single.method, 'setWindowBackdrop');
-    expect(
-      calls.single.arguments,
-      <String, Object?>{'material': 'mica', 'dark': true},
-    );
+    expect(calls.single.arguments, <String, Object?>{
+      'material': 'mica',
+      'dark': true,
+    });
   });
 
   test('原生缺席与报错都被吞掉并回 false，不影响界面', () async {
     // 完全无实现（MissingPluginException）。
     final silent = const MethodChannel('qflistudio/title_bar_silent');
     expect(
-      await setWindowBackdrop(
-        material: 'mica',
-        dark: false,
-        channel: silent,
-      ),
+      await setWindowBackdrop(material: 'mica', dark: false, channel: silent),
       isFalse,
     );
     // 原生抛 PlatformException。
@@ -78,10 +74,10 @@ void main() {
     await tester.pumpWidget(host(frosted: true));
     await tester.pump();
     expect(calls, hasLength(1));
-    expect(
-      calls.single.arguments,
-      <String, Object?>{'material': 'mica', 'dark': false},
-    );
+    expect(calls.single.arguments, <String, Object?>{
+      'material': 'mica',
+      'dark': false,
+    });
 
     // 状态不变不重复同步。
     await tester.pumpWidget(host(frosted: true));
@@ -92,10 +88,10 @@ void main() {
     await tester.pumpWidget(host(frosted: false));
     await tester.pump();
     expect(calls, hasLength(2));
-    expect(
-      calls.last.arguments,
-      <String, Object?>{'material': 'none', 'dark': false},
-    );
+    expect(calls.last.arguments, <String, Object?>{
+      'material': 'none',
+      'dark': false,
+    });
   });
 
   testWidgets('frostedOf 跟随原生受理结果，缺挂载按 false', (tester) async {

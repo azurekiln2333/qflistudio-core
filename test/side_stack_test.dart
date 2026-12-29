@@ -136,7 +136,8 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
       // The idle session is not dropped from the panel.
       expect(find.text('Running'), findsOneWidget);
       expect(find.text('Idle chat'), findsOneWidget);
@@ -173,12 +174,13 @@ void main() {
       await tester.pumpWidget(
         _host(SideStack(visible: true, onToggle: () {}, hub: hub)),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
       final idle = tester.getCenter(find.text('Idle one'));
       final working = tester.getCenter(find.text('Working one'));
       expect(working.dy, lessThan(idle.dy));
       // Active/total summary: one working of two listed.
-      expect(find.text('活跃 1 / 2'), findsOneWidget);
+      expect(find.text('1 of 2 active'), findsOneWidget);
     });
 
     testWidgets('working sessions render the Running card with host names', (
@@ -222,14 +224,15 @@ void main() {
       await tester.pumpWidget(
         _host(SideStack(visible: true, onToggle: () {}, hub: hub)),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
       expect(find.text('Running'), findsOneWidget);
       expect(find.text('Fix the build'), findsOneWidget);
       expect(find.text('Deploy preview'), findsOneWidget);
       // The done session stays listed instead of disappearing.
       expect(find.text('Old chat'), findsOneWidget);
-      // 1 working + 1 done of 2 sessions on the VPS card.
-      expect(find.text('活跃 1 / 2'), findsOneWidget);
+      // 2 working of 3 listed sessions across both hosts.
+      expect(find.text('2 of 3 active'), findsOneWidget);
       // Both hosts appear under Where it runs: 「This PC」 has one working
       // agent; 「My VPS」 has one working agent (the done session does not
       // count as an agent).
@@ -264,7 +267,8 @@ void main() {
       await tester.pumpWidget(
         _host(SideStack(visible: true, onToggle: () {}, hub: hub)),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
       expect(find.text('My VPS'), findsOneWidget);
       expect(find.text('Offline'), findsOneWidget);
     });
@@ -289,7 +293,8 @@ void main() {
       await tester.pumpWidget(
         _host(SideStack(visible: true, onToggle: () {}, hub: hub)),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
       expect(find.text('Fix the build'), findsOneWidget);
       host.emitSessions([
         fakeSession(

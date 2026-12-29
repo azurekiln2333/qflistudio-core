@@ -48,12 +48,9 @@ class _ScanProjectsDialogState extends State<_ScanProjectsDialog> {
   late final TextEditingController _pathController = TextEditingController(
     text: widget.initialPath ?? '',
   );
-  late final TextEditingController _ignoredController =
-      TextEditingController(
-        text: (ProjectScanner.defaultIgnoredDirNames.toList()..sort()).join(
-          ', ',
-        ),
-      );
+  late final TextEditingController _ignoredController = TextEditingController(
+    text: (ProjectScanner.defaultIgnoredDirNames.toList()..sort()).join(', '),
+  );
   int _maxDepth = ProjectScanner.defaultMaxDepth;
   bool _skipGitWorktrees = true;
   bool _scanning = false;
@@ -295,9 +292,7 @@ class _ScanProjectsDialogState extends State<_ScanProjectsDialog> {
                           const SizedBox(width: 8),
                           Container(
                             height: 56,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                            ),
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
                             decoration: BoxDecoration(
                               border: Border.all(color: tokens.line),
                               borderRadius: QfliTokens.radiusAll,
@@ -530,9 +525,7 @@ class _ScanProjectsDialogState extends State<_ScanProjectsDialog> {
                             ),
                             if (importable.isNotEmpty)
                               TextButton(
-                                key: const ValueKey(
-                                  'scan-projects-toggle-all',
-                                ),
+                                key: const ValueKey('scan-projects-toggle-all'),
                                 onPressed: _toggleAll,
                                 child: Text(allSelected ? '取消全选' : '全选可导入'),
                               ),
@@ -587,8 +580,8 @@ class _ScanProjectsDialogState extends State<_ScanProjectsDialog> {
                                                     child: Text(
                                                       item.name,
                                                       maxLines: 1,
-                                                      overflow: TextOverflow
-                                                          .ellipsis,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
                                                       style: theme
                                                           .textTheme
                                                           .bodyMedium
@@ -598,8 +591,7 @@ class _ScanProjectsDialogState extends State<_ScanProjectsDialog> {
                                                                 ? tokens.mute
                                                                 : tokens.ink,
                                                             fontWeight:
-                                                                FontWeight
-                                                                    .w500,
+                                                                FontWeight.w500,
                                                           ),
                                                     ),
                                                   ),
@@ -628,11 +620,8 @@ class _ScanProjectsDialogState extends State<_ScanProjectsDialog> {
                                                   result.rootPath,
                                                 ),
                                                 maxLines: 1,
-                                                overflow:
-                                                    TextOverflow.ellipsis,
-                                                style: theme
-                                                    .textTheme
-                                                    .bodySmall
+                                                overflow: TextOverflow.ellipsis,
+                                                style: theme.textTheme.bodySmall
                                                     ?.copyWith(
                                                       color: tokens.mute,
                                                     ),
