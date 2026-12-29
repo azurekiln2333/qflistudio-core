@@ -225,7 +225,7 @@ void main() {
     );
   });
 
-  testWidgets('悬停/选中高亮整行贴边铺满，选中比 hover 稍深的中性底', (
+  testWidgets('悬停/选中高亮左右留 8px 不贴边，选中比 hover 稍深的中性底', (
     tester,
   ) async {
     final tokens = AppTheme.light.extension<QfliTokens>()!;
@@ -242,6 +242,12 @@ void main() {
     );
     await tester.pump();
 
+    final tableLeft = tester.getTopLeft(
+      find.byKey(DesktopProjectTable.tableKey),
+    );
+    final rowRect = (String id) => tester.getRect(
+      find.byKey(ValueKey('desktop-project-row-$id')),
+    );
     BoxDecoration? highlightOf(String id) {
       final row = find.byKey(ValueKey('desktop-project-row-$id'));
       final container = tester.widget<AnimatedContainer>(
@@ -251,15 +257,16 @@ void main() {
       return decoration is BoxDecoration ? decoration : null;
     }
 
-    // 高亮整行贴边铺满（原型 .tr{margin:0 -10px} + .hov 全宽），不内缩。
-    // 选中行（a）：无悬停也按稍深的中性 sunkDeep 高亮，圆角 8。
+    // 高亮带左右各内缩约 8px（用户要求 hover/选中要有边距），圆角 8。
+    // 选中行（a）：无悬停也按稍深的中性 sunkDeep 高亮。
     final selectedDecoration = highlightOf('a');
     expect(selectedDecoration?.color, tokens.sunkDeep);
     expect(selectedDecoration?.borderRadius, BorderRadius.circular(8));
+    expect(rowRect('a').left - tableLeft.dx, 8);
     // 未选中且未悬停的行（b）：不高亮。
     expect(highlightOf('b')?.color, Colors.transparent);
 
-    // 悬停到 b 行：b 用柔和 sunk（比选中的 sunkDeep 浅）。
+    // 悬停到 b 行：b 用柔和 sunk（比选中的 sunkDeep 浅），同样左右留 8px。
     final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await gesture.addPointer(location: Offset.zero);
     addTearDown(gesture.removePointer);
@@ -268,6 +275,7 @@ void main() {
     ));
     await tester.pump();
     expect(highlightOf('b')?.color, tokens.sunk);
+    expect(rowRect('b').left - tableLeft.dx, 8);
   });
 
   testWidgets('项目表质感对齐原型：方形彩色头像、13.5px 主文、薄荷推送标签', (
