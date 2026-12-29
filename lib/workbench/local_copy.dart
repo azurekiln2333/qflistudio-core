@@ -70,9 +70,10 @@ class LocalCopyStatus {
 /// Reads the state of project folders. It never contacts a network.
 class LocalCopyInspector {
   const LocalCopyInspector({GitBackend Function(String root)? openGit})
-    : _openGit = openGit ?? GitBackendFactory.open;
+    : _openGit = openGit;
 
-  final GitBackend Function(String root) _openGit;
+  /// 注入的后端；null 表示使用默认 [GitBackendFactory.open]。
+  final GitBackend Function(String root)? _openGit;
 
   Future<LocalCopyStatus> inspect(Project project) async {
     if (project.isCloud) {
@@ -81,20 +82,25 @@ class LocalCopyInspector {
     if (!await Directory(project.path).exists()) {
       return LocalCopyStatus.notDownloaded;
     }
+    final openGit = _openGit;
     // Skip spawning a Git child for a folder that has no `.git` entry of its
     // own. The snapshot probe forks a real `git rev-parse` process; for a
     // plain folder that is wasted work, and inside a fake-async test clock the
     // child never reports an exit code, which leaves the 2-minute timeout
     // timer pending. A `.git` entry is a directory for a normal clone and a
     // file for a linked worktree, so accept either before touching Git.
-    final gitMarker = p.join(project.path, '.git');
-    final isGitCheckout =
-        await Directory(gitMarker).exists() || await File(gitMarker).exists();
-    if (!isGitCheckout) return LocalCopyStatus(phase: _filesPhase(project));
+    // Only the default filesystem backend gets this precheck; an injected
+    // backend (tests use fakes) keeps going straight to snapshot()/tracking().
+    if (openGit == null) {
+      final gitMarker = p.join(project.path, '.git');
+      final isGitCheckout =
+          await Directory(gitMarker).exists() || await File(gitMarker).exists();
+      if (!isGitCheckout) return LocalCopyStatus(phase: _filesPhase(project));
+    }
     final files = _filesPhase(project);
     GitBackend? git;
     try {
-      git = _openGit(project.path);
+      git = (openGit ?? GitBackendFactory.open)(project.path);
       final snapshot = await git.snapshot();
       if (!snapshot.isRepository) return LocalCopyStatus(phase: files);
       final tracking = git is GitTrackingReader
