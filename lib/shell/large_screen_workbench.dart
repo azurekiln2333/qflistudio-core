@@ -684,7 +684,8 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
               // 时隐藏，让对应面板露出。
               _retain(
                 key: const ValueKey('workbench-editor-host'),
-                visible: workspace &&
+                visible:
+                    workspace &&
                     _layout.activity == WorkbenchActivity.explorer &&
                     _layout.centerOverlay == null,
                 child: _editorHost,

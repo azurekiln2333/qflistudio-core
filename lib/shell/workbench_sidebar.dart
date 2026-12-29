@@ -77,7 +77,10 @@ class WorkbenchSidebar extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (showBrand) _brand(scheme, iconOnly) else const SizedBox(height: 8),
+            if (showBrand)
+              _brand(scheme, iconOnly)
+            else
+              const SizedBox(height: 8),
             for (final activity in _top)
               _entry(context, activity, l, scheme, iconOnly),
             if (!iconOnly && favorites.isNotEmpty) ...[

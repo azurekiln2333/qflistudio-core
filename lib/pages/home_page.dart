@@ -69,6 +69,7 @@ import 'profile_page.dart';
 import '../services/local_audit_service.dart';
 import '../editor/open_performance.dart';
 import '../services/local_stats_service.dart';
+import '../workspace/saved_workspace.dart';
 import '../workspace/saved_workspaces_tab.dart';
 import '../workspace/workspace_store.dart';
 import '../shell/desktop_home_view.dart';
@@ -1262,7 +1263,7 @@ class _HomeTabState extends State<HomeTab>
         final opened = _retainedEditor?.sessionInfos;
         final l10n = StudioLocalizations.of(context);
         final hub = _ensureAgentsHub();
-        final openedIds = {
+        final openedIds = <String>{
           for (final session in opened ?? const []) session.project.id,
         };
         return ListenableBuilder(
@@ -1284,11 +1285,9 @@ class _HomeTabState extends State<HomeTab>
             workspaceMenuBuilder: (workspace) =>
                 _desktopWorkspaceMenu(workspace),
             onSay: () => unawaited(_saySheet(this.context)),
-            onCreateProject: () =>
-                unawaited(_createFromCurrentScope(context)),
+            onCreateProject: () => unawaited(_createFromCurrentScope(context)),
             onOpenFolder: () => unawaited(_addExistingProject()),
-            onCloneRepository:
-                StudioProfile.current?.offlineOnly == true
+            onCloneRepository: StudioProfile.current?.offlineOnly == true
                 ? null
                 : () => unawaited(_cloneRepository()),
             onCreateWorkspace: () => unawaited(_createDesktopWorkspace()),
@@ -1296,8 +1295,7 @@ class _HomeTabState extends State<HomeTab>
                 unawaited(_openDesktopSession(hub, session)),
             onOpenSessionDetails: (session) =>
                 _openDesktopSessionDetails(hub, session),
-            onDownloadProject: (project) =>
-                unawaited(_cacheProject(project)),
+            onDownloadProject: (project) => unawaited(_cacheProject(project)),
             onPushProject: (project) =>
                 unawaited(_openProject(context, project)),
             filterChips: _desktopFilterChips(l10n),
@@ -1309,70 +1307,65 @@ class _HomeTabState extends State<HomeTab>
 
   /// 电脑首页「项目」态的项目菜单：打开、收藏、在文件管理器显示、导出、
   /// 分享、云端缓存、删除，与 HomeTab 现有的菜单同一套动作。
-  List<Widget> _desktopProjectMenu(Project project, StudioLocalizations l) =>
-      [
-        MenuItemButton(
-          onPressed: () => unawaited(_openProject(context, project)),
-          child: Text(l.isEnglish ? 'Open' : '打开'),
-        ),
-        MenuItemButton(
-          onPressed: () => widget.store.setFavorite(
-            project,
-            !project.favorite,
-          ),
-          child: Text(
-            project.favorite
-                ? (l.isEnglish ? 'Unfavorite' : '取消收藏')
-                : l.favoriteProjects,
-          ),
-        ),
-        if (AppPaths.isDesktop && !project.isCloud)
-          MenuItemButton(
-            onPressed: () => unawaited(
-              FileService.revealInFileManager(project.path),
-            ),
-            child: Text(
-              l.isEnglish ? 'Show in file manager' : '在资源管理器中显示',
-            ),
-          ),
-        if (!project.isCloud)
-          MenuItemButton(
-            onPressed: () =>
-                unawaited(_exportProjectArchive(project)),
-            child: Text(l.isEnglish ? 'Export project' : '压缩导出项目'),
-          ),
-        MenuItemButton(
-          onPressed:
-              !project.isCloud || !_cloudActions.isBusy(project)
-              ? () => unawaited(_shareProject(project))
-              : null,
-          child: Text(l.shareProjectZip),
-        ),
-        if (project.isCloud) ...[
-          MenuItemButton(
-            onPressed: !_cloudActions.isBusy(project)
-                ? () => unawaited(_cacheProject(project))
-                : null,
-            child: Text(l.updateProjectCache),
-          ),
-          MenuItemButton(
-            onPressed: !_cloudActions.isBusy(project)
-                ? () => unawaited(_clearProjectCache(project))
-                : null,
-            child: Text(l.clearProjectCache),
-          ),
-        ],
-        const Divider(),
-        MenuItemButton(
-          onPressed:
-              !project.isCloud ||
-                  (!_cloudActions.isBusy(project) &&
-                      !_deletingCloudProjects.contains(project.id))
-              ? () => unawaited(_deleteProject(context, project))
-              : null,
-          child: Text(l.isEnglish ? 'Delete' : '删除'),
-        ),
-      ];
+  List<Widget> _desktopProjectMenu(Project project, StudioLocalizations l) => [
+    MenuItemButton(
+      onPressed: () => unawaited(_openProject(context, project)),
+      child: Text(l.isEnglish ? 'Open' : '打开'),
+    ),
+    MenuItemButton(
+      onPressed: () => unawaited(_openWorkbenchDetails(context, project)),
+      child: Text(l.isEnglish ? 'Details' : '详情'),
+    ),
+    MenuItemButton(
+      onPressed: () => widget.store.setFavorite(project, !project.favorite),
+      child: Text(
+        project.favorite
+            ? (l.isEnglish ? 'Unfavorite' : '取消收藏')
+            : l.favoriteProjects,
+      ),
+    ),
+    if (AppPaths.isDesktop && !project.isCloud)
+      MenuItemButton(
+        onPressed: () =>
+            unawaited(FileService.revealInFileManager(project.path)),
+        child: Text(l.isEnglish ? 'Show in file manager' : '在资源管理器中显示'),
+      ),
+    if (!project.isCloud)
+      MenuItemButton(
+        onPressed: () => unawaited(_exportProjectArchive(project)),
+        child: Text(l.isEnglish ? 'Export project' : '压缩导出项目'),
+      ),
+    MenuItemButton(
+      onPressed: !project.isCloud || !_cloudActions.isBusy(project)
+          ? () => unawaited(_shareProject(project))
+          : null,
+      child: Text(l.shareProjectZip),
+    ),
+    if (project.isCloud) ...[
+      MenuItemButton(
+        onPressed: !_cloudActions.isBusy(project)
+            ? () => unawaited(_cacheProject(project))
+            : null,
+        child: Text(l.updateProjectCache),
+      ),
+      MenuItemButton(
+        onPressed: !_cloudActions.isBusy(project)
+            ? () => unawaited(_clearProjectCache(project))
+            : null,
+        child: Text(l.clearProjectCache),
+      ),
+    ],
+    const Divider(),
+    MenuItemButton(
+      onPressed:
+          !project.isCloud ||
+              (!_cloudActions.isBusy(project) &&
+                  !_deletingCloudProjects.contains(project.id))
+          ? () => unawaited(_deleteProject(context, project))
+          : null,
+      child: Text(l.isEnglish ? 'Delete' : '删除'),
+    ),
+  ];
 
   /// 电脑首页筛选条：全部、收藏、没推送、没备份、没下载、复刻来的，加按语言。
   ///
@@ -1458,19 +1451,16 @@ class _HomeTabState extends State<HomeTab>
                   : _languageFilter,
             ),
             selected: _languageFilter.isNotEmpty,
-            onSelected: (_) => controller.isOpen
-                ? controller.close()
-                : controller.open(),
+            onSelected: (_) =>
+                controller.isOpen ? controller.close() : controller.open(),
             showCheckmark: false,
             backgroundColor: Colors.transparent,
             selectedColor: tokens.tonal,
             labelStyle: Theme.of(context).textTheme.labelMedium?.copyWith(
-              color:
-                  _languageFilter.isNotEmpty ? tokens.onTonal : tokens.mute,
+              color: _languageFilter.isNotEmpty ? tokens.onTonal : tokens.mute,
             ),
             side: BorderSide(
-              color:
-                  _languageFilter.isNotEmpty
+              color: _languageFilter.isNotEmpty
                   ? Colors.transparent
                   : tokens.outline,
             ),
@@ -1486,28 +1476,28 @@ class _HomeTabState extends State<HomeTab>
   /// 电脑首页「工作区」态的菜单：打开、改名、加减成员、设主项目、删除，
   /// 沿用 WorkspaceStore 的公开方法与既有确认对话框。
   List<Widget> _desktopWorkspaceMenu(SavedWorkspace workspace) => [
-        MenuItemButton(
-          onPressed: () => unawaited(_openDesktopWorkspace(workspace)),
-          child: const Text('打开'),
-        ),
-        MenuItemButton(
-          onPressed: () => unawaited(_renameDesktopWorkspace(workspace)),
-          child: const Text('改名'),
-        ),
-        MenuItemButton(
-          onPressed: () => unawaited(_editDesktopWorkspaceMembers(workspace)),
-          child: const Text('加减成员'),
-        ),
-        MenuItemButton(
-          onPressed: () => unawaited(_setDesktopWorkspacePrimary(workspace)),
-          child: const Text('设主项目'),
-        ),
-        const Divider(),
-        MenuItemButton(
-          onPressed: () => unawaited(_deleteDesktopWorkspace(workspace)),
-          child: const Text('删除工作区'),
-        ),
-      ];
+    MenuItemButton(
+      onPressed: () => unawaited(_openDesktopWorkspace(workspace)),
+      child: const Text('打开'),
+    ),
+    MenuItemButton(
+      onPressed: () => unawaited(_renameDesktopWorkspace(workspace)),
+      child: const Text('改名'),
+    ),
+    MenuItemButton(
+      onPressed: () => unawaited(_editDesktopWorkspaceMembers(workspace)),
+      child: const Text('加减成员'),
+    ),
+    MenuItemButton(
+      onPressed: () => unawaited(_setDesktopWorkspacePrimary(workspace)),
+      child: const Text('设主项目'),
+    ),
+    const Divider(),
+    MenuItemButton(
+      onPressed: () => unawaited(_deleteDesktopWorkspace(workspace)),
+      child: const Text('删除工作区'),
+    ),
+  ];
 
   /// 打开工作区：解析成员，有成员找不到或没下载时给出与 SavedWorkspacesTab
   /// 一致的处理，能打开就经 openEditorPage 进同一个编辑器。
@@ -1642,9 +1632,9 @@ class _HomeTabState extends State<HomeTab>
         if (!project.isCloud) project,
     ];
     if (localProjects.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('还没有本地项目可加入工作区')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('还没有本地项目可加入工作区')));
       return;
     }
     final result = await showWorkspacePickerSheet(
@@ -1659,9 +1649,9 @@ class _HomeTabState extends State<HomeTab>
     );
     if (!mounted) return;
     if (saved.error != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(saved.error!)),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(saved.error!)));
     }
   }
 
@@ -1682,10 +1672,7 @@ class _HomeTabState extends State<HomeTab>
     );
   }
 
-  void _openDesktopSessionDetails(
-    HarnessHub hub,
-    HarnessSessionInfo session,
-  ) {
+  void _openDesktopSessionDetails(HarnessHub hub, HarnessSessionInfo session) {
     final row = _agentsIndexRow(hub, session);
     if (row == null) return;
     Navigator.of(context).push<void>(

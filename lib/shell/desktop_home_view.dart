@@ -272,9 +272,7 @@ class DesktopHomeView extends StatelessWidget {
       style: TextButton.styleFrom(
         foregroundColor: tokens.ink,
         textStyle: Theme.of(context).textTheme.labelLarge,
-        shape: const RoundedRectangleBorder(
-          borderRadius: QfliTokens.radiusAll,
-        ),
+        shape: const RoundedRectangleBorder(borderRadius: QfliTokens.radiusAll),
       ),
     );
   }

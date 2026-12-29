@@ -170,7 +170,9 @@ void main() {
       expect(tester.state(find.byType(EditorPage)), same(alphaState));
       expect(_editor(tester), same(alpha));
 
-      await tester.tap(find.byKey(WorkbenchSidebar.itemKey(WorkbenchActivity.profile)));
+      await tester.tap(
+        find.byKey(WorkbenchSidebar.itemKey(WorkbenchActivity.profile)),
+      );
       await _pumpFrames(tester);
       expect(find.byType(ProfileTab), findsOneWidget);
       expect(find.byType(EditorPage), findsNothing);
