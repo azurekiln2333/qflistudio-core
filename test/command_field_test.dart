@@ -120,7 +120,11 @@ void main() {
 
     testWidgets('escape clears the text and unfocuses', (tester) async {
       final runs = <String, int>{};
-      await tester.pumpWidget(_host(CommandField(actions: actions(runs))));
+      // 带上项目 fixture：结果列表空时浮层不展示，'alpha' 要命中
+      // 'alpha-app' 才能先把浮层打开。
+      await tester.pumpWidget(
+        _host(CommandField(projects: projects(), actions: actions(runs))),
+      );
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(CommandField.fieldKey), 'alpha');
       await tester.pump();
