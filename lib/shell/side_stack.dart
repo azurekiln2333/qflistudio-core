@@ -12,8 +12,8 @@ import '../theme/qfli_tokens.dart';
 /// 电脑右栏：在跑的会话、在哪跑的主机。
 ///
 /// 1280+ 常驻 292 宽；1100–1280 收成顶部右上角一个按钮，点开是浮层。
-/// 右栏底色与桌面同色（bgDesktop），卡片用浅面板色（panel，参考 preview
-/// .right section），不叠玻璃、不画硬分隔线。
+/// 右栏底色与桌面同色（bgDesktop）；每个区块是独立的圆角卡片（.right
+/// section，圆角只有 8 一个数），卡间留白，不叠玻璃、不画硬分隔线。
 ///
 /// 数据只来自 [HarnessHub]：「在跑」列全部在线会话（工作中/待处理在前，
 /// 空闲在后，已结束的灰掉），「在哪跑」列这些会话所在的主机。没有数据的
@@ -455,8 +455,9 @@ class _Card extends StatelessWidget {
       // 高度交给父级（Expanded 分配或自然高度），这里只负责裁掉溢出。
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        // 右栏卡片用 panel 色（比纯白主区略柔和，照 preview .right section）。
-        color: tokens?.panel ?? scheme.surfaceContainer,
+        // 右栏每个区块是独立的圆角卡片（.right section，圆角只有 8 一个数），
+        // 卡间留白，保持不透明（t15），靠底色深浅分层次，不加描边和阴影。
+        color: tokens?.card ?? scheme.surfaceContainerLow,
         borderRadius: QfliTokens.radiusAll,
       ),
       child: Column(
@@ -470,6 +471,7 @@ class _Card extends StatelessWidget {
                   key: titleKey,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
+                  // .ph5：14px 加粗，右上角计数灰字（trailing）。
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
                     color: tokens?.ink,
                     fontSize: 14,

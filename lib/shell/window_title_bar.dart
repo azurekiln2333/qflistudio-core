@@ -221,7 +221,7 @@ class _WindowTitleBarState extends State<WindowTitleBar> {
   }
 }
 
-/// 默认中间槽：参考图里居中的搜索输入框。
+/// 默认中间槽：参考图里居中的搜索输入框（.cmd，圆角 8 矩形）。
 ///
 /// 接线方未提供 [WindowTitleBar.center] 时显示。占位，点击弹出命令面板；
 /// 输入框正式接入后由 p16 / p9 用 command_field.dart 替换。空白处仍可拖动。
@@ -237,8 +237,11 @@ class _DefaultCenterSlot extends StatelessWidget {
       child: Container(
         height: 34,
         decoration: BoxDecoration(
+          // .cmd 原型是 panel 色圆角 8 矩形（t15 不透明）；配合输入态 0.75px
+          // 描边与右侧 kbd 键帽。
           color: tokens.panel,
           borderRadius: QfliTokens.radiusAll,
+          border: Border.all(color: tokens.line, width: 0.75),
         ),
         padding: const EdgeInsets.only(left: 11, right: 6),
         child: Row(
@@ -255,12 +258,17 @@ class _DefaultCenterSlot extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-            Text(
-              'Ctrl K',
-              style: TextStyle(
-                color: tokens.mute,
-                fontSize: 11.5,
-                fontWeight: FontWeight.w500,
+            // 右侧 kbd 键帽（原型无背景边框，纯灰字）。
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+              child: Text(
+                'Ctrl K',
+                style: TextStyle(
+                  color: tokens.mute,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w500,
+                  height: 1,
+                ),
               ),
             ),
           ],

@@ -340,8 +340,8 @@ class _CommandFieldState extends State<CommandField> {
                 width: CommandField.width,
                 constraints: const BoxConstraints(maxHeight: 320),
                 decoration: BoxDecoration(
-                  // 桌面端取消磨砂（t15）：浮层不透明纯色；移动端仍由
-                  // QfliGlass 提供玻璃底色。
+                  // 圆角全 app 只有 8 一个数。桌面端取消磨砂（t15）：浮层不透明
+                  // 纯色；移动端仍由 QfliGlass 提供玻璃底色。
                   color: tokens == null
                       ? scheme.surfaceContainerHigh
                       : (opaqueOverlay ? tokens.card : Colors.transparent),
@@ -389,6 +389,10 @@ class _CommandFieldState extends State<CommandField> {
     if (_highlighted >= entries.length) {
       _highlighted = entries.isEmpty ? 0 : entries.length - 1;
     }
+    // 圆角全 app 只有 8 一个数；桌面端输入框用原型 .cmd 的 panel 色（不透明）。
+    final opaqueOverlay =
+        !kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
+    final pillRadius = QfliTokens.radiusAll;
     final fillColor = tokens?.panel ?? scheme.surfaceContainerHigh;
     final mutedColor = tokens?.mute ?? scheme.onSurfaceVariant;
     return OverlayPortal(
@@ -421,11 +425,18 @@ class _CommandFieldState extends State<CommandField> {
                   filled: true,
                   fillColor: fillColor,
                   border: OutlineInputBorder(
-                    borderRadius: QfliTokens.radiusAll,
+                    borderRadius: pillRadius,
                     borderSide: BorderSide.none,
                   ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: pillRadius,
+                    borderSide: BorderSide(
+                      color: tokens?.line ?? scheme.outlineVariant,
+                      width: 0.75,
+                    ),
+                  ),
                   focusedBorder: OutlineInputBorder(
-                    borderRadius: QfliTokens.radiusAll,
+                    borderRadius: pillRadius,
                     borderSide: BorderSide(
                       color: tokens?.brand ?? scheme.primary,
                       width: 1.25,
@@ -441,14 +452,20 @@ class _CommandFieldState extends State<CommandField> {
                     minHeight: 0,
                   ),
                   suffixIcon: Padding(
-                    padding: const EdgeInsets.only(right: 10),
+                    padding: const EdgeInsets.only(right: 8),
                     child: Center(
                       widthFactor: 1,
-                      child: Text(
-                        'Ctrl K',
-                        style: Theme.of(
-                          context,
-                        ).textTheme.labelSmall?.copyWith(color: mutedColor),
+                      // 右侧 kbd 键帽（原型无背景边框，纯灰字）。
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 5,
+                        ),
+                        child: Text(
+                          'Ctrl K',
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(color: mutedColor, fontSize: 11.5),
+                        ),
                       ),
                     ),
                   ),

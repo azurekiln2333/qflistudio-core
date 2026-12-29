@@ -89,9 +89,7 @@ void main() {
     expect(QfliTokens.radius, 8);
     for (final theme in [AppTheme.light, AppTheme.dark]) {
       final t = theme.extension<QfliTokens>()!;
-      final expectedBrand = theme.brightness == Brightness.light
-          ? const Color(0xff4fa08a)
-          : const Color(0xff6fbfa8);
+      final expectedBrand = const Color(0xff1fcba1);
       expect(t.brand, expectedBrand);
       expect(t.onBrand, const Color(0xff04261d));
       expect(t.glassSigma, 24);

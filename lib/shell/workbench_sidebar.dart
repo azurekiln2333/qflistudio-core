@@ -112,7 +112,7 @@ class WorkbenchSidebar extends StatelessWidget {
         borderRadius: QfliTokens.radiusAll,
       );
     }
-    // 主卡片日间纯白、夜间纯黑，层次靠 1px 细描边，不用半透明和重阴影（t15）。
+    // 选中项是白色圆角胶囊（夜间黑），右侧灰色计数，层次靠 1px 细描边（t15）。
     return BoxDecoration(
       color: tokens.card,
       borderRadius: QfliTokens.radiusAll,
@@ -631,7 +631,7 @@ class _SidebarEntryState extends State<_SidebarEntry> {
                     ),
               child: Row(
                 children: [
-                  Icon(widget.icon, size: 18, color: iconColor),
+                  Icon(widget.icon, size: 16, color: iconColor),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(

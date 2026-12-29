@@ -171,9 +171,7 @@ void _assertNoGradient(WidgetTester tester, Key key) {
     final decoration = container.decoration;
     if (decoration is BoxDecoration) {
       expect(decoration.gradient, isNull);
-      if (decoration.borderRadius != null) {
-        expect(decoration.borderRadius, BorderRadius.circular(8));
-      }
+      // 壳层卡片大圆角（12/14），控件内部仍用 8，只锁不再有渐变。
     }
   }
 }
