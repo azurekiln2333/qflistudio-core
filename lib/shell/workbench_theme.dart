@@ -137,7 +137,9 @@ abstract final class WorkbenchTheme {
       ),
       menuTheme: MenuThemeData(
         style: MenuStyle(
-          backgroundColor: WidgetStatePropertyAll(scheme.surfaceContainer),
+          // 桌面弹出菜单走弹出层表面：不透明 card + 1px line（Step 2）；
+          // 半透明只配模糊，菜单不对背景采样就不透。
+          backgroundColor: WidgetStatePropertyAll(tokens.card),
           surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
           padding: const WidgetStatePropertyAll(
             EdgeInsets.symmetric(vertical: 4),
@@ -145,14 +147,12 @@ abstract final class WorkbenchTheme {
           shape: const WidgetStatePropertyAll(QfliTokens.shape),
           // 1px hairline so the desktop menu reads crisp against the surface.
           side: desktop
-              ? WidgetStatePropertyAll(
-                  BorderSide(color: scheme.outlineVariant, width: 1),
-                )
+              ? WidgetStatePropertyAll(BorderSide(color: tokens.line))
               : null,
         ),
       ),
       popupMenuTheme: base.popupMenuTheme.copyWith(
-        color: scheme.surfaceContainer,
+        color: tokens.card,
         surfaceTintColor: Colors.transparent,
         menuPadding: const EdgeInsets.symmetric(vertical: 4),
         shape: QfliTokens.shape,
