@@ -303,6 +303,29 @@ void main() {
     expect(find.textContaining('1:40'), findsOneWidget);
   });
 
+  testWidgets('在做的事：Windows 路径斜杠与盘符大小写不同也能匹配', (tester) async {
+    // 项目注册的路径与会话上报的 cwd 在 Windows 上可能差斜杠方向、盘符
+    // 大小写或末尾斜杠（见 services/path_key.dart）。在 Linux CI 上跑时
+    // 归一化逻辑同样生效。
+    final project = _project('a', '旅行清单', path: r'D:\Work\List');
+    await tester.pumpWidget(
+      _wrap(
+        DesktopProjectTable(
+          projects: [project],
+          currentId: null,
+          openedIds: const {},
+          onOpen: (_) {},
+          menuBuilder: (_) => const [],
+          sessions: [
+            _session(id: 's1', cwd: r'd:\work\list\', title: '行李可以按天分组'),
+          ],
+        ),
+      ),
+    );
+
+    expect(find.text('行李可以按天分组'), findsOneWidget);
+  });
+
   testWidgets('「这台电脑」列：没推送显示推送按钮，下载中显示进度加百分比', (tester) async {
     final projects = [
       _project('push', '菜谱盒子'),

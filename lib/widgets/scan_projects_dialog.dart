@@ -48,7 +48,14 @@ class _ScanProjectsDialogState extends State<_ScanProjectsDialog> {
   late final TextEditingController _pathController = TextEditingController(
     text: widget.initialPath ?? '',
   );
+  late final TextEditingController _ignoredController =
+      TextEditingController(
+        text: (ProjectScanner.defaultIgnoredDirNames.toList()..sort()).join(
+          ', ',
+        ),
+      );
   int _maxDepth = ProjectScanner.defaultMaxDepth;
+  bool _skipGitWorktrees = true;
   bool _scanning = false;
   bool _importing = false;
   int _importDone = 0;
@@ -72,8 +79,15 @@ class _ScanProjectsDialogState extends State<_ScanProjectsDialog> {
   @override
   void dispose() {
     _pathController.dispose();
+    _ignoredController.dispose();
     super.dispose();
   }
+
+  /// 逗号/换行/分号分隔的忽略目录清单（大小写不敏感）。
+  Set<String> _ignoredDirNames() => {
+    for (var part in _ignoredController.text.split(RegExp(r'[,;\n]')))
+      if (part.trim().isNotEmpty) part.trim().toLowerCase(),
+  };
 
   List<ScannedProject> get _importable {
     final result = _result;
@@ -130,6 +144,8 @@ class _ScanProjectsDialogState extends State<_ScanProjectsDialog> {
         rawPath,
         existingPaths: existingPaths,
         maxDepth: _maxDepth,
+        skipGitWorktrees: _skipGitWorktrees,
+        ignoredDirNames: _ignoredDirNames(),
       );
       if (!mounted || generation != _scanGeneration) return;
       setState(() {
@@ -228,339 +244,449 @@ class _ScanProjectsDialogState extends State<_ScanProjectsDialog> {
     final allSelected =
         importable.isNotEmpty && _selectedPaths.length == importable.length;
 
-    return AlertDialog(
+    // 不用 AlertDialog：它的 IntrinsicWidth 会向上问固有尺寸，而内容里的
+    // shrinkWrap 列表不支持固有尺寸（CI 报 RenderShrinkWrappingViewport
+    // does not support returning intrinsic dimensions）。Dialog 不量固有宽。
+    return Dialog(
       key: const ValueKey('scan-projects-dialog'),
-      scrollable: true,
       shape: const RoundedRectangleBorder(borderRadius: QfliTokens.radiusAll),
-      title: const Text('扫描本地项目'),
-      content: SizedBox(
-        width: 560,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Expanded(
-                  child: TextField(
-                    key: const ValueKey('scan-projects-path-field'),
-                    controller: _pathController,
-                    enabled: !_importing,
-                    onSubmitted: (_) => unawaited(_runScan()),
-                    decoration: InputDecoration(
-                      labelText: '扫描目录',
-                      hintText: '选择或输入包含项目的文件夹',
-                      prefixIcon: const Icon(Icons.folder_open_outlined),
-                      suffixIcon: IconButton(
-                        key: const ValueKey('scan-projects-pick-button'),
-                        tooltip: '选择文件夹',
-                        onPressed: _importing ? null : _pickFolder,
-                        icon: const Icon(Icons.folder_outlined),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  height: 56,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  decoration: BoxDecoration(
-                    border: Border.all(color: tokens.line),
-                    borderRadius: QfliTokens.radiusAll,
-                  ),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<int>(
-                      value: _maxDepth,
-                      onChanged: _importing
-                          ? null
-                          : (value) {
-                              if (value == null || value == _maxDepth) return;
-                              setState(() => _maxDepth = value);
-                              if (_pathController.text.trim().isNotEmpty) {
-                                unawaited(_runScan());
-                              }
-                            },
-                      items: const [
-                        DropdownMenuItem(value: 1, child: Text('1 层')),
-                        DropdownMenuItem(value: 2, child: Text('2 层')),
-                        DropdownMenuItem(value: 3, child: Text('3 层')),
-                        DropdownMenuItem(value: 4, child: Text('4 层')),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                SizedBox(
-                  height: 56,
-                  child: FilledButton.tonalIcon(
-                    key: const ValueKey('scan-projects-run-button'),
-                    onPressed: _scanning || _importing ? null : _runScan,
-                    icon: const Icon(Icons.manage_search_outlined, size: 18),
-                    label: const Text('扫描'),
-                    style: FilledButton.styleFrom(
-                      shape: const RoundedRectangleBorder(
-                        borderRadius: QfliTokens.radiusAll,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            if (_error != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                _error!,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.error,
-                ),
-              ),
-            ],
-            const SizedBox(height: 12),
-            if (_scanning) ...[
-              const LinearProgressIndicator(minHeight: 2),
-              const SizedBox(height: 24),
-              Center(
-                child: Text(
-                  '正在扫描目录，请稍候…',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: tokens.mute,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 24),
-            ] else if (_importing) ...[
-              const LinearProgressIndicator(minHeight: 2),
-              const SizedBox(height: 24),
-              Center(
-                child: Text(
-                  '正在导入 $_importDone / $_importTotal…',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: tokens.mute,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 24),
-            ] else if (result == null) ...[
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 28,
-                ),
-                decoration: BoxDecoration(
-                  color: tokens.sunk,
-                  borderRadius: QfliTokens.radiusAll,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.manage_search_outlined,
-                      size: 32,
-                      color: tokens.mute,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      '选择一个目录开始扫描',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        color: tokens.ink,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '自动识别 Git、Flutter、Node、Python、Rust、Go、Java、OHOS 等项目',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: tokens.mute,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    FilledButton.tonalIcon(
-                      onPressed: _pickFolder,
-                      icon: const Icon(Icons.folder_open_outlined, size: 18),
-                      label: const Text('选择文件夹'),
-                      style: FilledButton.styleFrom(
-                        shape: const RoundedRectangleBorder(
-                          borderRadius: QfliTokens.radiusAll,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ] else if (result.projects.isEmpty) ...[
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 28,
-                ),
-                decoration: BoxDecoration(
-                  color: tokens.sunk,
-                  borderRadius: QfliTokens.radiusAll,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.folder_off_outlined,
-                      size: 30,
-                      color: tokens.mute,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      '未找到项目',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        color: tokens.ink,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '已扫描 ${result.scannedDirs} 个目录，可调大层数或更换目录。',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: tokens.mute,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ] else ...[
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      [
-                        '找到 ${result.projects.length} 个项目',
-                        '${importable.length} 个可导入',
-                        if (result.truncated) '已达上限',
-                      ].join(' · '),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: tokens.mute,
-                      ),
-                    ),
-                  ),
-                  if (importable.isNotEmpty)
-                    TextButton(
-                      key: const ValueKey('scan-projects-toggle-all'),
-                      onPressed: _toggleAll,
-                      child: Text(allSelected ? '取消全选' : '全选可导入'),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 300),
-                child: Container(
-                  decoration: BoxDecoration(
-                    border: Border.all(color: tokens.line),
-                    borderRadius: QfliTokens.radiusAll,
-                  ),
-                  child: ListView.separated(
-                    shrinkWrap: true,
-                    itemCount: result.projects.length,
-                    separatorBuilder: (_, _) =>
-                        Divider(height: 1, color: tokens.line),
-                    itemBuilder: (context, index) {
-                      final item = result.projects[index];
-                      final checked = _selectedPaths.contains(item.path);
-                      return InkWell(
-                        onTap: item.alreadyAdded
-                            ? null
-                            : () => _toggleProject(item),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 8,
-                          ),
-                          child: Row(
-                            children: [
-                              Checkbox(
-                                value: item.alreadyAdded ? true : checked,
-                                onChanged: item.alreadyAdded
-                                    ? null
-                                    : (_) => _toggleProject(item),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 640, maxHeight: 720),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('扫描本地项目', style: theme.textTheme.headlineSmall),
+              const SizedBox(height: 16),
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              key: const ValueKey('scan-projects-path-field'),
+                              controller: _pathController,
+                              enabled: !_importing,
+                              onSubmitted: (_) => unawaited(_runScan()),
+                              decoration: InputDecoration(
+                                labelText: '扫描目录',
+                                hintText: '选择或输入包含项目的文件夹',
+                                prefixIcon: const Icon(
+                                  Icons.folder_open_outlined,
+                                ),
+                                suffixIcon: IconButton(
+                                  key: const ValueKey(
+                                    'scan-projects-pick-button',
+                                  ),
+                                  tooltip: '选择文件夹',
+                                  onPressed: _importing ? null : _pickFolder,
+                                  icon: const Icon(Icons.folder_outlined),
+                                ),
                               ),
-                              const SizedBox(width: 4),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Flexible(
-                                          child: Text(
-                                            item.name,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: theme.textTheme.bodyMedium
-                                                ?.copyWith(
-                                                  color: item.alreadyAdded
-                                                      ? tokens.mute
-                                                      : tokens.ink,
-                                                  fontWeight: FontWeight.w500,
-                                                ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 6),
-                                        _Tag(
-                                          label: item.language.isNotEmpty
-                                              ? item.language
-                                              : item.marker,
-                                          tokens: tokens,
-                                        ),
-                                        if (item.alreadyAdded) ...[
-                                          const SizedBox(width: 6),
-                                          _Tag(
-                                            label: '已添加',
-                                            tokens: tokens,
-                                            muted: true,
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      _displayPath(item, result.rootPath),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.bodySmall
-                                          ?.copyWith(color: tokens.mute),
-                                    ),
-                                  ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            height: 56,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              border: Border.all(color: tokens.line),
+                              borderRadius: QfliTokens.radiusAll,
+                            ),
+                            child: DropdownButtonHideUnderline(
+                              child: DropdownButton<int>(
+                                value: _maxDepth,
+                                onChanged: _importing
+                                    ? null
+                                    : (value) {
+                                        if (value == null ||
+                                            value == _maxDepth) {
+                                          return;
+                                        }
+                                        setState(() => _maxDepth = value);
+                                        if (_pathController.text
+                                            .trim()
+                                            .isNotEmpty) {
+                                          unawaited(_runScan());
+                                        }
+                                      },
+                                items: const [
+                                  DropdownMenuItem(
+                                    value: 1,
+                                    child: Text('1 层'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 2,
+                                    child: Text('2 层'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 3,
+                                    child: Text('3 层'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 4,
+                                    child: Text('4 层'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          SizedBox(
+                            height: 56,
+                            child: FilledButton.tonalIcon(
+                              key: const ValueKey('scan-projects-run-button'),
+                              onPressed: _scanning || _importing
+                                  ? null
+                                  : _runScan,
+                              icon: const Icon(
+                                Icons.manage_search_outlined,
+                                size: 18,
+                              ),
+                              label: const Text('扫描'),
+                              style: FilledButton.styleFrom(
+                                shape: const RoundedRectangleBorder(
+                                  borderRadius: QfliTokens.radiusAll,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      SwitchListTile(
+                        key: const ValueKey('scan-projects-skip-worktrees'),
+                        value: _skipGitWorktrees,
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        title: const Text('跳过 Git worktree'),
+                        subtitle: const Text(
+                          'worktree 检出不是独立项目（.git 是指向主仓库的文件）',
+                        ),
+                        onChanged: _importing
+                            ? null
+                            : (value) {
+                                setState(() => _skipGitWorktrees = value);
+                                if (_pathController.text.trim().isNotEmpty) {
+                                  unawaited(_runScan());
+                                }
+                              },
+                      ),
+                      TextField(
+                        key: const ValueKey('scan-projects-ignored-dirs'),
+                        controller: _ignoredController,
+                        enabled: !_importing,
+                        maxLines: 2,
+                        minLines: 1,
+                        decoration: const InputDecoration(
+                          labelText: '忽略目录',
+                          hintText: '逗号或换行分隔，如 node_modules, build, Temp',
+                          isDense: true,
+                        ),
+                        onSubmitted: (_) => unawaited(_runScan()),
+                      ),
+                      if (_error != null) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          _error!,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.error,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                      if (_scanning) ...[
+                        const LinearProgressIndicator(minHeight: 2),
+                        const SizedBox(height: 24),
+                        Center(
+                          child: Text(
+                            '正在扫描目录，请稍候…',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: tokens.mute,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 24),
+                      ] else if (_importing) ...[
+                        const LinearProgressIndicator(minHeight: 2),
+                        const SizedBox(height: 24),
+                        Center(
+                          child: Text(
+                            '正在导入 $_importDone / $_importTotal…',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: tokens.mute,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 24),
+                      ] else if (result == null) ...[
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 28,
+                          ),
+                          decoration: BoxDecoration(
+                            color: tokens.sunk,
+                            borderRadius: QfliTokens.radiusAll,
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.manage_search_outlined,
+                                size: 32,
+                                color: tokens.mute,
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                '选择一个目录开始扫描',
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  color: tokens.ink,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '自动识别 Git、Flutter、Node、Python、Rust、Go、Java、OHOS 等项目',
+                                textAlign: TextAlign.center,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: tokens.mute,
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                              FilledButton.tonalIcon(
+                                onPressed: _pickFolder,
+                                icon: const Icon(
+                                  Icons.folder_open_outlined,
+                                  size: 18,
+                                ),
+                                label: const Text('选择文件夹'),
+                                style: FilledButton.styleFrom(
+                                  shape: const RoundedRectangleBorder(
+                                    borderRadius: QfliTokens.radiusAll,
+                                  ),
                                 ),
                               ),
                             ],
                           ),
                         ),
-                      );
-                    },
+                      ] else if (result.projects.isEmpty) ...[
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 28,
+                          ),
+                          decoration: BoxDecoration(
+                            color: tokens.sunk,
+                            borderRadius: QfliTokens.radiusAll,
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.folder_off_outlined,
+                                size: 30,
+                                color: tokens.mute,
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                '未找到项目',
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  color: tokens.ink,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '已扫描 ${result.scannedDirs} 个目录，可调大层数或更换目录。',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: tokens.mute,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ] else ...[
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                [
+                                  '找到 ${result.projects.length} 个项目',
+                                  '${importable.length} 个可导入',
+                                  if (result.truncated) '已达上限',
+                                ].join(' · '),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: tokens.mute,
+                                ),
+                              ),
+                            ),
+                            if (importable.isNotEmpty)
+                              TextButton(
+                                key: const ValueKey(
+                                  'scan-projects-toggle-all',
+                                ),
+                                onPressed: _toggleAll,
+                                child: Text(allSelected ? '取消全选' : '全选可导入'),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxHeight: 300),
+                          child: Container(
+                            decoration: BoxDecoration(
+                              border: Border.all(color: tokens.line),
+                              borderRadius: QfliTokens.radiusAll,
+                            ),
+                            child: ListView.separated(
+                              shrinkWrap: true,
+                              itemCount: result.projects.length,
+                              separatorBuilder: (_, _) =>
+                                  Divider(height: 1, color: tokens.line),
+                              itemBuilder: (context, index) {
+                                final item = result.projects[index];
+                                final checked = _selectedPaths.contains(
+                                  item.path,
+                                );
+                                return InkWell(
+                                  onTap: item.alreadyAdded
+                                      ? null
+                                      : () => _toggleProject(item),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 8,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Checkbox(
+                                          value: item.alreadyAdded
+                                              ? true
+                                              : checked,
+                                          onChanged: item.alreadyAdded
+                                              ? null
+                                              : (_) => _toggleProject(item),
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Row(
+                                                children: [
+                                                  Flexible(
+                                                    child: Text(
+                                                      item.name,
+                                                      maxLines: 1,
+                                                      overflow: TextOverflow
+                                                          .ellipsis,
+                                                      style: theme
+                                                          .textTheme
+                                                          .bodyMedium
+                                                          ?.copyWith(
+                                                            color:
+                                                                item.alreadyAdded
+                                                                ? tokens.mute
+                                                                : tokens.ink,
+                                                            fontWeight:
+                                                                FontWeight
+                                                                    .w500,
+                                                          ),
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 6),
+                                                  _Tag(
+                                                    label:
+                                                        item.language.isNotEmpty
+                                                        ? item.language
+                                                        : item.marker,
+                                                    tokens: tokens,
+                                                  ),
+                                                  if (item.alreadyAdded) ...[
+                                                    const SizedBox(width: 6),
+                                                    _Tag(
+                                                      label: '已添加',
+                                                      tokens: tokens,
+                                                      muted: true,
+                                                    ),
+                                                  ],
+                                                ],
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                _displayPath(
+                                                  item,
+                                                  result.rootPath,
+                                                ),
+                                                maxLines: 1,
+                                                overflow:
+                                                    TextOverflow.ellipsis,
+                                                style: theme
+                                                    .textTheme
+                                                    .bodySmall
+                                                    ?.copyWith(
+                                                      color: tokens.mute,
+                                                    ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ),
+              const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: _importing
+                        ? null
+                        : () => Navigator.of(context).pop(0),
+                    child: const Text('取消'),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton.icon(
+                    key: const ValueKey('scan-projects-import-button'),
+                    onPressed: _scanning || _importing || _selectedCount == 0
+                        ? null
+                        : _importSelected,
+                    icon: const Icon(Icons.playlist_add, size: 18),
+                    label: Text(
+                      _selectedCount > 0 ? '导入已选 ($_selectedCount)' : '导入已选',
+                    ),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: tokens.brand,
+                      foregroundColor: tokens.onBrand,
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: QfliTokens.radiusAll,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ],
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: _importing ? null : () => Navigator.of(context).pop(0),
-          child: const Text('取消'),
-        ),
-        FilledButton.icon(
-          key: const ValueKey('scan-projects-import-button'),
-          onPressed: _scanning || _importing || _selectedCount == 0
-              ? null
-              : _importSelected,
-          icon: const Icon(Icons.playlist_add, size: 18),
-          label: Text(_selectedCount > 0 ? '导入已选 ($_selectedCount)' : '导入已选'),
-          style: FilledButton.styleFrom(
-            backgroundColor: tokens.brand,
-            foregroundColor: tokens.onBrand,
-            shape: const RoundedRectangleBorder(
-              borderRadius: QfliTokens.radiusAll,
-            ),
           ),
         ),
-      ],
+      ),
     );
   }
 }

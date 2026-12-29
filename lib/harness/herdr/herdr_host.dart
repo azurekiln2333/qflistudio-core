@@ -812,7 +812,9 @@ class HerdrHost implements HarnessHost, HarnessSessionViewHost {
     return HerdrSnapshotTerminal(
       readPane: () async {
         if (independent) await _validateBinding(agent);
-        return cli.readPane(agent.paneId);
+        // ANSI 着色：快照终端按原样重放转义序列（herdrSnapshotReplay 保留
+        // ANSI），AGY/CLI 的颜色高亮才能原样到达终端。
+        return cli.readPane(agent.paneId, ansi: true);
       },
       sendText: (text) async {
         if (independent) await _validateBinding(agent);

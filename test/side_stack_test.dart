@@ -102,6 +102,85 @@ void main() {
       expect(find.text('No active task'), findsOneWidget);
     });
 
+    testWidgets('idle sessions stay listed and tap opens them', (tester) async {
+      final host = FakeHarnessHost(
+        id: 'local',
+        label: 'This PC',
+        kind: HarnessHostKind.local,
+        initialSessions: [
+          fakeSession(
+            hostId: 'local',
+            id: 's1',
+            title: 'Idle chat',
+            status: HarnessSessionStatus.idle,
+          ),
+          fakeSession(
+            hostId: 'local',
+            id: 's2',
+            title: 'Busy chat',
+            status: HarnessSessionStatus.working,
+          ),
+        ],
+      );
+      final hub = _hub([host]);
+      addTearDown(hub.dispose);
+      hub.listenAll();
+      HarnessSessionInfo? opened;
+      await tester.pumpWidget(
+        _host(
+          SideStack(
+            visible: true,
+            onToggle: () {},
+            hub: hub,
+            onOpenSession: (session) => opened = session,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      // The idle session is not dropped from the panel.
+      expect(find.text('Running'), findsOneWidget);
+      expect(find.text('Idle chat'), findsOneWidget);
+      expect(find.text('Busy chat'), findsOneWidget);
+      // Idle sessions are clickable: tapping returns the session info.
+      await tester.tap(find.text('Idle chat'));
+      await tester.pump();
+      expect(opened?.id, 's1');
+    });
+
+    testWidgets('sessions sort working first, idle after', (tester) async {
+      final host = FakeHarnessHost(
+        id: 'local',
+        label: 'This PC',
+        kind: HarnessHostKind.local,
+        initialSessions: [
+          fakeSession(
+            hostId: 'local',
+            id: 's1',
+            title: 'Idle one',
+            status: HarnessSessionStatus.idle,
+          ),
+          fakeSession(
+            hostId: 'local',
+            id: 's2',
+            title: 'Working one',
+            status: HarnessSessionStatus.working,
+          ),
+        ],
+      );
+      final hub = _hub([host]);
+      addTearDown(hub.dispose);
+      hub.listenAll();
+      await tester.pumpWidget(
+        _host(SideStack(visible: true, onToggle: () {}, hub: hub)),
+      );
+      await tester.pumpAndSettle();
+      final idle = tester.getCenter(find.text('Idle one'));
+      final working = tester.getCenter(find.text('Working one'));
+      expect(working.dy, lessThan(idle.dy));
+      // Active/total summary: one working of two listed.
+      expect(find.text('活跃 1 / 2'), findsOneWidget);
+    });
+
     testWidgets('working sessions render the Running card with host names', (
       tester,
     ) async {
@@ -147,10 +226,13 @@ void main() {
       expect(find.text('Running'), findsOneWidget);
       expect(find.text('Fix the build'), findsOneWidget);
       expect(find.text('Deploy preview'), findsOneWidget);
-      // The done session is not listed as running.
-      expect(find.text('Old chat'), findsNothing);
-      // Both hosts appear under Where it runs, each online with one working
-      // agent, so each shows its name plus the agent count.
+      // The done session stays listed instead of disappearing.
+      expect(find.text('Old chat'), findsOneWidget);
+      // 1 working + 1 done of 2 sessions on the VPS card.
+      expect(find.text('活跃 1 / 2'), findsOneWidget);
+      // Both hosts appear under Where it runs: 「This PC」 has one working
+      // agent; 「My VPS」 has one working agent (the done session does not
+      // count as an agent).
       expect(find.text('Where it runs'), findsOneWidget);
       expect(find.text('This PC'), findsOneWidget);
       expect(find.text('My VPS'), findsOneWidget);
@@ -218,8 +300,9 @@ void main() {
         ),
       ]);
       await tester.pumpAndSettle();
-      expect(find.text('Fix the build'), findsNothing);
-      expect(find.text('No active task'), findsOneWidget);
+      // The finished session stays listed; it just stops pulsing.
+      expect(find.text('Fix the build'), findsOneWidget);
+      expect(find.text('No active task'), findsNothing);
     });
 
     testWidgets('hidden shows toggle button only', (tester) async {

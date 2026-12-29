@@ -43,20 +43,34 @@ abstract final class ProjectScanner {
   static const int defaultMaxResults = 200;
   static const int defaultMaxScannedDirs = 4000;
 
+  /// 默认忽略的目录名（小写比较，大小写不敏感）。含 `Temp`：扫描
+  /// `MyNewProjects` 这类根目录时不会把临时 worktree 夹当成项目。
+  static const Set<String> defaultIgnoredDirNames = _ignoredDirNames;
+
   /// 在后台 Isolate 中扫描 [rootPath] 下的项目。
   ///
   /// [existingPaths] 中已登记的项目会标记为 [ScannedProject.alreadyAdded]。
+  ///
+  /// [skipGitWorktrees] 为 true 时（默认）跳过 Git worktree 检出目录：
+  /// 它们的 `.git` 是指向主仓库的 `gitdir:` 文件，不是独立项目。
+  ///
+  /// [ignoredDirNames] 覆盖默认忽略目录集合（小写比较）；null 时用默认。
   static Future<ProjectScanResult> scan(
     String rootPath, {
     Iterable<String> existingPaths = const [],
     int maxDepth = defaultMaxDepth,
     int maxResults = defaultMaxResults,
     int maxScannedDirs = defaultMaxScannedDirs,
+    bool skipGitWorktrees = true,
+    Set<String>? ignoredDirNames,
   }) {
     final existingKeys = <String>{
       for (final path in existingPaths)
         if (path.trim().isNotEmpty) p.canonicalize(path.trim()),
     };
+    final ignored = ignoredDirNames == null
+        ? _ignoredDirNames
+        : <String>{for (final name in ignoredDirNames) name.toLowerCase()};
     return Isolate.run(
       () => _scanSync(
         rootPath,
@@ -64,6 +78,8 @@ abstract final class ProjectScanner {
         maxDepth: maxDepth < 0 ? 0 : maxDepth,
         maxResults: maxResults < 1 ? 1 : maxResults,
         maxScannedDirs: maxScannedDirs < 1 ? 1 : maxScannedDirs,
+        skipGitWorktrees: skipGitWorktrees,
+        ignoredDirNames: ignored,
       ),
     );
   }
@@ -93,6 +109,7 @@ const Set<String> _ignoredDirNames = {
   'obj',
   'pods',
   'vendor',
+  'temp',
   'arecyclerbin',
   r'$recycle.bin',
   'system volume information',
@@ -132,6 +149,8 @@ ProjectScanResult _scanSync(
   required int maxDepth,
   required int maxResults,
   required int maxScannedDirs,
+  required bool skipGitWorktrees,
+  required Set<String> ignoredDirNames,
 }) {
   final trimmed = rawRootPath.trim().replaceAll('"', '');
   if (trimmed.isEmpty) {
@@ -171,6 +190,10 @@ ProjectScanResult _scanSync(
       return;
     }
 
+    // Git worktree 检出目录：`.git` 不是目录而是 `gitdir: <主仓库>` 指针
+    // 文件。它不是独立项目，默认跳过；关闭开关后按普通 Git 项目识别。
+    if (skipGitWorktrees && _isGitWorktree(entries)) return;
+
     final detected = _inspectDirectory(dir.path, entries);
     if (detected != null) {
       final normalizedPath = p.normalize(dir.absolute.path);
@@ -197,7 +220,7 @@ ProjectScanResult _scanSync(
       if (entity is! Directory) continue;
       final base = p.basename(entity.path);
       if (base.isEmpty || base.startsWith('.')) continue;
-      if (_ignoredDirNames.contains(base.toLowerCase())) continue;
+      if (ignoredDirNames.contains(base.toLowerCase())) continue;
       subdirs.add(entity);
     }
     subdirs.sort(
@@ -232,6 +255,21 @@ ProjectScanResult _scanSync(
     scannedDirs: scannedDirs,
     truncated: truncated,
   );
+}
+
+/// 目录是不是 Git worktree 检出：`.git` 是普通文件且内容带 `gitdir:`。
+/// 主仓库的 `.git` 是目录，不会命中；指针文件读不动时不按 worktree 处理。
+bool _isGitWorktree(List<FileSystemEntity> entries) {
+  for (final entity in entries) {
+    if (p.basename(entity.path).toLowerCase() != '.git') continue;
+    if (entity is! File) return false;
+    try {
+      return entity.readAsStringSync().contains('gitdir:');
+    } on FileSystemException {
+      return false;
+    }
+  }
+  return false;
 }
 
 ({String name, String language, String marker})? _inspectDirectory(

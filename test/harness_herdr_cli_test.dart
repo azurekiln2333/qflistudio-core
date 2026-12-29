@@ -138,6 +138,26 @@ void main() {
     ]);
   });
 
+  test('pane read ansi appends --ansi for colored screen text', () async {
+    final fake = _FakeHerdr(
+      responses: <String, HerdrProcessResult>{
+        'pane read': ok('\u001b[32mgreen\u001b[0m\r\n'),
+      },
+    );
+    final text = await fake.cli().readPane('w1:p1', ansi: true);
+    expect(text, contains('\u001b[32m'));
+    expect(fake.argv.single, <String>[
+      'pane',
+      'read',
+      'w1:p1',
+      '--source',
+      'recent',
+      '--lines',
+      '200',
+      '--ansi',
+    ]);
+  });
+
   test('an error envelope inside pane read becomes a HerdrException', () async {
     final fake = _FakeHerdr(
       responses: <String, HerdrProcessResult>{

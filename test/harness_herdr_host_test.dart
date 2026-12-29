@@ -931,6 +931,31 @@ void main() {
     await host.dispose();
   });
 
+  testT('the snapshot fallback reads pane text with ANSI colors', () async {
+    final fake = _FakeHerdrCli();
+    final host = _host(fake, pty: _FailingPtyFactory());
+    await _sessions(host, min: 2);
+    final handle = await host.open('w37:p14');
+    expect(handle.terminal, isNotNull);
+    for (var attempt = 0; attempt < 100; attempt++) {
+      if (fake.argv.any((argv) => argv.join(' ').startsWith('pane read'))) {
+        break;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    final reads = fake.argv
+        .where((argv) => argv.join(' ').startsWith('pane read'))
+        .toList();
+    expect(reads, isNotEmpty);
+    expect(
+      reads.every((argv) => argv.contains('--ansi')),
+      isTrue,
+      reason: 'AGY/CLI color highlighting needs raw ANSI screen text',
+    );
+    await handle.detach();
+    await host.dispose();
+  });
+
   testT('a broken executable is reported as unsupported, not online', () async {
     final host = HerdrHost(
       locator: ({String? explicitPath}) async => 'C:/broken/herdr.exe',

@@ -84,11 +84,51 @@ void main() {
       await tester.pumpAndSettle();
       // Only the working session counts.
       expect(find.text('1'), findsOneWidget);
-      // Open the panel: the working session is listed with its host.
+      // Open the panel: the working session is listed with its host, and the
+      // idle session stays listed too.
       await tester.tap(find.byKey(SideStackOverlay.buttonKey));
       await tester.pump();
       expect(find.text('Fix the build'), findsOneWidget);
+      expect(find.text('Idle chat'), findsOneWidget);
       expect(find.text('Where it runs'), findsOneWidget);
+    });
+
+    testWidgets('panel rows open the session and close the panel', (
+      tester,
+    ) async {
+      final host = FakeHarnessHost(
+        id: 'local',
+        label: 'This PC',
+        kind: HarnessHostKind.local,
+        initialSessions: [
+          fakeSession(
+            hostId: 'local',
+            id: 's1',
+            title: 'Idle chat',
+            status: HarnessSessionStatus.idle,
+          ),
+        ],
+      );
+      final hub = HarnessHub(hosts: [host], desktop: true);
+      addTearDown(hub.dispose);
+      hub.listenAll();
+      HarnessSessionInfo? opened;
+      await tester.pumpWidget(
+        _host(
+          SideStackOverlay(
+            hub: hub,
+            onOpenSession: (session) => opened = session,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(SideStackOverlay.buttonKey));
+      await tester.pump();
+      expect(find.byKey(SideStackOverlay.panelKey), findsOneWidget);
+      await tester.tap(find.text('Idle chat'));
+      await tester.pump();
+      expect(opened?.id, 's1');
+      expect(find.byKey(SideStackOverlay.panelKey), findsNothing);
     });
 
     testWidgets('no count when nothing is running', (tester) async {

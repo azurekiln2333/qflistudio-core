@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import '../harness/harness_host.dart';
 import '../harness/hub/harness_hub.dart';
 import '../models/project.dart';
+import '../services/path_key.dart';
 import '../theme/qfli_motion.dart';
 import '../theme/qfli_tokens.dart';
 import '../workbench/local_copy.dart';
@@ -338,18 +339,21 @@ class DesktopHomeView extends StatelessWidget {
       if (hub.isListening(host.id)) ...hub.sessionsOf(host.id),
   ];
 
-  /// 「工作区」表的会话，按 cwd 归到成员项目 path。
+  /// 「工作区」表的会话，按归一化后的 cwd 归到成员项目 path。
   Map<String, HarnessSessionInfo> _sessionsByPath() {
     final byPath = <String, HarnessSessionInfo>{};
     for (final session in _sessions()) {
       final cwd = session.cwd;
       if (cwd == null || cwd.isEmpty) continue;
-      final existing = byPath[cwd];
+      // Windows 斜杠与盘符大小写不一致也认作同一个项目（见 path_key.dart）。
+      final key = canonicalPathKey(cwd);
+      if (key.isEmpty) continue;
+      final existing = byPath[key];
       final existingAt = existing?.updatedAt;
       final at = session.updatedAt;
       if (existing == null ||
           (at != null && (existingAt == null || at.isAfter(existingAt)))) {
-        byPath[cwd] = session;
+        byPath[key] = session;
       }
     }
     return byPath;

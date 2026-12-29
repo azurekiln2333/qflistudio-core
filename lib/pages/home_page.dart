@@ -17,6 +17,7 @@ import '../harness/harness_host.dart';
 import '../harness/harness_session_target.dart';
 import '../harness/hub/agents_index.dart';
 import '../harness/hub/harness_hub.dart';
+import '../harness/hub/harness_hub_scope.dart';
 import '../harness/hub/harness_hosts.dart';
 import '../harness/ui/agent_session_details_page.dart';
 import '../harness/ui/agents_entry.dart';
@@ -32,6 +33,7 @@ import '../git/git_backend.dart';
 import '../services/example_code_store.dart';
 import '../services/git_clone_service.dart';
 import '../services/project_templates.dart';
+import '../services/path_key.dart';
 import '../services/picker_service.dart';
 import '../services/project_zip_service.dart';
 import '../services/studio_profile.dart';
@@ -74,6 +76,7 @@ import '../workspace/saved_workspaces_tab.dart';
 import '../workspace/workspace_store.dart';
 import '../shell/desktop_home_view.dart';
 import '../services/file_service.dart';
+import '../shell/side_stack.dart';
 import '../shell/large_screen_controller.dart';
 import '../workspace/workspace_dialogs.dart';
 import '../workspace/workspace_member_editor.dart';
@@ -2414,7 +2417,9 @@ class _HomeTabState extends State<HomeTab>
     final pending = _refreshRequest;
     if (pending != null) return pending;
     final request = _reloadProjects(scope);
-    setState(() => _refreshRequest = request);
+    setState(() {
+      _refreshRequest = request;
+    });
     try {
       await request;
     } finally {
@@ -3402,6 +3407,11 @@ class _HomeTabState extends State<HomeTab>
         current.isNotEmpty ? current.first.key : sessions.first.key,
       );
     } else {
+      // 打开项目时直接带上该项目正在跑的会话：共享 hub（工作台装配，见
+      // HarnessHubScope）里按归一化路径找 cwd 相同的会话，优先工作中/待
+      // 处理，其次空闲。找不到就不带，编辑器照常打开。
+      final hub = HarnessHubScope.read(context);
+      final target = hub == null ? null : _sessionTargetForProject(hub, project);
       await openEditorPage(
         context,
         project: project,
@@ -3409,12 +3419,45 @@ class _HomeTabState extends State<HomeTab>
         store: widget.store,
         settings: widget.settings,
         initialOpenPath: initialOpenFile,
+        harnessSession: target,
+        harnessHub: hub,
       );
     }
     largeScreen?.closeCenterOverlay();
     largeScreen?.showFiles();
     if (mounted) setState(() => _gitRefreshRevision++);
     OpenPerformance.endOpen();
+  }
+
+  /// 按项目找共享 hub 里的会话：cwd 归一化后与项目路径一致即命中。
+  /// 优先级：工作中/待处理 > 空闲 > 已完成/未知 > 已结束；同级取最近更新。
+  HarnessSessionTarget? _sessionTargetForProject(
+    HarnessHub hub,
+    Project project,
+  ) {
+    if (project.isCloud) return null;
+    final key = canonicalPathKey(project.path);
+    if (key.isEmpty) return null;
+    final matches = [
+      for (final session in hub.allSessions)
+        if (session.cwd != null && canonicalPathKey(session.cwd!) == key)
+          session,
+    ];
+    if (matches.isEmpty) return null;
+    matches.sort((a, b) {
+      final rank = SideStack.statusSortRank(a.status).compareTo(
+        SideStack.statusSortRank(b.status),
+      );
+      if (rank != 0) return rank;
+      final at = a.updatedAt;
+      final bt = b.updatedAt;
+      if (at == null && bt == null) return 0;
+      if (at == null) return 1;
+      if (bt == null) return -1;
+      return bt.compareTo(at);
+    });
+    final best = matches.first;
+    return HarnessSessionTarget(hostId: best.hostId, sessionId: best.id);
   }
 
   Future<void> _deleteProject(BuildContext context, Project project) async {

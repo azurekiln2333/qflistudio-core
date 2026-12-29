@@ -15,15 +15,17 @@ import '../theme/qfli_tokens.dart';
 /// 右栏底色与桌面同色（bgDesktop），卡片用浅面板色（panel，参考 preview
 /// .right section），不叠玻璃、不画硬分隔线。
 ///
-/// 数据只来自 [HarnessHub]：「在跑」列正在工作的会话，「在哪跑」列这些
-/// 会话所在的主机。没有数据的段直接不显示，不写假数据；两段都没有数据
-/// 时只留一张空进度卡。「线上」这期没做，不渲染。
+/// 数据只来自 [HarnessHub]：「在跑」列全部在线会话（工作中/待处理在前，
+/// 空闲在后，已结束的灰掉），「在哪跑」列这些会话所在的主机。没有数据的
+/// 段直接不显示，不写假数据；两段都没有数据时只留一张空进度卡。「线上」
+/// 这期没做，不渲染。
 class SideStack extends StatelessWidget {
   const SideStack({
     super.key,
     required this.visible,
     required this.onToggle,
     this.hub,
+    this.onOpenSession,
   });
 
   final bool visible;
@@ -31,6 +33,32 @@ class SideStack extends StatelessWidget {
 
   /// 会话数据来源。null 时没有真实数据，两段都不显示。
   final HarnessHub? hub;
+
+  /// 点一行会话：回到该会话。null 时行只展示不可点。
+  final ValueChanged<HarnessSessionInfo>? onOpenSession;
+
+  /// 一个会话在右栏排第几。工作中最前，待处理其次，空闲再后，
+  /// 已完成与未知更后，已结束垫底。
+  static int statusSortRank(HarnessSessionStatus status) => switch (status) {
+    HarnessSessionStatus.working => 0,
+    HarnessSessionStatus.blocked => 1,
+    HarnessSessionStatus.idle => 2,
+    HarnessSessionStatus.done => 3,
+    HarnessSessionStatus.unknown => 4,
+    HarnessSessionStatus.exited => 5,
+  };
+
+  /// 「活跃」会话：工作中或待处理。活跃数与总数一起显示（`活跃/总数`）。
+  static bool isActiveStatus(HarnessSessionStatus status) =>
+      status == HarnessSessionStatus.working ||
+      status == HarnessSessionStatus.blocked;
+
+  /// 右栏要展示的会话：全部在线会话按状态排序，空闲会话不再被丢弃。
+  static List<HarnessSessionInfo> visibleSessions(
+    Iterable<HarnessSessionInfo> sessions,
+  ) => [...sessions]..sort(
+    (a, b) => statusSortRank(a.status).compareTo(statusSortRank(b.status)),
+  );
 
   /// 右栏常驻宽度。数值由 design.md 定死（292）；断点集中管理后由接线方
   /// 从 Breakpoints 传入同名值覆盖。
@@ -91,30 +119,48 @@ class SideStack extends StatelessWidget {
   }
 
   Widget _body(BuildContext context, StudioLocalizations l, HarnessHub hub) {
-    // 在跑的会话：正在工作的，按主机给的顺序排。
-    final running = <HarnessSessionInfo>[
-      for (final session in hub.allSessions)
-        if (session.status == HarnessSessionStatus.working) session,
-    ];
+    // 在跑：全部在线会话，工作中/待处理在前、空闲在后（见 visibleSessions）。
+    final sessions = visibleSessions(hub.allSessions);
+    final active = sessions.where((s) => isActiveStatus(s.status)).length;
     // 在哪跑：这些会话所在的主机，按 hub 的主机顺序去重。
     final hosts = <HarnessHost>[
       for (final host in hub.hosts)
-        if (running.any((session) => session.hostId == host.id)) host,
+        if (sessions.any((session) => session.hostId == host.id)) host,
     ];
-    if (running.isEmpty && hosts.isEmpty) return _emptyBody(context, l);
+    if (sessions.isEmpty && hosts.isEmpty) return _emptyBody(context, l);
     return ListView(
       padding: const EdgeInsets.fromLTRB(6, 2, 12, 12),
       children: [
-        if (running.isNotEmpty) ...[
+        if (sessions.isNotEmpty) ...[
           _Card(
             title: l.isEnglish ? 'Running' : '在跑',
             trailing: _collapseButton(l, context),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (var i = 0; i < running.length; i++) ...[
+                if (sessions.length > 1)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      l.isEnglish
+                          ? '$active of ${sessions.length} active'
+                          : '活跃 $active / ${sessions.length}',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color:
+                            Theme.of(context).extension<QfliTokens>()?.mute ??
+                            Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                for (var i = 0; i < sessions.length; i++) ...[
                   if (i > 0) const SizedBox(height: 10),
-                  _RunningRow(session: running[i], hub: hub),
+                  _RunningRow(
+                    session: sessions[i],
+                    hub: hub,
+                    onOpen: onOpenSession == null
+                        ? null
+                        : () => onOpenSession!(sessions[i]),
+                  ),
                 ],
               ],
             ),
@@ -124,7 +170,7 @@ class SideStack extends StatelessWidget {
         if (hosts.isNotEmpty) ...[
           _Card(
             title: l.isEnglish ? 'Where it runs' : '在哪跑',
-            trailing: running.isEmpty ? _collapseButton(l, context) : null,
+            trailing: sessions.isEmpty ? _collapseButton(l, context) : null,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -225,12 +271,14 @@ class _RunningDotState extends State<_RunningDot>
   }
 }
 
-/// 「在跑」里的一行：状态点、会话标题、所在主机名。
+/// 「在跑」里的一行：状态点、会话标题、所在主机名。已结束的会话灰掉；
+/// [onOpen] 不为 null 时整行可点，回到该会话。
 class _RunningRow extends StatelessWidget {
-  const _RunningRow({required this.session, required this.hub});
+  const _RunningRow({required this.session, required this.hub, this.onOpen});
 
   final HarnessSessionInfo session;
   final HarnessHub hub;
+  final VoidCallback? onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -238,7 +286,8 @@ class _RunningRow extends StatelessWidget {
     final tokens = Theme.of(context).extension<QfliTokens>();
     final host = hub.hostById(session.hostId);
     final dot = harnessStatusDotColor(session.status);
-    return Row(
+    final exited = session.status == HarnessSessionStatus.exited;
+    final row = Row(
       children: [
         _RunningDot(
           color: dot,
@@ -255,7 +304,7 @@ class _RunningRow extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: tokens?.ink,
+                  color: exited ? (tokens?.mute ?? scheme.onSurfaceVariant) : tokens?.ink,
                   fontSize: 13.5,
                   fontWeight: FontWeight.w500,
                 ),
@@ -274,6 +323,13 @@ class _RunningRow extends StatelessWidget {
           ),
         ),
       ],
+    );
+    final open = onOpen;
+    if (open == null) return row;
+    return InkWell(
+      borderRadius: QfliTokens.radiusAll,
+      onTap: open,
+      child: Padding(padding: const EdgeInsets.all(2), child: row),
     );
   }
 }
@@ -436,7 +492,7 @@ class SideStackOverlayButton extends StatelessWidget {
         context,
         l,
         running: hub.allSessions
-            .where((session) => session.status == HarnessSessionStatus.working)
+            .where((session) => SideStack.isActiveStatus(session.status))
             .length,
       ),
     );
@@ -501,10 +557,13 @@ class SideStackOverlayButton extends StatelessWidget {
 
 /// 1100–1280 宽度下的右栏：收成右上角一个按钮，点开是浮层。
 class SideStackOverlay extends StatefulWidget {
-  const SideStackOverlay({super.key, required this.hub});
+  const SideStackOverlay({super.key, required this.hub, this.onOpenSession});
 
   /// 会话数据来源。null 时按钮只显示图标，浮层只留一张空进度卡。
   final HarnessHub? hub;
+
+  /// 点浮层里一行会话：回到该会话并收起浮层。null 时行只展示不可点。
+  final ValueChanged<HarnessSessionInfo>? onOpenSession;
 
   static const ValueKey<String> buttonKey = ValueKey<String>(
     'side-stack-overlay-button',
@@ -552,7 +611,17 @@ class _SideStackOverlayState extends State<SideStackOverlay> {
             right: 0,
             bottom: 0,
             width: SideStack.width,
-            child: SideStack(visible: true, onToggle: _close, hub: widget.hub),
+            child: SideStack(
+              visible: true,
+              onToggle: _close,
+              hub: widget.hub,
+              onOpenSession: widget.onOpenSession == null
+                  ? null
+                  : (session) {
+                      _close();
+                      widget.onOpenSession!(session);
+                    },
+            ),
           ),
         ],
       ],

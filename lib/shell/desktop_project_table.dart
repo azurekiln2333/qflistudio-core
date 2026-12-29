@@ -15,6 +15,7 @@ import 'package:flutter/material.dart';
 
 import '../harness/harness_host.dart';
 import '../models/project.dart';
+import '../services/path_key.dart';
 import '../theme/qfli_motion.dart';
 import '../theme/qfli_tokens.dart';
 import '../widgets/project_avatar.dart';
@@ -177,7 +178,8 @@ class DesktopProjectTable extends StatefulWidget {
   /// 「这台电脑」列的真实状态，来自 LocalCopyResolver。缺项留空。
   final Map<String, LocalCopyStatus> statuses;
 
-  /// 「在做的事」列的会话，按 `cwd == project.path` 匹配；取最新一条。
+  /// 「在做的事」列的会话，按归一化后的 `cwd == project.path` 匹配；
+  /// 取最新一条。
   final List<HarnessSessionInfo> sessions;
 
   /// 「大小」列的字节数，按 project id。缺项留空。
@@ -219,12 +221,15 @@ class _DesktopProjectTableState extends State<DesktopProjectTable>
   AnimationController? _pulse;
   int? _hoveredIndex;
 
-  bool get _hasWorkingSession => widget.sessions.any(
-    (session) => session.status == HarnessSessionStatus.working,
+  /// 呼吸圈只要列表里有「活跃」会话（工作中或待处理）就转。
+  bool get _hasActiveSession => widget.sessions.any(
+    (session) =>
+        session.status == HarnessSessionStatus.working ||
+        session.status == HarnessSessionStatus.blocked,
   );
 
   void _syncPulse() {
-    final active = _hasWorkingSession && QfliMotion.pulses(context);
+    final active = _hasActiveSession && QfliMotion.pulses(context);
     if (active) {
       _pulse ??= AnimationController(vsync: this, duration: QfliMotion.pulse)
         ..repeat();
@@ -258,13 +263,16 @@ class _DesktopProjectTableState extends State<DesktopProjectTable>
     for (final session in widget.sessions) {
       final cwd = session.cwd;
       if (cwd == null || cwd.isEmpty) continue;
-      final existing = sessionsByProject[cwd];
+      // Windows 斜杠与盘符大小写不一致也认作同一个项目（见 path_key.dart）。
+      final key = canonicalPathKey(cwd);
+      if (key.isEmpty) continue;
+      final existing = sessionsByProject[key];
       final existingAt = existing?.updatedAt;
       final sessionAt = session.updatedAt;
       if (existing == null ||
           (sessionAt != null &&
               (existingAt == null || sessionAt.isAfter(existingAt)))) {
-        sessionsByProject[cwd] = session;
+        sessionsByProject[key] = session;
       }
     }
     final activeHover = widget.hoverIndex ?? _hoveredIndex;
@@ -279,7 +287,9 @@ class _DesktopProjectTableState extends State<DesktopProjectTable>
             itemCount: widget.projects.length,
             itemBuilder: (context, index) {
               final project = widget.projects[index];
-              final session = sessionsByProject[project.path];
+              final session = sessionsByProject[
+                canonicalPathKey(project.path),
+              ];
               final hideTopDivider =
                   index == 0 ||
                   activeHover == index ||
