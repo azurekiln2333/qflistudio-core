@@ -424,6 +424,7 @@ void main() {
       await tester.tap(_segmentTab('工作区'));
       await _settle(tester);
       await _drainIo(tester);
+      await _settle(tester);
       expect(find.text('选项目'), findsOneWidget);
 
       await tester.tap(find.text('选项目'));
@@ -437,8 +438,16 @@ void main() {
       await tester.enterText(find.byType(TextField).first, '周末两件套');
       await _settle(tester);
       await tester.tap(find.text('合成工作区').last);
-      await _settle(tester);
       await _drainIo(tester);
+      // 写入走真实 IO 与 store 序列化队列，_settle 的假时钟带不动；轮询到
+      // 记录出现为止，而不是只等固定时长。
+      for (var attempt = 0; attempt < 60; attempt++) {
+        if (workspaceStore.workspaces.isNotEmpty) break;
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+      }
 
       // 工作区记录已写入真实 WorkspaceStore（root 覆盖，不碰全局单例）。
       expect(workspaceStore.workspaces, isNotEmpty);
@@ -596,8 +605,16 @@ void main() {
       await _openAllProjects(fixture, tester);
       expect(fixture.editorController.sessionInfos, isEmpty);
 
-      await tester.tap(find.text('Alpha'));
-      await _settle(tester);
+      await tester.tap(_rowText('Alpha'));
+      // _openProject 的 exists 检查走真实 IO，假时钟的 _settle 带不动；
+      // 用 runAsync 驱动到 controller 记录会话为止。
+      for (var attempt = 0; attempt < 80; attempt++) {
+        if (fixture.editorController.sessionInfos.isNotEmpty) break;
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+      }
       // 首页 → 编辑器走真实 RetainedEditorScope：controller 记录了一个
       // 该项目的会话，编辑器路由本身由 retained_editor_* 覆盖。
       expect(fixture.editorController.sessionInfos, isNotEmpty);

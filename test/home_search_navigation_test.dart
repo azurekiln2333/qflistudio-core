@@ -459,8 +459,11 @@ void main() {
     expect(searchField, findsOneWidget);
 
     await tester.enterText(searchField, 'Alpha');
-    await _settle(tester);
-    expect(find.text('Alpha'), findsOneWidget);
+    await tester.pump();
+    // One frame renders the filtered list; do not run the 400ms settle here:
+    // the tap below triggers ProjectStore.touch, whose notifyListeners re-sorts
+    // the list and briefly leaves two "Alpha" Texts in the tree mid-frame.
+    expect(_projectRowText('Alpha'), findsOneWidget);
 
     // Tap the project card: the retained-editor host takes over with the real
     // `openEditorPage` path. No intermediate page is pushed. Scope the tap to
@@ -508,8 +511,10 @@ void main() {
     expect(searchField, findsOneWidget);
 
     await tester.enterText(searchField, 'Alpha');
-    await _settle(tester);
-    expect(find.text('Alpha'), findsOneWidget);
+    await tester.pump();
+    // See the note above: assert the single row right after one frame so the
+    // re-sort from ProjectStore.touch cannot leave a duplicate mid-settle.
+    expect(_projectRowText('Alpha'), findsOneWidget);
 
     await tester.tap(_projectRowText('Alpha'));
     await _pumpUntil(

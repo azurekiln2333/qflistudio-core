@@ -1881,7 +1881,7 @@ class _HomeTabState extends State<HomeTab>
       leading: _searchOpen
           ? IconButton(
               tooltip: l10n.exitSearch,
-              icon: const Icon(Icons.arrow_back),
+              icon: Icon(Icons.arrow_back, semanticLabel: l10n.exitSearch),
               onPressed: _closeSearch,
             )
           : null,
@@ -1910,7 +1910,7 @@ class _HomeTabState extends State<HomeTab>
                 key: const ValueKey('home-search-close'),
                 onPressed: _closeSearch,
                 tooltip: l10n.exitSearch,
-                icon: const Icon(Icons.close),
+                icon: Icon(Icons.close, semanticLabel: l10n.exitSearch),
               ),
             ]
           : [

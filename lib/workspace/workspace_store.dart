@@ -191,7 +191,7 @@ class WorkspaceStore extends ChangeNotifier {
     final ordered = <WorkspaceMember>[];
     final seen = <String>{};
     for (final project in [primary, ...members]) {
-      if (project.isCloud || !seen.add(workspacePathKey(project.path))) {
+      if (!seen.add(workspacePathKey(project.path))) {
         continue;
       }
       ordered.add(
