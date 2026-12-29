@@ -349,6 +349,69 @@ void main() {
       expect(toggled, 1);
     });
 
+    testWidgets('unbounded-height host falls back to natural height', (
+      tester,
+    ) async {
+      // 无界高度宿主（可滚动容器）：Expanded/Flexible 与卡内 ListView 不能
+      // 在 performLayout/paint 抛断言，退回自然高度（PR #33 run 52623453853
+      // screenshots 红的回归）。
+      final local = FakeHarnessHost(
+        id: 'local',
+        label: 'This PC',
+        kind: HarnessHostKind.local,
+        initialSessions: [
+          fakeSession(
+            hostId: 'local',
+            id: 's1',
+            title: 'Fix the build',
+            status: HarnessSessionStatus.working,
+          ),
+        ],
+      );
+      final vps = FakeHarnessHost(
+        id: 'vps',
+        label: 'My VPS',
+        kind: HarnessHostKind.remote,
+        initialSessions: [
+          fakeSession(
+            hostId: 'vps',
+            id: 's2',
+            title: 'Deploy preview',
+            status: HarnessSessionStatus.working,
+          ),
+        ],
+      );
+      final hub = _hub([local, vps]);
+      addTearDown(hub.dispose);
+      hub.listenAll();
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            StudioLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          supportedLocales: StudioLocalizations.supportedLocales,
+          theme: WorkbenchTheme.from(
+            ThemeData(useMaterial3: true),
+            formFactor: AppFormFactor.desktop,
+          ),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: SideStack(visible: true, onToggle: () {}, hub: hub),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(tester.takeException(), isNull);
+      expect(find.text('Running'), findsOneWidget);
+      expect(find.text('Fix the build'), findsOneWidget);
+      expect(find.text('Where it runs'), findsOneWidget);
+    });
+
     testWidgets('cards split the column height flexibly and scroll inside', (
       tester,
     ) async {

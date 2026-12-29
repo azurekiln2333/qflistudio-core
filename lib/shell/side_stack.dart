@@ -98,7 +98,10 @@ class SideStack extends StatelessWidget {
           ? _emptyBody(context, l)
           : ListenableBuilder(
               listenable: hub,
-              builder: (context, _) => _body(context, l, hub),
+              builder: (context, _) => LayoutBuilder(
+                builder: (context, constraints) =>
+                    _body(context, l, hub, constraints),
+              ),
             ),
     );
   }
@@ -119,7 +122,12 @@ class SideStack extends StatelessWidget {
     );
   }
 
-  Widget _body(BuildContext context, StudioLocalizations l, HarnessHub hub) {
+  Widget _body(
+    BuildContext context,
+    StudioLocalizations l,
+    HarnessHub hub,
+    BoxConstraints constraints,
+  ) {
     // 在跑：全部在线会话，工作中/待处理在前、空闲在后（见 visibleSessions）。
     final sessions = visibleSessions(hub.allSessions);
     final active = sessions.where((s) => isActiveStatus(s.status)).length;
@@ -137,52 +145,75 @@ class SideStack extends StatelessWidget {
 
     // 卡片区域按剩余高度弹性分配（在跑 3 : 在哪跑 2），内容超出时在
     // 区域内滚动；不写死像素高度，也不让单个列表把整栏撑满。
+    // 父级高度无界时（可滚动/不限高宿主）退回自然高度：Expanded/Flexible
+    // 在无界约束下会在 performLayout 抛断言，卡内 ListView 也不滚。
+    final bounded = constraints.hasBoundedHeight;
+    final runningList = ListView(
+      padding: EdgeInsets.zero,
+      shrinkWrap: !bounded,
+      physics: bounded ? null : const NeverScrollableScrollPhysics(),
+      children: [
+        if (sessions.length > 1)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              l.isEnglish
+                  ? '$active of ${sessions.length} active'
+                  : '活跃 $active / ${sessions.length}',
+              style: theme.textTheme.labelSmall?.copyWith(color: mute),
+            ),
+          ),
+        for (var i = 0; i < sessions.length; i++) ...[
+          if (i > 0) const SizedBox(height: 10),
+          _RunningRow(
+            session: sessions[i],
+            hub: hub,
+            onOpen: onOpenSession == null
+                ? null
+                : () => onOpenSession!(sessions[i]),
+          ),
+        ],
+      ],
+    );
+    final hostsList = ListView(
+      padding: EdgeInsets.zero,
+      shrinkWrap: !bounded,
+      physics: bounded ? null : const NeverScrollableScrollPhysics(),
+      children: [
+        for (var i = 0; i < hosts.length; i++) ...[
+          if (i > 0) const SizedBox(height: 10),
+          _HostRow(host: hosts[i], hub: hub),
+        ],
+      ],
+    );
     final runningCard = _Card(
       title: l.isEnglish ? 'Running' : '在跑',
       trailing: _collapseButton(l, context),
-      child: ListView(
-        padding: EdgeInsets.zero,
-        children: [
-          if (sessions.length > 1)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text(
-                l.isEnglish
-                    ? '$active of ${sessions.length} active'
-                    : '活跃 $active / ${sessions.length}',
-                style: theme.textTheme.labelSmall?.copyWith(color: mute),
-              ),
-            ),
-          for (var i = 0; i < sessions.length; i++) ...[
-            if (i > 0) const SizedBox(height: 10),
-            _RunningRow(
-              session: sessions[i],
-              hub: hub,
-              onOpen: onOpenSession == null
-                  ? null
-                  : () => onOpenSession!(sessions[i]),
-            ),
-          ],
-        ],
-      ),
+      expand: bounded,
+      child: runningList,
     );
     final hostsCard = _Card(
       title: l.isEnglish ? 'Where it runs' : '在哪跑',
       trailing: sessions.isEmpty ? _collapseButton(l, context) : null,
-      child: ListView(
-        padding: EdgeInsets.zero,
-        children: [
-          for (var i = 0; i < hosts.length; i++) ...[
-            if (i > 0) const SizedBox(height: 10),
-            _HostRow(host: hosts[i], hub: hub),
-          ],
-        ],
-      ),
+      expand: bounded,
+      child: hostsList,
     );
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(6, 2, 12, 12),
-      child: sessions.isNotEmpty && hosts.isNotEmpty
+      child: !bounded
+          // 无界高度：两张卡按自然高度竖排，不再按比例分配。
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (sessions.isNotEmpty) runningCard,
+                if (sessions.isNotEmpty && hosts.isNotEmpty)
+                  const SizedBox(height: 12),
+                if (hosts.isNotEmpty) hostsCard,
+              ],
+            )
+          : sessions.isNotEmpty && hosts.isNotEmpty
           ? Column(
               children: [
                 Expanded(flex: 3, child: runningCard),
@@ -436,6 +467,7 @@ class _Card extends StatelessWidget {
     required this.child,
     this.titleKey,
     this.trailing,
+    this.expand = true,
   });
 
   final String title;
@@ -445,6 +477,11 @@ class _Card extends StatelessWidget {
   final Widget child;
   final Key? titleKey;
   final Widget? trailing;
+
+  /// 是否让卡内主体用 [Flexible] 占满父级分配的高度。父级高度无界时
+  /// （可滚动/不限高宿主）必须传 false，退回自然高度，否则 [Flexible] /
+  /// [Expanded] 会在 performLayout 抛断言。
+  final bool expand;
 
   @override
   Widget build(BuildContext context) {
@@ -462,6 +499,8 @@ class _Card extends StatelessWidget {
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        // 无界高度宿主下不能 Expanded，退回自然高度，避免 performLayout 炸。
+        mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
         children: [
           Row(
             children: [
@@ -483,7 +522,7 @@ class _Card extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          Flexible(child: child),
+          if (expand) Flexible(child: child) else child,
         ],
       ),
     );
