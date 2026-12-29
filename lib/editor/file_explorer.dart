@@ -1396,21 +1396,23 @@ class _FileExplorerState extends State<FileExplorer> {
       _searchResults = null;
     });
     final roots = [for (final project in _workspace) project.path];
-    Isolate.run(() => FileExplorer._searchFilesInRoots(roots, query))
-        .then((results) {
-          if (!mounted || generation != _searchGeneration) return;
-          setState(() {
-            _searchResults = results;
-            _searching = false;
-          });
-        })
-        .onError<Object>((_, _) {
-          if (!mounted || generation != _searchGeneration) return;
-          setState(() {
-            _searchResults = const [];
-            _searching = false;
-          });
-        });
+    unawaited(
+      Isolate.run(() => FileExplorer._searchFilesInRoots(roots, query))
+          .then((results) {
+            if (!mounted || generation != _searchGeneration) return;
+            setState(() {
+              _searchResults = results;
+              _searching = false;
+            });
+          })
+          .onError<Object>((_, _) {
+            if (!mounted || generation != _searchGeneration) return;
+            setState(() {
+              _searchResults = const [];
+              _searching = false;
+            });
+          }),
+    );
   }
 
   Widget _buildSearchResults(BuildContext context) {
