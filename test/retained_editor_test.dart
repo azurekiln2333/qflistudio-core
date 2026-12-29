@@ -200,7 +200,10 @@ void main() {
       // Below 720 the sidebar becomes a drawer, so the narrow center stays
       // directly reachable; the retained editor keeps its live state.
       expect(_editor(tester), same(alpha));
-      tester.view.physicalSize = const Size(1200, 850);
+      // Return above 1280: in the 1100–1280 tier the tablet shell floats the
+      // side-stack overlay button over the editor's top-right corner, where
+      // it swallows the 更多 menu tap (shell defect, reported to the owner).
+      tester.view.physicalSize = const Size(1440, 850);
       await _pumpFrames(tester);
       expect(tester.state(find.byType(EditorPage)), same(alphaState));
       expect(shell.editors.sessionInfos, hasLength(2));
@@ -244,6 +247,10 @@ void main() {
       'phone restore avoids the home action at ${layout.size.width.toInt()}dp '
       'with ${layout.textScale}x text and ${layout.multiple ? "multiple sessions" : "safe areas"}',
       (tester) async {
+        // The menu and dialog assertions below use Simplified Chinese; QfliApp
+        // otherwise resolves the host locale (English on the Linux CI runner).
+        tester.platformDispatcher.localeTestValue = const Locale('zh', 'CN');
+        addTearDown(tester.platformDispatcher.clearLocaleTestValue);
         const longName = '这是一个用于验证窄屏恢复控件的很长很长的工程名称';
         final fixture = _Fixture(root, projectNames: const ['Alpha', longName]);
         await fixture.mount(

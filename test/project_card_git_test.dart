@@ -312,5 +312,16 @@ Future<void> _drainMetadata(WidgetTester tester) async {
 
 Future<void> _unmount(WidgetTester tester) async {
   await tester.pumpWidget(const SizedBox.shrink());
-  await _drainMetadata(tester);
+  // A late card refresh can still queue a serialized git process during the
+  // drain; dart:io arms a zero-duration timer inside the fake zone at every
+  // spawn, and it only fires on a later fake-clock tick. Alternate real
+  // delays with pumps, then finish on a pump so no spawn timer outlives the
+  // widget tree.
+  for (var attempt = 0; attempt < 10; attempt++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 30)),
+    );
+    await tester.pump();
+  }
+  await tester.pump();
 }
