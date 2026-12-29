@@ -10,12 +10,12 @@ import 'package:qfli_studio_core/workbench/local_copy.dart';
 Project _project(
   String id,
   String name, {
-  String path = '/tmp/$id',
+  String? path,
   DateTime? lastOpenedAt,
 }) => Project(
   id: id,
   name: name,
-  path: path,
+  path: path ?? '/tmp/$id',
   createdAt: DateTime(2026, 12, 1),
   lastOpenedAt: lastOpenedAt ?? DateTime(2026, 12, 20, 10, 30),
 );

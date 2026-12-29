@@ -16,7 +16,6 @@ import '../harness/harness_host.dart';
 import '../harness/hub/harness_hub.dart';
 import '../harness/ui/hub_status.dart';
 import '../models/project.dart';
-import '../theme/qfli_tokens.dart';
 import '../widgets/project_activity_sections.dart';
 import '../widgets/project_avatar.dart';
 import '../widgets/waiting_card.dart';

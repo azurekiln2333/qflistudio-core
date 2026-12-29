@@ -16,6 +16,7 @@ import '../harness/ui/home_agents_tab.dart';
 import '../i18n/studio_localizations.dart';
 import '../layout/app_form_factor.dart';
 import '../layout/breakpoints.dart';
+import '../models/project.dart';
 import '../pages/home_page.dart';
 import '../pages/local_content_pages.dart';
 import '../pages/profile_page.dart';
@@ -200,8 +201,6 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
     // detached palette. The field owns its own result overlay.
     _commandFocus.requestFocus();
   }
-
-  void _closeCommandBar() {}
 
   void _toggleSideStack() {
     setState(() => _sideStackVisible = !_sideStackVisible);
@@ -585,7 +584,9 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
     _page(_layout.activity);
     final user = widget.auth.user;
     final avatar = user?.avatarUrl ?? '';
-    final favorites = widget.store.favorites;
+    final favorites = widget.store.projects
+        .where((project) => project.favorite && !project.isCloud)
+        .toList();
 
     final sidebar = ListenableBuilder(
       listenable: widget.auth,

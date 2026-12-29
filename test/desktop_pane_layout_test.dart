@@ -101,7 +101,7 @@ void main() {
       layout.applyWindowWidth(1100);
       expect(
         layout.rightWidth,
-        lessThanOrEqual(1100 - Breakpoints.railMin - Breakpoints.mainMin),
+        lessThanOrEqualTo(1100 - Breakpoints.railMin - Breakpoints.mainMin),
       );
     });
   });
