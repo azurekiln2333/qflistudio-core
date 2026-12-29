@@ -1303,7 +1303,8 @@ class _HomeTabState extends State<HomeTab>
               workspaceMenuBuilder: (workspace) =>
                   _desktopWorkspaceMenu(workspace),
               onSay: () => unawaited(_saySheet(this.context)),
-              onCreateProject: () => unawaited(_createFromCurrentScope(context)),
+              onCreateProject: () =>
+                  unawaited(_createFromCurrentScope(context)),
               onOpenFolder: () => unawaited(_addExistingProject()),
               onCloneRepository: StudioProfile.current?.offlineOnly == true
                   ? null

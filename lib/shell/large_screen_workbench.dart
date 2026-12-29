@@ -667,7 +667,9 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
             key: const ValueKey('workbench-side-stack-overlay'),
             child: SideStackOverlay(hub: hub),
           ),
-        if (sideStackOverlay && _isDesktopFormFactor && _sideStackOverlayOpen) ...[
+        if (sideStackOverlay &&
+            _isDesktopFormFactor &&
+            _sideStackOverlayOpen) ...[
           Positioned.fill(
             child: GestureDetector(
               onTap: _closeSideStackOverlay,

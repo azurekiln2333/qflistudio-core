@@ -1,5 +1,3 @@
-import 'dart:ui' show FontFeature;
-
 import 'package:flutter/material.dart';
 
 import '../harness/harness_host.dart';
@@ -341,7 +339,7 @@ class _Card extends StatelessWidget {
                   ),
                 ),
               ),
-              if (trailing != null) trailing,
+              if (trailing != null) trailing!,
             ],
           ),
           const SizedBox(height: 10),

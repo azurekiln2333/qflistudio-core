@@ -520,9 +520,7 @@ class ProcessCliEnvironmentSource implements CliEnvironmentSource {
 
   Future<CliRuntimeEnvironment> _readRegistry() async {
     final registry = _registry ?? RegQueryWindowsRegistryReader();
-    final results = await Future.wait<Map<String, String>?>(<
-      Future<Map<String, String>?>
-    >[
+    final results = await Future.wait<Map<String, String>?>([
       _readValues(registry, kMachineEnvironmentKey),
       _readValues(registry, kUserEnvironmentKey),
       _readValues(registry, kVolatileEnvironmentKey),

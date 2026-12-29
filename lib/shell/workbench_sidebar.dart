@@ -1,5 +1,3 @@
-import 'dart:ui' show FontFeature;
-
 import 'package:flutter/material.dart';
 
 import '../i18n/studio_localizations.dart';
@@ -250,7 +248,9 @@ class WorkbenchSidebar extends StatelessWidget {
     final selectedBg = tokens?.panel ?? scheme.secondaryContainer;
     final selectedFg = tokens?.ink ?? scheme.onSecondaryContainer;
     final normalFg = tokens?.ink ?? scheme.onSurface;
-    final iconColor = selected ? selectedFg : (tokens?.mute ?? scheme.onSurfaceVariant);
+    final iconColor = selected
+        ? selectedFg
+        : (tokens?.mute ?? scheme.onSurfaceVariant);
     final count = _countFor(activity);
     if (iconOnly) {
       return SizedBox(
@@ -309,7 +309,9 @@ class WorkbenchSidebar extends StatelessWidget {
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: selected ? selectedFg : normalFg,
                         fontSize: 13.5,
-                        fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                        fontWeight: selected
+                            ? FontWeight.w600
+                            : FontWeight.w500,
                       ),
                     ),
                   ),
@@ -413,7 +415,9 @@ class WorkbenchSidebar extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         border: Border.all(
-          color: selected ? scheme.primary : (tokens?.outline ?? scheme.outlineVariant),
+          color: selected
+              ? scheme.primary
+              : (tokens?.outline ?? scheme.outlineVariant),
         ),
         color: tokens?.panel ?? scheme.surfaceContainerHigh,
       ),
