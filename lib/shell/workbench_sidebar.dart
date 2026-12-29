@@ -140,84 +140,89 @@ class WorkbenchSidebar extends StatelessWidget {
         child: SafeArea(
           right: false,
           child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (showBrand)
-              _brand(scheme, iconOnly)
-            else
-              const SizedBox(height: 2),
-            Expanded(
-              child: ScrollConfiguration(
-                behavior: ScrollConfiguration.of(
-                  context,
-                ).copyWith(scrollbars: false),
-                child: ListView(
-                  padding: EdgeInsets.zero,
-                  children: [
-                    _buildTopNav(
-                      context,
-                      l: l,
-                      scheme: scheme,
-                      tokens: tokens,
-                      iconOnly: iconOnly,
-                      topIndex: topIndex,
-                      slideDuration: slideDuration,
-                      slideCurve: slideCurve,
-                    ),
-                    if (!iconOnly && favorites.isNotEmpty) ...[
-                      const SizedBox(height: 18),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                        child: Text(
-                          l.isEnglish ? 'Favorites' : '收藏',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.labelSmall
-                              ?.copyWith(
-                                color: tokens?.mute ?? scheme.onSurfaceVariant,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                              ),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (showBrand)
+                _brand(scheme, iconOnly)
+              else
+                const SizedBox(height: 2),
+              Expanded(
+                child: ScrollConfiguration(
+                  behavior: ScrollConfiguration.of(
+                    context,
+                  ).copyWith(scrollbars: false),
+                  child: ListView(
+                    padding: EdgeInsets.zero,
+                    children: [
+                      _buildTopNav(
+                        context,
+                        l: l,
+                        scheme: scheme,
+                        tokens: tokens,
+                        iconOnly: iconOnly,
+                        topIndex: topIndex,
+                        slideDuration: slideDuration,
+                        slideCurve: slideCurve,
+                      ),
+                      if (!iconOnly && favorites.isNotEmpty) ...[
+                        const SizedBox(height: 18),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          child: Text(
+                            l.isEnglish ? 'Favorites' : '收藏',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(
+                                  color:
+                                      tokens?.mute ?? scheme.onSurfaceVariant,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 6),
-                      Column(
-                        key: favoriteSectionKey,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final project in favorites)
-                            _favoriteEntry(context, project, scheme, tokens),
-                        ],
-                      ),
+                        const SizedBox(height: 6),
+                        Column(
+                          key: favoriteSectionKey,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (final project in favorites)
+                              _favoriteEntry(context, project, scheme, tokens),
+                          ],
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
-            ),
-            _SidebarEntry(
-              key: itemKey(WorkbenchActivity.settings),
-              iconOnly: iconOnly,
-              width: width,
-              height: iconOnly ? _iconItemHeight : _itemHeight,
-              selected: selected == WorkbenchActivity.settings,
-              selectedDecoration: _selectedDecoration(context, scheme, tokens),
-              showOwnPill: true,
-              tooltip: tooltipFor(WorkbenchActivity.settings, l),
-              icon: _iconFor(
-                WorkbenchActivity.settings,
+              _SidebarEntry(
+                key: itemKey(WorkbenchActivity.settings),
+                iconOnly: iconOnly,
+                width: width,
+                height: iconOnly ? _iconItemHeight : _itemHeight,
                 selected: selected == WorkbenchActivity.settings,
+                selectedDecoration: _selectedDecoration(
+                  context,
+                  scheme,
+                  tokens,
+                ),
+                showOwnPill: true,
+                tooltip: tooltipFor(WorkbenchActivity.settings, l),
+                icon: _iconFor(
+                  WorkbenchActivity.settings,
+                  selected: selected == WorkbenchActivity.settings,
+                ),
+                label: labelFor(WorkbenchActivity.settings, l),
+                tokens: tokens,
+                scheme: scheme,
+                onTap: () => onSelected(WorkbenchActivity.settings),
               ),
-              label: labelFor(WorkbenchActivity.settings, l),
-              tokens: tokens,
-              scheme: scheme,
-              onTap: () => onSelected(WorkbenchActivity.settings),
-            ),
-            const SizedBox(height: _itemGap),
-            _avatarEntry(context, l, scheme, tokens, iconOnly),
-            const SizedBox(height: 10),
-          ],
+              const SizedBox(height: _itemGap),
+              _avatarEntry(context, l, scheme, tokens, iconOnly),
+              const SizedBox(height: 10),
+            ],
+          ),
         ),
-      ),
       ),
     );
   }
