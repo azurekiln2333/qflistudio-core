@@ -779,6 +779,7 @@ class _WorkbenchProjectTableState extends State<WorkbenchProjectTable> {
     }
     return Focus(
       focusNode: _focusNode,
+      autofocus: true,
       onKeyEvent: _onKey,
       child: ListView.builder(
         key: WorkbenchProjectTable.tableKey,
@@ -911,6 +912,7 @@ class _WorkbenchWorkspaceTableState extends State<WorkbenchWorkspaceTable> {
     );
     return Focus(
       focusNode: _focusNode,
+      autofocus: true,
       onKeyEvent: _onKey,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

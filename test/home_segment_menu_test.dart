@@ -81,11 +81,12 @@ void main() {
     expect(find.byType(TabBar), findsNothing);
     expect(tester.takeException(), isNull);
 
-    // 切回项目：筛选子条回来。分段按钮里「项目」段的 label 是 allProjects。
+    // 切回项目：筛选子条回来。分段按钮里「项目」段的 label 就是「项目」
+    // （分段按钮只有「项目 / 工作区」两段，不是筛选子条里的「全部项目」）。
     await tester.tap(
       find.descendant(
         of: find.byKey(const ValueKey('home-segment-switcher')),
-        matching: find.text('全部项目'),
+        matching: find.text('项目'),
       ),
     );
     await _settle(tester);
@@ -176,7 +177,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byKey(const ValueKey('home-segment-switcher')),
-        matching: find.text('全部项目'),
+        matching: find.text('项目'),
       ),
     );
     await _settle(tester);

@@ -19,6 +19,7 @@ void main() {
     PopupMenuItem(value: ProjectCardAction.favorite, child: Text('收藏')),
     PopupMenuItem(value: ProjectCardAction.open, child: Text('打开项目')),
     PopupMenuItem(value: ProjectCardAction.share, child: Text('分享')),
+    PopupMenuItem(value: ProjectCardAction.export, child: Text('导出')),
     PopupMenuItem(value: ProjectCardAction.remove, child: Text('删除')),
   ];
 

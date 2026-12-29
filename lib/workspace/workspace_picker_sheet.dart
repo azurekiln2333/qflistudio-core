@@ -71,9 +71,16 @@ class _WorkspacePickerSheetState extends State<WorkspacePickerSheet> {
 
   void _confirm() {
     if (!_canConfirm) return;
-    final chosen = [
+    // Return the picks in the order the user checked them (the selection set
+    // preserves insertion order), so the first-checked project leads the list
+    // and becomes the workspace's primary member.
+    final byKey = {
       for (final project in widget.projects)
-        if (_selected.contains(workspacePathKey(project.path))) project,
+        workspacePathKey(project.path): project,
+    };
+    final chosen = <Project>[
+      for (final key in _selected)
+        if (byKey.containsKey(key)) byKey[key]!,
     ];
     Navigator.pop(
       context,

@@ -151,9 +151,11 @@ void main() {
       );
       await _settle(tester);
       await _drainIo(tester);
-      // 搜索打开时跨项目段过滤（scope all，关键字匹配名称与路径）。
+      // 搜索打开时跨项目段过滤（scope all，关键字匹配名称与路径）。搜索框
+      // 本身也是含「Beta」的 EditableText，所以列表行用 Text 组件单独定位，
+      // 避免和输入框撞文本。
       expect(find.text('Alpha'), findsNothing);
-      expect(find.text('Beta'), findsOneWidget);
+      expect(_rowText('Beta'), findsOneWidget);
       // 有文本时输入框内的清空键是 Icons.clear，与顶栏右侧关闭键（key
       // home-search-close）分开。清空键定位收敛到搜索框内部，避免与关闭键
       // 混淆。
@@ -209,9 +211,12 @@ void main() {
       expect(switcher, findsOneWidget);
 
       // 切到工作区段：子筛选条消失，挂真实 SavedWorkspacesTab。分段按钮两段
-      // 标签是「项目」「工作区」，定位收敛到分段按钮内部保证唯一。
+      // 标签是「项目」「工作区」，定位收敛到分段按钮内部保证唯一。工作区
+      // 记录走真实 IO 落盘，_settle 的假时钟带不动，必须 _drainIo 驱动载入
+      // 后空态才出现。
       await tester.tap(_segmentTab('工作区'));
       await _settle(tester);
+      await _drainIo(tester);
       expect(find.text('把几个一起改的项目放成一个工作区'), findsOneWidget);
       expect(find.byType(TabBar), findsNothing);
 
@@ -719,6 +724,14 @@ List<String> _tabTexts(WidgetTester tester) {
   return [for (final entry in entries) entry.$2];
 }
 
+/// A project row's name as a plain [Text] widget. When the search query equals
+/// a project name, the search field's EditableText also matches
+/// `find.text(name)`; this finder matches only the row's Text so the count and
+/// the tap stay unambiguous.
+Finder _rowText(String name) => find.byWidgetPredicate(
+  (widget) => widget is Text && widget.data == name,
+);
+
 Future<void> _drainIo(WidgetTester tester) async {
   for (var attempt = 0; attempt < 8; attempt++) {
     await tester.runAsync(
@@ -756,7 +769,18 @@ class _Fixture {
 
   Future<void> unmount(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox.shrink());
-    await tester.runAsync(workspaceStore.settle);
+    // Flush this fixture's pending workspace writes with a bounded drain
+    // instead of WorkspaceStore.settle(). settle() also waits on the static,
+    // cross-root _rootOperations map; when an earlier scene leaves an entry
+    // there, settle never returns, the surrounding runAsync leaks, and the
+    // next test's runAsync is denied as reentrant (the 10-minute timeouts).
+    // Each delay below completes on its own, so this can never hang.
+    for (var attempt = 0; attempt < 8; attempt++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+    }
   }
 }
 

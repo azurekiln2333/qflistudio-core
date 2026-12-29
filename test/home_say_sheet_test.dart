@@ -169,7 +169,13 @@ class _Fixture {
   final SettingsStore settings;
   final String projectPath;
 
+  bool _disposed = false;
+
+  /// Disposing the stores twice trips ChangeNotifier's debug assert, so the
+  /// test body's explicit dispose and the tear-down share this guarded path.
   void dispose() {
+    if (_disposed) return;
+    _disposed = true;
     projects.dispose();
     auth.dispose();
     settings.dispose();
@@ -211,11 +217,10 @@ Future<_Fixture> _mount(
   final store = ProjectStore(storageFile: registry);
   final auth = AuthStore();
   final settings = SettingsStore();
+  final fixture = _Fixture(directory, store, auth, settings, projectPath);
   addTearDown(() async {
     await tester.pumpWidget(const SizedBox.shrink());
-    store.dispose();
-    auth.dispose();
-    settings.dispose();
+    fixture.dispose();
   });
   await tester.runAsync(store.load);
 
@@ -240,7 +245,7 @@ Future<_Fixture> _mount(
     ),
   );
   await _settle(tester);
-  return _Fixture(directory, store, auth, settings, projectPath);
+  return fixture;
 }
 
 Future<void> _settle(WidgetTester tester) async {

@@ -465,10 +465,9 @@ void main() {
 
     // Tap the project card: the retained-editor host takes over with the real
     // `openEditorPage` path. No intermediate page is pushed. Scope the tap to
-    // the HomeTab so a same-named text elsewhere cannot steal the gesture.
-    await tester.tap(
-      find.descendant(of: find.byType(HomeTab), matching: find.text('Alpha')),
-    );
+    // the HomeTab and to the row's Text widget, so the search field's own
+    // EditableText (which now also holds the query "Alpha") cannot match.
+    await tester.tap(_projectRowText('Alpha'));
     await _pumpUntil(
       tester,
       () => editors.isVisible && find.byType(EditorPage).evaluate().isNotEmpty,
@@ -513,9 +512,7 @@ void main() {
     await _settle(tester);
     expect(find.text('Alpha'), findsOneWidget);
 
-    await tester.tap(
-      find.descendant(of: find.byType(HomeTab), matching: find.text('Alpha')),
-    );
+    await tester.tap(_projectRowText('Alpha'));
     await _pumpUntil(
       tester,
       () => editors.isVisible && find.byType(EditorPage).evaluate().isNotEmpty,
@@ -635,6 +632,16 @@ Finder _searchField() =>
 Finder _searchButton() => find.descendant(
   of: find.byType(HomeTab),
   matching: find.widgetWithIcon(IconButton, Icons.search),
+);
+
+/// A project row's name inside the Home tab. Matches only the row's [Text]
+/// widget, never the search field's EditableText when the query equals the
+/// project name, so the tap lands on the card and not the input.
+Finder _projectRowText(String name) => find.descendant(
+  of: find.byType(HomeTab),
+  matching: find.byWidgetPredicate(
+    (widget) => widget is Text && widget.data == name,
+  ),
 );
 
 /// Mounts the real phone shell and returns its retained-editor controller.

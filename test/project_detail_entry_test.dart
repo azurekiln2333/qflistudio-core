@@ -146,43 +146,43 @@ void main() {
   ) async {
     // Drive the sheet directly with a hand-built menu: share exists but is
     // disabled, export is absent, remove exists and is enabled. The bottom row
-    // must show share dimmed, no export button, and remove enabled.
-    await tester.runAsync(() async {
-      await tester.pumpWidget(
-        wrap(
-          Scaffold(
-            body: Builder(
-              builder: (context) => TextButton(
-                onPressed: () => showProjectDetailSheet(
-                  context,
-                  project: local(),
-                  actions: [
-                    PopupMenuItem(
-                      value: ProjectCardAction.share,
-                      enabled: false,
-                      child: const Text('分享 ZIP'),
-                    ),
-                    const PopupMenuItem(
-                      value: ProjectCardAction.remove,
-                      child: Text('删除'),
-                    ),
-                  ],
-                ),
-                child: const Text('open'),
+    // must show share dimmed, no export button, and remove enabled. No real IO
+    // happens here, so a plain pump is enough (runAsync would defer the first
+    // frame and the text finder would evaluate before the tree builds).
+    await tester.pumpWidget(
+      wrap(
+        Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showProjectDetailSheet(
+                context,
+                project: local(),
+                actions: [
+                  PopupMenuItem(
+                    value: ProjectCardAction.share,
+                    enabled: false,
+                    child: const Text('分享 ZIP'),
+                  ),
+                  const PopupMenuItem(
+                    value: ProjectCardAction.remove,
+                    child: Text('删除'),
+                  ),
+                ],
               ),
+              child: const Text('open'),
             ),
           ),
         ),
-      );
-      await tester.tap(find.text('open'));
-      await tester.pumpAndSettle();
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
 
-      // Share is present but disabled; remove is present and enabled; export
-      // never appears because the caller menu has no export item.
-      expect(find.text('分享'), findsOneWidget);
-      expect(find.text('导出'), findsNothing);
-      expect(find.text('移除'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
+    // Share is present but disabled; remove is present and enabled; export
+    // never appears because the caller menu has no export item.
+    expect(find.text('分享'), findsOneWidget);
+    expect(find.text('导出'), findsNothing);
+    expect(find.text('移除'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }
