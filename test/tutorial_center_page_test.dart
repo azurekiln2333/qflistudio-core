@@ -95,6 +95,44 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('section switches keep both lists alive without new requests', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repository = _CountingRepository(fixtureCatalog());
+
+    await tester.pumpWidget(
+      _app(TutorialCenterPage(language: 'java', repository: repository)),
+    );
+    await tester.pumpAndSettle();
+    expect(repository.tutorialRequests, 1);
+    expect(repository.exampleRequests, 1);
+
+    await tester.tap(find.byKey(TutorialCenterPage.examplesSectionKey));
+    await tester.pumpAndSettle();
+    expect(find.text('Java example 0'), findsOneWidget);
+    expect(repository.tutorialRequests, 1);
+    expect(repository.exampleRequests, 2);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+
+    await tester.tap(find.byKey(TutorialCenterPage.tutorialSectionKey));
+    await tester.pumpAndSettle();
+    expect(find.text('Java lesson 0-0'), findsOneWidget);
+    await tester.tap(find.byKey(TutorialCenterPage.examplesSectionKey));
+    await tester.pumpAndSettle();
+    expect(find.text('Java example 0'), findsOneWidget);
+
+    // Switching back and forth reuses the retained sections: no new repository
+    // read, no scheduled frame left, no exception.
+    expect(repository.tutorialRequests, 1);
+    expect(repository.exampleRequests, 2);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a settled tutorial page does not re-request content on rebuilds', (
     tester,
   ) async {
@@ -109,6 +147,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Java lesson 0-0'), findsOneWidget);
+    expect(tester.binding.hasScheduledFrame, isFalse);
 
     final tutorialRequests = repository.tutorialRequests;
     final exampleRequests = repository.exampleRequests;
@@ -118,6 +157,7 @@ void main() {
     expect(find.text('Java lesson 0-0'), findsOneWidget);
     expect(repository.tutorialRequests, tutorialRequests);
     expect(repository.exampleRequests, exampleRequests);
+    expect(tester.binding.hasScheduledFrame, isFalse);
 
     // A no-op filter selection rebuilds the page without throwing or changing
     // the visible rows; the memoized presentation is reused.
@@ -126,6 +166,7 @@ void main() {
     expect(find.text('Java lesson 0-0'), findsOneWidget);
     expect(repository.tutorialRequests, tutorialRequests);
     expect(repository.exampleRequests, exampleRequests);
+    expect(tester.binding.hasScheduledFrame, isFalse);
     expect(tester.takeException(), isNull);
   });
 
@@ -306,12 +347,9 @@ void main() {
     expect(
       tester
           .widget<ChoiceChip>(
-            // The shared bar scrolled horizontally after selecting C++; ask the
-            // offstage-inclusive tree for the retained chip.
-            find.byKey(
-              const ValueKey('content-language-cpp'),
-              skipOffstage: false,
-            ),
+            // The tutorial section is retained offstage after the switch; the
+            // default finder reads the visible examples chip only.
+            find.byKey(const ValueKey('content-language-cpp')),
           )
           .selected,
       isTrue,

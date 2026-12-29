@@ -151,6 +151,10 @@ class _TutorialCenterPageState extends State<TutorialCenterPage>
   late Future<Tutorial?> _tutorial;
   Future<_ExampleCatalog>? _examples;
 
+  /// 示例段是否已挂载。首次选中才挂载；挂载后与教程段一起保活，来回切换
+  /// 不重建列表状态，也不重复全量过滤。
+  bool _examplesMounted = false;
+
   /// 教程和示例代码共用的一份筛选状态（语言、难度、搜索词）。
   final _filter = _ContentFilterSelection();
 
@@ -167,7 +171,8 @@ class _TutorialCenterPageState extends State<TutorialCenterPage>
     );
     _repository = widget.repository ?? AssetContentRepository();
     _tutorial = _loadTutorial();
-    if (widget.initialSection == TutorialCenterSection.examples) {
+    _examplesMounted = widget.initialSection == TutorialCenterSection.examples;
+    if (_examplesMounted) {
       _examples = _loadExamples();
     }
   }
@@ -180,9 +185,13 @@ class _TutorialCenterPageState extends State<TutorialCenterPage>
         oldWidget.examples != widget.examples) {
       _repository = widget.repository ?? AssetContentRepository();
       _tutorial = _loadTutorial();
-      _examples = _sections.index == TutorialCenterSection.examples.index
-          ? _loadExamples()
-          : null;
+      if (_sections.index == TutorialCenterSection.examples.index) {
+        _examplesMounted = true;
+        _examples = _loadExamples();
+      } else {
+        _examplesMounted = false;
+        _examples = null;
+      }
     }
   }
 
@@ -216,6 +225,7 @@ class _TutorialCenterPageState extends State<TutorialCenterPage>
       // 难度选项按栏目计算：保留上一栏目的难度会把新栏目筛成空列表。
       _filter.level = null;
       if (index == TutorialCenterSection.examples.index) {
+        _examplesMounted = true;
         _examples ??= _loadExamples();
       }
     });
@@ -272,9 +282,22 @@ class _TutorialCenterPageState extends State<TutorialCenterPage>
           ],
         ),
         Expanded(
-          child: _sections.index == TutorialCenterSection.tutorial.index
-              ? _buildTutorialSection()
-              : _buildExamplesSection(),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              _keepSection(
+                visible:
+                    _sections.index == TutorialCenterSection.tutorial.index,
+                child: _buildTutorialSection(),
+              ),
+              if (_examplesMounted)
+                _keepSection(
+                  visible:
+                      _sections.index == TutorialCenterSection.examples.index,
+                  child: _buildExamplesSection(),
+                ),
+            ],
+          ),
         ),
       ],
     );
@@ -380,6 +403,22 @@ class _TutorialCenterPageState extends State<TutorialCenterPage>
       );
     },
   );
+
+  /// 选中的 section 显示，未选中的保活但不可见、不可聚焦、不可点。
+  Widget _keepSection({required bool visible, required Widget child}) =>
+      Offstage(
+        offstage: !visible,
+        child: TickerMode(
+          enabled: visible,
+          child: ExcludeFocus(
+            excluding: !visible,
+            child: ExcludeSemantics(
+              excluding: !visible,
+              child: IgnorePointer(ignoring: !visible, child: child),
+            ),
+          ),
+        ),
+      );
 
   Widget _buildExamplesSection() {
     final future = _examples ??= _loadExamples();
