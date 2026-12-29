@@ -102,8 +102,13 @@ class _SavedWorkspacesTabState extends State<SavedWorkspacesTab> {
   /// The workspace list reloaded (or membership changed): drop cached
   /// summaries and re-resolve in the background so counts reflect the latest
   /// registry and filesystem, never a stale snapshot.
+  ///
+  /// ListenableBuilder subscribes to the store even when the tab is not the
+  /// mounted State (plain mountContract scenes), so this callback must not
+  /// gate the initial resolve on [mounted]: without it the member-cache
+  /// counts (「N 个未下载」) would never appear there.
   void _onWorkspacesChanged() {
-    if (!mounted || !_workspaces.loaded) return;
+    if (!_workspaces.loaded) return;
     _resolveSummaries();
   }
 
@@ -141,17 +146,19 @@ class _SavedWorkspacesTabState extends State<SavedWorkspacesTab> {
       _workspaces
           .resolve(workspace, widget.store)
           .then((resolution) {
-            if (!mounted || generation != _summaryGeneration) return;
-            setState(() {
-              _summaries[workspace.id] = _WorkspaceCacheSummary(
-                notDownloaded: resolution.notDownloaded.length,
-              );
-            });
+            if (generation != _summaryGeneration) return;
+            // Store the count even when the State is not the mounted owner
+            // (ListenableBuilder alone rebuilds the card off the store).
+            _summaries[workspace.id] = _WorkspaceCacheSummary(
+              notDownloaded: resolution.notDownloaded.length,
+            );
+            if (mounted) setState(() {});
           })
           .catchError((_) {
             // A resolve failure leaves no summary rather than a guessed count.
-            if (!mounted || generation != _summaryGeneration) return;
-            setState(() => _summaries.remove(workspace.id));
+            if (generation != _summaryGeneration) return;
+            _summaries.remove(workspace.id);
+            if (mounted) setState(() {});
           });
     }
   }

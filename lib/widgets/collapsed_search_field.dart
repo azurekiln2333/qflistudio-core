@@ -182,7 +182,7 @@ class CollapsedSearchButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => IconButton(
     tooltip: tooltip,
-    icon: const Icon(Icons.search),
+    icon: Icon(Icons.search, semanticLabel: tooltip),
     onPressed: onPressed,
     focusNode: focusNode,
   );

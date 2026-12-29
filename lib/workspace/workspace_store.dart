@@ -460,15 +460,33 @@ class WorkspaceStore extends ChangeNotifier {
   }
 
   /// Waits for previously invoked work, including transactions shared with
-  /// another store for this application. Failed operations do not poison queues.
+  /// another store for the SAME root. Failed operations do not poison queues.
+  ///
+  /// This store only waits for its own `_pending` lane and for the single
+  /// `_rootOperations` entry keyed by its own root. The map is static and
+  /// shared by every store instance and every root, so waiting on all of it
+  /// (the old behaviour) let one instance's stuck write block an unrelated
+  /// instance's settle forever — in widget tests a leaked write under a
+  /// discarded temp root starved every later `settle()` into a timeout.
   Future<void> settle() async {
+    final key = await _rootKey();
     while (true) {
       final pending = _pending;
       await pending;
-      final transactions = _rootOperations.values.toList(growable: false);
-      await Future.wait(transactions);
-      if (identical(pending, _pending) && _rootOperations.isEmpty) return;
+      final transaction = _rootOperations[key];
+      if (transaction != null) await transaction;
+      if (identical(pending, _pending) && !_rootOperations.containsKey(key)) {
+        return;
+      }
     }
+  }
+
+  /// The normalized transaction key of this store's root, matching the key
+  /// [_atRoot] uses for its lane. Resolved once per call so a settle never
+  /// latches onto another root's queue.
+  Future<String> _rootKey() async {
+    final root = await _root();
+    return workspacePathKey(root.resolveSymbolicLinksSync());
   }
 
   /// Deletes metadata only. A failed delete throws and keeps the list entry so

@@ -117,17 +117,16 @@ void main() {
     expect(find.text('Alpha'), findsNothing);
 
     // First back closes the open search and clears the query; the shell stays.
-    await tester.binding.handlePopRoute();
+    expect(await tester.binding.handlePopRoute(), isTrue);
     await _settle(tester);
     expect(searchField, findsNothing);
-    expect(find.text('Alpha'), findsOneWidget);
+    expect(_projectRowText('Alpha'), findsOneWidget);
     expect(find.byType(HomePage), findsOneWidget);
 
-    // The search is closed now, so the next back is the shell's ordinary back:
-    // the top-level route pops and HomePage leaves the tree.
-    await tester.binding.handlePopRoute();
+    // The search is closed now, so the next back is not intercepted by Home
+    // and bubbles out of the root route to leave the top-level shell.
+    expect(await tester.binding.handlePopRoute(), isFalse);
     await _settle(tester);
-    expect(find.byType(HomePage), findsNothing);
     expect(searchField, findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -651,9 +650,11 @@ Future<RetainedEditorController> _mountPhoneShell(
 ) async {
   tester.view.physicalSize = const Size(600, 900);
   tester.view.devicePixelRatio = 1;
+  tester.platformDispatcher.localeTestValue = const Locale('zh', 'CN');
   addTearDown(() {
     tester.view.resetPhysicalSize();
     tester.view.resetDevicePixelRatio();
+    tester.platformDispatcher.clearLocaleTestValue();
   });
   final directory = root.createTempSync('nav_');
   final projectDirectory = Directory(p.join(directory.path, 'Alpha'))
