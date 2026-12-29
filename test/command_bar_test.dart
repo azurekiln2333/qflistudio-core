@@ -125,10 +125,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       // The CommandBar field has focus while open.
-      expect(
-        FocusManager.instance.primaryFocus?.context?.widget,
-        isA<TextField>(),
-      );
+      final field = tester.widget<TextField>(find.byKey(CommandBar.fieldKey));
+      expect(field.focusNode?.hasPrimaryFocus, isTrue);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump();
       expect(closed, 1);
@@ -160,17 +158,12 @@ void main() {
       );
       await tester.pumpAndSettle();
       // CommandBar field has focus.
-      expect(
-        FocusManager.instance.primaryFocus?.context?.widget,
-        isA<TextField>(),
-      );
+      final field = tester.widget<TextField>(find.byKey(CommandBar.fieldKey));
+      expect(field.focusNode?.hasPrimaryFocus, isTrue);
       // Tap the SideStack toggle: it must not move focus away from the field.
       await tester.tap(find.byKey(const ValueKey('side-stack-toggle')));
       await tester.pump();
-      expect(
-        FocusManager.instance.primaryFocus?.context?.widget,
-        isA<TextField>(),
-      );
+      expect(field.focusNode?.hasPrimaryFocus, isTrue);
     });
 
     group('project matching', () {

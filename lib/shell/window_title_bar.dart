@@ -17,10 +17,13 @@ import '../theme/qfli_tokens.dart';
 ///
 /// 只接桌面平台（Windows / macOS / Linux）；移动与 Web 不显示这一行。
 class WindowTitleBar extends StatefulWidget implements PreferredSizeWidget {
-  const WindowTitleBar({super.key, this.center});
+  const WindowTitleBar({super.key, this.center, this.trailingAction});
 
   /// 中间槽位，由接线方放搜索 / 命令输入框。
   final Widget? center;
+
+  /// 右侧窗口按钮左边的附加动作（例如 1100–1280 时的右栏浮层按钮）。
+  final Widget? trailingAction;
 
   static const double barHeight = 52;
 
@@ -101,7 +104,20 @@ class _WindowTitleBarState extends State<WindowTitleBar> {
               _Logo(tokens: tokens),
               const SizedBox(width: 12),
             ],
-            Expanded(child: widget.center ?? const _DefaultCenterSlot()),
+            Expanded(
+              child: _DragArea(
+                child: SizedBox(
+                  height: WindowTitleBar.barHeight,
+                  child: Center(
+                    child: widget.center ?? const _DefaultCenterSlot(),
+                  ),
+                ),
+              ),
+            ),
+            if (widget.trailingAction != null) ...[
+              widget.trailingAction!,
+              const SizedBox(width: 6),
+            ],
             if (!buttonsLeft) ...buttons else const SizedBox(width: 16),
           ],
         ),
@@ -121,42 +137,38 @@ class _DefaultCenterSlot extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = qfliTokens(context);
     final l = StudioLocalizations.of(context);
-    return _DragArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 430),
-          child: Container(
-            height: 34,
-            decoration: BoxDecoration(
-              color: tokens.panel,
-              borderRadius: QfliTokens.radiusAll,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 430),
+      child: Container(
+        height: 34,
+        decoration: BoxDecoration(
+          color: tokens.panel,
+          borderRadius: QfliTokens.radiusAll,
+        ),
+        padding: const EdgeInsets.only(left: 11, right: 6),
+        child: Row(
+          children: [
+            Icon(Icons.search, size: 18, color: tokens.mute),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Text(
+                l.isEnglish
+                    ? 'Find a project or say something'
+                    : '找项目，或者说一件要做的事',
+                style: TextStyle(color: tokens.mute, fontSize: 13),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
-            padding: const EdgeInsets.only(left: 11, right: 6),
-            child: Row(
-              children: [
-                Icon(Icons.search, size: 18, color: tokens.mute),
-                const SizedBox(width: 9),
-                Expanded(
-                  child: Text(
-                    l.isEnglish
-                        ? 'Find a project or say something'
-                        : '找项目，或者说一件要做的事',
-                    style: TextStyle(color: tokens.mute, fontSize: 13),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                Text(
-                  'Ctrl K',
-                  style: TextStyle(
-                    color: tokens.mute,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
+            Text(
+              'Ctrl K',
+              style: TextStyle(
+                color: tokens.mute,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w500,
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );

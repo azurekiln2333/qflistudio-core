@@ -1,3 +1,5 @@
+import 'dart:ui' show FontFeature;
+
 import 'package:flutter/material.dart';
 
 import '../i18n/studio_localizations.dart';
@@ -9,8 +11,8 @@ import 'workbench_chrome.dart';
 /// The single 208-wide left column of the desktop shell.
 ///
 /// Replaces the old 80dp [WorkbenchActivityRail] plus the 300-wide
-/// [WorkbenchExplorer] projects page. Contents follow preview/index.html:
-/// brand, the four first-level entries (项目、会话、工具、教程), the favourite
+/// [WorkbenchExplorer] projects page. Contents follow reference/desktop-home.png:
+/// the four first-level entries (项目、会话、工具、教程), the favourite
 /// projects, then 设置 and 我的 at the bottom. Window widths follow
 /// design.md's four bands: 1280+ 208 labels, 720–1100 64 icons, below 720
 /// the caller wraps this in a Drawer.
@@ -23,6 +25,8 @@ class WorkbenchSidebar extends StatelessWidget {
     required this.onOpenFavorite,
     this.avatarImage,
     this.accountLabel,
+    this.projectCount,
+    this.sessionCount,
     this.width = Breakpoints.sidebarExpandedWidth,
     this.showBrand = true,
   });
@@ -33,6 +37,8 @@ class WorkbenchSidebar extends StatelessWidget {
   final ValueChanged<Project> onOpenFavorite;
   final ImageProvider? avatarImage;
   final String? accountLabel;
+  final int? projectCount;
+  final int? sessionCount;
   final double width;
   final bool showBrand;
 
@@ -60,18 +66,48 @@ class WorkbenchSidebar extends StatelessWidget {
 
   bool get _iconOnly => width <= Breakpoints.sidebarCollapsedWidth + 8;
 
+  static String labelFor(WorkbenchActivity activity, StudioLocalizations l) =>
+      switch (activity) {
+        WorkbenchActivity.explorer => l.isEnglish ? 'Projects' : '项目',
+        WorkbenchActivity.agents =>
+          l.isEnglish
+              ? 'Sessions'
+              : l.isTraditionalChinese
+              ? '工作階段'
+              : '会话',
+        WorkbenchActivity.tools => l.tools,
+        WorkbenchActivity.tutorial => l.tutorial,
+        WorkbenchActivity.settings => WorkbenchActivityRail.settingsLabel(l),
+        WorkbenchActivity.profile => l.profile,
+      };
+
+  static String tooltipFor(WorkbenchActivity activity, StudioLocalizations l) {
+    final label = labelFor(activity, l);
+    final keys = switch (activity) {
+      WorkbenchActivity.explorer => 'Ctrl+Shift+E',
+      WorkbenchActivity.agents => 'Ctrl+Shift+A',
+      WorkbenchActivity.settings => 'Ctrl+,',
+      _ => null,
+    };
+    return keys == null ? label : '$label ($keys)';
+  }
+
+  int? _countFor(WorkbenchActivity activity) => switch (activity) {
+    WorkbenchActivity.explorer => projectCount,
+    WorkbenchActivity.agents => sessionCount,
+    _ => null,
+  };
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final tokens = Theme.of(context).extension<QfliTokens>();
     final l = StudioLocalizations.of(context);
     final iconOnly = _iconOnly;
     return Container(
       key: sidebarKey,
       width: width,
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
-        border: Border(right: BorderSide(color: scheme.outlineVariant)),
-      ),
+      color: tokens?.bgDesktop ?? scheme.surface,
       child: SafeArea(
         right: false,
         child: Column(
@@ -80,43 +116,49 @@ class WorkbenchSidebar extends StatelessWidget {
             if (showBrand)
               _brand(scheme, iconOnly)
             else
-              const SizedBox(height: 8),
-            for (final activity in _top)
-              _entry(context, activity, l, scheme, iconOnly),
-            if (!iconOnly && favorites.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Text(
-                  l.isEnglish
-                      ? 'Favorites'
-                      : l.isTraditionalChinese
-                      ? '收藏'
-                      : '收藏',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 4),
-              Flexible(
-                child: ListView(
-                  key: favoriteSectionKey,
-                  shrinkWrap: true,
-                  padding: EdgeInsets.zero,
-                  children: [
-                    for (final project in favorites)
-                      _favoriteEntry(context, project, scheme),
+              const SizedBox(height: 2),
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.zero,
+                children: [
+                  for (final activity in _top)
+                    _entry(context, activity, l, scheme, tokens, iconOnly),
+                  if (!iconOnly && favorites.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      child: Text(
+                        l.isEnglish ? 'Favorites' : '收藏',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: tokens?.mute ?? scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Column(
+                      key: favoriteSectionKey,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final project in favorites)
+                          _favoriteEntry(context, project, scheme, tokens),
+                      ],
+                    ),
                   ],
-                ),
+                ],
               ),
-            ] else
-              const Spacer(),
-            _entry(context, WorkbenchActivity.settings, l, scheme, iconOnly),
-            _avatarEntry(context, l, scheme, iconOnly),
-            const SizedBox(height: 6),
+            ),
+            _entry(
+              context,
+              WorkbenchActivity.settings,
+              l,
+              scheme,
+              tokens,
+              iconOnly,
+            ),
+            _avatarEntry(context, l, scheme, tokens, iconOnly),
+            const SizedBox(height: 8),
           ],
         ),
       ),
@@ -174,13 +216,17 @@ class WorkbenchSidebar extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 10),
-            Text(
-              'QFLIStudioN',
-              style: TextStyle(
-                color: scheme.onSurface,
-                fontWeight: FontWeight.w700,
-                fontSize: 15,
-                letterSpacing: 0.2,
+            Expanded(
+              child: Text(
+                'QFLIStudioN',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: scheme.onSurface,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 15,
+                  letterSpacing: 0.2,
+                ),
               ),
             ),
           ],
@@ -194,38 +240,39 @@ class WorkbenchSidebar extends StatelessWidget {
     WorkbenchActivity activity,
     StudioLocalizations l,
     ColorScheme scheme,
+    QfliTokens? tokens,
     bool iconOnly,
   ) {
     final selected = this.selected == activity;
-    final label = WorkbenchActivityRail.labelFor(activity, l);
-    final tooltip = WorkbenchActivityRail.tooltipFor(activity, l);
-    final icon = _iconFor(activity);
+    final label = labelFor(activity, l);
+    final tooltip = tooltipFor(activity, l);
+    final icon = _iconFor(activity, selected: selected);
+    final selectedBg = tokens?.panel ?? scheme.secondaryContainer;
+    final selectedFg = tokens?.ink ?? scheme.onSecondaryContainer;
+    final normalFg = tokens?.ink ?? scheme.onSurface;
+    final iconColor = selected ? selectedFg : (tokens?.mute ?? scheme.onSurfaceVariant);
+    final count = _countFor(activity);
     if (iconOnly) {
       return SizedBox(
         width: width,
-        height: 48,
+        height: 44,
         child: Tooltip(
           message: tooltip,
           child: InkWell(
             key: itemKey(activity),
+            borderRadius: QfliTokens.radiusAll,
             onTap: () => onSelected(activity),
             child: Center(
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 150),
-                width: 48,
-                height: 32,
+                width: 44,
+                height: 34,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: selected ? scheme.secondaryContainer : null,
+                  color: selected ? selectedBg : null,
                   borderRadius: QfliTokens.radiusAll,
                 ),
-                child: Icon(
-                  icon,
-                  size: 20,
-                  color: selected
-                      ? scheme.onSecondaryContainer
-                      : scheme.onSurfaceVariant,
-                ),
+                child: Icon(icon, size: 20, color: iconColor),
               ),
             ),
           ),
@@ -233,45 +280,51 @@ class WorkbenchSidebar extends StatelessWidget {
       );
     }
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 1.5),
       child: Tooltip(
         message: tooltip,
-        child: InkWell(
-          key: itemKey(activity),
-          borderRadius: QfliTokens.radiusAll,
-          onTap: () => onSelected(activity),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            height: 36,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            decoration: BoxDecoration(
-              color: selected ? scheme.secondaryContainer : null,
-              borderRadius: QfliTokens.radiusAll,
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  icon,
-                  size: 19,
-                  color: selected
-                      ? scheme.onSecondaryContainer
-                      : scheme.onSurfaceVariant,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: selected
-                          ? scheme.onSecondaryContainer
-                          : scheme.onSurface,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            key: itemKey(activity),
+            borderRadius: QfliTokens.radiusAll,
+            onTap: () => onSelected(activity),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              height: 36,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: selected ? selectedBg : null,
+                borderRadius: QfliTokens.radiusAll,
+              ),
+              child: Row(
+                children: [
+                  Icon(icon, size: 19, color: iconColor),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: selected ? selectedFg : normalFg,
+                        fontSize: 13.5,
+                        fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                  if (count != null && count > 0) ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      '$count',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: tokens?.mute ?? scheme.onSurfaceVariant,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
         ),
@@ -283,50 +336,57 @@ class WorkbenchSidebar extends StatelessWidget {
     BuildContext context,
     Project project,
     ColorScheme scheme,
+    QfliTokens? tokens,
   ) {
-    final tokens = qfliTokens(context);
-    final hue = tokens.avatarHueForProject(project.id.hashCode.abs());
+    final resolvedTokens = tokens ?? qfliTokens(context);
+    final hue = resolvedTokens.avatarHueForProject(project.id.hashCode.abs());
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
-      child: InkWell(
-        key: favoriteKey(project.id),
-        borderRadius: QfliTokens.radiusAll,
-        onTap: () => onOpenFavorite(project),
-        child: SizedBox(
-          height: 32,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: Row(
-              children: [
-                Container(
-                  width: 18,
-                  height: 18,
-                  decoration: BoxDecoration(
-                    color: hue.bg,
-                    borderRadius: QfliTokens.radiusAll,
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    project.name.isEmpty ? '?' : project.name[0].toUpperCase(),
-                    style: TextStyle(
-                      color: hue.ink,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 1.5),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: favoriteKey(project.id),
+          borderRadius: QfliTokens.radiusAll,
+          onTap: () => onOpenFavorite(project),
+          child: SizedBox(
+            height: 34,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Row(
+                children: [
+                  Container(
+                    width: 22,
+                    height: 22,
+                    decoration: BoxDecoration(
+                      color: hue.bg,
+                      borderRadius: QfliTokens.radiusAll,
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      project.name.isEmpty
+                          ? '?'
+                          : project.name.characters.first.toUpperCase(),
+                      style: TextStyle(
+                        color: hue.ink,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    project.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.labelMedium?.copyWith(color: scheme.onSurface),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Text(
+                      project.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: tokens?.ink ?? scheme.onSurface,
+                        fontSize: 13.5,
+                      ),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -338,21 +398,24 @@ class WorkbenchSidebar extends StatelessWidget {
     BuildContext context,
     StudioLocalizations l,
     ColorScheme scheme,
+    QfliTokens? tokens,
     bool iconOnly,
   ) {
     final selected = this.selected == WorkbenchActivity.profile;
     final label = l.profile;
     final initial = (accountLabel ?? '').trim();
     final avatar = avatarImage;
+    final selectedBg = tokens?.panel ?? scheme.secondaryContainer;
+    final selectedFg = tokens?.ink ?? scheme.onSecondaryContainer;
     Widget circle() => Container(
-      width: 24,
-      height: 24,
+      width: 22,
+      height: 22,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         border: Border.all(
-          color: selected ? scheme.primary : scheme.outlineVariant,
+          color: selected ? scheme.primary : (tokens?.outline ?? scheme.outlineVariant),
         ),
-        color: scheme.surfaceContainerHigh,
+        color: tokens?.panel ?? scheme.surfaceContainerHigh,
       ),
       clipBehavior: Clip.antiAlias,
       child: avatar != null
@@ -367,11 +430,12 @@ class WorkbenchSidebar extends StatelessWidget {
     if (iconOnly) {
       return SizedBox(
         width: width,
-        height: 48,
+        height: 44,
         child: Tooltip(
           message: label,
           child: InkWell(
             key: itemKey(WorkbenchActivity.profile),
+            borderRadius: QfliTokens.radiusAll,
             onTap: () => onSelected(WorkbenchActivity.profile),
             child: Center(child: circle()),
           ),
@@ -379,37 +443,41 @@ class WorkbenchSidebar extends StatelessWidget {
       );
     }
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
-      child: InkWell(
-        key: itemKey(WorkbenchActivity.profile),
-        borderRadius: QfliTokens.radiusAll,
-        onTap: () => onSelected(WorkbenchActivity.profile),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          height: 40,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: BoxDecoration(
-            color: selected ? scheme.secondaryContainer : null,
-            borderRadius: QfliTokens.radiusAll,
-          ),
-          child: Row(
-            children: [
-              circle(),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: selected
-                        ? scheme.onSecondaryContainer
-                        : scheme.onSurface,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 1.5),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: itemKey(WorkbenchActivity.profile),
+          borderRadius: QfliTokens.radiusAll,
+          onTap: () => onSelected(WorkbenchActivity.profile),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            height: 36,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              color: selected ? selectedBg : null,
+              borderRadius: QfliTokens.radiusAll,
+            ),
+            child: Row(
+              children: [
+                circle(),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: selected
+                          ? selectedFg
+                          : (tokens?.ink ?? scheme.onSurface),
+                      fontSize: 13.5,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -432,8 +500,12 @@ class WorkbenchSidebar extends StatelessWidget {
     );
   }
 
-  static IconData _iconFor(WorkbenchActivity activity) => switch (activity) {
-    WorkbenchActivity.explorer => Icons.grid_view_outlined,
+  static IconData _iconFor(
+    WorkbenchActivity activity, {
+    bool selected = false,
+  }) => switch (activity) {
+    WorkbenchActivity.explorer =>
+      selected ? Icons.grid_view_rounded : Icons.grid_view_outlined,
     WorkbenchActivity.agents => Icons.forum_outlined,
     WorkbenchActivity.tools => Icons.handyman_outlined,
     WorkbenchActivity.tutorial => Icons.menu_book_outlined,

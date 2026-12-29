@@ -21,7 +21,6 @@ import '../harness/hub/harness_hosts.dart';
 import '../harness/ui/agent_session_details_page.dart';
 import '../harness/ui/agents_entry.dart';
 import '../harness/ui/home_agents_tab.dart';
-import '../layout/breakpoints.dart';
 import '../models/project.dart';
 import '../config/api_config.dart';
 import '../services/cloud_project_actions.dart';
@@ -404,6 +403,8 @@ class _HomeCloneTaskState {
 /// 手机端首页的两段：项目 / 工作区。screens.md 第 1 节。
 enum _HomeSegment { projects, workspaces }
 
+enum _DesktopQuickFilter { none, unpushed, notDownloaded }
+
 /// 主页 Tab 的状态：项目列表 + 搜索 + 更多操作 + 可拖动的项目页签。
 class _HomeTabState extends State<HomeTab>
     with TickerProviderStateMixin, AutomaticKeepAliveClientMixin {
@@ -530,6 +531,7 @@ class _HomeTabState extends State<HomeTab>
   // 那个，沿用 HomeTabOrderStore.workspaceSelected 存。
   bool _desktopProjectsMode = true;
   bool _desktopModeChosen = false;
+  _DesktopQuickFilter _desktopFilter = _DesktopQuickFilter.none;
   final ProjectSelectionController _selection = ProjectSelectionController();
   bool get _workspaceOffered =>
       !widget.embedded &&
@@ -1268,38 +1270,55 @@ class _HomeTabState extends State<HomeTab>
         };
         return ListenableBuilder(
           listenable: Listenable.merge([_localCopies!, _workspaces]),
-          builder: (context, _) => DesktopHomeView(
-            projectsMode: _desktopProjectsMode,
-            onModeChanged: _setDesktopProjectsMode,
-            projects: projects,
-            statuses: _localCopies!.statuses,
-            hub: hub,
-            currentId: current?.id,
-            openedIds: openedIds,
-            onOpenProject: (project) =>
-                unawaited(_openProject(context, project)),
-            projectMenuBuilder: (project) => _desktopProjectMenu(project, l10n),
-            workspaces: _workspaces.workspaces,
-            onOpenWorkspace: (workspace) =>
-                unawaited(_openDesktopWorkspace(workspace)),
-            workspaceMenuBuilder: (workspace) =>
-                _desktopWorkspaceMenu(workspace),
-            onSay: () => unawaited(_saySheet(this.context)),
-            onCreateProject: () => unawaited(_createFromCurrentScope(context)),
-            onOpenFolder: () => unawaited(_addExistingProject()),
-            onCloneRepository: StudioProfile.current?.offlineOnly == true
-                ? null
-                : () => unawaited(_cloneRepository()),
-            onCreateWorkspace: () => unawaited(_createDesktopWorkspace()),
-            onOpenSession: (session) =>
-                unawaited(_openDesktopSession(hub, session)),
-            onOpenSessionDetails: (session) =>
-                _openDesktopSessionDetails(hub, session),
-            onDownloadProject: (project) => unawaited(_cacheProject(project)),
-            onPushProject: (project) =>
-                unawaited(_openProject(context, project)),
-            filterChips: _desktopFilterChips(l10n),
-          ),
+          builder: (context, _) {
+            final statuses = _localCopies!.statuses;
+            final visibleProjects = switch (_desktopFilter) {
+              _DesktopQuickFilter.none => projects,
+              _DesktopQuickFilter.unpushed => [
+                for (final project in projects)
+                  if ((statuses[project.id]?.unpushed ?? 0) > 0) project,
+              ],
+              _DesktopQuickFilter.notDownloaded => [
+                for (final project in projects)
+                  if (statuses[project.id]?.phase ==
+                      LocalCopyPhase.notDownloaded)
+                    project,
+              ],
+            };
+            return DesktopHomeView(
+              projectsMode: _desktopProjectsMode,
+              onModeChanged: _setDesktopProjectsMode,
+              projects: visibleProjects,
+              statuses: statuses,
+              hub: hub,
+              currentId: current?.id,
+              openedIds: openedIds,
+              onOpenProject: (project) =>
+                  unawaited(_openProject(context, project)),
+              projectMenuBuilder: (project) =>
+                  _desktopProjectMenu(project, l10n),
+              workspaces: _workspaces.workspaces,
+              onOpenWorkspace: (workspace) =>
+                  unawaited(_openDesktopWorkspace(workspace)),
+              workspaceMenuBuilder: (workspace) =>
+                  _desktopWorkspaceMenu(workspace),
+              onSay: () => unawaited(_saySheet(this.context)),
+              onCreateProject: () => unawaited(_createFromCurrentScope(context)),
+              onOpenFolder: () => unawaited(_addExistingProject()),
+              onCloneRepository: StudioProfile.current?.offlineOnly == true
+                  ? null
+                  : () => unawaited(_cloneRepository()),
+              onCreateWorkspace: () => unawaited(_createDesktopWorkspace()),
+              onOpenSession: (session) =>
+                  unawaited(_openDesktopSession(hub, session)),
+              onOpenSessionDetails: (session) =>
+                  _openDesktopSessionDetails(hub, session),
+              onDownloadProject: (project) => unawaited(_cacheProject(project)),
+              onPushProject: (project) =>
+                  unawaited(_openProject(context, project)),
+              filterChips: _desktopFilterChips(l10n),
+            );
+          },
         );
       },
     );
@@ -1367,63 +1386,105 @@ class _HomeTabState extends State<HomeTab>
     ),
   ];
 
-  /// 电脑首页筛选条：全部、收藏、没推送、没备份、没下载、复刻来的，加按语言。
-  ///
-  /// 筛选条现在映射到 HomeTab 现有的 scope 与语言筛选：全部 / 收藏切 scope，
-  /// 语言下拉复用 _languageFilter。「没推送 / 没备份 / 没下载 / 复刻来的」
-  /// 没有数据模型（feature-preservation-audit 禁编造），不渲染。
+  /// 电脑首页筛选条：无边框扁平芯片（照参考图 reference/desktop-home.png）。
+  /// 全部 / 收藏映射到现有 scope，没推送 / 没下载基于真实 LocalCopyStatus，
+  /// 按语言复用 _languageFilter。
   List<Widget> _desktopFilterChips(StudioLocalizations l) {
     final tokens = qfliTokens(context);
     final scope = _orderedScopes[_projectTabs.index];
-    Widget chip({
+    Widget pill({
       required String label,
       required bool selected,
       required VoidCallback onTap,
+      IconData? trailingIcon,
     }) {
       return Padding(
-        padding: const EdgeInsets.only(right: 6),
-        child: FilterChip(
-          label: Text(label),
-          selected: selected,
-          onSelected: (_) => onTap(),
-          showCheckmark: false,
-          backgroundColor: Colors.transparent,
-          selectedColor: tokens.tonal,
-          labelStyle: Theme.of(context).textTheme.labelMedium?.copyWith(
-            color: selected ? tokens.onTonal : tokens.mute,
-          ),
-          side: BorderSide(
-            color: selected ? Colors.transparent : tokens.outline,
-          ),
-          shape: const RoundedRectangleBorder(
+        padding: const EdgeInsets.only(right: 4),
+        child: Material(
+          color: selected ? tokens.tonal : Colors.transparent,
+          borderRadius: QfliTokens.radiusAll,
+          child: InkWell(
             borderRadius: QfliTokens.radiusAll,
+            hoverColor: selected ? tokens.tonal : tokens.sunk,
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    label,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: selected ? tokens.onTonal : tokens.mute,
+                      fontSize: 13,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    ),
+                  ),
+                  if (trailingIcon != null) ...[
+                    const SizedBox(width: 2),
+                    Icon(
+                      trailingIcon,
+                      size: 15,
+                      color: selected ? tokens.onTonal : tokens.mute,
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ),
         ),
       );
     }
 
-    void toScope(ProjectScope target) {
+    void selectScope(
+      ProjectScope target, {
+      _DesktopQuickFilter quick = _DesktopQuickFilter.none,
+    }) {
       final index = _orderedScopes.indexOf(target);
       if (index >= 0) {
         _projectTabs.index = index;
-        setState(() {});
       }
+      setState(() => _desktopFilter = quick);
     }
 
     return [
-      chip(
-        label: l.allProjects,
-        selected: scope == ProjectScope.all,
-        onTap: () => toScope(ProjectScope.all),
+      pill(
+        label: l.isEnglish ? 'All' : '全部',
+        selected:
+            scope == ProjectScope.all &&
+            _desktopFilter == _DesktopQuickFilter.none,
+        onTap: () => selectScope(ProjectScope.all),
       ),
-      chip(
-        label: l.favoriteProjects,
-        selected: scope == ProjectScope.favorite,
-        onTap: () => toScope(ProjectScope.favorite),
+      pill(
+        label: l.isEnglish ? 'Favorites' : '收藏',
+        selected:
+            scope == ProjectScope.favorite &&
+            _desktopFilter == _DesktopQuickFilter.none,
+        onTap: () => selectScope(ProjectScope.favorite),
+      ),
+      pill(
+        label: l.isEnglish ? 'Unpushed' : '没推送',
+        selected: _desktopFilter == _DesktopQuickFilter.unpushed,
+        onTap: () => selectScope(
+          ProjectScope.all,
+          quick: _desktopFilter == _DesktopQuickFilter.unpushed
+              ? _DesktopQuickFilter.none
+              : _DesktopQuickFilter.unpushed,
+        ),
+      ),
+      pill(
+        label: l.isEnglish ? 'Not downloaded' : '没下载',
+        selected: _desktopFilter == _DesktopQuickFilter.notDownloaded,
+        onTap: () => selectScope(
+          ProjectScope.all,
+          quick: _desktopFilter == _DesktopQuickFilter.notDownloaded
+              ? _DesktopQuickFilter.none
+              : _DesktopQuickFilter.notDownloaded,
+        ),
       ),
       // 按语言筛选下拉。
       Padding(
-        padding: const EdgeInsets.only(right: 6),
+        padding: const EdgeInsets.only(right: 4),
         child: MenuAnchor(
           menuChildren: [
             MenuItemButton(
@@ -1444,29 +1505,14 @@ class _HomeTabState extends State<HomeTab>
                 child: Text(language),
               ),
           ],
-          builder: (context, controller, _) => FilterChip(
-            label: Text(
-              _languageFilter.isEmpty
-                  ? (l.isEnglish ? 'Language' : '按语言')
-                  : _languageFilter,
-            ),
+          builder: (context, controller, _) => pill(
+            label: _languageFilter.isEmpty
+                ? (l.isEnglish ? 'Language' : '按语言')
+                : _languageFilter,
             selected: _languageFilter.isNotEmpty,
-            onSelected: (_) =>
+            trailingIcon: Icons.keyboard_arrow_down,
+            onTap: () =>
                 controller.isOpen ? controller.close() : controller.open(),
-            showCheckmark: false,
-            backgroundColor: Colors.transparent,
-            selectedColor: tokens.tonal,
-            labelStyle: Theme.of(context).textTheme.labelMedium?.copyWith(
-              color: _languageFilter.isNotEmpty ? tokens.onTonal : tokens.mute,
-            ),
-            side: BorderSide(
-              color: _languageFilter.isNotEmpty
-                  ? Colors.transparent
-                  : tokens.outline,
-            ),
-            shape: const RoundedRectangleBorder(
-              borderRadius: QfliTokens.radiusAll,
-            ),
           ),
         ),
       ),

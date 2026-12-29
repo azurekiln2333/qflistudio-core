@@ -10,8 +10,8 @@ import '../theme/qfli_tokens.dart';
 
 /// 电脑右栏：在跑的会话、在哪跑的主机。
 ///
-/// 1280+ 常驻 292 宽；1100–1280 收成右上角一个按钮，点开是浮层。
-/// 右栏内容本身用纯色，不叠玻璃。
+/// 1280+ 常驻 292 宽；1100–1280 收成顶部右上角一个按钮，点开是浮层。
+/// 右栏底色和桌面一致，卡片用纯白/浅面圆角卡片，不叠玻璃、不画硬分隔线。
 ///
 /// 数据只来自 [HarnessHub]：「在跑」列正在工作的会话，「在哪跑」列这些
 /// 会话所在的主机。没有数据的段直接不显示，不写假数据；两段都没有数据
@@ -42,6 +42,7 @@ class SideStack extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final tokens = Theme.of(context).extension<QfliTokens>();
     final l = StudioLocalizations.of(context);
     if (!visible) {
       return Align(
@@ -61,50 +62,28 @@ class SideStack extends StatelessWidget {
     return Container(
       key: stackKey,
       width: width,
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
-        border: Border(left: BorderSide(color: scheme.outlineVariant)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            height: 40,
-            child: Row(
-              children: [
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      key: const ValueKey('side-stack-title'),
-                      l.isEnglish ? 'Progress' : '进度',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  tooltip: l.isEnglish ? 'Hide side panel' : '收起右栏',
-                  onPressed: onToggle,
-                  iconSize: 18,
-                  visualDensity: VisualDensity.compact,
-                  icon: const Icon(Icons.chevron_right),
-                ),
-              ],
+      color: tokens?.bgDesktop ?? scheme.surface,
+      child: hub == null
+          ? _emptyBody(context, l)
+          : ListenableBuilder(
+              listenable: hub,
+              builder: (context, _) => _body(context, l, hub),
             ),
-          ),
-          const Divider(height: 1),
-          Expanded(
-            child: hub == null
-                ? _emptyBody(context, l)
-                : ListenableBuilder(
-                    listenable: hub,
-                    builder: (context, _) => _body(context, l, hub),
-                  ),
-          ),
-        ],
+    );
+  }
+
+  Widget _collapseButton(StudioLocalizations l, BuildContext context) {
+    final tokens = Theme.of(context).extension<QfliTokens>();
+    return SizedBox(
+      width: 24,
+      height: 24,
+      child: IconButton(
+        tooltip: l.isEnglish ? 'Hide side panel' : '收起右栏',
+        onPressed: onToggle,
+        padding: EdgeInsets.zero,
+        iconSize: 18,
+        color: tokens?.mute ?? Theme.of(context).colorScheme.onSurfaceVariant,
+        icon: const Icon(Icons.chevron_right),
       ),
     );
   }
@@ -122,16 +101,17 @@ class SideStack extends StatelessWidget {
     ];
     if (running.isEmpty && hosts.isEmpty) return _emptyBody(context, l);
     return ListView(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.fromLTRB(4, 2, 12, 12),
       children: [
         if (running.isNotEmpty) ...[
           _Card(
             title: l.isEnglish ? 'Running' : '在跑',
+            trailing: _collapseButton(l, context),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 for (var i = 0; i < running.length; i++) ...[
-                  if (i > 0) const SizedBox(height: 8),
+                  if (i > 0) const SizedBox(height: 10),
                   _RunningRow(session: running[i], hub: hub),
                 ],
               ],
@@ -142,11 +122,12 @@ class SideStack extends StatelessWidget {
         if (hosts.isNotEmpty) ...[
           _Card(
             title: l.isEnglish ? 'Where it runs' : '在哪跑',
+            trailing: running.isEmpty ? _collapseButton(l, context) : null,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 for (var i = 0; i < hosts.length; i++) ...[
-                  if (i > 0) const SizedBox(height: 8),
+                  if (i > 0) const SizedBox(height: 10),
                   _HostRow(host: hosts[i], hub: hub),
                 ],
               ],
@@ -159,14 +140,21 @@ class SideStack extends StatelessWidget {
   }
 
   Widget _emptyBody(BuildContext context, StudioLocalizations l) {
+    final tokens = Theme.of(context).extension<QfliTokens>();
     return ListView(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.fromLTRB(4, 2, 12, 12),
       children: [
         _Card(
           title: l.isEnglish ? 'Progress' : '进度',
+          titleKey: const ValueKey('side-stack-title'),
+          trailing: _collapseButton(l, context),
           child: Text(
             l.isEnglish ? 'No active task' : '没有正在做的事',
-            style: Theme.of(context).textTheme.bodySmall,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color:
+                  tokens?.mute ??
+                  Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
         ),
       ],
@@ -184,6 +172,7 @@ class _RunningRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final tokens = Theme.of(context).extension<QfliTokens>();
     final host = hub.hostById(session.hostId);
     final dot = harnessStatusDotColor(session.status);
     return Row(
@@ -211,7 +200,10 @@ class _RunningRow extends StatelessWidget {
                 session.title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: tokens?.ink,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
               if (host != null)
                 Text(
@@ -219,7 +211,7 @@ class _RunningRow extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
+                    color: tokens?.mute ?? scheme.onSurfaceVariant,
                   ),
                 ),
             ],
@@ -247,11 +239,10 @@ class _HostRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final tokens = Theme.of(context).extension<QfliTokens>();
     final l = StudioLocalizations.of(context);
     final state = hub.stateOf(host.id);
     final online = state == HarnessHostState.online;
-    // 在线时第二行是在这台主机上干活的 agent 数（真实数据）；
-    // 不在线时写状态。
     final String subtitle;
     if (online) {
       final agents = hub.allSessions
@@ -276,7 +267,7 @@ class _HostRow extends StatelessWidget {
       opacity: online ? 1 : 0.55,
       child: Row(
         children: [
-          Icon(_icon, size: 19, color: scheme.onSurfaceVariant),
+          Icon(_icon, size: 19, color: tokens?.mute ?? scheme.onSurfaceVariant),
           const SizedBox(width: 11),
           Expanded(
             child: Column(
@@ -287,9 +278,10 @@ class _HostRow extends StatelessWidget {
                   host.label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: tokens?.ink,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
                 if (subtitle.isNotEmpty)
                   Text(
@@ -297,7 +289,7 @@ class _HostRow extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
+                      color: tokens?.mute ?? scheme.onSurfaceVariant,
                     ),
                   ),
               ],
@@ -310,27 +302,132 @@ class _HostRow extends StatelessWidget {
 }
 
 class _Card extends StatelessWidget {
-  const _Card({required this.title, required this.child});
+  const _Card({
+    required this.title,
+    required this.child,
+    this.titleKey,
+    this.trailing,
+  });
 
   final String title;
   final Widget child;
+  final Key? titleKey;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final tokens = Theme.of(context).extension<QfliTokens>();
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: scheme.surfaceContainer,
+        color: tokens?.card ?? scheme.surfaceContainer,
         borderRadius: QfliTokens.radiusAll,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: Theme.of(context).textTheme.labelMedium),
-          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  key: titleKey,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    color: tokens?.ink,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              if (trailing != null) trailing,
+            ],
+          ),
+          const SizedBox(height: 10),
           child,
         ],
+      ),
+    );
+  }
+}
+
+/// 右栏浮层的触发按钮：显示在跑的会话数，可放到顶部标题栏或浮层右上角。
+class SideStackOverlayButton extends StatelessWidget {
+  const SideStackOverlayButton({
+    super.key,
+    required this.hub,
+    required this.onPressed,
+    this.active = false,
+  });
+
+  final HarnessHub? hub;
+  final VoidCallback onPressed;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = StudioLocalizations.of(context);
+    final hub = this.hub;
+    if (hub == null) return _buildButton(context, l, running: 0);
+    return ListenableBuilder(
+      listenable: hub,
+      builder: (context, _) => _buildButton(
+        context,
+        l,
+        running: hub.allSessions
+            .where((session) => session.status == HarnessSessionStatus.working)
+            .length,
+      ),
+    );
+  }
+
+  Widget _buildButton(
+    BuildContext context,
+    StudioLocalizations l, {
+    required int running,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final tokens = Theme.of(context).extension<QfliTokens>();
+    return Tooltip(
+      message: l.isEnglish ? 'Side panel' : '右栏',
+      child: Material(
+        color: active
+            ? (tokens?.tonal ?? scheme.secondaryContainer)
+            : (tokens?.panel ?? scheme.surfaceContainer),
+        borderRadius: QfliTokens.radiusAll,
+        child: InkWell(
+          key: SideStackOverlay.buttonKey,
+          borderRadius: QfliTokens.radiusAll,
+          onTap: onPressed,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.view_sidebar_outlined,
+                  size: 17,
+                  color: active
+                      ? (tokens?.onTonal ?? scheme.onSecondaryContainer)
+                      : (tokens?.ink ?? scheme.onSurface),
+                ),
+                if (running > 0) ...[
+                  const SizedBox(width: 4),
+                  Text(
+                    '$running',
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: active
+                          ? (tokens?.onTonal ?? scheme.onSecondaryContainer)
+                          : (tokens?.ink ?? scheme.onSurface),
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -340,8 +437,8 @@ class _Card extends StatelessWidget {
 ///
 /// 按钮显示在跑的会话数（真实数据，来自 [HarnessHub]；没有在跑的会话就只
 /// 显示图标）。点开浮层就是 [SideStack] 的完整内容，宽 292，从右上角浮出。
-/// 接线方把它放在右上角的槽位（Positioned 顶层），窗口 >=1280 时换回常驻
-/// 的 [SideStack]。
+/// 桌面版接线方可以把触发按钮放到顶部标题栏里避免压住主区按钮，平板或独立
+/// 使用时由本组件自行在右上角渲染按钮。
 class SideStackOverlay extends StatefulWidget {
   const SideStackOverlay({super.key, required this.hub});
 
@@ -370,31 +467,18 @@ class _SideStackOverlayState extends State<SideStackOverlay> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final l = StudioLocalizations.of(context);
-    final hub = widget.hub;
     return Stack(
       children: [
-        // 按钮固定在右上角。
         Positioned(
           top: 4,
           right: 8,
-          child: hub == null
-              ? _button(l, running: 0)
-              : ListenableBuilder(
-                  listenable: hub,
-                  builder: (context, _) => _button(
-                    l,
-                    running: hub.allSessions
-                        .where(
-                          (session) =>
-                              session.status == HarnessSessionStatus.working,
-                        )
-                        .length,
-                  ),
-                ),
+          child: SideStackOverlayButton(
+            hub: widget.hub,
+            active: _open,
+            onPressed: _toggle,
+          ),
         ),
         if (_open) ...[
-          // 点外面收起。
           Positioned.fill(
             child: GestureDetector(
               onTap: _close,
@@ -411,39 +495,6 @@ class _SideStackOverlayState extends State<SideStackOverlay> {
           ),
         ],
       ],
-    );
-  }
-
-  Widget _button(StudioLocalizations l, {required int running}) {
-    return Tooltip(
-      message: l.isEnglish ? 'Side panel' : '右栏',
-      child: Material(
-        color: Theme.of(context).colorScheme.surfaceContainer,
-        borderRadius: QfliTokens.radiusAll,
-        child: InkWell(
-          key: SideStackOverlay.buttonKey,
-          borderRadius: QfliTokens.radiusAll,
-          onTap: _toggle,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.view_sidebar_outlined, size: 18),
-                if (running > 0) ...[
-                  const SizedBox(width: 4),
-                  Text(
-                    '$running',
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

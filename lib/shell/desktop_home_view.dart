@@ -124,7 +124,7 @@ class DesktopHomeView extends StatelessWidget {
     return Container(
       key: viewKey,
       color: tokens.bgDesktop,
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.fromLTRB(4, 2, 12, 12),
       child: Container(
         decoration: BoxDecoration(
           color: tokens.card,
@@ -204,31 +204,55 @@ class DesktopHomeView extends StatelessWidget {
           ),
         ] else
           const Spacer(),
-        // 右侧入口：新建 / 打开 / 克隆（项目态），新建工作区（工作区态），
-        // 最右实心薄荷主按钮「说件事」。
+        // 右侧入口：项目态折叠新建/打开/克隆到紧凑 + 菜单，工作区态保留
+        // 新建工作区，最右实心薄荷主按钮「说件事」（照参考图）。
         if (projectsMode) ...[
-          _ghostButton(
-            context,
-            icon: Icons.create_new_folder_outlined,
-            label: '新建项目',
-            onPressed: onCreateProject,
-          ),
-          const SizedBox(width: 8),
-          _ghostButton(
-            context,
-            icon: Icons.folder_open_outlined,
-            label: '打开文件夹',
-            onPressed: onOpenFolder,
-          ),
-          if (onCloneRepository != null) ...[
-            const SizedBox(width: 8),
-            _ghostButton(
-              context,
-              icon: Icons.cloud_download_outlined,
-              label: '克隆仓库',
-              onPressed: onCloneRepository!,
+          MenuAnchor(
+            key: const ValueKey('desktop-home-add-menu'),
+            menuChildren: [
+              MenuItemButton(
+                leadingIcon: const Icon(
+                  Icons.create_new_folder_outlined,
+                  size: 18,
+                ),
+                onPressed: onCreateProject,
+                child: const Text('新建项目'),
+              ),
+              MenuItemButton(
+                leadingIcon: const Icon(Icons.folder_open_outlined, size: 18),
+                onPressed: onOpenFolder,
+                child: const Text('打开文件夹'),
+              ),
+              if (onCloneRepository != null)
+                MenuItemButton(
+                  leadingIcon: const Icon(
+                    Icons.cloud_download_outlined,
+                    size: 18,
+                  ),
+                  onPressed: onCloneRepository,
+                  child: const Text('克隆仓库'),
+                ),
+            ],
+            builder: (context, controller, _) => Tooltip(
+              message: '新建或打开',
+              child: SizedBox(
+                width: 34,
+                height: 34,
+                child: Material(
+                  color: tokens.sunk,
+                  borderRadius: QfliTokens.radiusAll,
+                  child: InkWell(
+                    key: const ValueKey('desktop-home-add-button'),
+                    borderRadius: QfliTokens.radiusAll,
+                    onTap: () => controller.isOpen
+                        ? controller.close()
+                        : controller.open(),
+                    child: Icon(Icons.add, size: 18, color: tokens.ink),
+                  ),
+                ),
+              ),
             ),
-          ],
+          ),
         ] else ...[
           _ghostButton(
             context,
@@ -238,19 +262,24 @@ class DesktopHomeView extends StatelessWidget {
           ),
         ],
         const SizedBox(width: 8),
-        FilledButton.icon(
-          key: sayButtonKey,
-          onPressed: onSay,
-          icon: const Icon(Icons.auto_awesome_outlined, size: 18),
-          label: const Text('说件事'),
-          style: FilledButton.styleFrom(
-            backgroundColor: tokens.brand,
-            foregroundColor: tokens.onBrand,
-            textStyle: theme.textTheme.labelLarge?.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
-            shape: const RoundedRectangleBorder(
-              borderRadius: QfliTokens.radiusAll,
+        SizedBox(
+          height: 34,
+          child: FilledButton.icon(
+            key: sayButtonKey,
+            onPressed: onSay,
+            icon: const Icon(Icons.add_box_outlined, size: 17),
+            label: const Text('说件事'),
+            style: FilledButton.styleFrom(
+              backgroundColor: tokens.brand,
+              foregroundColor: tokens.onBrand,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              textStyle: theme.textTheme.labelLarge?.copyWith(
+                fontWeight: FontWeight.w600,
+                fontSize: 13.5,
+              ),
+              shape: const RoundedRectangleBorder(
+                borderRadius: QfliTokens.radiusAll,
+              ),
             ),
           ),
         ),

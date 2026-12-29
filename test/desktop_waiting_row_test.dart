@@ -266,14 +266,23 @@ void main() {
     });
 
     testWidgets('只画已订阅主机的会话，不主动订阅', (tester) async {
-      final host = FakeHarnessHost(
+      final local = FakeHarnessHost(
         id: 'local',
         label: '本机',
         kind: HarnessHostKind.local,
-        initialSessions: [session(id: 's1', hostId: 'local')],
       );
-      // 不调 listenAll，主机未订阅时不画。
-      final hub = HarnessHub(hosts: [host], desktop: true, ownsHosts: false);
+      final remote = FakeHarnessHost(
+        id: 'remote',
+        label: '远程电脑',
+        kind: HarnessHostKind.remote,
+        initialSessions: [session(id: 's1', hostId: 'remote')],
+      );
+      // HarnessHub 只默认订阅首台主机 local；remote 未订阅时不画。
+      final hub = HarnessHub(
+        hosts: [local, remote],
+        desktop: true,
+        ownsHosts: false,
+      );
       addTearDown(hub.dispose);
       await tester.pumpWidget(
         MaterialApp(
@@ -282,6 +291,7 @@ void main() {
         ),
       );
       await tester.pump();
+      expect(hub.isListening('remote'), isFalse);
       expect(find.byKey(const ValueKey('desktop-waiting-row')), findsNothing);
     });
   });

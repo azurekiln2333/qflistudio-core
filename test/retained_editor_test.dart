@@ -27,6 +27,7 @@ import 'package:qfli_studio_core/services/task_activity_service.dart';
 import 'package:qfli_studio_core/store/auth_store.dart';
 import 'package:qfli_studio_core/store/project_store.dart';
 import 'package:qfli_studio_core/store/settings_store.dart';
+import 'package:qfli_studio_core/shell/desktop_home_view.dart';
 import 'package:qfli_studio_core/shell/large_screen_workbench.dart';
 import 'package:qfli_studio_core/shell/workbench_explorer.dart';
 import 'package:qfli_studio_core/shell/workbench_chrome.dart';
@@ -72,9 +73,9 @@ void main() {
       await fixture.mount(tester, formFactor: family);
       expect(find.byType(LargeScreenWorkbench), findsOneWidget);
       expect(find.byType(HomePage), findsNothing);
-      // R5/V9, design §11.2: visible Explorer owns the project commands.
+      // Desktop home renders the project table directly in the main area.
       expect(find.byType(WorkbenchWelcome), findsNothing);
-      expect(find.text('从资源管理器选择项目'), findsOneWidget);
+      expect(find.byType(DesktopHomeView), findsOneWidget);
       expect(find.byType(FileExplorer, skipOffstage: false), findsNothing);
       final shell = tester.widget<LargeScreenWorkbench>(
         find.byType(LargeScreenWorkbench),
@@ -221,7 +222,7 @@ void main() {
       expect(find.byType(FileExplorer), findsNothing);
       // R5/V9: closing the editor must not duplicate visible project actions.
       expect(find.byType(WorkbenchWelcome), findsNothing);
-      expect(find.text('从资源管理器选择项目'), findsOneWidget);
+      expect(find.byType(DesktopHomeView), findsOneWidget);
       expect(shell.editors.sessionInfos, hasLength(1));
       expect(tester.takeException(), isNull);
     });

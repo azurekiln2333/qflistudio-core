@@ -308,7 +308,7 @@ class _DesktopProjectHeader extends StatelessWidget {
             cell('分支', DesktopProjectTableColumns.branch),
             const SizedBox(width: desktopProjectTableColumnGap),
             cell('大小', DesktopProjectTableColumns.size, end: true),
-            const SizedBox(width: desktopProjectTableColumnGap),
+            const SizedBox(width: 24),
             cell('备份或来源', DesktopProjectTableColumns.backup),
           ],
           const SizedBox(width: desktopProjectTableColumnGap),
@@ -520,7 +520,7 @@ class _DesktopProjectTableRowState extends State<DesktopProjectTableRow> {
                       style: numericStyle,
                     ),
                   ),
-                  const SizedBox(width: desktopProjectTableColumnGap),
+                  const SizedBox(width: 24),
                   // 备份或来源：没数据留空。
                   Expanded(
                     flex: DesktopProjectTableColumns.backup,
@@ -632,7 +632,7 @@ class _DesktopDeviceCell extends StatelessWidget {
                 width: 62,
                 height: 4,
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(2),
+                  borderRadius: QfliTokens.radiusAll,
                   child: LinearProgressIndicator(
                     value: progress,
                     backgroundColor: tokens.track,

@@ -91,8 +91,10 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
   String? _resumeSession;
   String? _visibleSession;
   late final Widget _editorHost;
-  // 1280+ 默认展开右栏；用户收起后换成右上角的浮层按钮叫回。
+  // 1280+ 默认展开右栏；用户收起后换成顶部栏按钮叫回。
   bool _sideStackVisible = true;
+  // 1100–1280 或右栏收起时，顶部栏按钮控制浮层面板开关。
+  bool _sideStackOverlayOpen = false;
 
   @override
   void initState() {
@@ -182,7 +184,20 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
   }
 
   void _toggleSideStack() {
-    setState(() => _sideStackVisible = !_sideStackVisible);
+    setState(() {
+      _sideStackVisible = !_sideStackVisible;
+      if (_sideStackVisible) _sideStackOverlayOpen = false;
+    });
+  }
+
+  void _toggleSideStackOverlay() {
+    setState(() => _sideStackOverlayOpen = !_sideStackOverlayOpen);
+  }
+
+  void _closeSideStackOverlay() {
+    if (_sideStackOverlayOpen) {
+      setState(() => _sideStackOverlayOpen = false);
+    }
   }
 
   /// The seven entries listed in an empty command bar. Each routes to the
@@ -326,6 +341,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
         store: widget.store,
         auth: widget.auth,
         settings: widget.settings,
+        harnessHub: _agentsHub(),
         embedded: true,
         showAgentsScope: false,
         onOpenProfile: () => _select(WorkbenchActivity.profile),
@@ -483,25 +499,24 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
                   key: _scaffold,
                   child: Material(
                     color: Theme.of(context).colorScheme.surface,
-                    child: _withTitleBar(
-                      context,
-                      SafeArea(
-                        child: LayoutBuilder(
-                          builder: (context, constraints) {
-                            final width = constraints.maxWidth;
-                            final compact =
-                                width < Breakpoints.sidebarPersistent;
-                            _layout.setCompact(compact);
-                            return ListenableBuilder(
-                              listenable: Listenable.merge([
-                                _layout,
-                                _paneLayout,
-                              ]),
-                              builder: (context, _) => _body(width, compact),
-                            );
-                          },
-                        ),
-                      ),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final width = constraints.maxWidth;
+                        final compact = width < Breakpoints.sidebarPersistent;
+                        _layout.setCompact(compact);
+                        return ListenableBuilder(
+                          listenable: Listenable.merge([
+                            _layout,
+                            _paneLayout,
+                            widget.store,
+                          ]),
+                          builder: (context, _) => _withTitleBar(
+                            context,
+                            width,
+                            SafeArea(child: _body(width, compact)),
+                          ),
+                        );
+                      },
                     ),
                   ),
                 ),
@@ -529,8 +544,9 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
       AppFormFactor.desktop;
 
   /// 桌面平台在内容上面加一行自绘标题栏；其他平台原样返回。
-  Widget _withTitleBar(BuildContext context, Widget child) {
+  Widget _withTitleBar(BuildContext context, double width, Widget child) {
     if (!_isDesktopFormFactor) return child;
+    final showOverlayButton = _sideStackOverlayFor(width);
     return Column(
       children: [
         WindowTitleBar(
@@ -554,6 +570,17 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
                 },
                 onSubmit: (value) {},
               ),
+          trailingAction: showOverlayButton
+              ? SideStackOverlayButton(
+                  hub: _agentsHub(),
+                  active:
+                      width < Breakpoints.sidebarExpanded &&
+                      _sideStackOverlayOpen,
+                  onPressed: width >= Breakpoints.sidebarExpanded
+                      ? _toggleSideStack
+                      : _toggleSideStackOverlay,
+                )
+              : null,
         ),
         Expanded(child: child),
       ],
@@ -572,25 +599,33 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
     final sideStackOverlay = _sideStackOverlayFor(width);
     final rightWidth = _paneLayout.rightWidth;
     _page(_layout.activity);
-    final user = widget.auth.user;
-    final avatar = user?.avatarUrl ?? '';
-    final favorites = widget.store.projects
-        .where((project) => project.favorite && !project.isCloud)
-        .toList();
+    final hub = _agentsHub();
 
     final sidebar = ListenableBuilder(
-      listenable: widget.auth,
-      builder: (context, _) => WorkbenchSidebar(
-        selected: _layout.activity,
-        onSelected: _select,
-        favorites: favorites,
-        onOpenFavorite: (project) =>
-            unawaited(_openProjectFromSidebar(project)),
-        accountLabel: user?.nickname,
-        avatarImage: avatar.isEmpty ? null : NetworkImage(avatar),
-        width: compact ? Breakpoints.sidebarExpandedWidth : leftWidth,
-        showBrand: compact || !_isDesktopFormFactor,
-      ),
+      listenable: Listenable.merge([widget.auth, widget.store, hub]),
+      builder: (context, _) {
+        final user = widget.auth.user;
+        final avatar = user?.avatarUrl ?? '';
+        final localProjects = widget.store.projects
+            .where((project) => !project.isCloud)
+            .toList();
+        final favorites = localProjects
+            .where((project) => project.favorite)
+            .toList();
+        return WorkbenchSidebar(
+          selected: _layout.activity,
+          onSelected: _select,
+          favorites: favorites,
+          onOpenFavorite: (project) =>
+              unawaited(_openProjectFromSidebar(project)),
+          accountLabel: user?.nickname,
+          avatarImage: avatar.isEmpty ? null : NetworkImage(avatar),
+          projectCount: localProjects.length,
+          sessionCount: hub.allSessions.length,
+          width: compact ? Breakpoints.sidebarExpandedWidth : leftWidth,
+          showBrand: compact || !_isDesktopFormFactor,
+        );
+      },
     );
 
     final mainArea = Stack(
@@ -612,24 +647,50 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench> {
               onReset: _paneLayout.resetRight,
             ),
           ),
-        Positioned(
-          key: const ValueKey('workbench-side-stack-slot'),
-          right: 0,
-          top: 0,
-          bottom: 0,
-          width: sideStackVisible ? rightWidth : 0,
-          child: SideStack(
-            visible: sideStackVisible,
-            onToggle: _toggleSideStack,
-            hub: _agentsHub(),
+        if (sideStackVisible)
+          Positioned(
+            key: const ValueKey('workbench-side-stack-slot'),
+            right: 0,
+            top: 0,
+            bottom: 0,
+            width: rightWidth,
+            child: SideStack(
+              visible: true,
+              onToggle: _toggleSideStack,
+              hub: hub,
+            ),
           ),
-        ),
-        // 1100–1280：右栏收成主区右上角一个按钮，点开浮层。按钮可见可点。
-        if (sideStackOverlay)
+        // 1100–1280 或右栏收起时：桌面版由顶部标题栏按钮呼出浮层面板，不压住
+        // 主区「说件事」按钮；平板无自绘标题栏，沿用内置右上角按钮。
+        if (sideStackOverlay && !_isDesktopFormFactor)
           Positioned.fill(
             key: const ValueKey('workbench-side-stack-overlay'),
-            child: SideStackOverlay(hub: _agentsHub()),
+            child: SideStackOverlay(hub: hub),
           ),
+        if (sideStackOverlay && _isDesktopFormFactor && _sideStackOverlayOpen) ...[
+          Positioned.fill(
+            child: GestureDetector(
+              onTap: _closeSideStackOverlay,
+              child: ColoredBox(
+                color: Theme.of(
+                  context,
+                ).colorScheme.scrim.withValues(alpha: 0.12),
+              ),
+            ),
+          ),
+          Positioned(
+            key: SideStackOverlay.panelKey,
+            top: 0,
+            right: 0,
+            bottom: 0,
+            width: SideStack.width,
+            child: SideStack(
+              visible: true,
+              onToggle: _closeSideStackOverlay,
+              hub: hub,
+            ),
+          ),
+        ],
       ],
     );
 
