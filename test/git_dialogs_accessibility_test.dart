@@ -45,9 +45,13 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// Rect of every currently enabled, hit-testable button and ListTile.
-  Iterable<Rect> targetRects(WidgetTester tester) sync* {
-    for (final element in find.byType(InkWell).evaluate()) {
+  /// 只看某个对话框表面内的触达目标。宿主页自己的按钮不归这条用例管。
+  Iterable<Rect> dialogTargetRects(WidgetTester tester, Key dialogKey) sync* {
+    final wells = find.descendant(
+      of: find.byKey(dialogKey),
+      matching: find.byType(InkWell),
+    );
+    for (final element in wells.evaluate()) {
       final render = element.renderObject;
       if (render is RenderBox && render.hasSize && render.size.height > 0) {
         yield render.localToGlobal(Offset.zero) & render.size;
@@ -98,7 +102,10 @@ void main() {
         ),
         platform: TargetPlatform.android,
       );
-      for (final rect in targetRects(tester)) {
+      for (final rect in dialogTargetRects(
+        tester,
+        const ValueKey('git-commit-dialog'),
+      )) {
         expect(rect.height, greaterThanOrEqualTo(minTarget));
       }
     });

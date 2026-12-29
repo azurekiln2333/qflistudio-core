@@ -238,11 +238,14 @@ class _GitCommitDialogState extends State<_GitCommitDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
+          // 移动端触达目标至少 48dp；M3 按钮默认 40dp，这里抬到 48。
+          style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
           child: const Text('取消'),
         ),
         FilledButton(
           key: const ValueKey('git-commit-confirm'),
           onPressed: _submit,
+          style: FilledButton.styleFrom(minimumSize: const Size(64, 48)),
           child: Text(widget.confirmLabel),
         ),
       ],
