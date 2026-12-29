@@ -13,7 +13,6 @@ import 'package:qfli_studio_core/app.dart';
 import 'package:qfli_studio_core/editor/agent/agent_dock.dart';
 import 'package:qfli_studio_core/editor/editor_controller.dart';
 import 'package:qfli_studio_core/editor/editor_page.dart';
-import 'package:qfli_studio_core/editor/file_explorer.dart';
 import 'package:qfli_studio_core/github/github_auth_controller.dart';
 import 'package:qfli_studio_core/github/github_credential_store.dart';
 import 'package:qfli_studio_core/harness/harness_host.dart';
@@ -189,45 +188,58 @@ Future<void> _tierConfiguration(
           : '208'}.png',
     );
 
-    // SideStack assertions and captures. 正式壳的右栏入口：1280+ 常驻
-    // SideStack；<1280 桌面版在标题栏给 SideStackOverlay.buttonKey 的浮层
-    // 按钮。浮层按钮的点击走 ensureVisible + warnIfMissed:false：1100–1280
-    // 段 rail + sidebar + 292 右栏可能占满窗口，像素级 tap 可能落空；后面
-    // 的断言会钉住展开后的面板本身。
+    // SideStack assertions and captures. 正式壳的右栏入口（
+    // large_screen_workbench._sideStackOverlayFor）：1280+ 常驻
+    // SideStack；1100–1280 标题栏给 SideStackOverlay.buttonKey 浮层按钮；
+    // <1100 两者皆无。浮层按钮的点击走 ensureVisible +
+    // warnIfMissed:false：1100–1280 段 rail + sidebar + 292 右栏可能占满
+    // 窗口，像素级 tap 可能落空；后面的断言会钉住展开后的面板本身。
     final sideStack = find.byKey(SideStack.stackKey);
     final overlayButton = find.byKey(SideStackOverlay.buttonKey);
-    if (width < 1280) {
-      expect(sideStack, findsNothing, reason: '$stem no resident SideStack');
+    if (width < 1100) {
+      expect(
+        sideStack,
+        findsNothing,
+        reason: '$stem no resident SideStack below 1100',
+      );
+      expect(
+        overlayButton,
+        findsNothing,
+        reason: '$stem no side stack overlay button below 1100',
+      );
+      await _capture(tester, '$stem-sidestack-absent.png');
+    } else if (width < 1280) {
+      // 1100-1280: SideStack is collapsed by default, tap toggle to expand.
+      expect(
+        sideStack,
+        findsNothing,
+        reason: '$stem SideStack should be hidden by default',
+      );
       expect(
         overlayButton,
         findsOneWidget,
         reason: '$stem side stack overlay button should be visible',
       );
-      if (width < 1100) {
-        await _capture(tester, '$stem-sidestack-absent.png');
-      } else {
-        // 1100-1280: SideStack is collapsed by default, tap toggle to expand.
-        await _capture(tester, '$stem-sidestack-collapsed.png');
-        await tester.ensureVisible(overlayButton);
-        await tester.tap(overlayButton, warnIfMissed: false);
-        await _settle(tester);
-        expect(
-          sideStack,
-          findsOneWidget,
-          reason: '$stem SideStack overlay should be expanded',
-        );
-        expect(tester.getSize(sideStack).width, SideStack.width);
-        await _capture(tester, '$stem-sidestack-expanded.png');
-        // Restore for next scene.
-        await tester.ensureVisible(find.byIcon(Icons.chevron_right));
-        await tester.tap(find.byIcon(Icons.chevron_right), warnIfMissed: false);
-        await _settle(tester);
-        expect(
-          sideStack,
-          findsNothing,
-          reason: '$stem SideStack overlay should be hidden after collapse',
-        );
-      }
+      await _capture(tester, '$stem-sidestack-collapsed.png');
+      await tester.ensureVisible(overlayButton);
+      await tester.tap(overlayButton, warnIfMissed: false);
+      await _settle(tester);
+      expect(
+        sideStack,
+        findsOneWidget,
+        reason: '$stem SideStack overlay should be expanded',
+      );
+      expect(tester.getSize(sideStack).width, SideStack.width);
+      await _capture(tester, '$stem-sidestack-expanded.png');
+      // Restore for next scene.
+      await tester.ensureVisible(find.byIcon(Icons.chevron_right));
+      await tester.tap(find.byIcon(Icons.chevron_right), warnIfMissed: false);
+      await _settle(tester);
+      expect(
+        sideStack,
+        findsNothing,
+        reason: '$stem SideStack overlay should be hidden after collapse',
+      );
     } else {
       // >=1280: SideStack is always visible, no overlay button.
       expect(
@@ -361,19 +373,21 @@ Future<void> _configuration(
     await _capture(tester, '$stem-explorer-projects.png');
 
     await _tap(tester, projectRow);
-    final sourceFile = find.descendant(
-      of: find.byType(FileExplorer),
-      matching: find.text('main.dart'),
-    );
-    // A new project has no saved editor tabs. Open its real file-tree entry.
+    // 正式壳的编辑器是嵌入式的：文件树不在编辑器里渲染（
+    // editor_page.dart 的宽屏侧栏只在 _largeScreen == null 时渲染，
+    // filePanels 注册表暂无消费方）。打开文件走 EditorController 的
+    // 真实 openPath，不等一个不存在的文件树界面。
     await _wait(
       tester,
-      () =>
-          find.byType(EditorPage).evaluate().length == 1 &&
-          sourceFile.evaluate().length == 1,
-      '$stem file tree',
+      () => find.byType(EditorPage).evaluate().length == 1,
+      '$stem editor open',
     );
-    await _tap(tester, sourceFile);
+    final openError = await tester.runAsync(
+      () => _editor(tester).openPath(p.join(fixture.sample.path, 'main.dart')),
+    );
+    if (openError != null) {
+      throw StateError('Open main.dart failed: $openError');
+    }
     await _wait(
       tester,
       () =>
@@ -382,7 +396,6 @@ Future<void> _configuration(
       '$stem open source file',
     );
     final retainedEditor = tester.state(find.byType(EditorPage));
-    expect(find.byType(FileExplorer), findsOneWidget);
     expect(find.byType(CodeEditor), findsOneWidget);
     await _capture(tester, '$stem-explorer-files-editor.png');
 
