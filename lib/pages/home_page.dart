@@ -3410,7 +3410,7 @@ class _HomeTabState extends State<HomeTab>
       // 打开项目时直接带上该项目正在跑的会话：共享 hub（工作台装配，见
       // HarnessHubScope）里按归一化路径找 cwd 相同的会话，优先工作中/待
       // 处理，其次空闲。找不到就不带，编辑器照常打开。
-      final hub = HarnessHubScope.read(context);
+      final hub = widget.harnessHub ?? HarnessHubScope.read(context);
       final target = hub == null ? null : _sessionTargetForProject(hub, project);
       await openEditorPage(
         context,

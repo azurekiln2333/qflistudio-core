@@ -14,14 +14,13 @@ String canonicalPathKey(String rawPath) {
   var input = rawPath.trim().replaceAll('"', '');
   if (input.isEmpty) return '';
   final windowsStyle =
-      !input.contains('/') || RegExp(r'^[A-Za-z]:[\\/]').hasMatch(input);
+      input.contains(r'\') ||
+      RegExp(r'^[A-Za-z]:[\\/]').hasMatch(input) ||
+      RegExp(r'^[A-Za-z]:$').hasMatch(input);
   if (windowsStyle) {
     input = input.replaceAll('/', r'\');
-    while (input.length > 1 && input.endsWith(r'\')) {
-      input = input.substring(0, input.length - 1);
-    }
     if (input.length == 2 && input.endsWith(':')) input = '$input\\';
-    return p.canonicalize(input).toLowerCase();
+    return p.windows.canonicalize(input).toLowerCase();
   }
-  return p.canonicalize(input);
+  return p.posix.canonicalize(input);
 }

@@ -7,8 +7,11 @@ import 'package:flutter/services.dart';
 import '../content/asset_content_repository.dart';
 import '../content/content_repository.dart';
 import '../editor/retained_editor_host.dart';
+import '../harness/harness_host.dart';
 import '../harness/herdr/herdr_host.dart';
+import '../harness/hub/agents_index.dart';
 import '../harness/hub/harness_hub.dart';
+import '../harness/hub/harness_hub_scope.dart';
 import '../harness/hub/harness_hosts.dart';
 import '../harness/ui/agent_session_details_page.dart';
 import '../harness/ui/agents_entry.dart';
@@ -337,6 +340,37 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     );
   }
 
+  void _openSideStackSession(
+    BuildContext context,
+    HarnessHub hub,
+    HarnessSessionInfo session,
+  ) {
+    final host = hub.hostById(session.hostId);
+    if (host == null) return;
+    final device = harnessDeviceOf(host);
+    final row = AgentsIndexRow(
+      session: session,
+      hostKind: host.kind,
+      hostLabel: agentsHostLabel(
+        kind: host.kind,
+        hostLabel: host.label,
+        device: device,
+      ),
+      device: device,
+    );
+    _closeSideStackOverlay();
+    unawaited(
+      openAgentSession(
+        context,
+        row: row,
+        auth: widget.auth,
+        store: widget.store,
+        settings: widget.settings,
+        harnessHub: hub,
+      ),
+    );
+  }
+
   /// The shared HarnessHub behind both the Agents panel and the right-hand
   /// SideStack's real 「在跑 / 在哪跑」 cards. One hub, one connection per host.
   HarnessHub _agentsHub() => _agents ??= HarnessHub(
@@ -520,9 +554,11 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
           },
           child: Focus(
             autofocus: true,
-            child: RetainedEditorScope(
-              controller: widget.editors,
-              child: ScaffoldMessenger(
+            child: HarnessHubScope(
+              hub: _agentsHub(),
+              child: RetainedEditorScope(
+                controller: widget.editors,
+                child: ScaffoldMessenger(
                 key: _scaffold,
                 // 磨砂开启时根桌面背景透出原生 Mica/Acrylic，关闭时
                 // 退回不透明柔和底色，两态之间 120ms 淡变。
@@ -562,6 +598,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
                   },
                 ),
               ),
+            ),
             ),
           ),
         ),
@@ -747,6 +784,8 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
                         visible: true,
                         onToggle: _toggleSideStack,
                         hub: hub,
+                        onOpenSession: (session) =>
+                            _openSideStackSession(context, hub, session),
                       )
                     : ClipRect(
                         child: Transform.translate(
@@ -760,6 +799,8 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
                               visible: true,
                               onToggle: _toggleSideStack,
                               hub: hub,
+                              onOpenSession: (session) =>
+                                  _openSideStackSession(context, hub, session),
                             ),
                           ),
                         ),
@@ -770,7 +811,11 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
             if (sideStackOverlay && !_isDesktopFormFactor)
               Positioned.fill(
                 key: const ValueKey('workbench-side-stack-overlay'),
-                child: SideStackOverlay(hub: hub),
+                child: SideStackOverlay(
+                  hub: hub,
+                  onOpenSession: (session) =>
+                      _openSideStackSession(context, hub, session),
+                ),
               ),
             if (sideStackOverlay &&
                 _isDesktopFormFactor &&
@@ -807,6 +852,8 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
                     visible: true,
                     onToggle: _closeSideStackOverlay,
                     hub: hub,
+                    onOpenSession: (session) =>
+                        _openSideStackSession(context, hub, session),
                   ),
                 ),
               ),

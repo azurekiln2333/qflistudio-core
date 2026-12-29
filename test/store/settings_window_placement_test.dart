@@ -29,10 +29,10 @@ void main() {
 
   File storage() => File(p.join(root.path, 'settings.json'));
 
-  Future<SettingsStore> openStore() async {
+  Future<SettingsStore> openStore({bool autoDispose = true}) async {
     final store = SettingsStore(storageFile: storage());
     await store.load();
-    addTearDown(store.dispose);
+    if (autoDispose) addTearDown(store.dispose);
     return store;
   }
 
@@ -67,7 +67,7 @@ void main() {
     });
 
     test('写入持久化，重开后读回', () async {
-      final first = await openStore();
+      final first = await openStore(autoDispose: false);
       await first.setWindowPlacement(
         left: 24.5,
         top: 48,
