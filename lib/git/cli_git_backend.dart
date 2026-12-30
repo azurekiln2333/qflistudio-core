@@ -289,7 +289,7 @@ class CliGitBackend implements GitBackend, GitTrackingReader {
       if (probe.err.contains('not a git repository')) {
         // A project inside another worktree is not a repository of its own;
         // accepting it would report paths belonging to the outer repository.
-        final enclosing = _enclosingWorktree(root);
+        final enclosing = await _enclosingWorktree(root);
         if (enclosing != null) {
           throw GitOperationException(
             '请打开仓库根目录：当前目录位于另一个 Git 仓库内部（$enclosing）',
@@ -356,7 +356,7 @@ class CliGitBackend implements GitBackend, GitTrackingReader {
       isRepository: true,
       branch: branch.code == 0 ? branch.out.trim() : null,
       oid: await _head(),
-      state: await _operationState(mergeHead: File(mergePath).existsSync()),
+      state: await _operationState(mergeHead: await File(mergePath).exists()),
       changes: changes,
       branches: branches,
       remotes: remotes,
@@ -386,7 +386,8 @@ class CliGitBackend implements GitBackend, GitTrackingReader {
     final value = result.out.trim();
     if (value.isEmpty) return false;
     final path = p.isAbsolute(value) ? value : p.join(root, value);
-    return FileSystemEntity.typeSync(path) != FileSystemEntityType.notFound;
+    return await FileSystemEntity.type(path) !=
+        FileSystemEntityType.notFound;
   }
 
   /// Rejects a project directory that is not the worktree root.
@@ -405,7 +406,7 @@ class CliGitBackend implements GitBackend, GitTrackingReader {
         top.err.trim().isEmpty ? '当前目录不是 Git 工作区' : top.err.trim(),
       );
     }
-    if (!_samePath(root, reported)) {
+    if (!await _samePath(root, reported)) {
       throw const GitOperationException(
         '请打开仓库根目录：当前目录不是该 Git 仓库的根目录',
         kind: 'invalid',
@@ -413,18 +414,19 @@ class CliGitBackend implements GitBackend, GitTrackingReader {
     }
   }
 
-  static bool _samePath(String left, String right) {
-    String canonical(String value) {
+  static Future<bool> _samePath(String left, String right) async {
+    Future<String> canonical(String value) async {
       var path = p.normalize(p.absolute(value));
       try {
-        path = Directory(path).resolveSymbolicLinksSync();
+        // NTFS 挂载点、网络盘与杀软都可能让同步解析卡死 UI 线程。
+        path = await Directory(path).resolveSymbolicLinks();
       } on FileSystemException {
         // A path that cannot be resolved is compared as written.
       }
       return Platform.isWindows ? path.toLowerCase() : path;
     }
 
-    return canonical(left) == canonical(right);
+    return await canonical(left) == await canonical(right);
   }
 
   /// Porcelain -z preserves whitespace and Unicode without quoted-path parsing.
@@ -467,7 +469,7 @@ class CliGitBackend implements GitBackend, GitTrackingReader {
 
   @override
   Future<void> init() => _serial(() async {
-    final enclosing = _enclosingWorktree(root);
+    final enclosing = await _enclosingWorktree(root);
     if (enclosing != null) {
       throw GitOperationException(
         '请新建独立目录：当前目录位于另一个 Git 仓库内部（$enclosing）',
@@ -478,10 +480,10 @@ class CliGitBackend implements GitBackend, GitTrackingReader {
   });
 
   /// The nearest ancestor that already holds a Git directory, if any.
-  static String? _enclosingWorktree(String root) {
+  static Future<String?> _enclosingWorktree(String root) async {
     var current = p.dirname(p.normalize(p.absolute(root)));
     while (true) {
-      if (FileSystemEntity.typeSync(p.join(current, '.git')) !=
+      if (await FileSystemEntity.type(p.join(current, '.git')) !=
           FileSystemEntityType.notFound) {
         return current;
       }
@@ -535,7 +537,7 @@ class CliGitBackend implements GitBackend, GitTrackingReader {
         Set<int> allowed = {0};
         if (!staged && tracked.code == 1) {
           final absolute = p.join(root, file);
-          if (FileSystemEntity.isLinkSync(absolute)) {
+          if (await FileSystemEntity.isLink(absolute)) {
             return const GitDiffData(patch: '新符号链接', binary: true);
           }
           args.addAll([

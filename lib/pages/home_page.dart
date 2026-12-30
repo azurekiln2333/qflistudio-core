@@ -441,8 +441,29 @@ class _HomeTabState extends State<HomeTab>
   RetainedEditorController? _retainedEditor;
   LargeScreenController? _workbenchLayout;
   LocalCopyResolver? _localCopies;
-  int _localCopiesGeneration = 0;
-  int? _pendingLocalCopyGeneration;
+
+  /// Keeps exactly one persistent [LocalCopyResolver] for the whole page.
+  ///
+  /// The resolver is never rebuilt for filter, sort or lastOpenedAt order
+  /// changes: it always receives the full unfiltered project list and
+  /// updates incrementally, so inspected statuses survive. Creating or
+  /// updating it here is build-safe: neither path notifies listeners
+  /// synchronously.
+  void _ensureLocalCopies() {
+    final revision = _gitRefreshRevision;
+    final snapshot = List<Project>.unmodifiable(widget.store.projects);
+    final resolver = _localCopies;
+    if (resolver == null) {
+      _localCopies = LocalCopyResolver(
+        projects: snapshot,
+        revision: revision,
+        cloudActions: _cloudActions,
+      );
+      return;
+    }
+    resolver.updateProjects(snapshot, revision: revision);
+  }
+
   bool _retainedEditorVisible = false;
   String? _archiveBusyLabel;
   final Map<int, _HomeCloneTaskState> _cloneTasks = {};
@@ -647,39 +668,6 @@ class _HomeTabState extends State<HomeTab>
     } else if (widget.embedded && LargeScreenScope.maybeOf(context) != null) {
       setState(() {});
     }
-  }
-
-  /// Schedules the [LocalCopyResolver] swap outside the build frame.
-  ///
-  /// The desktop project table derives the resolver generation inside build;
-  /// swapping there disposes the old ChangeNotifier (which notifies its
-  /// listeners mid-frame) and restarts the Git inspect pass for every
-  /// rebuild of the search field. Deferring to after the frame keeps one
-  /// resolver per project-set generation and lets the table read the
-  /// previous resolver's statuses until the swap lands.
-  void _scheduleLocalCopySwap(int generation, List<Project> projects) {
-    if (_localCopies != null && _localCopiesGeneration == generation) return;
-    if (_pendingLocalCopyGeneration == generation) return;
-    _pendingLocalCopyGeneration = generation;
-    final snapshot = List<Project>.unmodifiable(projects);
-    final revision = _gitRefreshRevision;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) {
-        return;
-      }
-      if (_pendingLocalCopyGeneration != generation) return;
-      _pendingLocalCopyGeneration = null;
-      _localCopies?.dispose();
-      _localCopiesGeneration = generation;
-      _localCopies = LocalCopyResolver(
-        projects: snapshot,
-        revision: revision,
-        cloudActions: _cloudActions,
-      );
-      // Rebuild so the table subscribes to the fresh resolver immediately
-      // instead of waiting for the inspect pass to notify.
-      setState(() {});
-    });
   }
 
   /// Reads the saved tab order once, as soon as the store can read without a
@@ -1287,17 +1275,9 @@ class _HomeTabState extends State<HomeTab>
         // per project set + refresh revision. The resolver owns the background
         // LocalCopyInspector pass and the cloud cache listen; the table only
         // reads the already-resolved map. Missing ids leave the column blank.
-        // The swap itself is scheduled: disposing/creating a ChangeNotifier
-        // inside build notifies listeners during the frame and restarts the
-        // Git inspect pass on every keystroke of the search field.
-        _scheduleLocalCopySwap(
-          Object.hash(
-            _gitRefreshRevision,
-            projects.length,
-            Object.hashAll(projects.map((project) => project.id)),
-          ),
-          projects,
-        );
+        // One persistent resolver: filtering, sorting and opening a project
+        // update it in place instead of rebuilding and re-inspecting.
+        _ensureLocalCopies();
         final current = _retainedEditor?.activeProject;
         final opened = _retainedEditor?.sessionInfos;
         final l10n = StudioLocalizations.of(context);
@@ -1311,8 +1291,8 @@ class _HomeTabState extends State<HomeTab>
             _workspaces,
           ]),
           builder: (context, _) {
-            // Before the first post-frame swap lands the column stays blank,
-            // matching an unresolved (missing-id) status.
+            // Before the first background inspect lands the column stays
+            // blank, matching an unresolved (missing-id) status.
             final statuses =
                 _localCopies?.statuses ?? const <String, LocalCopyStatus>{};
             const sizes = <String, int>{};
