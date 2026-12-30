@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
@@ -13,10 +14,107 @@ import '../services/code_import_service.dart';
 import '../services/external_folder_service.dart';
 import '../services/file_service.dart';
 import '../services/ios_sandbox_paths.dart';
+import '../services/path_key.dart';
 import '../services/project_config.dart';
 import '../services/project_templates.dart';
 import '../services/project_zip_service.dart';
 import '../services/recycle_bin.dart';
+
+/// 批量导入的一项：扫描结果的路径、名字与语言。
+typedef BatchImportItem = ({String path, String? name, String? language});
+
+/// 批量导入里每一项的落点：导入、跳过或失败。
+typedef BatchImportOutcome = ({
+  String path,
+  String name,
+  String language,
+  bool imported,
+  bool skipped,
+  String? error,
+});
+
+/// 批量导入的后台准备结果（ isolate 内逐条产出）。
+typedef _BatchPrepared = ({
+  String path,
+  String name,
+  String language,
+  String type,
+  String? error,
+});
+
+/// 后台 isolate 的入口：逐条校验目录、归一路径、读 .qfli 配置，
+/// 把准备好的记录经 SendPort 发回。全部磁盘 IO 都在这里，不碰 UI 线程。
+void _batchPrepareEntry(Map<String, Object?> message) async {
+  final sendPort = message['sendPort'] as SendPort;
+  final items = (message['items'] as List)
+      .cast<Map<String, String?>>();
+  final writeConfig = message['writeConfig'] == true;
+  for (final item in items) {
+    final rawPath = (item['path'] ?? '').trim().replaceAll('"', '');
+    if (rawPath.isEmpty) {
+      sendPort.send(const _BatchPrepared(
+        path: '',
+        name: '',
+        language: '',
+        type: '',
+        error: '请输入项目路径',
+      ));
+      continue;
+    }
+    try {
+      final dir = Directory(rawPath);
+      if (!dir.existsSync()) {
+        sendPort.send(_BatchPrepared(
+          path: rawPath,
+          name: item['name'] ?? '',
+          language: '',
+          type: '',
+          error: '目录不存在：$rawPath',
+        ));
+        continue;
+      }
+      final normalized = p.normalize(dir.absolute.path);
+      final metadata = ProjectConfig.readMetadata(normalized);
+      final passedName = item['name']?.trim() ?? '';
+      var name = metadata.name ??
+          (passedName.isNotEmpty ? passedName : p.basename(normalized));
+      if (name.isEmpty) name = normalized; // 盘符根目录
+      // 已传语言直接复用，绝不重扫磁盘；未传时先 .qfli 再扩展名检测。
+      final passedLanguage = item['language']?.trim() ?? '';
+      final language = passedLanguage.isNotEmpty
+          ? passedLanguage
+          : (metadata.language?.isNotEmpty == true
+              ? metadata.language!
+              : ProjectStore.detectLanguage(normalized));
+      final type =
+          metadata.type ?? ProjectTemplate.fromLanguage(language)?.type ?? '';
+      if (writeConfig) {
+        await ProjectConfig.write(
+          projectRoot: normalized,
+          name: name,
+          language: language,
+          type: type,
+        );
+      }
+      sendPort.send(_BatchPrepared(
+        path: normalized,
+        name: name,
+        language: language,
+        type: type,
+        error: null,
+      ));
+    } on Object catch (error) {
+      sendPort.send(_BatchPrepared(
+        path: rawPath,
+        name: item['name'] ?? '',
+        language: '',
+        type: '',
+        error: '$error',
+      ));
+    }
+  }
+  sendPort.send(null); // 结束标记
+}
 
 /// 创建/添加项目的结果：成功时 [error] 为 null。
 typedef ProjectResult = ({String? error, Project? project});
@@ -597,6 +695,55 @@ class ProjectStore extends ChangeNotifier {
     required String folderId,
   }) => _registerExistingFolder(rawPath, externalFolderId: folderId);
 
+  /// 登记一个外部 / Herdr Agent 会话发现的项目根目录。
+  ///
+  /// 与 [addExisting] 的差别：
+  ///
+  /// * **幂等**：按 canonicalPathKey 去重，已存在时直接返回既有
+  ///   [Project]，不重复添加，也不覆盖用户已有的 `cloudId`、
+  ///   `favorite`、`lastOpenedAt`；
+  /// * **不污染原目录**：绝不往目录里写 `.qfli/project.json`（外部可能
+  ///   是未授权的干净 Git 仓库，写入会污染 `git status`），元数据只
+  ///   落进主程序总表 `projects.json`；
+  /// * **只读项目内配置**：目录内已有 `.qfli/project.json` 时读取其
+  ///   name / language / type，没有才按扩展名 [detectLanguage]。
+  ///
+  /// 返回 null 表示路径无效（空、不存在或不是目录）。
+  Future<Project?> registerDiscoveredProject(String rawRootPath) async {
+    final path = rawRootPath.trim().replaceAll('"', '');
+    if (path.isEmpty) return null;
+    final dir = Directory(path);
+    if (!dir.existsSync()) return null;
+    final normalized = p.normalize(dir.absolute.path);
+    final key = canonicalPathKey(normalized);
+    if (key.isEmpty) return null;
+
+    // 幂等去重：已登记（含云端镜像、外部书签、设备占位）直接复用，
+    // 不覆盖任何用户已有状态。canonicalPathKey 归一 Windows 盘符与大小写。
+    for (final existing in _projects) {
+      if (canonicalPathKey(existing.path) == key) return existing;
+    }
+
+    // 只读项目内已有的 .qfli/project.json；不写入，避免污染外部 Git 仓库。
+    final metadata = ProjectConfig.readMetadata(normalized);
+    var name = metadata.name ?? p.basename(normalized);
+    if (name.isEmpty) name = normalized; // 盘符根目录
+    final language = (metadata.language ?? '').isNotEmpty
+        ? metadata.language!
+        : detectLanguage(normalized);
+    final type =
+        metadata.type ?? ProjectTemplate.fromLanguage(language)?.type ?? '';
+
+    final project = Project.create(
+      name: name,
+      path: normalized,
+      language: language,
+      type: type,
+    );
+    final result = await _registerLocalProject(project);
+    return result.project;
+  }
+
   Future<ProjectResult> _registerExistingFolder(
     String rawPath, {
     String? externalFolderId,
@@ -637,6 +784,159 @@ class ProjectStore extends ChangeNotifier {
       externalFolderId: externalFolderId,
     );
     return _registerLocalProject(project);
+  }
+
+  /// 批量异步导入本地项目：扫描对话框与导入控制器用。
+  ///
+  /// 目录校验、路径归一、读取 .qfli 配置与语言检测全部放进单个后台
+  /// isolate（已传语言直接复用，绝不重扫磁盘）。每一项准备好后立刻在
+  /// 内存里登记并经 [onItem] 回调汇报落点，整个批次只落盘一次、只
+  /// 通知一次监听者。
+  ///
+  /// [writeProjectConfig] 默认 false：扫描导入外部项目时不往项目目录写
+  /// `.qfli/project.json`（不污染干净仓库，也避免逐个目录 fsync）。
+  /// 单条手动创建仍走 [addExisting]，保持原有行为。
+  Future<({int imported, int skipped, String? firstError})> addExistingBatch(
+    List<BatchImportItem> items, {
+    bool writeProjectConfig = false,
+    void Function(int done, int total, BatchImportOutcome outcome)? onItem,
+  }) async {
+    if (items.isEmpty) return (imported: 0, skipped: 0, firstError: null);
+    if (!_loaded) await load();
+    // 已登记的路径键：canonicalPathKey 归一后比较，幂等去重。
+    final known = <String>{
+      for (final project in _projects)
+        if (canonicalPathKey(project.path).isNotEmpty)
+          canonicalPathKey(project.path),
+    };
+    final total = items.length;
+    var done = 0;
+    var imported = 0;
+    var skipped = 0;
+    String? firstError;
+    final added = <Project>[];
+
+    // 后台 isolate 逐条准备（全部磁盘 IO），UI isolate 只负责登记。
+    final prepared = <_BatchPrepared>[];
+    Object? spawnError;
+    try {
+      final port = ReceivePort();
+      await Isolate.spawn(_batchPrepareEntry, {
+        'sendPort': port.sendPort,
+        'items': [
+          for (final item in items)
+            {'path': item.path, 'name': item.name, 'language': item.language},
+        ],
+        'writeConfig': writeProjectConfig,
+      });
+      await for (final message in port) {
+        if (message == null) break; // 结束标记
+        prepared.add(message as _BatchPrepared);
+      }
+      port.close();
+    } on Object catch (error) {
+      spawnError = error;
+    }
+    // isolate 起不来（极少数嵌入环境）时整体报错，不落回主线程逐条扫盘。
+    if (spawnError != null) {
+      return (
+        imported: 0,
+        skipped: 0,
+        firstError: '批量准备失败：$spawnError',
+      );
+    }
+
+    for (final record in prepared) {
+      done++;
+      if (record.error != null || record.path.isEmpty) {
+        firstError ??= record.error ?? '未知错误';
+        onItem?.call(
+          done,
+          total,
+          (
+            path: record.path,
+            name: record.name,
+            language: record.language,
+            imported: false,
+            skipped: false,
+            error: record.error ?? '未知错误',
+          ),
+        );
+        continue;
+      }
+      final key = canonicalPathKey(record.path);
+      if (key.isNotEmpty && !known.add(key)) {
+        skipped++;
+        onItem?.call(
+          done,
+          total,
+          (
+            path: record.path,
+            name: record.name,
+            language: record.language,
+            imported: false,
+            skipped: true,
+            error: null,
+          ),
+        );
+        continue;
+      }
+      final project = Project.create(
+        name: record.name,
+        path: record.path,
+        language: record.language,
+        type: record.type,
+      );
+      _projects.add(project);
+      added.add(project);
+      imported++;
+      onItem?.call(
+        done,
+        total,
+        (
+          path: record.path,
+          name: record.name,
+          language: record.language,
+          imported: true,
+          skipped: false,
+          error: null,
+        ),
+      );
+    }
+
+    if (added.isEmpty) {
+      return (imported: 0, skipped: skipped, firstError: firstError);
+    }
+    try {
+      _storage ??= _storageOverride ?? await _resolveStorageFile();
+      // 整个批次只落盘一次。
+      await _persist(
+        onFailure: () {
+          for (final project in added) {
+            _projects.remove(project);
+          }
+          _revision++;
+        },
+      );
+    } catch (error) {
+      for (final project in added) {
+        _projects.remove(project);
+      }
+      _revision++;
+      notifyListeners();
+      return (
+        imported: 0,
+        skipped: skipped,
+        firstError: error is FileSystemException ? error.message : '$error',
+      );
+    }
+    // 内存一次性 addAll 后只通知这一次。
+    notifyListeners();
+    return (
+      imported: imported,
+      skipped: skipped,
+      firstError: firstError,
+    );
   }
 
   /// 注册一个云端项目（本地镜像目录 + 服务器 cloudId）。
@@ -816,18 +1116,24 @@ class ProjectStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 删除项目：先压缩整个文件夹备份到回收站 projects_bin，再从磁盘删除
-  /// 并移出列表。返回错误信息，null 表示成功。
+  /// 删除项目。默认只从列表移除，不碰磁盘目录（安全第一）。
   ///
-  /// 外部文件夹只移出列表并释放书签（裁定 R6）。用户目录保持不动。
-  Future<String?> deleteProject(Project project) async {
+  /// 仅当 [deleteFiles] 为 true 且项目不是外部文件夹时，才先压缩整个文件夹
+  /// 备份到回收站 projects_bin，再从磁盘删除并移出列表。返回错误信息，null
+  /// 表示成功。外部文件夹只移出列表并释放书签（裁定 R6），用户目录保持不动。
+  Future<String?> deleteProject(
+    Project project, {
+    bool deleteFiles = false,
+  }) async {
     if (project.isCloud) return '云端项目请在云端管理中删除';
-    if (project.isExternalFolder) {
+    if (!deleteFiles || project.isExternalFolder) {
       _projects.removeWhere((e) => e.id == project.id);
       await _persist();
-      final folderId = project.externalFolderId;
-      if (folderId != null) {
-        await ExternalFolderService.release(folderId);
+      if (project.isExternalFolder) {
+        final folderId = project.externalFolderId;
+        if (folderId != null) {
+          await ExternalFolderService.release(folderId);
+        }
       }
       notifyListeners();
       return null;

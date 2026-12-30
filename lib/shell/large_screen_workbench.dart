@@ -3,9 +3,11 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
 
 import '../content/asset_content_repository.dart';
 import '../content/content_repository.dart';
+import '../chat/composer_draft.dart';
 import '../editor/retained_editor_host.dart';
 import '../harness/harness_host.dart';
 import '../harness/herdr/herdr_host.dart';
@@ -32,6 +34,7 @@ import '../services/app_paths.dart';
 import '../services/cloud_project_actions.dart';
 import '../services/desktop_folder_drop.dart';
 import '../services/example_code_store.dart';
+import '../services/herdr_project_sync_bridge.dart';
 import '../services/studio_profile.dart';
 import '../store/auth_store.dart';
 import '../store/project_store.dart';
@@ -44,6 +47,8 @@ import 'command_bar.dart';
 import 'command_field.dart';
 import 'desktop_pane_layout.dart';
 import 'large_screen_controller.dart';
+import 'project_entry_resolver.dart';
+import 'project_workbench_view.dart';
 import 'side_stack.dart';
 import 'workbench_chrome.dart';
 import 'workbench_herdr_workspace_view.dart';
@@ -99,6 +104,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
   ContentRepository? _content;
   HarnessHub? _agents;
   CloudProjectActions? _cloudActions;
+  HerdrProjectSyncBridge? _projectSyncBridge;
   DesktopFolderDrop? _drop;
   String? _resumeSession;
   String? _visibleSession;
@@ -112,6 +118,9 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
   );
   // 1100–1280 或右栏收起时，顶部栏按钮控制浮层面板开关。
   bool _sideStackOverlayOpen = false;
+  // 工作台当前页签（外壳侧的最新镜像）：代码页签的异步文件解析完成时，
+  // 用户可能已经切走，用它挡住过期打开。
+  ProjectWorkbenchMode _workbenchMode = ProjectWorkbenchMode.code;
 
   @override
   void initState() {
@@ -119,18 +128,15 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     widget.editors.setRootBackHandling(false);
     widget.editors.addListener(_editorsChanged);
     _paneLayout.attachStore(widget.settings);
-    // t1 的 openProjectFile 还没落到 core：先绑一个占位实现，点右侧栏
-    // 「项目文件」卡的文件时经现有 openEditorPage 通道（RetainedEditorScope
-    // 下的 RetainedEditorController.open）用 initialOpenPath 打开该文件。
-    // 合并时以 t9 的绑定为准。
-    _layout.bindProjectFileOpener(this, _openProjectFilePlaceholder);
+    // 项目文件打开以 t9（#35）的绑定为准。
+    _layout.bindProjectFileOpener(this, _openProjectWorkbenchFile);
     // 无打开项目时主区就是电脑首页（explorer 页，即 HomeTab 的大屏形态），
     // 替代旧的「从资源管理器选择项目」/ WorkbenchWelcome。编辑器打开时
     // RetainedEditorHost 会把编辑器盖在它上面，首页保留在后台。
     _editorHost = RetainedEditorHost(
       controller: widget.editors,
       showRestoreControl: false,
-      child: _page(WorkbenchActivity.explorer),
+      child: _explorerMain(),
     );
     _page(WorkbenchActivity.explorer);
     _layout.setActiveProject(widget.editors.activeProject);
@@ -175,22 +181,6 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
       return;
     }
     _resumeSession = null;
-    _layout.closeCenterOverlay();
-    _layout.showFiles();
-  }
-
-  /// 占位实现（t9 落地前）：经 RetainedEditorController.open 用
-  /// initialOpenPath 打开当前项目的文件；没有打开的项目就不动。
-  void _openProjectFilePlaceholder(String path) {
-    final project = widget.editors.activeProject;
-    if (project == null) return;
-    widget.editors.open(
-      project: project,
-      auth: widget.auth,
-      store: widget.store,
-      settings: widget.settings,
-      initialOpenPath: path,
-    );
     _layout.closeCenterOverlay();
     _layout.showFiles();
   }
@@ -389,6 +379,18 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     HarnessHub hub,
     HarnessSessionInfo session,
   ) {
+    // 「⤢ 放大到中间」：会话属于当前打开的项目工作台时，切到中间主区的
+    // 「事情/对话流」展示，不再另开会话页面。
+    final workbenchProject = _layout.workbenchProject;
+    if (workbenchProject != null &&
+        ProjectWorkbenchView.sessionInProject(
+          workbenchProject.path,
+          session.cwd,
+        )) {
+      _closeSideStackOverlay();
+      _layout.selectProjectSession(session);
+      return;
+    }
     final host = hub.hostById(session.hostId);
     if (host == null) return;
     final device = harnessDeviceOf(host);
@@ -417,19 +419,28 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
 
   /// The shared HarnessHub behind both the Agents panel and the right-hand
   /// SideStack's real 「在跑 / 在哪跑」 cards. One hub, one connection per host.
-  HarnessHub _agentsHub() => _agents ??= HarnessHub(
-    hosts: HarnessHosts.build(
-      HubHostContext(
-        auth: widget.auth,
-        projectStore: widget.store,
-        settings: widget.settings,
-        projectRoot: '',
-        desktop: AppPaths.isDesktop,
+  HarnessHub _agentsHub() {
+    final hub = _agents ??= HarnessHub(
+      hosts: HarnessHosts.build(
+        HubHostContext(
+          auth: widget.auth,
+          projectStore: widget.store,
+          settings: widget.settings,
+          projectRoot: '',
+          desktop: AppPaths.isDesktop,
+        ),
       ),
-    ),
-    desktop: AppPaths.isDesktop,
-    hostBuildError: HarnessHosts.lastBuildError,
-  );
+      desktop: AppPaths.isDesktop,
+      hostBuildError: HarnessHosts.lastBuildError,
+    );
+    // 项目 ↔ Agent 双向同步：Herdr / 本机出现带 cwd 的新会话时把其项目根
+    // 自动登记进总项目表（只读不写原目录）。与 hub 同生命周期。
+    (_projectSyncBridge ??= HerdrProjectSyncBridge(
+      hub: hub,
+      store: widget.store,
+    )).start();
+    return hub;
+  }
 
   /// 右栏「远端与同步」卡的云同步数据源：只读缓存拼快照，不发网络请求。
   CloudProjectActions _cloud() => _cloudActions ??= CloudProjectActions(
@@ -552,13 +563,120 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     return TutorialsTab(auth: widget.auth);
   }
 
+  /// Explorer main area: the project table, or the project workbench once a
+  /// project is opened. The retained editor remains a sibling above it.
+  Widget _explorerMain() => ListenableBuilder(
+    listenable: _layout,
+    builder: (context, _) {
+      final project = _layout.workbenchProject;
+      if (project == null) return _page(WorkbenchActivity.explorer);
+      return ProjectWorkbenchView(
+        project: project,
+        hub: _agentsHub(),
+        expandSession: _layout.selectedProjectSession,
+        onBackProjects: _layout.showProjects,
+        onOpenFile: _layout.openProjectFile,
+        onModeChanged: (mode) => _projectWorkbenchModeChanged(mode),
+        onStartConversation: (text) =>
+            _startProjectWorkbenchConversation(text),
+      );
+    },
+  );
+
+  void _projectWorkbenchModeChanged(ProjectWorkbenchMode mode) {
+    _workbenchMode = mode;
+    if (mode == ProjectWorkbenchMode.code) {
+      unawaited(_openProjectWorkbenchCode());
+      return;
+    }
+    // Conversation and split keep the code host minimized so the Agent-first
+    // page stays visible; opening a file later resumes the same retained host.
+    widget.editors.minimize();
+  }
+
+  /// 「代码」页签：该项目已有保活会话（含以它为主项目的工作区会话）就恢复
+  /// 同一个键，绝不新建第二个 EditorPage；否则按最近记录 → README → 项目
+  /// 入口/首个源码文件解析出首个真实文件再打开，不出现空白占位页。
+  Future<void> _openProjectWorkbenchCode() async {
+    final project = _layout.workbenchProject;
+    if (project == null) return;
+    final retainedKey = _retainedSessionKeyFor(project);
+    if (retainedKey != null) {
+      widget.editors.resumeSession(retainedKey);
+      _layout.showFiles();
+      return;
+    }
+    final initialPath = await resolveProjectEntryFile(project.path);
+    if (!mounted || _workbenchMode != ProjectWorkbenchMode.code) return;
+    final current = _layout.workbenchProject;
+    if (current == null || current.id != project.id) return;
+    _openProjectWorkbenchEditor(initialOpenPath: initialPath);
+  }
+
+  /// 与 home_page 旧打开路径同一条规则：该项目（含作为工作区主项目）已有
+  /// 保活会话时恢复它，当前活跃的会话优先。
+  String? _retainedSessionKeyFor(Project project) {
+    final sessions = widget.editors.sessionInfos
+        .where((session) => _sameProjectPath(session.project, project))
+        .toList();
+    if (sessions.isEmpty) return null;
+    final active = widget.editors.activeSessionKey;
+    for (final session in sessions) {
+      if (session.key == active) return session.key;
+    }
+    return sessions.first.key;
+  }
+
+  static bool _sameProjectPath(Project a, Project b) {
+    final first = p.normalize(p.absolute(a.path));
+    final second = p.normalize(p.absolute(b.path));
+    return Platform.isWindows
+        ? first.toLowerCase() == second.toLowerCase()
+        : first == second;
+  }
+
+  void _openProjectWorkbenchFile(String path) {
+    _openProjectWorkbenchEditor(initialOpenPath: path);
+  }
+
+  void _startProjectWorkbenchConversation(String text) {
+    _openProjectWorkbenchEditor(
+      revealAgentPane: true,
+      composerPrefill: text.trim().isEmpty
+          ? null
+          : ComposerDraft(text: text.trim()),
+    );
+  }
+
+  void _openProjectWorkbenchEditor({
+    String? initialOpenPath,
+    bool revealAgentPane = false,
+    ComposerDraft? composerPrefill,
+  }) {
+    final project = _layout.workbenchProject;
+    if (project == null) return;
+    widget.editors.open(
+      project: project,
+      auth: widget.auth,
+      store: widget.store,
+      settings: widget.settings,
+      initialOpenPath: initialOpenPath,
+      revealAgentPane: revealAgentPane,
+      composerPrefill: composerPrefill,
+      harnessHub: _agentsHub(),
+    );
+    _layout.showFiles();
+  }
+
   @override
   void dispose() {
     _drop?.dispose();
     _sideStackAnim.dispose();
+    _layout.unbindProjectFileOpener(this);
     widget.editors.removeListener(_editorsChanged);
     widget.editors.setRootBackHandling(true);
     _layout.unbindProjectFileOpener(this);
+    _projectSyncBridge?.dispose();
     _agents?.dispose();
     _cloudActions?.dispose();
     _examples.dispose();

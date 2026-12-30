@@ -23,6 +23,7 @@ import '../harness_host.dart';
 import '../protocol/acp.dart';
 import '../protocol/adapter_registry.dart';
 import '../protocol/claude.dart';
+import '../protocol/cli_agent_defs.dart';
 import '../protocol/codex.dart';
 import '../protocol/pi.dart';
 import '../protocol/protocol_session_pool.dart';
@@ -1066,13 +1067,15 @@ class LocalHarnessHost
   Future<_ProtocolSelection?> _selectProtocol(String providerId) async {
     _ensureNotDisposed();
     final providerSpec = _registry.byId(providerId)?.spec;
+    final def = builtInCliAgentDefFor(providerId);
     final isOwnedDefaultProtocolProvider =
         _ownsProtocolRegistry &&
         _isBuiltInProtocolProvider(providerId) &&
         providerSpec != null &&
         providerSpec.args.isEmpty &&
         providerSpec.environment.isEmpty &&
-        (providerId != 'pi' || providerSpec.hasTranscript);
+        def != null &&
+        (!def.requiresLogDirectory || providerSpec.hasTranscript);
     if (isOwnedDefaultProtocolProvider) _protocolProviders.add(providerId);
     final toolId = CliToolId.fromId(providerId);
     if (toolId == null || toolId.id != providerId) return null;
@@ -1548,25 +1551,34 @@ class LocalHarnessHost
     String sessionId, {
     required AgentProtocolAdapter adapter,
     bool creating = false,
-  }) => switch (providerId) {
-    'codex' => const <String>['app-server', '--stdio'],
-    'pi' => PiRpcAdapter.rpcArguments,
-    'claude' => <String>[
-      '--print',
-      '--input-format',
-      'stream-json',
-      '--output-format',
-      'stream-json',
-      '--verbose',
-      '--include-partial-messages',
-      if (adapter is ClaudeCodeProtocolAdapter &&
-          RegExp(r'^2\.1\.332(?:\s|$)').hasMatch(adapter.version ?? ''))
-        '--permission-prompt-tool=stdio',
-      if (creating) '--session-id=$sessionId' else '--resume=$sessionId',
-    ],
-    'opencode' => const <String>['acp'],
-    _ => const <String>[],
-  };
+  }) {
+    final def = builtInCliAgentDefFor(providerId);
+    if (def == null) return const <String>[];
+    switch (def.protocolKind) {
+      case BuiltInCliProtocolKind.claude:
+        // Claude's argv is session-dependent: a fixed stream-json base, then
+        // the version-gated permission flag and the session selector.
+        return <String>[
+          '--print',
+          '--input-format',
+          'stream-json',
+          '--output-format',
+          'stream-json',
+          '--verbose',
+          '--include-partial-messages',
+          if (adapter is ClaudeCodeProtocolAdapter &&
+              RegExp(r'^2\.1\.332(?:\s|$)').hasMatch(adapter.version ?? ''))
+            '--permission-prompt-tool=stdio',
+          if (creating) '--session-id=$sessionId' else '--resume=$sessionId',
+        ];
+      case BuiltInCliProtocolKind.piRpc:
+        // Canonical argv lives on the adapter so the two cannot drift.
+        return PiRpcAdapter.rpcArguments;
+      case BuiltInCliProtocolKind.codex:
+      case BuiltInCliProtocolKind.acp:
+        return def.launchArguments;
+    }
+  }
 
   /// 为直播会话建立日志跟随；没有日志配置时返回 null。
   LiveLogFollower? _startFollower(
@@ -1845,7 +1857,7 @@ class LocalHarnessHost
 }
 
 bool _isBuiltInProtocolProvider(String providerId) =>
-    const <String>{'claude', 'codex', 'pi', 'opencode'}.contains(providerId);
+    builtInCliAgentDefFor(providerId) != null;
 
 bool _sameProtocolBinding(_ProtocolEntry left, _ProtocolEntry right) =>
     identical(left.adapter, right.adapter) &&
@@ -1945,13 +1957,10 @@ class _LocalProtocolRegistry implements AgentProtocolRegistry {
       return null;
     }
     // A custom provider's flags/environment are not evidence for a protocol.
-    // Explicit injected registries can supply additional reviewed definitions.
-    if (!const <String>{
-      'claude',
-      'codex',
-      'pi',
-      'opencode',
-    }.contains(providerId)) {
+    // Only the reviewed built-in registry may bind an adapter; explicit
+    // injected registries can supply additional reviewed definitions.
+    final def = builtInCliAgentDefFor(providerId);
+    if (def == null) {
       return null;
     }
     final key = jsonEncode(<String>[
@@ -1970,20 +1979,22 @@ class _LocalProtocolRegistry implements AgentProtocolRegistry {
       delegate: transports,
     );
     final AgentProtocolAdapter adapter;
-    switch (providerId) {
-      case 'claude':
+    switch (def.protocolKind) {
+      case BuiltInCliProtocolKind.claude:
         adapter = ClaudeCodeProtocolAdapter(
           resolver: resolver,
           transportFactory: invocationFactory,
           hostId: LocalHarnessHost.hostId,
         );
-      case 'codex':
+      case BuiltInCliProtocolKind.codex:
         adapter = CodexAppServerAdapter(
           resolver: resolver,
           transportFactory: invocationFactory,
           hostId: LocalHarnessHost.hostId,
         );
-      case 'pi':
+      case BuiltInCliProtocolKind.piRpc:
+        // Pi's session inventory lives on disk: without a readable log
+        // directory the provider cannot bind a protocol adapter.
         final root = providers.logDirectory(providerId);
         if (root == null) return null;
         adapter = PiRpcAdapter(
@@ -2000,14 +2011,13 @@ class _LocalProtocolRegistry implements AgentProtocolRegistry {
               ),
           transports: invocationFactory,
         );
-      default:
-        // OpenCode documents `opencode acp` at opencode.ai/docs/acp.
+      case BuiltInCliProtocolKind.acp:
         // Each child still negotiates optional ACP methods independently.
         adapter = AcpProtocolAdapter(
           resolver: resolver,
           transportFactory: invocationFactory,
           providerId: providerId,
-          launchArguments: const <String>['acp'],
+          launchArguments: def.launchArguments,
           hostId: LocalHarnessHost.hostId,
           workingDirectory: workingDirectory,
         );

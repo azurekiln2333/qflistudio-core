@@ -11,6 +11,7 @@ import '../shell/large_screen_controller.dart';
 import '../store/auth_store.dart';
 import '../store/settings_store.dart';
 import '../store/project_store.dart';
+import '../theme/qfli_tokens.dart';
 import '../widgets/settings_section.dart';
 import 'audit_page.dart';
 import 'auth/login_page.dart';
@@ -50,6 +51,16 @@ class _ProfileTabState extends State<ProfileTab> {
   static const _cardShape = RoundedRectangleBorder(
     borderRadius: BorderRadius.all(Radius.circular(8)),
   );
+
+  /// 桌面分组卡：tokens.card 纯色底 + 1px tokens.line 细边框（design.md：
+  /// 卡片无渐变、无彩色投影）。手机端沿用无边框的 MD3 填充卡。
+  ShapeBorder _sectionCardShape(BuildContext context) {
+    if (LargeScreenScope.maybeOf(context) == null) return _cardShape;
+    return RoundedRectangleBorder(
+      borderRadius: QfliTokens.radiusAll,
+      side: BorderSide(color: qfliTokens(context).line),
+    );
+  }
 
   int _avatarRevision = 0;
 
@@ -112,21 +123,21 @@ class _ProfileTabState extends State<ProfileTab> {
           builder: (context, _) => Align(
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: largeScreen ? 720 : 840),
+              constraints: BoxConstraints(maxWidth: largeScreen ? 760 : 840),
               child: RefreshIndicator(
                 onRefresh: _refresh,
                 child: ListView(
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: EdgeInsets.fromLTRB(
-                    largeScreen ? 24 : 16,
+                    largeScreen ? 22 : 16,
                     largeScreen ? 20 : 8,
-                    largeScreen ? 24 : 16,
+                    largeScreen ? 22 : 16,
                     32,
                   ),
                   children: [
                     if (largeScreen)
                       Padding(
-                        padding: const EdgeInsets.only(bottom: 24),
+                        padding: const EdgeInsets.only(bottom: 20),
                         child: Text(
                           StudioLocalizations.of(context).profile,
                           style: Theme.of(context).textTheme.headlineSmall,
@@ -141,7 +152,7 @@ class _ProfileTabState extends State<ProfileTab> {
                     if (github != null)
                       SettingsSection(
                         title: 'GitHub',
-                        cardShape: _cardShape,
+                        cardShape: _sectionCardShape(context),
                         children: [
                           GitHubConnectionPanel(
                             controller: github,
@@ -152,7 +163,7 @@ class _ProfileTabState extends State<ProfileTab> {
                     if (!offlineOnly)
                       SettingsSection(
                         title: '签到与积分',
-                        cardShape: _cardShape,
+                        cardShape: _sectionCardShape(context),
                         children: [
                           _entry(
                             icon: Icons.task_alt_outlined,
@@ -179,7 +190,7 @@ class _ProfileTabState extends State<ProfileTab> {
                       ),
                     SettingsSection(
                       title: '数据管理',
-                      cardShape: _cardShape,
+                      cardShape: _sectionCardShape(context),
                       children: [
                         for (final kind in RecoveryKind.values)
                           _entry(
@@ -203,7 +214,7 @@ class _ProfileTabState extends State<ProfileTab> {
                     // has. qflistudio shows both these and its server pages.
                     SettingsSection(
                       title: '本机记录',
-                      cardShape: _cardShape,
+                      cardShape: _sectionCardShape(context),
                       children: [
                         _entry(
                           icon: Icons.insights_outlined,
@@ -227,7 +238,7 @@ class _ProfileTabState extends State<ProfileTab> {
                     ),
                     SettingsSection(
                       title: '偏好与支持',
-                      cardShape: _cardShape,
+                      cardShape: _sectionCardShape(context),
                       children: [
                         _entry(
                           icon: Icons.tune_rounded,
@@ -245,7 +256,7 @@ class _ProfileTabState extends State<ProfileTab> {
                     if (!offlineOnly && widget.auth.user?.isAdmin == true)
                       SettingsSection(
                         title: '管理',
-                        cardShape: _cardShape,
+                        cardShape: _sectionCardShape(context),
                         children: [
                           _entry(
                             icon: Icons.tune_outlined,
@@ -290,76 +301,126 @@ class _ProfileTabState extends State<ProfileTab> {
     final scheme = theme.colorScheme;
     final user = widget.auth.user;
     final loggedIn = widget.auth.isLoggedIn;
+    final largeScreen = LargeScreenScope.maybeOf(context) != null;
+    final avatar = loggedIn
+        ? Avatar(
+            name: user!.nickname,
+            cacheKey: user.id,
+            refreshToken: _avatarRevision,
+            color: user.avatarColor,
+            imageUrl: user.avatarUrl,
+            size: 60,
+          )
+        : CircleAvatar(
+            radius: 30,
+            backgroundColor: scheme.surfaceContainerHighest,
+            foregroundColor: scheme.onSurfaceVariant,
+            child: const Icon(Icons.person_outline, size: 32),
+          );
+    final identity = Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            loggedIn ? user!.nickname : '未登录',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.titleLarge?.copyWith(
+              color: scheme.onSurface,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          if (loggedIn) ...[
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Text(
+                  'LV.${user!.growth.level}',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: scheme.primary,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    '${user.growth.levelExperience}/${user.growth.requiredExperience} 经验',
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            LinearProgressIndicator(
+              value: user.growth.progress,
+              minHeight: 4,
+              borderRadius: BorderRadius.circular(2),
+              backgroundColor: scheme.primaryContainer,
+              color: scheme.primary,
+            ),
+          ],
+        ],
+      ),
+    );
+
+    // 桌面端：账号概览收进一张 tokens.card + 1px tokens.line 细边框卡片，
+    // 登录态给「编辑资料」次按钮，未登录给品牌色「登录」主按钮。
+    if (largeScreen) {
+      final tokens = qfliTokens(context);
+      return Card(
+        key: const ValueKey('profile-account-card'),
+        margin: EdgeInsets.zero,
+        elevation: 0,
+        color: tokens.card,
+        shape: RoundedRectangleBorder(
+          borderRadius: QfliTokens.radiusAll,
+          side: BorderSide(color: tokens.line),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+          child: Row(
+            children: [
+              avatar,
+              const SizedBox(width: 16),
+              identity,
+              if (loggedIn)
+                IconButton(
+                  tooltip: '编辑资料',
+                  onPressed: _editProfile,
+                  color: scheme.onSurfaceVariant,
+                  icon: const Icon(Icons.edit_outlined),
+                )
+              else
+                FilledButton(
+                  key: const ValueKey('profile-login-button'),
+                  onPressed: _login,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: tokens.brand,
+                    foregroundColor: tokens.onBrand,
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: QfliTokens.radiusAll,
+                    ),
+                  ),
+                  child: const Text('登录'),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return InkWell(
       onTap: loggedIn ? null : _login,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 20),
         child: Row(
           children: [
-            if (loggedIn)
-              Avatar(
-                name: user!.nickname,
-                cacheKey: user.id,
-                refreshToken: _avatarRevision,
-                color: user.avatarColor,
-                imageUrl: user.avatarUrl,
-                size: 60,
-              )
-            else
-              CircleAvatar(
-                radius: 30,
-                backgroundColor: scheme.surfaceContainerHighest,
-                foregroundColor: scheme.onSurfaceVariant,
-                child: const Icon(Icons.person_outline, size: 32),
-              ),
+            avatar,
             const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    loggedIn ? user!.nickname : '未登录',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      color: scheme.onSurface,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  if (loggedIn) ...[
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        Text(
-                          'LV.${user!.growth.level}',
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: scheme.primary,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: Text(
-                            '${user.growth.levelExperience}/${user.growth.requiredExperience} 经验',
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    LinearProgressIndicator(
-                      value: user.growth.progress,
-                      minHeight: 4,
-                      borderRadius: BorderRadius.circular(2),
-                      backgroundColor: scheme.primaryContainer,
-                      color: scheme.primary,
-                    ),
-                  ],
-                ],
-              ),
-            ),
+            identity,
             if (loggedIn)
               IconButton(
                 tooltip: '编辑资料',
@@ -397,7 +458,7 @@ class _ProfileTabState extends State<ProfileTab> {
     final user = widget.auth.user!;
     return Card.filled(
       margin: EdgeInsets.zero,
-      shape: _cardShape,
+      shape: _sectionCardShape(context),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 8),
         child: Row(

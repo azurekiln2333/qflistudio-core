@@ -130,18 +130,21 @@ abstract final class ProjectHistory {
   static File historyFile(String projectPath) =>
       File(p.join(projectPath, 'history.json'));
 
-  static String _queueKey(String projectPath) {
+  static Future<String> _queueKey(String projectPath) async {
     try {
       // A junction/symlink alias writes the same physical history file. Resolve
-      // synchronously so callers enter its lane in invocation order.
-      return p.canonicalize(Directory(projectPath).resolveSymbolicLinksSync());
+      // asynchronously so a slow disk or antivirus never stalls the UI isolate;
+      // callers still enter the resolved lane before any queued write is read.
+      return p.canonicalize(
+        await Directory(projectPath).resolveSymbolicLinks(),
+      );
     } on FileSystemException {
       return p.canonicalize(projectPath);
     }
   }
 
   static Future<ProjectSession> load(String projectPath) async {
-    final key = _queueKey(projectPath);
+    final key = await _queueKey(projectPath);
     // A reconstructed explorer can load before its predecessor's unawaited
     // expansion save finishes. Observe all writes already queued for this root.
     while (true) {
@@ -154,17 +157,22 @@ abstract final class ProjectHistory {
     return _read(projectPath, iosPaths);
   }
 
-  static ProjectSession _read(String projectPath, [IosSandboxPaths? iosPaths]) {
+  static Future<ProjectSession> _read(
+    String projectPath, [
+    IosSandboxPaths? iosPaths,
+  ]) async {
     try {
       final file = historyFile(projectPath);
-      if (!file.existsSync()) {
+      // Await the existence probe and the read: the sync forms block the UI
+      // isolate that also drives the editor's open-project transition.
+      if (!await file.exists()) {
         return const ProjectSession(
           cursors: {},
           openFiles: [],
           activeFile: null,
         );
       }
-      final data = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
+      final data = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
       final files = data['files'] is Map
           ? Map<String, dynamic>.from(data['files'] as Map)
           : <String, dynamic>{};
@@ -218,7 +226,7 @@ abstract final class ProjectHistory {
   }) {
     final snapshot = List<String>.of(dirs);
     return _enqueue(projectPath, () async {
-      final session = _read(projectPath);
+      final session = await _read(projectPath);
       await _write(
         projectPath,
         cursors: session.cursors,
@@ -239,7 +247,7 @@ abstract final class ProjectHistory {
   ) {
     final snapshot = List<String>.of(roots);
     return _enqueue(projectPath, () async {
-      final session = _read(projectPath);
+      final session = await _read(projectPath);
       await _write(
         projectPath,
         cursors: session.cursors,
@@ -271,7 +279,7 @@ abstract final class ProjectHistory {
         ? null
         : List<ProjectDocumentSession>.of(documents);
     return _enqueue(projectPath, () async {
-      final session = _read(projectPath);
+      final session = await _read(projectPath);
       await _write(
         projectPath,
         cursors: cursorSnapshot,
@@ -288,8 +296,11 @@ abstract final class ProjectHistory {
   static Future<void> _enqueue(
     String projectPath,
     Future<void> Function() write,
-  ) {
-    final key = _queueKey(projectPath);
+  ) async {
+    // Await the lane key, then read-and-set the queue synchronously: Dart runs
+    // the statements between two await points uninterrupted, so a same-root
+    // write still serializes behind the one already queued for that lane.
+    final key = await _queueKey(projectPath);
     final previous = _writes[key];
     final next = () async {
       if (previous != null) await previous;

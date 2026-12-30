@@ -9,7 +9,9 @@ import 'workbench_chrome.dart';
 
 enum ExplorerPage { projects, files }
 
-/// 项目工作区的主区形态：会话、代码、或左右分屏（t1 项目工作区接口）。
+/// 项目工作区的三种呈现：纯对话、纯代码、对话与代码并排。
+///
+/// 取值与右栏（t1b）共享，两处必须一致。
 enum ProjectWorkspaceMode { conversation, code, split }
 
 /// Presentation state only. Project, editor and Agent lifetimes remain with
@@ -43,68 +45,6 @@ class LargeScreenController extends ChangeNotifier {
   VoidCallback? _cloneRepository;
   ValueChanged<Project>? _openRecent;
 
-  // t1 项目工作区接口的最小实现（t9 在 core 统一落地，合并时以 t9 为准）：
-  // 右侧栏卡片体系先按这套签名消费。字段 + notifyListeners，不含主区逻辑。
-  Project? _activeProject;
-  // 每个项目各自记住右栏停在哪（t1h）：卡片态（缺省）还是某个会话的
-  // 对话态。按 projectId 存在内存里，切项目各自恢复。
-  final Map<String, HarnessSessionInfo> _projectSessionSelections = {};
-  ProjectWorkspaceMode _projectWorkspaceMode =
-      ProjectWorkspaceMode.conversation;
-  Object? _projectFileOpenerOwner;
-  ValueChanged<String>? _projectFileOpener;
-
-  /// 当前打开的项目；非空即「项目态」（右侧栏换成分支/文件卡）。
-  Project? get activeProject => _activeProject;
-
-  void setActiveProject(Project? project) {
-    if (identical(project, _activeProject)) return;
-    _activeProject = project;
-    notifyListeners();
-  }
-
-  /// 项目态下选中的会话；没有为 null。跟随 [activeProject]，每个项目
-  /// 各自记住。
-  HarnessSessionInfo? get selectedProjectSession =>
-      _projectSessionSelections[_activeProject?.id];
-
-  void selectProjectSession(HarnessSessionInfo? session) {
-    final id = _activeProject?.id;
-    if (id == null) return;
-    if (session == null) {
-      if (!_projectSessionSelections.containsKey(id)) return;
-      _projectSessionSelections.remove(id);
-    } else {
-      if (identical(_projectSessionSelections[id], session)) return;
-      _projectSessionSelections[id] = session;
-    }
-    notifyListeners();
-  }
-
-  /// 项目工作区主区形态（会话 / 代码 / 分屏）。
-  ProjectWorkspaceMode get projectWorkspaceMode => _projectWorkspaceMode;
-
-  void setProjectWorkspaceMode(ProjectWorkspaceMode mode) {
-    if (mode == _projectWorkspaceMode) return;
-    _projectWorkspaceMode = mode;
-    notifyListeners();
-  }
-
-  /// 主区（t1）绑定项目文件的打开方式；重复绑定只认最新 owner。
-  void bindProjectFileOpener(Object owner, ValueChanged<String> opener) {
-    _projectFileOpenerOwner = owner;
-    _projectFileOpener = opener;
-  }
-
-  void unbindProjectFileOpener(Object owner) {
-    if (!identical(owner, _projectFileOpenerOwner)) return;
-    _projectFileOpenerOwner = null;
-    _projectFileOpener = null;
-  }
-
-  /// 右侧栏「项目文件」卡点击文件：转给已绑定的主区打开回调；没绑定不动。
-  void openProjectFile(String path) => _projectFileOpener?.call(path);
-
   // The retained project panel owns the existing dialog/clone lifetimes.
   // Binding callbacks during its build does not notify or rebuild editors.
   void bindProjectActions(
@@ -135,6 +75,120 @@ class LargeScreenController extends ChangeNotifier {
   void scanProjects() => _scanProjects?.call();
   void cloneRepository() => _cloneRepository?.call();
   void openRecent(Project project) => _openRecent?.call(project);
+
+  Project? _activeProject;
+  Project? _workbenchProject;
+  HarnessSessionInfo? _selectedProjectSession;
+  // t1h 右栏对话态记忆：每个项目各自记住右栏停在哪（卡片态还是某个
+  // 会话的对话态）。挂在 t9 的选中态上：setActiveProject /
+  // openProjectWorkbench 切换前把当前选中存回旧项目，切后从新项目读回。
+  final Map<String, HarnessSessionInfo> _projectSessionSelections = {};
+  ProjectWorkspaceMode _projectWorkspaceMode =
+      ProjectWorkspaceMode.conversation;
+  Object? _projectFileOpenerOwner;
+  ValueChanged<String>? _projectFileOpener;
+
+  /// 当前工作区落在哪个项目上。只读状态由控制器持有，生命周期仍在原
+  /// 有 owner 手里。项目工作台默认落在「代码」页签，由 shell 恢复同一
+  /// 个保活编辑器；会话 Master-Detail 仍共享同一选中项目。
+  Project? get activeProject => _activeProject;
+  Project? get workbenchProject => _workbenchProject;
+
+  /// 当前项目下选中的会话。右栏与主区共享这一个选中态。
+  HarnessSessionInfo? get selectedProjectSession => _selectedProjectSession;
+
+  /// 项目工作区的呈现模式。会话 Master-Detail 默认纯对话；打开项目工作
+  /// 台时由 [openProjectWorkbench] 落到「代码」。
+  ProjectWorkspaceMode get projectWorkspaceMode => _projectWorkspaceMode;
+
+  void setActiveProject(Project? project) {
+    if (identical(project, _activeProject)) return;
+    _rememberSessionSelection();
+    _activeProject = project;
+    _workbenchProject = project;
+    _restoreSessionSelection();
+    notifyListeners();
+  }
+
+  /// Opens the project workbench; its default 「代码」 tab lets the shell open
+  /// or resume the single retained editor for this project.
+  void openProjectWorkbench(Project project) {
+    _rememberSessionSelection();
+    _activity = WorkbenchActivity.explorer;
+    _explorerPage = ExplorerPage.projects;
+    _workbenchProject = project;
+    _activeProject = project;
+    _selectedProjectSession = null;
+    _projectWorkspaceMode = ProjectWorkspaceMode.code;
+    _sidebarVisible = true;
+    _restoreSessionSelection();
+    notifyListeners();
+  }
+
+  /// 切换前把当前项目的右栏选中存回记忆表（t1h）。
+  void _rememberSessionSelection() {
+    final oldId = _activeProject?.id;
+    if (oldId == null) return;
+    final session = _selectedProjectSession;
+    if (session == null) {
+      _projectSessionSelections.remove(oldId);
+    } else {
+      _projectSessionSelections[oldId] = session;
+    }
+  }
+
+  /// 切换后从新项目的记忆表读回右栏选中；没有则回到卡片态（t1h）。
+  void _restoreSessionSelection() {
+    final id = _activeProject?.id;
+    _selectedProjectSession =
+        id == null ? null : _projectSessionSelections[id];
+  }
+
+  /// 右栏「⤢ 放大到中间」：把会话切进打开中的项目工作台中间主区。
+  void selectProjectSession(HarnessSessionInfo? session) {
+    if (identical(session, _selectedProjectSession)) return;
+    _selectedProjectSession = session;
+    if (session != null) {
+      _projectWorkspaceMode = ProjectWorkspaceMode.conversation;
+    }
+    notifyListeners();
+  }
+
+  void clearSelectedProjectSession() {
+    if (_selectedProjectSession == null) return;
+    _selectedProjectSession = null;
+    notifyListeners();
+  }
+
+  void setProjectWorkspaceMode(ProjectWorkspaceMode mode) {
+    if (mode == _projectWorkspaceMode) return;
+    _projectWorkspaceMode = mode;
+    notifyListeners();
+  }
+
+  /// 绑定真正会打开文件的那位（编辑器宿主）。绑定时 [openProjectFile]
+  /// 只切模式；解绑后调用不再转发。
+  void bindProjectFileOpener(Object owner, ValueChanged<String> onOpenFile) {
+    _projectFileOpenerOwner = owner;
+    _projectFileOpener = onOpenFile;
+  }
+
+  void unbindProjectFileOpener(Object owner) {
+    if (!identical(owner, _projectFileOpenerOwner)) return;
+    _projectFileOpenerOwner = null;
+    _projectFileOpener = null;
+  }
+
+  /// 打开项目里的一个文件：纯对话模式切到纯代码，并排模式保持并排，
+  /// 然后把路径转给绑定的 opener。
+  void openProjectFile(String path) {
+    if (_projectWorkspaceMode == ProjectWorkspaceMode.conversation) {
+      _projectWorkspaceMode = ProjectWorkspaceMode.code;
+      if (!_disposed) notifyListeners();
+    }
+    _projectFileOpener?.call(path);
+  }
+
   Object? get activeEditor => _activeEditor;
   Map<Object, WidgetBuilder> get filePanels => Map.unmodifiable(_files);
 
@@ -189,6 +243,9 @@ class LargeScreenController extends ChangeNotifier {
   void showProjects() {
     _activity = WorkbenchActivity.explorer;
     _explorerPage = ExplorerPage.projects;
+    _workbenchProject = null;
+    _activeProject = null;
+    _selectedProjectSession = null;
     _sidebarVisible = true;
     notifyListeners();
   }

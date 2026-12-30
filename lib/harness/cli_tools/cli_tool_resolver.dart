@@ -10,6 +10,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:path/path.dart' as p;
 
@@ -49,6 +50,31 @@ class CliFileSystem {
       return null;
     }
   }
+}
+
+/// 一次磁盘探测请求，交给后台 isolate 批量执行。
+typedef _CliFsRequest = ({List<String> exists, List<String> lists});
+
+/// 批量探测的返回类型。
+typedef _CliFsBatchResult = ({
+  Map<String, bool> exists,
+  Map<String, List<String>?> lists,
+});
+
+/// 在后台 isolate 里批量跑真实磁盘探测，避免在 UI 主线程同步扫 PATH /
+/// ProgramFiles（Windows 高频卡死根因）。返回 (path→是否存在, dir→条目)。
+Future<_CliFsBatchResult> _probeFileSystemBatch(_CliFsRequest request) {
+  return Isolate.run<_CliFsBatchResult>(() {
+    final exists = <String, bool>{};
+    for (final path in request.exists) {
+      exists[path] = CliFileSystem._defaultFileExists(path);
+    }
+    final lists = <String, List<String>?>{};
+    for (final directory in request.lists) {
+      lists[directory] = CliFileSystem._defaultListDirectory(directory);
+    }
+    return (exists: exists, lists: lists);
+  });
 }
 
 /// 一次版本探测的结果。
@@ -377,6 +403,12 @@ class LocalCliToolResolver implements CliToolResolver {
   final CliLegacyProviderSource? _legacyProviders;
   final CliFileSystem _fileSystem;
   final bool _defaultFileSystem;
+
+  /// 默认文件系统探测的后台预取缓存。命中即走缓存，不再同步触盘；缓存未
+  /// 命中（漏收集的边角）才回落到注入/默认回调。
+  final Map<String, bool> _fsExistsCache = <String, bool>{};
+  final Map<String, List<String>?> _fsListCache = <String, List<String>?>{};
+  bool _fsPrefetched = false;
   final Map<String, ({DateTime at, CliToolResult result})> _probeCache =
       <String, ({DateTime at, CliToolResult result})>{};
   static const Duration _probeCacheTtl = Duration(minutes: 5);
@@ -464,6 +496,12 @@ class LocalCliToolResolver implements CliToolResolver {
     required CliRuntimeEnvironment environment,
     required String? overridePath,
   }) async {
+    // 默认真实文件系统：先把本次会探测的候选全部收集，放进后台 isolate
+    // 批量预取，之后的探测回调只读缓存，UI 主线程零同步 IO。注入了自定义
+    // 文件系统（测试）则跳过，保持原同步回调路径。
+    if (_defaultFileSystem) {
+      await _prefetchFileSystem(tool, environment, overridePath);
+    }
     final manual = _trimmed(overridePath);
     if (manual != null) {
       // 覆盖路径只解释成路径：名字不落到 PATH，避免拼写错误静默命中另一个
@@ -836,8 +874,94 @@ class LocalCliToolResolver implements CliToolResolver {
     return null;
   }
 
+  /// 收集本次解析会触到的全部文件/目录候选，后台批量探测并填缓存。
+  Future<void> _prefetchFileSystem(
+    CliToolSpec tool,
+    CliRuntimeEnvironment environment,
+    String? overridePath,
+  ) async {
+    if (_fsPrefetched) return;
+    _fsPrefetched = true;
+    final exists = <String>{};
+    final lists = <String>{};
+    void addPath(String raw) {
+      final expanded = _expand(raw, environment);
+      if (_looksLikePath(expanded)) {
+        exists.add(_path.normalize(expanded));
+        if (isWindows && _path.extension(expanded).isEmpty) {
+          for (final ext in _candidateExtensions(
+            _path.basename(expanded),
+            environment,
+          )) {
+            if (ext.isNotEmpty) {
+              exists.add(_path.normalize('$expanded$ext'));
+            }
+          }
+        }
+        lists.add(_path.dirname(_path.normalize(expanded)));
+      }
+    }
+
+    final manual = _trimmed(overridePath);
+    if (manual != null) addPath(manual);
+    final legacy = await _legacyFor(tool.id);
+    if (legacy != null) {
+      for (final detectPath in <String>[
+        ...legacy.detectPaths,
+        legacy.executable,
+      ]) {
+        addPath(detectPath);
+      }
+    }
+    for (final name in tool.executableNames) {
+      for (final ext in _candidateExtensions(name, environment)) {
+        for (final directory in <String>[
+          ...environment.pathDirectories,
+          ...additionalSearchDirectories.map(
+            (String dir) => _expand(dir, environment),
+          ),
+        ]) {
+          exists.add(
+            _path.normalize('$directory${_path.separator}$name$ext'),
+          );
+        }
+      }
+    }
+    // cmd.exe 兜底（COMSPEC / SystemRoot）。
+    final comspec =
+        environment.variable('ComSpec') ?? environment.variable('COMSPEC');
+    if (comspec != null) exists.add(comspec);
+    final systemRoot =
+        environment.variable('SystemRoot') ?? environment.variable('windir');
+    if (systemRoot != null) {
+      exists.add(_path.join(systemRoot, 'System32', 'cmd.exe'));
+    }
+
+    final result = await _probeFileSystemBatch((
+      exists: exists.toList(),
+      lists: lists.toList(),
+    ));
+    _fsExistsCache.addAll(result.exists);
+    _fsListCache.addAll(result.lists);
+  }
+
+  /// 探测一个文件是否存在：默认文件系统先读后台预取缓存，未命中再回落。
+  bool _fileExists(String path) {
+    final cached = _fsExistsCache[path];
+    if (cached != null) return cached;
+    return _fileSystem.fileExists(path);
+  }
+
+  /// 列目录：默认文件系统先读后台预取缓存，未命中再回落。
+  List<String>? _listDirectory(String directory) {
+    if (_fsListCache.containsKey(directory)) {
+      return _fsListCache[directory];
+    }
+    return _fileSystem.listDirectory(directory);
+  }
+
   String? _probeFile(String path) {
-    if (_fileSystem.fileExists(path)) return path;
+    if (_fileExists(path)) return path;
     // On real Windows, FileSystemEntity.typeSync is already case-insensitive;
     // listing parent directories (such as System32) on every PATH miss blocks
     // the UI isolate synchronously. Keep directory fallback only for custom
@@ -853,13 +977,13 @@ class LocalCliToolResolver implements CliToolResolver {
     final parent = _path.dirname(path);
     final base = _path.basename(path);
     if (base.isEmpty) return null;
-    final entries = _fileSystem.listDirectory(parent);
+    final entries = _listDirectory(parent);
     if (entries == null) return null;
     final wanted = base.toLowerCase();
     for (final entry in entries) {
       if (entry.toLowerCase() != wanted) continue;
       final candidate = _path.normalize(_path.join(parent, entry));
-      return _fileSystem.fileExists(candidate) ? candidate : null;
+      return _fileExists(candidate) ? candidate : null;
     }
     return null;
   }
@@ -867,12 +991,12 @@ class LocalCliToolResolver implements CliToolResolver {
   String? _commandProcessorPath(CliRuntimeEnvironment environment) {
     final comspec =
         environment.variable('ComSpec') ?? environment.variable('COMSPEC');
-    if (comspec != null && _fileSystem.fileExists(comspec)) return comspec;
+    if (comspec != null && _fileExists(comspec)) return comspec;
     final systemRoot =
         environment.variable('SystemRoot') ?? environment.variable('windir');
     if (systemRoot != null) {
       final candidate = _path.join(systemRoot, 'System32', 'cmd.exe');
-      if (_fileSystem.fileExists(candidate)) return candidate;
+      if (_fileExists(candidate)) return candidate;
     }
     return null;
   }

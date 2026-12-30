@@ -96,7 +96,7 @@ void main() {
       expect(host.id, 'local');
       expect(host.kind, HarnessHostKind.local);
       expect(host.state.value, HarnessHostState.online);
-      expect(providers, hasLength(8));
+      expect(providers, hasLength(10));
       expect(providers.firstWhere((p) => p.id == 'claude').available, isTrue);
       expect(sessions, hasLength(4));
       expect(sessions.every((s) => s.hostId == 'local'), isTrue);

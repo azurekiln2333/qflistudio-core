@@ -15,6 +15,7 @@ import '../../remote_control/state/herdr_controller.dart';
 import '../../remote_control/state/remote_controller.dart';
 import '../../remote_control/state/remote_store.dart';
 import '../harness_host.dart';
+import '../herdr/herdr_app_host.dart';
 import '../herdr/herdr_host.dart';
 import '../local/local_harness_host.dart';
 import '../local/studio_mux_pty.dart';
@@ -56,6 +57,9 @@ List<HarnessHost> buildDefaultHarnessHosts(HubHostContext context) {
     // 工厂的启动器是惰性创建的，谁创建谁释放：交给主机在 dispose 时收尾。
     final pty = StudioMuxPtyFactory();
     hosts.add(HerdrHost(ptyFactory: pty, disposePtyFactory: pty.dispose));
+    // Herdr App（herdr-core）与 Herdr TUI 并存：各自探测自己的二进制，
+    // 未安装的那套静默报 unsupported，两套都装时界面上是两个独立主机。
+    hosts.add(HerdrAppHost());
   }
 
   return hosts;

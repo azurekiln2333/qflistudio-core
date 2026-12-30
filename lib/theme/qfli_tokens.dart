@@ -75,8 +75,8 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
 
   /// Light tokens.
   const QfliTokens.light()
-    : brand = const Color(0xFF1FCBA1),
-      onBrand = const Color(0xFF04261D),
+    : brand = const Color(0xFF0F7E60),
+      onBrand = const Color(0xFFFFFFFF),
       tonal = const Color(0xFFC9F5E8),
       onTonal = const Color(0xFF003F30),
       indicator = const Color(0xFFAEEEDB),
@@ -92,7 +92,7 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
       line = const Color(0x140E1B2C),
       outline = const Color(0x330E1B2C),
       track = const Color(0x1F0E1B2C),
-      running = const Color(0xFF1FCBA1),
+      running = const Color(0xFF0F7E60),
       runningText = const Color(0xFF00755A),
       wait = const Color(0xFFFFA928),
       waitText = const Color(0xFFA35200),
@@ -137,8 +137,8 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
 
   /// Dark tokens.
   const QfliTokens.dark()
-    : brand = const Color(0xFF1FCBA1),
-      onBrand = const Color(0xFF04261D),
+    : brand = const Color(0xFF128068),
+      onBrand = const Color(0xFFFFFFFF),
       tonal = const Color(0xFF0F3F35),
       onTonal = const Color(0xFF9DF3DA),
       indicator = const Color(0xFF14594A),
@@ -154,7 +154,7 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
       line = const Color(0x14FFFFFF),
       outline = const Color(0x38FFFFFF),
       track = const Color(0x24FFFFFF),
-      running = const Color(0xFF1FCBA1),
+      running = const Color(0xFF128068),
       runningText = const Color(0xFF4FDFBA),
       wait = const Color(0xFFFFA928),
       waitText = const Color(0xFFFFBD59),
@@ -204,8 +204,8 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
   /// border and whitespace instead of shadows. Differs from phone only in
   /// bgDesktop / panel / sunk / container / mute.
   const QfliTokens.lightDesktop()
-    : brand = const Color(0xFF1FCBA1),
-      onBrand = const Color(0xFF04261D),
+    : brand = const Color(0xFF0F7E60),
+      onBrand = const Color(0xFFFFFFFF),
       tonal = const Color(0xFFC9F5E8),
       onTonal = const Color(0xFF003F30),
       indicator = const Color(0xFFAEEEDB),
@@ -221,7 +221,7 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
       line = const Color(0x140E1B2C),
       outline = const Color(0x330E1B2C),
       track = const Color(0x1F0E1B2C),
-      running = const Color(0xFF1FCBA1),
+      running = const Color(0xFF0F7E60),
       runningText = const Color(0xFF00755A),
       wait = const Color(0xFFFFA928),
       waitText = const Color(0xFFA35200),
@@ -269,8 +269,8 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
   /// pure black with a hairline border. Differs from phone in bgDesktop /
   /// panel / card / sunk / container.
   const QfliTokens.darkDesktop()
-    : brand = const Color(0xFF1FCBA1),
-      onBrand = const Color(0xFF04261D),
+    : brand = const Color(0xFF128068),
+      onBrand = const Color(0xFFFFFFFF),
       tonal = const Color(0xFF0F3F35),
       onTonal = const Color(0xFF9DF3DA),
       indicator = const Color(0xFF14594A),
@@ -286,7 +286,7 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
       line = const Color(0x14FFFFFF),
       outline = const Color(0x38FFFFFF),
       track = const Color(0x24FFFFFF),
-      running = const Color(0xFF1FCBA1),
+      running = const Color(0xFF128068),
       runningText = const Color(0xFF4FDFBA),
       wait = const Color(0xFFFFA928),
       waitText = const Color(0xFFFFBD59),

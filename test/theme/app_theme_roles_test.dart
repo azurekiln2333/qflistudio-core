@@ -176,13 +176,28 @@ void main() {
         expect(theme.chipTheme.selectedColor, tokens.tonal);
       });
 
-      test('$label switch track uses brand when selected, track otherwise', () {
+      test('$label switch is brand track with a white thumb', () {
+        final thumb = theme.switchTheme.thumbColor!.resolve(const {});
+        final thumbSelected = theme.switchTheme.thumbColor!.resolve({
+          WidgetState.selected,
+        });
         final selected = theme.switchTheme.trackColor!.resolve({
           WidgetState.selected,
         });
         final unselected = theme.switchTheme.trackColor!.resolve(const {});
+        expect(thumb, const Color(0xFFFFFFFF));
+        expect(thumbSelected, const Color(0xFFFFFFFF));
         expect(selected, tokens.brand);
-        expect(unselected, tokens.track);
+        expect(
+          unselected,
+          theme.brightness == Brightness.light
+              ? const Color(0xFFD5DAE0)
+              : const Color(0xFF333942),
+        );
+        expect(
+          theme.switchTheme.trackOutlineColor!.resolve(const {}),
+          Colors.transparent,
+        );
       });
 
       test('$label elevated and filled buttons use brand on onBrand', () {

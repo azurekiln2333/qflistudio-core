@@ -127,14 +127,22 @@ class LocalCopyInspector {
   }
 
   /// Inspects many folders, at most [concurrency] at a time.
+  ///
+  /// [isCancelled] is checked before every dequeue and after every inspect:
+  /// a cancelled pass stops immediately and never spawns another Git child.
+  /// Each inspected project yields the event loop once so the UI isolate
+  /// stays responsive while a long queue drains. The default concurrency is
+  /// deliberately low: dozens of parallel `git.exe` children choke Windows
+  /// disks and antivirus scans far sooner than they speed anything up.
   Future<Map<String, LocalCopyStatus>> inspectAll(
     Iterable<Project> projects, {
-    int concurrency = 4,
+    int concurrency = 2,
+    bool Function()? isCancelled,
   }) async {
     final result = <String, LocalCopyStatus>{};
     final queue = projects.where((project) => !project.isCloud).iterator;
     Future<void> worker() async {
-      while (queue.moveNext()) {
+      while (!(isCancelled?.call() ?? false) && queue.moveNext()) {
         final project = queue.current;
         try {
           result[project.id] = await inspect(project);
@@ -144,6 +152,9 @@ class LocalCopyInspector {
             error: '$error',
           );
         }
+        if (isCancelled?.call() ?? false) break;
+        // 让出事件循环：长队列不让 UI 挨饿。
+        await Future<void>.delayed(Duration.zero);
       }
     }
 
@@ -203,28 +214,73 @@ class LocalCopyInspector {
 /// yet; the column stays blank rather than guessing a state.
 class LocalCopyResolver extends ChangeNotifier {
   LocalCopyResolver({
-    required this.projects,
-    required this.revision,
+    required List<Project> projects,
+    required int revision,
     this.cloudActions,
     LocalCopyInspector? inspector,
-  }) : _inspector = inspector ?? const LocalCopyInspector() {
+  }) : _projects = projects,
+       _revision = revision,
+       _inspector = inspector ?? const LocalCopyInspector() {
     cloudActions?.addListener(_onCloudChanged);
     _scheduleInspect();
   }
 
-  final List<Project> projects;
-  final int revision;
+  List<Project> _projects;
+  int _revision;
   final CloudProjectActions? cloudActions;
   final LocalCopyInspector _inspector;
 
   Map<String, LocalCopyStatus> _statuses = const {};
+
+  /// 已经探测过的项目 id：列表换序、筛选切换都不重新探测。
+  final Set<String> _inspectedIds = <String>{};
   int _inspectedRevision = -1;
+  int _runToken = 0;
   bool _disposed = false;
+  bool _notifyQueued = false;
+
+  /// The project list the resolver currently covers. Updated in place by
+  /// [updateProjects]; read-only for callers.
+  List<Project> get projects => _projects;
+
+  /// The refresh revision the resolver currently works against.
+  int get revision => _revision;
 
   /// The resolved statuses keyed by project id. Missing ids are unknown, not
   /// failures: the inspector reports asynchronously and a retry only happens
   /// on the next [revision].
   Map<String, LocalCopyStatus> get statuses => _statuses;
+
+  /// Incrementally moves the resolver to a new project list.
+  ///
+  /// Cached statuses survive reorders and subset switches: ids already
+  /// inspected are never probed again. With an unchanged [revision] only the
+  /// newly appeared ids are inspected and vanished ids are dropped; an
+  /// explicit revision bump (user refresh) re-inspects everything once.
+  ///
+  /// Safe to call during build: listeners are only ever notified from
+  /// asynchronous completions, never synchronously from this method.
+  void updateProjects(List<Project> nextProjects, {required int revision}) {
+    if (_disposed) return;
+    final revisionChanged = revision != _revision;
+    _projects = nextProjects;
+    _revision = revision;
+    _runToken++;
+    // 消失的 id 连缓存一起移除。
+    final ids = <String>{for (final project in nextProjects) project.id};
+    final pruned = Map<String, LocalCopyStatus>.of(_statuses)
+      ..removeWhere((id, _) => !ids.contains(id));
+    final prunedChanged = pruned.length != _statuses.length;
+    _statuses = pruned;
+    if (prunedChanged) _inspectedIds.removeWhere((id) => !ids.contains(id));
+    if (revisionChanged) {
+      // 显式刷新才全量重查。
+      _inspectedIds.clear();
+    }
+    _rebuildCloudStatuses();
+    _scheduleInspect();
+    if (prunedChanged) _notifyAsync();
+  }
 
   void _onCloudChanged() {
     if (_disposed) return;
@@ -232,18 +288,23 @@ class LocalCopyResolver extends ChangeNotifier {
   }
 
   void _scheduleInspect() {
-    final locals = [
-      for (final project in projects)
-        if (!project.isCloud) project,
-    ];
     _rebuildCloudStatuses();
-    if (locals.isEmpty || _inspectedRevision == revision) return;
-    final captured = revision;
+    final pending = [
+      for (final project in _projects)
+        if (!project.isCloud && !_inspectedIds.contains(project.id)) project,
+    ];
+    if (pending.isEmpty) return;
+    final token = _runToken;
+    final captured = _revision;
     _inspector
-        .inspectAll(locals)
+        .inspectAll(
+          pending,
+          isCancelled: () => _disposed || token != _runToken,
+        )
         .then((result) {
-          if (_disposed || _inspectedRevision == captured) return;
+          if (_disposed || token != _runToken) return;
           _inspectedRevision = captured;
+          _inspectedIds.addAll(result.keys);
           final next = Map<String, LocalCopyStatus>.of(_statuses)
             ..addAll(result);
           _statuses = next;
@@ -259,7 +320,7 @@ class LocalCopyResolver extends ChangeNotifier {
     if (actions == null) return;
     var changed = false;
     final next = Map<String, LocalCopyStatus>.of(_statuses);
-    for (final project in projects) {
+    for (final project in _projects) {
       if (!project.isCloud) continue;
       final status = LocalCopyInspector.fromCloudCache(actions.status(project));
       if (next[project.id] != status) {
@@ -269,15 +330,30 @@ class LocalCopyResolver extends ChangeNotifier {
     }
     if (changed) {
       _statuses = next;
-      notifyListeners();
+      // 可能正被 build 路径的 updateProjects 调用：通知一律走异步，
+      // 绝不在 build 期间同步 notifyListeners。
+      _notifyAsync();
     }
+  }
+
+  /// Notifies listeners from a microtask so callers in a build frame stay
+  /// safe. Multiple requests within one frame coalesce.
+  void _notifyAsync() {
+    if (_notifyQueued || _disposed) return;
+    _notifyQueued = true;
+    scheduleMicrotask(() {
+      _notifyQueued = false;
+      if (!_disposed) notifyListeners();
+    });
   }
 
   @override
   void dispose() {
     _disposed = true;
+    // 让正在跑的 inspectAll 立刻经过 isCancelled 中止，不再派生新进程。
+    _runToken++;
     cloudActions?.removeListener(_onCloudChanged);
-    _inspectedRevision = revision;
+    _inspectedRevision = _revision;
     super.dispose();
   }
 }

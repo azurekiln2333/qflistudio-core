@@ -485,6 +485,21 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
   /// deleted directory, so both are blocked until the user exports the text.
   final Set<String> _orphanedPaths = {};
 
+  /// Non-blocking cache for `_agentFileExists`.
+  ///
+  /// A long Agent conversation can link dozens of file paths. Rendering each
+  /// card must not run a synchronous `existsSync()` per link (it stalls the UI
+  /// isolate on Windows). The synchronous callback reads this cache and kicks
+  /// an async probe for unknown paths; the card repaints once the probe lands.
+  final Map<String, bool> _agentFileExistsCache = <String, bool>{};
+
+  /// Paths whose existence probe is already in flight.
+  final Set<String> _agentFileExistsProbing = <String>{};
+
+  /// Upper bound so a very long conversation cannot grow the cache without
+  /// limit. The oldest-inserted entry is dropped first.
+  static const int _agentFileExistsCacheLimit = 512;
+
   WorkspaceStore get _workspaceStore =>
       widget.workspaceStore ?? WorkspaceStore.instance;
 
@@ -618,6 +633,11 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
   void didUpdateWidget(covariant EditorPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     _largeScreen?.refreshFiles();
+    if (!p.equals(oldWidget.project.path, widget.project.path)) {
+      // A different project means different files on disk: cached existence
+      // answers for the old root no longer apply.
+      _invalidateAgentFileExistsCache();
+    }
     if (oldWidget.retainedVisibility != widget.retainedVisibility) {
       oldWidget.retainedVisibility?.removeListener(
         _onRetainedVisibilityChanged,
@@ -1200,6 +1220,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
     widget.retainedVisibility?.removeListener(_onRetainedVisibilityChanged);
     _agentFileSub?.cancel();
     _agentFileSub = null;
+    _invalidateAgentFileExistsCache();
     _treeRefresh.dispose();
     _agentHost?.removeListener(_onAgentHostChanged);
     _agentHost?.dispose();
@@ -1648,6 +1669,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
   }) async {
     if (!mounted) return;
     _treeRefresh.value++;
+    _invalidateAgentFileExistsCache();
     if (_largeScreen != null) {
       setState(() => _branchLabels.remove(root));
     }
@@ -1933,6 +1955,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
     if (!mounted) return;
     if (!_belongsToThisPage(change)) return;
     _treeRefresh.value++;
+    _invalidateAgentFileExistsCache();
     if (change.kind == AgentFileChangeKind.removed) {
       _closeTabsRemovedOnDisk(change.absolutePath);
       return;
@@ -1961,7 +1984,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
       final path = p.normalize(open.path);
       if (onlyPaths != null && !onlyPaths.contains(path)) continue;
       final file = File(open.path);
-      if (!file.existsSync()) continue;
+      if (!await file.exists()) continue;
       if (!open.dirty) {
         await _editor.reloadFromDisk(open);
         continue;
@@ -2038,7 +2061,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
     final abs = p.isAbsolute(relativePath)
         ? relativePath
         : p.join(widget.project.path, relativePath);
-    if (!File(abs).existsSync()) {
+    if (!await File(abs).exists()) {
       _showSnack('文件已被删除：$relativePath');
       return;
     }
@@ -2475,15 +2498,43 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
   }
 
   /// 相对项目根的路径现在是否还是一个文件。文件卡片据此决定可不可点。
+  ///
+  /// 同步路径绝不调用 `existsSync()`：命中缓存直接返回，未命中则发起一次
+  /// 异步探测并按保守默认 `false` 返回，卡片在探测落盘后经一次 setState
+  /// 重绘。这样 Agent 长对话里上百个文件链接也不会在渲染期阻塞 UI 线程。
   bool _agentFileExists(String relativePath) {
     final abs = p.isAbsolute(relativePath)
         ? relativePath
         : p.join(widget.project.path, relativePath);
-    try {
-      return File(abs).existsSync();
-    } on FileSystemException {
-      return false;
-    }
+    final cached = _agentFileExistsCache[abs];
+    if (cached != null) return cached;
+    _probeAgentFileExists(abs);
+    return _agentFileExistsCache[abs] ?? false;
+  }
+
+  /// Kicks an async existence probe for [abs] if none is in flight.
+  void _probeAgentFileExists(String abs) {
+    if (!_agentFileExistsProbing.add(abs)) return;
+    File(abs).exists().then((exists) {
+      _agentFileExistsProbing.remove(abs);
+      if (!mounted) return;
+      _agentFileExistsCache[abs] = exists;
+      if (_agentFileExistsCache.length > _agentFileExistsCacheLimit) {
+        _agentFileExistsCache.remove(_agentFileExistsCache.keys.first);
+      }
+      // Repaint only when the answer changes the default a card already drew.
+      if (!exists) return;
+      if (mounted) setState(() {});
+    }, onError: (_) {
+      _agentFileExistsProbing.remove(abs);
+      if (mounted) _agentFileExistsCache[abs] = false;
+    });
+  }
+
+  /// Drops cached existence answers after the files on disk may have changed.
+  void _invalidateAgentFileExistsCache() {
+    _agentFileExistsCache.clear();
+    _agentFileExistsProbing.clear();
   }
 
   // ---- 编辑动作 ----
@@ -2610,6 +2661,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
       await ProjectFileAccess.writeBytes(path, const <int>[]);
       if (!mounted) return;
       _treeRefresh.value++;
+      _invalidateAgentFileExistsCache();
       final error = await _editor.openPath(
         path,
         ownerProjectName: owner.name,
@@ -3331,7 +3383,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
       InteropSiblingMemory.instance.markMissing(sibling.language);
       setState(() {});
     }
-    if (!Directory(projectPath).existsSync()) {
+    if (!await Directory(projectPath).exists()) {
       setState(() {
         _terminalCreated = true;
         _closeTerminalWhenIdle = false;
@@ -3375,7 +3427,16 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
           mounted &&
           (active == null ||
               (_editor.files.contains(active) && !_isOrphaned(active)));
-      if (sources.any((open) => !_runSourceWithin(projectPath, open.path))) {
+      // Resolve the within-project check asynchronously once per source. The
+      // sync `shouldSave` callback below cannot await, so it reads this map;
+      // resolving symlinks/stat-ing here keeps that work off the frame where
+      // the user tapped Run.
+      final within = <OpenFile, bool>{
+        for (final open in sources)
+          open: await _runSourceWithin(projectPath, open.path),
+      };
+      if (!mounted || !pane.mounted) return;
+      if (within.values.any((ok) => !ok)) {
         pane.appendSystem('file is outside its project');
         return;
       }
@@ -3386,7 +3447,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
               ownerAvailable() &&
               _editor.files.contains(open) &&
               !_isOrphaned(open) &&
-              _runSourceWithin(projectPath, open.path),
+              (within[open] ?? false),
         );
         if (!mounted || !pane.mounted) return;
         if (error != null) {
@@ -3408,7 +3469,10 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
         );
         return;
       }
-      if (!_runSourceWithin(projectPath, entry)) {
+      if (!await _runSourceWithin(projectPath, entry)) {
+        pane.appendSystem('entry file is outside its project');
+        return;
+      }
         pane.appendSystem('entry file is outside its project');
         return;
       }
@@ -3595,7 +3659,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
   Future<void> _runActiveFile() async {
     if (_runningProject || _debugger.busy) return;
     final open = _editor.current;
-    final reason = _activeFileRunError(open);
+    final reason = await _activeFileRunError(open);
     if (reason != null) {
       setState(() {
         _terminalCreated = true;
@@ -3614,11 +3678,11 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
 
   /// Returns a short English reason when [open] cannot be run directly, or
   /// null when the selected file can be handed to the project runner.
-  String? _activeFileRunError(OpenFile? open) {
+  Future<String?> _activeFileRunError(OpenFile? open) async {
     if (open == null) return 'no active file to run';
     if (open.readOnly) return 'active file is read-only';
     if (_isOrphaned(open)) return 'project folder is no longer available';
-    if (!Directory(open.projectRootPath).existsSync()) {
+    if (!await Directory(open.projectRootPath).exists()) {
       return 'project folder is no longer available';
     }
     final profile = StudioProfile.current;
@@ -3630,26 +3694,29 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
     final root = p.normalize(p.absolute(open.projectRootPath));
     final path = p.normalize(p.absolute(open.path));
     if (!p.isWithin(root, path)) return 'active file is outside the project';
-    if (!File(path).existsSync()) return 'active file no longer exists';
-    if (!_runSourceWithin(root, path)) {
+    if (!await File(path).exists()) return 'active file no longer exists';
+    if (!await _runSourceWithin(root, path)) {
       return 'active file is outside the project';
     }
     return null;
   }
 
-  bool _runSourceWithin(String projectPath, String path) {
+  Future<bool> _runSourceWithin(String projectPath, String path) async {
     final root = p.normalize(p.absolute(projectPath));
     final source = p.normalize(p.absolute(path));
     if (!p.isWithin(root, source)) return false;
     try {
-      final physicalRoot = Directory(root).resolveSymbolicLinksSync();
+      // Await every filesystem call: resolving a symlink or stat-ing a type on
+      // Windows NTFS / under an antivirus scan stalls the UI isolate, which is
+      // exactly the freeze the run button must not cause.
+      final physicalRoot = await Directory(root).resolveSymbolicLinks();
       final physicalSource =
-          FileSystemEntity.typeSync(source) == FileSystemEntityType.notFound
+          await FileSystemEntity.type(source) == FileSystemEntityType.notFound
           ? p.join(
-              File(source).parent.resolveSymbolicLinksSync(),
+              await File(source).parent.resolveSymbolicLinks(),
               p.basename(source),
             )
-          : File(source).resolveSymbolicLinksSync();
+          : await File(source).resolveSymbolicLinks();
       return p.isWithin(physicalRoot, physicalSource);
     } on FileSystemException {
       return false;
@@ -3813,7 +3880,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
       return null;
     }
     final projectPath = active?.projectRootPath ?? widget.project.path;
-    if (!Directory(projectPath).existsSync()) {
+    if (!await Directory(projectPath).exists()) {
       _showSnack('项目文件夹已不可用（$projectPath）');
       return null;
     }
@@ -3918,9 +3985,9 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
     }
     final projectPath = active?.projectRootPath ?? widget.project.path;
     final entry = _entryFileOf(projectPath);
-    if (!Directory(projectPath).existsSync() ||
+    if (!await Directory(projectPath).exists() ||
         entry == null ||
-        !_runSourceWithin(projectPath, entry)) {
+        !await _runSourceWithin(projectPath, entry)) {
       _showSnack('项目入口已不可用');
       return;
     }
