@@ -1241,6 +1241,39 @@ class _ContentFilterBar extends StatelessWidget {
                 ),
             ],
           );
+    // 桌面合并条里难度芯片不换行也不滚动：直接取固有宽度，避免横向滚动视口
+    // 在 Row 里拿到无界宽度。
+    final compactLevelRow = levelChoices.isEmpty
+        ? null
+        : Row(
+            key: const ValueKey('content-level-row'),
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _filterChip(
+                context,
+                key: const ValueKey('content-level-all'),
+                label: labels.allLevels,
+                selected: selection.level == null,
+                onSelected: (_) {
+                  selection.level = null;
+                  onChanged();
+                },
+              ),
+              for (final level in levelChoices) ...[
+                const SizedBox(width: 8),
+                _filterChip(
+                  context,
+                  key: ValueKey('content-level-$level'),
+                  label: labels.level(level),
+                  selected: selection.level == level,
+                  onSelected: (_) {
+                    selection.level = level;
+                    onChanged();
+                  },
+                ),
+              ],
+            ],
+          );
     if (LargeScreenScope.maybeOf(context) != null) {
       return LayoutBuilder(
         builder: (context, constraints) {
@@ -1250,7 +1283,7 @@ class _ContentFilterBar extends StatelessWidget {
               labels: labels,
               queryField: queryField,
               languageRow: languageRow,
-              levelRow: levelRow,
+              levelRow: compactLevelRow,
             );
           }
           return _stackedFilterColumn(
@@ -1300,7 +1333,7 @@ class _ContentFilterBar extends StatelessWidget {
               margin: const EdgeInsets.symmetric(horizontal: 12),
               color: tokens.line,
             ),
-            Flexible(flex: 0, fit: FlexFit.loose, child: levelRow),
+            levelRow,
           ],
           if (languageRow == null && levelRow == null) const Spacer(),
           const SizedBox(width: 12),
