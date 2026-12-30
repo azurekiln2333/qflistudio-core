@@ -404,6 +404,65 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('200% text scale: minimum-height cards do not overflow', (
+      tester,
+    ) async {
+      // 文字放大 2 倍时标题行变高：分配器按 textScaler 抬高每卡 min，
+      // 卡内标题自然排版、正文只拿剩下的高度，任何卡都不报溢出。
+      final host = FakeHarnessHost(
+        id: 'local',
+        label: 'This PC',
+        kind: HarnessHostKind.local,
+        initialSessions: [
+          fakeSession(
+            hostId: 'local',
+            id: 's1',
+            title: 'Fix the build',
+            status: HarnessSessionStatus.working,
+          ),
+        ],
+      );
+      final hub = _hub([host]);
+      addTearDown(hub.dispose);
+      hub.listenAll();
+      tester.view.physicalSize = const Size(1400, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            StudioLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          supportedLocales: StudioLocalizations.supportedLocales,
+          theme: WorkbenchTheme.from(
+            ThemeData(useMaterial3: true),
+            formFactor: AppFormFactor.desktop,
+          ),
+          home: Scaffold(
+            body: MediaQuery(
+              data: const MediaQueryData(
+                size: Size(1400, 800),
+                textScaler: TextScaler.linear(2.0),
+              ),
+              child: SizedBox(
+                width: 1400,
+                height: 800,
+                child: SideStack(visible: true, onToggle: () {}, hub: hub),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.byKey(SideStackSectionCard.cardKey('hosts')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('card title row collapses and expands with animation', (
       tester,
     ) async {

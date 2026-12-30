@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
 import '../theme/qfli_motion.dart';
@@ -47,21 +45,16 @@ class SideStackSectionCard extends StatelessWidget {
   /// 标题 Text 的测试 key。
   final Key? titleKey;
 
-  /// 卡片区主体。有界高度时外层已给上限，主体按剩余高度夹在
-  /// [ConstrainedBox] 里：内容短就收缩，超过上限由主体内部的
-  /// shrinkWrap 列表滚动。[expand] 为 false（无界宿主）时主体直接排在
-  /// 标题下，随内容自然高。
+  /// 卡片区主体。有界高度时主体在 [Flexible] 里拿标题剩下的高度：
+  /// 内容短就收缩，超过上限由主体内部的 shrinkWrap 列表滚动。
+  /// [expand] 为 false（无界宿主）时主体直接排在标题下，随内容自然高。
   final Widget child;
   final bool expand;
 
   /// 空状态这类卡不允许折叠。
   final bool collapsible;
 
-  /// 标题行自然高度的上界（图标 18 + 行内边距 4，文字 14 号行高约 20）。
-  /// 只用来给正文夹出剩余高度，标题行本身仍按自然高度排。
-  static const double _titleRowExtent = 24;
-
-  /// 标题与正文之间的间距（与下方 SizedBox 一致）。
+  /// 标题与正文之间的间距。
   static const double _bodyGap = 8;
 
   /// 整张卡的 key（几何断言用）。
@@ -76,39 +69,7 @@ class SideStackSectionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final tokens = Theme.of(context).extension<QfliTokens>();
-    final mute = tokens?.mute ?? scheme.onSurfaceVariant;
     final canToggle = collapsible && onToggleCollapsed != null;
-    final titleRow = Row(
-      children: [
-        if (collapsible)
-          AnimatedRotation(
-            turns: collapsed ? 0 : 0.25,
-            duration: QfliMotion.duration(context, QfliMotion.tap),
-            child: SymbolIcon(
-              MaterialSymbols.chevronRight,
-              size: 18,
-              color: mute,
-            ),
-          )
-        else
-          const SizedBox(width: 18),
-        const SizedBox(width: 4),
-        Expanded(
-          child: Text(
-            title,
-            key: titleKey,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.titleSmall?.copyWith(
-              color: tokens?.ink,
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-        if (trailing != null) trailing!,
-      ],
-    );
     return Container(
       key: cardKey(cardId),
       padding: const EdgeInsets.fromLTRB(15, 14, 15, 14),
@@ -120,54 +81,22 @@ class SideStackSectionCard extends StatelessWidget {
         color: tokens?.card ?? scheme.surfaceContainerLow,
         borderRadius: QfliTokens.radiusAll,
       ),
-      // 卡被分配器压了高度上限时，AnimatedSize 按子内容自然高度量高，
-      // 会把正文顶到上限之外（折叠/展开动画中同样如此）。所以有界宿主
-      // 不走 AnimatedSize：标题预留 [_titleRowExtent]，正文只拿剩下的
-      // （不足 1px 不建），外 Column 总高任何时候都不超过约束上限，
-      // 超出部分由正文内部的 shrinkWrap 列表滚动 + 外层 clip 兜住。
+      // 有界宿主：Column 拉高到约束上限（mainAxisSize: max），标题按
+      // 自然排版（文字放大时它跟着变高，不能写死预留），正文 Flexible
+      // 只拿剩下的高度，内部 shrinkWrap 列表自己滚动；这样总高恒等于
+      // 上限，不会溢出。不用 AnimatedSize：它按子内容自然高度量高，
+      // 动画中间态会把正文顶出上限。真放不下标题时（分配高度小于标题
+      // 行高），用 ClipRect 包 NeverScrollable 的 SingleChildScrollView
+      // 只裁切、不报溢出。
       // 无界宿主没有上限问题，保留 AnimatedSize 的收高动画。
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final bounded = constraints.hasBoundedHeight;
-          final bodyMax = bounded
-              ? math.max(
-                  0.0,
-                  constraints.maxHeight - _titleRowExtent - _bodyGap,
-                )
-              : double.infinity;
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            // 内容短就收缩：外层 Column 恒为 min，高度由约束上限与内容
-            // 共同决定；无界宿主下内部不出现 Flexible（否则炸）。
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              InkWell(
-                key: canToggle ? toggleKey(cardId) : null,
-                borderRadius: QfliTokens.radiusAll,
-                mouseCursor: canToggle
-                    ? SystemMouseCursors.click
-                    : SystemMouseCursors.basic,
-                onTap: canToggle ? onToggleCollapsed : null,
-                child: Padding(
-                  padding: const EdgeInsets.all(2),
-                  child: titleRow,
-                ),
-              ),
-              if (bounded)
-                (collapsed || bodyMax < 1)
-                    ? const SizedBox(width: double.infinity)
-                    : Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const SizedBox(height: _bodyGap),
-                          ConstrainedBox(
-                            constraints: BoxConstraints(maxHeight: bodyMax),
-                            child: child,
-                          ),
-                        ],
-                      )
-              else
+          if (!constraints.hasBoundedHeight) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _buildTitle(canToggle),
                 AnimatedSize(
                   duration: QfliMotion.duration(context, QfliMotion.swap),
                   curve: QfliMotion.move,
@@ -183,9 +112,91 @@ class SideStackSectionCard extends StatelessWidget {
                           ],
                         ),
                 ),
-            ],
+              ],
+            );
+          }
+          return SizedBox(
+            height: constraints.maxHeight,
+            child: ClipRect(
+              child: SingleChildScrollView(
+                // 卡自己的滚动兜底禁用：正文列表内部滚动。这里只要
+                // 「超高裁掉不报错」，不要可滚。
+                physics: const NeverScrollableScrollPhysics(),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: constraints.maxHeight,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.max,
+                    children: [
+                      _buildTitle(canToggle),
+                      if (collapsed)
+                        const SizedBox(width: double.infinity)
+                      else ...[
+                        const SizedBox(height: _bodyGap),
+                        Flexible(child: child),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
           );
         },
+      ),
+    );
+  }
+
+  /// 标题行：折叠箭头 + 标题 + 右侧计数/操作。点按切折叠。
+  Widget _buildTitle(bool canToggle) {
+    return InkWell(
+      key: canToggle ? toggleKey(cardId) : null,
+      borderRadius: QfliTokens.radiusAll,
+      mouseCursor: canToggle
+          ? SystemMouseCursors.click
+          : SystemMouseCursors.basic,
+      onTap: canToggle ? onToggleCollapsed : null,
+      child: Padding(
+        padding: const EdgeInsets.all(2),
+        child: Builder(
+          builder: (context) {
+            final scheme = Theme.of(context).colorScheme;
+            final tokens = Theme.of(context).extension<QfliTokens>();
+            final mute = tokens?.mute ?? scheme.onSurfaceVariant;
+            return Row(
+              children: [
+                if (collapsible)
+                  AnimatedRotation(
+                    turns: collapsed ? 0 : 0.25,
+                    duration: QfliMotion.duration(context, QfliMotion.tap),
+                    child: SymbolIcon(
+                      MaterialSymbols.chevronRight,
+                      size: 18,
+                      color: mute,
+                    ),
+                  )
+                else
+                  const SizedBox(width: 18),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    title,
+                    key: titleKey,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      color: tokens?.ink,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                if (trailing != null) trailing!,
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -225,18 +236,33 @@ class SideStackCardSpec {
 ///   [available]（不让栏溢出）。
 List<double> allocateSideCardHeights(
   double available,
-  List<SideStackCardSpec> cards,
-) {
+  List<SideStackCardSpec> cards, {
+  double textScaler = 1.0,
+}) {
   if (cards.isEmpty) return const [];
-  if (available <= 0) return [for (final _ in cards) 0.0];
-  final minTotal = cards.fold<double>(0, (sum, card) => sum + card.minHeight);
+  // 文字放大时标题行跟着变高：每张卡的 min 至少放得下标题（28 垂直
+  // 内边距 + 标题行 ~24 按倍数放大），保证卡内不裁标题。
+  final titleFloor = 28.0 + 24.0 * textScaler;
+  final specs = [
+    for (final card in cards)
+      card.minHeight >= titleFloor || textScaler <= 1.0
+          ? card
+          : SideStackCardSpec(
+              id: card.id,
+              minHeight: titleFloor,
+              maxHeight: card.maxHeight,
+              weight: card.weight,
+            ),
+  ];
+  if (available <= 0) return [for (final _ in specs) 0.0];
+  final minTotal = specs.fold<double>(0, (sum, card) => sum + card.minHeight);
   if (minTotal >= available) {
     final scale = available / minTotal;
-    return [for (final card in cards) card.minHeight * scale];
+    return [for (final card in specs) card.minHeight * scale];
   }
-  final weightTotal = cards.fold<int>(0, (sum, card) => sum + card.weight);
+  final weightTotal = specs.fold<int>(0, (sum, card) => sum + card.weight);
   final heights = <double>[
-    for (final card in cards)
+    for (final card in specs)
       (available * card.weight / weightTotal)
           .clamp(card.minHeight, card.maxHeight)
           .toDouble(),
@@ -246,15 +272,15 @@ List<double> allocateSideCardHeights(
     final leftover = available - used;
     if (leftover <= 0.01) break;
     final growable = <int>[
-      for (var i = 0; i < cards.length; i++)
-        if (heights[i] < cards[i].maxHeight - 0.01) i,
+      for (var i = 0; i < specs.length; i++)
+        if (heights[i] < specs[i].maxHeight - 0.01) i,
     ];
     if (growable.isEmpty) break;
-    final growWeight = growable.fold<int>(0, (sum, i) => sum + cards[i].weight);
+    final growWeight = growable.fold<int>(0, (sum, i) => sum + specs[i].weight);
     for (final i in growable) {
-      final share = leftover * cards[i].weight / growWeight;
+      final share = leftover * specs[i].weight / growWeight;
       heights[i] = (heights[i] + share)
-          .clamp(0.0, cards[i].maxHeight)
+          .clamp(0.0, specs[i].maxHeight)
           .toDouble();
     }
   }

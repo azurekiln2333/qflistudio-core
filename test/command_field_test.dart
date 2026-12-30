@@ -169,7 +169,8 @@ void main() {
       final runs = <String, int>{};
       await tester.pumpWidget(_host(CommandField(actions: actions(runs))));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(CommandField.fieldKey));
+      // enterText 先聚焦再输入，输入触发 onChanged → setState → 浮层打开。
+      await tester.enterText(find.byKey(CommandField.fieldKey), 'z');
       await tester.pump();
       // 桌面浮层的底色/描边/圆角由 QfliPopupGlass 统一给。
       expect(find.byType(QfliPopupGlass), findsOneWidget);

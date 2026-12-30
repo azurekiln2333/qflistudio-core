@@ -405,9 +405,12 @@ class _SideStackState extends State<SideStack> {
         12 -
         totalGaps -
         collapsedCount * _collapsedCardHeight;
-    final heights = allocateSideCardHeights(math.max(0.0, available), [
-      for (final card in expanded) card.spec,
-    ]);
+    final heights = allocateSideCardHeights(
+      math.max(0.0, available),
+      [for (final card in expanded) card.spec],
+      // 文字放大时抬高每卡 min，保证至少放得下放大后的标题行。
+      textScaler: MediaQuery.textScalerOf(context).scale(1.0),
+    );
     var expandedIndex = 0;
     return Padding(
       padding: outerPadding,

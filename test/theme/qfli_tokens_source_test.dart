@@ -44,7 +44,7 @@ const _legacy = {
   'remote_control/widgets/tool_format': '10',
   'shell/project_import_side_card': '2',
   'shell/ui_zoom': '8',
-  'theme/qfli_popup_glass': 'BackdropFilter',
+  'theme/qfli_popup_glass': 'BoxShadow BackdropFilter ImageFilter.blur',
   'terminal/theme/app_theme': '12 10 12 28 16 8 3',
   'terminal/widgets/key_cap': 'flat?0:(dense?8:9',
   'terminal/widgets/shortcut_bar': 'LinearGradient 10',

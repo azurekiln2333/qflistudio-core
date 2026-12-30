@@ -188,6 +188,12 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
       await tester.pump(const Duration(milliseconds: 50));
+      // 文件树读目录是真实 IO：runAsync 里真等事件循环落地，再回 fake
+      // async 布局。
+      await tester.runAsync(
+        () => Future.delayed(const Duration(milliseconds: 200)),
+      );
+      await tester.pump();
       // 根目录展开：pubspec.yaml 与 lib 都在。
       expect(find.text('pubspec.yaml'), findsOneWidget);
       expect(find.text('lib'), findsOneWidget);
@@ -195,7 +201,10 @@ void main() {
       await tester.tap(find.text('lib'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
-      await tester.pump(const Duration(milliseconds: 50));
+      await tester.runAsync(
+        () => Future.delayed(const Duration(milliseconds: 200)),
+      );
+      await tester.pump();
       expect(find.text('main.dart'), findsOneWidget);
       // 点文件：路径回调给外层（接到 controller.openProjectFile）。
       await tester.tap(find.text('main.dart'));
@@ -230,6 +239,11 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
+      // 状态探测（.git 目录判断）是真实 IO：runAsync 里真等事件循环。
+      await tester.runAsync(
+        () => Future.delayed(const Duration(milliseconds: 200)),
+      );
+      await tester.pump();
       expect(find.text('main'), findsOneWidget);
       expect(find.text('2 uncommitted changes'), findsOneWidget);
       expect(find.text('ahead 2, behind 3'), findsOneWidget);
@@ -256,6 +270,11 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
       expect(find.text('Not a Git repository'), findsOneWidget);
+      // 文件树读目录是真实 IO：runAsync 里真等事件循环落地。
+      await tester.runAsync(
+        () => Future.delayed(const Duration(milliseconds: 200)),
+      );
+      await tester.pump();
       // 不是仓库时文件卡照常。
       expect(find.text('pubspec.yaml'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -286,6 +305,11 @@ void main() {
         );
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 50));
+        // 云项目的本地目录探测是真实 IO：runAsync 里真等事件循环落地。
+        await tester.runAsync(
+          () => Future.delayed(const Duration(milliseconds: 200)),
+        );
+        await tester.pump();
         expect(
           find.text('Cloud project. Download it to this PC to see the branch.'),
           findsOneWidget,
@@ -327,6 +351,11 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
+      // 云项目已下载：本地目录探测是真实 IO，runAsync 里真等事件循环。
+      await tester.runAsync(
+        () => Future.delayed(const Duration(milliseconds: 200)),
+      );
+      await tester.pump();
       expect(find.text('main'), findsOneWidget);
       expect(find.text('1 uncommitted change'), findsOneWidget);
       expect(
