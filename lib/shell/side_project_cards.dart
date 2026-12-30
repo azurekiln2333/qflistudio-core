@@ -74,9 +74,13 @@ class SideProjectGitFactsState extends State<SideProjectGitFacts> {
     final path = widget.project.path;
     _inspectedPath = path;
     final inspector = widget.inspector ?? const LocalCopyInspector();
+    // 云项目走专用入口：目录不在本机直接拿 notDownloaded（检查器本身拒绝
+    // 云项目，直接调会抛 ArgumentError）。
+    final pending = widget.project.isCloud
+        ? inspectCloudLocalCopy(widget.project, inspector)
+        : inspector.inspect(widget.project);
     unawaited(
-      inspector
-          .inspect(widget.project)
+      pending
           .then((status) {
             if (!mounted || _inspectedPath != path) return;
             setState(() => _status = status);
@@ -106,7 +110,21 @@ class SideProjectGitFactsState extends State<SideProjectGitFacts> {
     );
 
     final rows = <Widget>[];
-    if (!status.isRepository) {
+    if (widget.project.isCloud &&
+        status.phase == LocalCopyPhase.notDownloaded) {
+      // 云项目没下载到本机：没有本地仓库可读，写一句明确的话，不留永远
+      // 加载的空卡（t1h 2026-12-30）。
+      rows.add(
+        Text(
+          l.isEnglish
+              ? 'Cloud project. Download it to this PC to see the branch.'
+              : '云项目，下载到本机后显示分支',
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: mutedStyle,
+        ),
+      );
+    } else if (!status.isRepository) {
       rows.add(
         Text(
           l.isEnglish ? 'Not a Git repository' : '不是 Git 仓库',
