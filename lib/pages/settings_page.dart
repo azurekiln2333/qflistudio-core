@@ -1130,9 +1130,7 @@ class _CategoryRailItemState extends State<_CategoryRailItem> {
                     style: TextStyle(
                       fontSize: 13.5,
                       height: 20 / 13.5,
-                      fontWeight: selected
-                          ? FontWeight.w600
-                          : FontWeight.w500,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                       color: selected ? tokens.ink : tokens.mute,
                     ),
                   ),
