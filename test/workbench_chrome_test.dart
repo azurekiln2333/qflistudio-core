@@ -6,6 +6,7 @@ import 'package:qfli_studio_core/layout/app_form_factor.dart';
 import 'package:qfli_studio_core/models/project.dart';
 import 'package:qfli_studio_core/shell/shortcut_label.dart';
 import 'package:qfli_studio_core/shell/workbench_chrome.dart';
+import 'package:qfli_studio_core/widgets/material_symbols.dart';
 import 'package:qfli_studio_core/shell/workbench_theme.dart';
 
 Widget _host(
@@ -237,7 +238,7 @@ void main() {
         );
         for (final destination in rail.destinations) {
           final icon = (destination.icon as MouseRegion).child! as Tooltip;
-          expect((icon.child! as Icon).size, 24);
+          expect((icon.child! as SymbolIcon).size, 24);
         }
         expect(
           find.byTooltip('Explorer (${shortcutLabel('Ctrl+Shift+E')})'),
@@ -314,7 +315,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(WorkbenchActivityRail.avatarKey),
-          matching: find.byIcon(Icons.person_outline),
+          matching: find.byType(SymbolIcon),
         ),
         findsOneWidget,
       );

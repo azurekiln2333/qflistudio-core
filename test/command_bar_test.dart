@@ -7,6 +7,7 @@ import 'package:qfli_studio_core/layout/app_form_factor.dart';
 import 'package:qfli_studio_core/models/project.dart';
 import 'package:qfli_studio_core/shell/command_bar.dart';
 import 'package:qfli_studio_core/shell/workbench_theme.dart';
+import 'package:qfli_studio_core/widgets/material_symbols.dart';
 
 Widget _host(
   Widget child, {
@@ -56,7 +57,7 @@ void main() {
         _host(CommandBar(visible: true, onClose: () => closed++)),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.close));
+      await tester.tap(find.byType(SymbolIcon));
       expect(closed, 1);
     });
 
@@ -152,7 +153,7 @@ void main() {
                   child: IconButton(
                     key: const ValueKey('side-stack-toggle'),
                     onPressed: () {},
-                    icon: const Icon(Icons.view_sidebar_outlined),
+                    icon: const SymbolIcon(MaterialSymbols.viewSidebar),
                   ),
                 ),
               ),
@@ -416,7 +417,7 @@ void main() {
         final bar = tester.getRect(find.byKey(CommandBar.barKey));
         expect(bar.width, lessThanOrEqualTo(480));
         expect(find.byKey(CommandBar.fieldKey), findsOneWidget);
-        expect(find.byIcon(Icons.close), findsOneWidget);
+        expect(find.byType(SymbolIcon), findsOneWidget);
       });
 
       testWidgets('narrow window shows matches without overflow', (
@@ -499,7 +500,7 @@ void main() {
         await tester.pump();
         expect(tester.takeException(), isNull);
         expect(find.byKey(CommandBar.fieldKey), findsOneWidget);
-        expect(find.byIcon(Icons.close), findsOneWidget);
+        expect(find.byType(SymbolIcon), findsWidgets);
         expect(find.byKey(CommandBar.resultsKey), findsOneWidget);
       });
 
@@ -614,21 +615,21 @@ void main() {
       List<CommandBarAction> fixture(Map<String, int> runs) => [
         CommandBarAction(
           id: 'create',
-          icon: Icons.add,
+          icon: MaterialSymbols.add,
           label: 'New project',
           hint: 'Ctrl Shift N',
           onRun: () => runs['create'] = (runs['create'] ?? 0) + 1,
         ),
         CommandBarAction(
           id: 'open-folder',
-          icon: Icons.folder_open,
+          icon: MaterialSymbols.folderOpen,
           label: 'Open folder',
           hint: 'Ctrl O',
           onRun: () => runs['open-folder'] = (runs['open-folder'] ?? 0) + 1,
         ),
         CommandBarAction(
           id: 'sessions',
-          icon: Icons.forum_outlined,
+          icon: MaterialSymbols.forum,
           label: 'Sessions',
           onRun: () => runs['sessions'] = (runs['sessions'] ?? 0) + 1,
         ),

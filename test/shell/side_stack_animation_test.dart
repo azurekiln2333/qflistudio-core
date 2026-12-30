@@ -16,6 +16,7 @@ import 'package:qfli_studio_core/services/project_templates.dart';
 import 'package:qfli_studio_core/services/studio_profile.dart';
 import 'package:qfli_studio_core/shell/large_screen_workbench.dart';
 import 'package:qfli_studio_core/shell/side_stack.dart';
+import 'package:qfli_studio_core/widgets/material_symbols.dart';
 import 'package:qfli_studio_core/store/auth_store.dart';
 import 'package:qfli_studio_core/store/project_store.dart';
 import 'package:qfli_studio_core/store/settings_store.dart';
@@ -110,7 +111,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byKey(SideStack.stackKey),
-        matching: find.byIcon(Icons.chevron_right),
+        matching: find.byType(SymbolIcon),
       ),
     );
     // Ticker 首帧只记开始时间（elapsed=0），要再推进一帧 rawT 才离开 1。

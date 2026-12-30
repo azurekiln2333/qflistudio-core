@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../pages/auth/login_page.dart';
 import '../store/auth_store.dart';
+import '../widgets/material_symbols.dart';
 
 /// 把 [AuthStore] 提供给界面层的登录门控。
 ///
@@ -63,7 +64,11 @@ class LoginGuideCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Icon(Icons.lock_outline, size: 20, color: scheme.primary),
+                SymbolIcon(
+                  MaterialSymbols.lock,
+                  size: 20,
+                  color: scheme.primary,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(

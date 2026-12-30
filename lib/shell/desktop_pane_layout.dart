@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../layout/breakpoints.dart';
 import '../store/settings_store.dart';
+import '../widgets/material_symbols.dart';
 
 /// 左右两栏的拖宽控制（所有者第 13 条）。
 ///
@@ -210,8 +211,8 @@ class _PaneDividerState extends State<PaneDivider> {
             child: AnimatedOpacity(
               opacity: _hover ? 1 : 0,
               duration: const Duration(milliseconds: 100),
-              child: Icon(
-                Icons.swap_horiz,
+              child: SymbolIcon(
+                MaterialSymbols.swapHoriz,
                 size: 14,
                 color: scheme.onSurfaceVariant,
               ),

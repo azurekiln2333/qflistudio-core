@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../i18n/studio_localizations.dart';
 import '../models/project.dart';
 import '../theme/qfli_tokens.dart';
+import '../widgets/material_symbols.dart';
 import 'large_screen_controller.dart';
 import 'shortcut_label.dart';
 import 'workbench_theme.dart';
@@ -116,7 +117,7 @@ class WorkbenchActivityRail extends StatelessWidget {
                         cursor: SystemMouseCursors.click,
                         child: Tooltip(
                           message: tooltipFor(activity, l),
-                          child: Icon(_iconFor(activity), size: 24),
+                          child: SymbolIcon(_iconFor(activity), size: 24),
                         ),
                       ),
                       selectedIcon: MouseRegion(
@@ -124,7 +125,7 @@ class WorkbenchActivityRail extends StatelessWidget {
                         cursor: SystemMouseCursors.click,
                         child: Tooltip(
                           message: tooltipFor(activity, l),
-                          child: Icon(_iconFor(activity), size: 24),
+                          child: SymbolIcon(_iconFor(activity), size: 24),
                         ),
                       ),
                       label: width == collapsedWidth
@@ -169,13 +170,13 @@ class WorkbenchActivityRail extends StatelessWidget {
     );
   }
 
-  static IconData _iconFor(WorkbenchActivity activity) => switch (activity) {
-    WorkbenchActivity.explorer => Icons.folder_copy_outlined,
-    WorkbenchActivity.agents => Icons.smart_toy_outlined,
-    WorkbenchActivity.tools => Icons.handyman_outlined,
-    WorkbenchActivity.tutorial => Icons.menu_book_outlined,
-    WorkbenchActivity.settings => Icons.settings_outlined,
-    WorkbenchActivity.profile => Icons.account_circle_outlined,
+  static String _iconFor(WorkbenchActivity activity) => switch (activity) {
+    WorkbenchActivity.explorer => MaterialSymbols.gridView,
+    WorkbenchActivity.agents => MaterialSymbols.forum,
+    WorkbenchActivity.tools => MaterialSymbols.construction,
+    WorkbenchActivity.tutorial => MaterialSymbols.menuBook,
+    WorkbenchActivity.settings => MaterialSymbols.settings,
+    WorkbenchActivity.profile => MaterialSymbols.person,
   };
 
   static String labelFor(WorkbenchActivity activity, StudioLocalizations l) {
@@ -232,7 +233,7 @@ class _RailButton extends StatelessWidget {
   final bool selected;
   final ValueChanged<WorkbenchActivity> onPressed;
   final String label;
-  final IconData icon;
+  final String icon;
   final double railWidth;
 
   @override
@@ -264,7 +265,7 @@ class _RailButton extends StatelessWidget {
                         color: selected ? scheme.secondaryContainer : null,
                         borderRadius: QfliTokens.radiusAll,
                       ),
-                      child: Icon(
+                      child: SymbolIcon(
                         icon,
                         size: 24,
                         color: selected
@@ -403,8 +404,8 @@ class _AvatarButton extends StatelessWidget {
 
   Widget _fallback(ColorScheme scheme, String? initial) {
     if (initial == null) {
-      return Icon(
-        Icons.person_outline,
+      return SymbolIcon(
+        MaterialSymbols.person,
         size: 16,
         color: scheme.onSurfaceVariant,
       );
@@ -453,7 +454,7 @@ class WorkbenchWelcome extends StatelessWidget {
     );
     Widget action(
       String label,
-      IconData icon,
+      String icon,
       String keys,
       VoidCallback? onPressed,
     ) => Tooltip(
@@ -463,7 +464,7 @@ class WorkbenchWelcome extends StatelessWidget {
         onPressed: onPressed,
         child: Row(
           children: [
-            Icon(icon, size: 20),
+            SymbolIcon(icon, size: 20),
             const SizedBox(width: 12),
             Expanded(child: Text(label)),
             if (MediaQuery.sizeOf(context).width >= 600) ...[
@@ -486,20 +487,20 @@ class WorkbenchWelcome extends StatelessWidget {
         ),
         action(
           l.createProject,
-          Icons.create_new_folder_outlined,
+          MaterialSymbols.createNewFolder,
           'Ctrl+Shift+N',
           onCreateProject,
         ),
         action(
           l.addExistingProject,
-          Icons.folder_open_outlined,
+          MaterialSymbols.folderOpen,
           'Ctrl+O',
           onOpenProject,
         ),
         if (onCloneRepository != null)
           action(
             l.isEnglish ? 'Clone repository' : '克隆仓库',
-            Icons.cloud_download_outlined,
+            MaterialSymbols.cloudDownload,
             'Ctrl+Shift+G',
             onCloneRepository,
           ),
