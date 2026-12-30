@@ -1615,7 +1615,8 @@ class _HomeTabState extends State<HomeTab>
             label: l.isEnglish
                 ? 'Sort: ${sortLabel(_desktopSortField)}'
                 : '排序：${sortLabel(_desktopSortField)}',
-            selected: _desktopSortField != ProjectSortField.recent ||
+            selected:
+                _desktopSortField != ProjectSortField.recent ||
                 _desktopSortAscending,
             trailingIcon: Icons.keyboard_arrow_down,
             onTap: () =>

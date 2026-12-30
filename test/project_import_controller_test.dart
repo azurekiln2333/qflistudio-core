@@ -40,7 +40,8 @@ void main() {
   Future<void> pump() async {
     // 等 addExistingBatch 的 isolate 与回调跑完。
     final watch = Stopwatch()..start();
-    while (controller.isRunning && watch.elapsed < const Duration(seconds: 10)) {
+    while (controller.isRunning &&
+        watch.elapsed < const Duration(seconds: 10)) {
       await Future<void>.delayed(const Duration(milliseconds: 10));
     }
   }
@@ -67,10 +68,7 @@ void main() {
     expect(controller.skipped, 0);
     expect(controller.failed, 0);
     expect(store.projects.length, 2);
-    expect(
-      controller.summaryLine,
-      '已完成：成功 2 · 跳过 0 · 失败 0',
-    );
+    expect(controller.summaryLine, '已完成：成功 2 · 跳过 0 · 失败 0');
     // 日志带时间戳与逐项落点，收尾一行是统计与用时。
     expect(controller.logs.first, startsWith('['));
     expect(
@@ -100,10 +98,7 @@ void main() {
     expect(controller.imported, 1);
     expect(controller.skipped, 1);
     expect(controller.failed, 1);
-    expect(
-      controller.logs.any((line) => line.contains('· 跳过已存在：dup')),
-      isTrue,
-    );
+    expect(controller.logs.any((line) => line.contains('· 跳过已存在：dup')), isTrue);
     expect(controller.logs.any((line) => line.contains('✗ ghost')), isTrue);
     expect(controller.summaryLine, '已完成：成功 1 · 跳过 1 · 失败 1');
   });

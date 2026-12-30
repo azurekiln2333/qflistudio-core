@@ -168,10 +168,11 @@ void main() {
   test('真实 inspectAll：预先取消时一个项目都不探测', () async {
     final inspector = _CountingInspector();
     // 走真实 inspectAll（worker 池），isCancelled 从一开始就成立。
-    final result = await inspector.inspectAll(
-      [_project('a'), _project('b'), _project('c')],
-      isCancelled: () => true,
-    );
+    final result = await inspector.inspectAll([
+      _project('a'),
+      _project('b'),
+      _project('c'),
+    ], isCancelled: () => true);
     expect(result, isEmpty);
     expect(inspector.inspected, isEmpty);
   });

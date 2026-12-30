@@ -5,22 +5,31 @@ import 'package:qfli_studio_core/harness/protocol/cli_agent_defs.dart';
 void main() {
   group('kBuiltInCliAgentDefs', () {
     test('contains exactly the six reviewed CLIs in catalog order', () {
-      expect(
-        kBuiltInCliAgentDefs.map((def) => def.id),
-        <String>['claude', 'codex', 'pi', 'opencode', 'agy', 'kimi'],
-      );
+      expect(kBuiltInCliAgentDefs.map((def) => def.id), <String>[
+        'claude',
+        'codex',
+        'pi',
+        'opencode',
+        'agy',
+        'kimi',
+      ]);
     });
 
-    test('every protocol-routed provider also exists as a harness provider', () {
-      final harnessIds = kBuiltInHarnessProviders.map((spec) => spec.id).toSet();
-      for (final def in kBuiltInCliAgentDefs) {
-        expect(
-          harnessIds,
-          contains(def.id),
-          reason: '${def.id} must resolve a CliToolId and a provider spec',
-        );
-      }
-    });
+    test(
+      'every protocol-routed provider also exists as a harness provider',
+      () {
+        final harnessIds = kBuiltInHarnessProviders
+            .map((spec) => spec.id)
+            .toSet();
+        for (final def in kBuiltInCliAgentDefs) {
+          expect(
+            harnessIds,
+            contains(def.id),
+            reason: '${def.id} must resolve a CliToolId and a provider spec',
+          );
+        }
+      },
+    );
 
     test('claude, codex and pi keep their dedicated protocol kernels', () {
       expect(

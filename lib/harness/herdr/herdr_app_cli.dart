@@ -58,11 +58,7 @@ class HerdrAppCli {
   /// not running; the body, when present, is a JSON object we only require to
   /// be an object — the running signal is the exit code.
   Future<bool> serverRunning() async {
-    final result = await _invoke(const <String>[
-      'server',
-      'status',
-      '--json',
-    ]);
+    final result = await _invoke(const <String>['server', 'status', '--json']);
     if (result.timedOut) {
       throw const HerdrException(HerdrFailure.timeout, '检查 Herdr App 服务超时');
     }
@@ -120,10 +116,10 @@ class HerdrAppCli {
   /// timeout or a vanished terminal both return false so the caller can
   /// refresh and wait again instead of spinning.
   Future<bool> waitTerminal(String address, {Duration? budget}) async {
-    final result = await _invoke(
-      <String>['wait', _requireAddress(address)],
-      timeout: budget,
-    );
+    final result = await _invoke(<String>[
+      'wait',
+      _requireAddress(address),
+    ], timeout: budget);
     if (result.timedOut || !result.succeeded) return false;
     return true;
   }

@@ -62,9 +62,7 @@ void main() {
         HarnessSessionStatus.done,
         HarnessSessionStatus.exited,
         HarnessSessionStatus.unknown,
-      ]..sort(
-          (a, b) => agentsActivityRank(a).compareTo(agentsActivityRank(b)),
-        );
+      ]..sort((a, b) => agentsActivityRank(a).compareTo(agentsActivityRank(b)));
       expect(ordered, [
         HarnessSessionStatus.working,
         HarnessSessionStatus.blocked,
@@ -106,9 +104,7 @@ void main() {
     });
 
     test('Windows 风格路径与盘符大小写归一', () {
-      final windowsProjects = [
-        _project('w', '视窗项目', r'C:\Work\Demo'),
-      ];
+      final windowsProjects = [_project('w', '视窗项目', r'C:\Work\Demo')];
       expect(
         agentsProjectForCwd(r'c:\work\demo\lib', windowsProjects)?.id,
         'w',
@@ -129,11 +125,15 @@ void main() {
     ];
 
     test('按项目分组，其他组排最后', () {
-      final groups = group([
-        _row('1', cwd: '/home/u/weather', status: HarnessSessionStatus.idle),
-        _row('2', cwd: '/home/u/ledger', status: HarnessSessionStatus.idle),
-        _row('3', cwd: '/elsewhere', status: HarnessSessionStatus.working),
-      ], AgentsGrouping.project, projects);
+      final groups = group(
+        [
+          _row('1', cwd: '/home/u/weather', status: HarnessSessionStatus.idle),
+          _row('2', cwd: '/home/u/ledger', status: HarnessSessionStatus.idle),
+          _row('3', cwd: '/elsewhere', status: HarnessSessionStatus.working),
+        ],
+        AgentsGrouping.project,
+        projects,
+      );
       expect(groups.map((g) => g.key), ['a', 'c', agentsOtherGroupKey]);
       expect(groups[0].label, '记账小本');
       expect(groups[0].subtitle, '/home/u/ledger');
@@ -141,44 +141,67 @@ void main() {
     });
 
     test('组间按最活跃行排序', () {
-      final groups = group([
-        _row('1', cwd: '/home/u/ledger', status: HarnessSessionStatus.idle),
-        _row(
-          '2',
-          cwd: '/home/u/weather',
-          status: HarnessSessionStatus.working,
-        ),
-      ], AgentsGrouping.project, projects);
+      final groups = group(
+        [
+          _row('1', cwd: '/home/u/ledger', status: HarnessSessionStatus.idle),
+          _row(
+            '2',
+            cwd: '/home/u/weather',
+            status: HarnessSessionStatus.working,
+          ),
+        ],
+        AgentsGrouping.project,
+        projects,
+      );
       expect(groups.map((g) => g.key), ['c', 'a']);
     });
 
     test('组内按活跃优先排序', () {
-      final groups = group([
-        _row('idle', cwd: '/home/u/ledger'),
-        _row('working', cwd: '/home/u/ledger/src',
-            status: HarnessSessionStatus.working),
-        _row('blocked', cwd: '/home/u/ledger',
-            status: HarnessSessionStatus.blocked),
-        _row('exited', cwd: '/home/u/ledger',
-            status: HarnessSessionStatus.exited),
-      ], AgentsGrouping.project, projects);
-      expect(
-        groups.single.rows.map((row) => row.session.id),
-        ['working', 'blocked', 'idle', 'exited'],
+      final groups = group(
+        [
+          _row('idle', cwd: '/home/u/ledger'),
+          _row(
+            'working',
+            cwd: '/home/u/ledger/src',
+            status: HarnessSessionStatus.working,
+          ),
+          _row(
+            'blocked',
+            cwd: '/home/u/ledger',
+            status: HarnessSessionStatus.blocked,
+          ),
+          _row(
+            'exited',
+            cwd: '/home/u/ledger',
+            status: HarnessSessionStatus.exited,
+          ),
+        ],
+        AgentsGrouping.project,
+        projects,
       );
+      expect(groups.single.rows.map((row) => row.session.id), [
+        'working',
+        'blocked',
+        'idle',
+        'exited',
+      ]);
     });
   });
 
   group('groupAgentsRows 按状态', () {
     test('状态组固定顺序，组内同样活跃优先', () {
-      final groups = group([
-        _row('e', status: HarnessSessionStatus.exited),
-        _row('i', status: HarnessSessionStatus.idle),
-        _row('b', status: HarnessSessionStatus.blocked),
-        _row('w', status: HarnessSessionStatus.working),
-        _row('u', status: HarnessSessionStatus.unknown),
-        _row('d', status: HarnessSessionStatus.done),
-      ], AgentsGrouping.status, const []);
+      final groups = group(
+        [
+          _row('e', status: HarnessSessionStatus.exited),
+          _row('i', status: HarnessSessionStatus.idle),
+          _row('b', status: HarnessSessionStatus.blocked),
+          _row('w', status: HarnessSessionStatus.working),
+          _row('u', status: HarnessSessionStatus.unknown),
+          _row('d', status: HarnessSessionStatus.done),
+        ],
+        AgentsGrouping.status,
+        const [],
+      );
       expect(groups.map((g) => g.key), [
         'working',
         'blocked',
@@ -187,13 +210,18 @@ void main() {
         'exited',
         'unknown',
       ]);
-      expect(groups.first.label, harnessStatusLabel(HarnessSessionStatus.working));
+      expect(
+        groups.first.label,
+        harnessStatusLabel(HarnessSessionStatus.working),
+      );
     });
 
     test('空状态不出组', () {
-      final groups = group([
-        _row('w', status: HarnessSessionStatus.working),
-      ], AgentsGrouping.status, const []);
+      final groups = group(
+        [_row('w', status: HarnessSessionStatus.working)],
+        AgentsGrouping.status,
+        const [],
+      );
       expect(groups.map((g) => g.key), ['working']);
     });
   });

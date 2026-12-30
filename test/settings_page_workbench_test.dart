@@ -187,7 +187,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('存储与目录'), findsWidgets);
-    expect(find.byKey(const ValueKey('settings-data-directory')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('settings-data-directory')),
+      findsOneWidget,
+    );
     expect(
       find.byKey(const ValueKey('settings-recycle-bin-directory')),
       findsOneWidget,

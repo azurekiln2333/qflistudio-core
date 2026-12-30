@@ -210,8 +210,7 @@ class _DeleteProjectDialogState extends State<_DeleteProjectDialog> {
           CheckboxListTile(
             key: const ValueKey('delete-project-files-checkbox'),
             value: _deleteFiles,
-            onChanged: (value) =>
-                setState(() => _deleteFiles = value ?? false),
+            onChanged: (value) => setState(() => _deleteFiles = value ?? false),
             controlAffinity: ListTileControlAffinity.leading,
             contentPadding: EdgeInsets.zero,
             title: const Text('同时删除本地项目文件'),
@@ -221,9 +220,8 @@ class _DeleteProjectDialogState extends State<_DeleteProjectDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(
-            context,
-          ).pop((confirmed: false, deleteFiles: false)),
+          onPressed: () =>
+              Navigator.of(context).pop((confirmed: false, deleteFiles: false)),
           child: const Text('取消'),
         ),
         FilledButton(

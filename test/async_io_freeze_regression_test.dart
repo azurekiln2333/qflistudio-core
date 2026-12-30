@@ -35,9 +35,7 @@ void main() {
     test('backupProject writes a valid zip with metadata', () async {
       final projectDir = Directory(p.join(root.path, 'proj'))
         ..createSync(recursive: true);
-      File(
-        p.join(projectDir.path, 'main.py'),
-      ).writeAsStringSync('print(1)');
+      File(p.join(projectDir.path, 'main.py')).writeAsStringSync('print(1)');
       Directory(p.join(projectDir.path, 'src')).createSync();
       File(p.join(projectDir.path, 'src', 'a.py')).writeAsStringSync('a = 1');
 
@@ -50,7 +48,9 @@ void main() {
       );
       expect(error, isNull);
 
-      final binDir = Directory(p.join(binBase.path, 'recyclebin', 'projects_bin'));
+      final binDir = Directory(
+        p.join(binBase.path, 'recyclebin', 'projects_bin'),
+      );
       final zips = binDir
           .listSync()
           .whereType<File>()
@@ -93,11 +93,14 @@ void main() {
   });
 
   group('ProjectHistory async read and serialized writes', () {
-    test('load returns an empty session for a project without history', () async {
-      final session = await ProjectHistory.load(root.path);
-      expect(session.openFiles, isEmpty);
-      expect(session.cursors, isEmpty);
-    });
+    test(
+      'load returns an empty session for a project without history',
+      () async {
+        final session = await ProjectHistory.load(root.path);
+        expect(session.openFiles, isEmpty);
+        expect(session.cursors, isEmpty);
+      },
+    );
 
     test('save then load round-trips cursors and open files', () async {
       const cursor = FileCursor(
@@ -120,27 +123,30 @@ void main() {
       expect(session.cursors['main.py']!.extentOffset, 4);
     });
 
-    test('concurrent writes to one root serialize without losing data', () async {
-      const cursor = FileCursor(
-        baseIndex: 0,
-        baseOffset: 0,
-        extentIndex: 0,
-        extentOffset: 0,
-      );
-      await Future.wait([
-        ProjectHistory.save(
-          root.path,
-          cursors: const {'a.py': cursor},
-          openFiles: const ['a.py'],
-          activeFile: 'a.py',
-        ),
-        ProjectHistory.saveExpandedDirs(root.path, const ['src']),
-      ]);
+    test(
+      'concurrent writes to one root serialize without losing data',
+      () async {
+        const cursor = FileCursor(
+          baseIndex: 0,
+          baseOffset: 0,
+          extentIndex: 0,
+          extentOffset: 0,
+        );
+        await Future.wait([
+          ProjectHistory.save(
+            root.path,
+            cursors: const {'a.py': cursor},
+            openFiles: const ['a.py'],
+            activeFile: 'a.py',
+          ),
+          ProjectHistory.saveExpandedDirs(root.path, const ['src']),
+        ]);
 
-      final session = await ProjectHistory.load(root.path);
-      // Both updates must survive: the read-modify-write is queued per lane.
-      expect(session.expandedDirs, contains('src'));
-    });
+        final session = await ProjectHistory.load(root.path);
+        // Both updates must survive: the read-modify-write is queued per lane.
+        expect(session.expandedDirs, contains('src'));
+      },
+    );
   });
 
   // _agentFileExists (editor_page.dart) is a State-private, widget-bound

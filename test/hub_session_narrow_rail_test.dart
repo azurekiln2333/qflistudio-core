@@ -77,10 +77,7 @@ void main() {
       expect(find.byKey(const ValueKey('hub-session-close')), findsOneWidget);
       expect(find.byKey(const ValueKey('hub-tab-0')), findsOneWidget);
       expect(find.byKey(const ValueKey('hub-tab-1')), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('hub-composer-input')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const ValueKey('hub-composer-input')), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -111,16 +108,11 @@ void main() {
       expect(find.byKey(const ValueKey('hub-session-stop')), findsOneWidget);
       expect(find.byKey(const ValueKey('hub-tab-0')), findsOneWidget);
       expect(find.byKey(const ValueKey('hub-tab-1')), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('hub-composer-input')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const ValueKey('hub-composer-input')), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('HubChatView 在 ${width}px 输入与发送正常、零溢出', (
-      tester,
-    ) async {
+    testWidgets('HubChatView 在 ${width}px 输入与发送正常、零溢出', (tester) async {
       final handle = await openSession();
       await tester.pumpWidget(
         _wrap(
@@ -144,10 +136,7 @@ void main() {
       expect(send, findsOneWidget);
       await tester.tap(send);
       await _settle(tester);
-      expect(
-        (handle as FakeSessionHandle).prompts,
-        contains('把 README 翻译成英文'),
-      );
+      expect((handle as FakeSessionHandle).prompts, contains('把 README 翻译成英文'));
       expect(tester.takeException(), isNull);
     });
   }

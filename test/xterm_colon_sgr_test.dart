@@ -23,10 +23,7 @@ int paletteCell(int index) => index | CellColor.palette;
   terminal.write(escape);
   terminal.write('X');
   final line = terminal.buffer.lines[0];
-  return (
-    foreground: line.getForeground(0),
-    background: line.getBackground(0),
-  );
+  return (foreground: line.getForeground(0), background: line.getBackground(0));
 }
 
 void main() {

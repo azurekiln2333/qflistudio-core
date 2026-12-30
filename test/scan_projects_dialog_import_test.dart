@@ -126,9 +126,7 @@ void main() {
     expect(result, 2);
   });
 
-  testWidgets('进度态「隐藏到后台」：弹窗收起，导入继续，卡片可再展开', (
-    tester,
-  ) async {
+  testWidgets('进度态「隐藏到后台」：弹窗收起，导入继续，卡片可再展开', (tester) async {
     makeScannable('proj_a');
     controller.startBatch(store, [
       ScannedProject(

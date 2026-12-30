@@ -564,10 +564,8 @@ class HomeAgentsTabState extends State<HomeAgentsTab> {
                               for (final row in group.rows)
                                 _MasterSessionRow(
                                   row: row,
-                                  selected:
-                                      _detailRow?.rowKey == row.rowKey,
-                                  onTap: () =>
-                                      setState(() => _detailRow = row),
+                                  selected: _detailRow?.rowKey == row.rowKey,
+                                  onTap: () => setState(() => _detailRow = row),
                                   onDetails: widget.onOpenDetails == null
                                       ? null
                                       : () => widget.onOpenDetails!(row),
@@ -579,11 +577,7 @@ class HomeAgentsTabState extends State<HomeAgentsTab> {
               ],
             ),
           ),
-          VerticalDivider(
-            width: 1,
-            thickness: 1,
-            color: scheme.outlineVariant,
-          ),
+          VerticalDivider(width: 1, thickness: 1, color: scheme.outlineVariant),
           Expanded(child: _buildDetail(context, theme, scheme)),
         ],
       ),

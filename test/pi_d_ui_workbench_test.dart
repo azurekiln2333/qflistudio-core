@@ -43,58 +43,56 @@ void main() {
 
   tearDown(() => StudioProfile.current = originalProfile);
 
-  testWidgets('settings uses a category rail and a width-limited detail column', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(1440, 900);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    final settings = SettingsStore(
-      storageFile: File('${root.path}/settings.json'),
-    );
-    final shell = LargeScreenController();
-    addTearDown(() async {
-      await tester.pumpWidget(const SizedBox.shrink());
-      shell.dispose();
-      settings.dispose();
-    });
+  testWidgets(
+    'settings uses a category rail and a width-limited detail column',
+    (tester) async {
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final settings = SettingsStore(
+        storageFile: File('${root.path}/settings.json'),
+      );
+      final shell = LargeScreenController();
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        shell.dispose();
+        settings.dispose();
+      });
 
-    await tester.pumpWidget(
-      _app(
-        LargeScreenScope(
-          controller: shell,
-          child: SettingsPage(settings: settings, showAi: false),
+      await tester.pumpWidget(
+        _app(
+          LargeScreenScope(
+            controller: shell,
+            child: SettingsPage(settings: settings, showAi: false),
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    // The redesigned desktop settings is a category rail plus a centered,
-    // width-limited detail column with no AppBar.
-    expect(find.byType(AppBar), findsNothing);
-    expect(
-      find.byKey(const ValueKey('settings-category-0')),
-      findsOneWidget,
-    );
-    expect(find.text('设置'), findsWidgets);
-    expect(
-      tester.getSize(find.byKey(const ValueKey('settings-ui-zoom'))).width,
-      lessThanOrEqualTo(740),
-    );
-    expect(find.text('外观'), findsOneWidget);
-    expect(find.text('项目回收站'), findsNothing);
+      // The redesigned desktop settings is a category rail plus a centered,
+      // width-limited detail column with no AppBar.
+      expect(find.byType(AppBar), findsNothing);
+      expect(find.byKey(const ValueKey('settings-category-0')), findsOneWidget);
+      expect(find.text('设置'), findsWidgets);
+      expect(
+        tester.getSize(find.byKey(const ValueKey('settings-ui-zoom'))).width,
+        lessThanOrEqualTo(740),
+      );
+      expect(find.text('外观'), findsOneWidget);
+      expect(find.text('项目回收站'), findsNothing);
 
-    await tester.tap(find.byKey(const ValueKey('settings-category-1')));
-    await tester.pumpAndSettle();
-    expect(find.text('外观'), findsNothing);
-    expect(find.text('编辑器字体'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('settings-category-1')));
+      await tester.pumpAndSettle();
+      expect(find.text('外观'), findsNothing);
+      expect(find.text('编辑器字体'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('settings-category-6')));
-    await tester.pumpAndSettle();
-    expect(find.text('项目回收站').hitTestable(), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+      await tester.tap(find.byKey(const ValueKey('settings-category-6')));
+      await tester.pumpAndSettle();
+      expect(find.text('项目回收站').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'large-screen profile and tools use page headings without AppBars',

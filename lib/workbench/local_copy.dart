@@ -297,10 +297,7 @@ class LocalCopyResolver extends ChangeNotifier {
     final token = _runToken;
     final captured = _revision;
     _inspector
-        .inspectAll(
-          pending,
-          isCancelled: () => _disposed || token != _runToken,
-        )
+        .inspectAll(pending, isCancelled: () => _disposed || token != _runToken)
         .then((result) {
           if (_disposed || token != _runToken) return;
           _inspectedRevision = captured;

@@ -493,9 +493,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         _accountSection(context, key: _sectionKeys[4]),
                       if (showCategory(5) && RemoteComputerPage.isSupported)
                         _devicesSection(context, key: _sectionKeys[5]),
-                      if (largeScreen &&
-                          AppPaths.isDesktop &&
-                          showCategory(7))
+                      if (largeScreen && AppPaths.isDesktop && showCategory(7))
                         _storageSection(key: _sectionKeys[7]),
                       if (showCategory(6))
                         SettingsSection(

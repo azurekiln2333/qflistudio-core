@@ -38,7 +38,11 @@ void main() {
     return store;
   }
 
-  Future<Project> register(ProjectStore store, Directory root, String name) async {
+  Future<Project> register(
+    ProjectStore store,
+    Directory root,
+    String name,
+  ) async {
     final dir = Directory(p.join(root.path, name))..createSync();
     File(p.join(dir.path, 'main.dart')).writeAsStringSync('void main() {}');
     final result = await store.addExisting(dir.path);
@@ -46,33 +50,38 @@ void main() {
     return result.project!;
   }
 
-  test('deleteProject keeps files by default and deletes only when asked', () async {
-    final root = await Directory.systemTemp.createTemp('qfli_delete_sort_');
-    addTearDown(() async => root.delete(recursive: true));
-    RecycleBin.baseOverride = root.path;
-    addTearDown(() {
-      RecycleBin.baseOverride = null;
-    });
-    final store = await newStore(root);
+  test(
+    'deleteProject keeps files by default and deletes only when asked',
+    () async {
+      final root = await Directory.systemTemp.createTemp('qfli_delete_sort_');
+      addTearDown(() async => root.delete(recursive: true));
+      RecycleBin.baseOverride = root.path;
+      addTearDown(() {
+        RecycleBin.baseOverride = null;
+      });
+      final store = await newStore(root);
 
-    final kept = await register(store, root, 'kept');
-    final keptDir = Directory(kept.path);
-    final keepError = await store.deleteProject(kept);
-    expect(keepError, isNull);
-    expect(keptDir.existsSync(), isTrue);
-    expect(store.projects.any((item) => item.id == kept.id), isFalse);
+      final kept = await register(store, root, 'kept');
+      final keptDir = Directory(kept.path);
+      final keepError = await store.deleteProject(kept);
+      expect(keepError, isNull);
+      expect(keptDir.existsSync(), isTrue);
+      expect(store.projects.any((item) => item.id == kept.id), isFalse);
 
-    final removed = await register(store, root, 'removed');
-    final removedDir = Directory(removed.path);
-    final deleteError = await store.deleteProject(removed, deleteFiles: true);
-    expect(deleteError, isNull);
-    expect(removedDir.existsSync(), isFalse);
-    expect(store.projects.any((item) => item.id == removed.id), isFalse);
-    expect(
-      Directory(p.join(root.path, 'recyclebin', RecycleBin.projectsBin)).existsSync(),
-      isTrue,
-    );
-  });
+      final removed = await register(store, root, 'removed');
+      final removedDir = Directory(removed.path);
+      final deleteError = await store.deleteProject(removed, deleteFiles: true);
+      expect(deleteError, isNull);
+      expect(removedDir.existsSync(), isFalse);
+      expect(store.projects.any((item) => item.id == removed.id), isFalse);
+      expect(
+        Directory(
+          p.join(root.path, 'recyclebin', RecycleBin.projectsBin),
+        ).existsSync(),
+        isTrue,
+      );
+    },
+  );
 
   testWidgets('delete dialog defaults to list-only and opt-in file deletion', (
     tester,
@@ -80,9 +89,7 @@ void main() {
     final root = p.normalize(p.absolute('work/demo'));
     final demo = project(id: 'p1', name: 'Demo', path: root);
 
-    Future<DeleteProjectChoice> open({
-      required bool checkFiles,
-    }) async {
+    Future<DeleteProjectChoice> open({required bool checkFiles}) async {
       DeleteProjectChoice? result;
       await tester.pumpWidget(
         _app(
@@ -151,7 +158,9 @@ void main() {
       lastOpenedAt: DateTime.utc(2026, 1, 2),
     );
     final projects = [a, b, c];
-    List<String> ids(List<Project> value) => [for (final item in value) item.id];
+    List<String> ids(List<Project> value) => [
+      for (final item in value) item.id,
+    ];
 
     expect(
       ids(
@@ -218,10 +227,8 @@ void main() {
       ['b', 'a', 'c'],
     );
 
-    LocalCopyStatus branch(String value) => LocalCopyStatus(
-      phase: LocalCopyPhase.complete,
-      branch: value,
-    );
+    LocalCopyStatus branch(String value) =>
+        LocalCopyStatus(phase: LocalCopyPhase.complete, branch: value);
     final statuses = {'a': branch('main'), 'b': branch('dev')};
     expect(
       ids(
@@ -280,5 +287,7 @@ void main() {
   });
 }
 
-MaterialApp _app(Widget home) =>
-    MaterialApp(theme: AppTheme.light, home: Scaffold(body: home));
+MaterialApp _app(Widget home) => MaterialApp(
+  theme: AppTheme.light,
+  home: Scaffold(body: home),
+);

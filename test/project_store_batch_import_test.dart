@@ -124,16 +124,15 @@ void main() {
         expect(total, 4);
         outcomes.add(
           '$done:${outcome.name.isEmpty ? outcome.path : outcome.name}'
-          ':${outcome.imported ? 'ok' : outcome.skipped ? 'skip' : 'err'}',
+          ':${outcome.imported
+              ? 'ok'
+              : outcome.skipped
+              ? 'skip'
+              : 'err'}',
         );
       },
     );
-    expect(outcomes, [
-      '1:ok1:ok',
-      '2:ok2:ok',
-      '3:ok1:skip',
-      contains('4:'),
-    ]);
+    expect(outcomes, ['1:ok1:ok', '2:ok2:ok', '3:ok1:skip', contains('4:')]);
     expect(outcomes.last, endsWith(':err'));
   });
 

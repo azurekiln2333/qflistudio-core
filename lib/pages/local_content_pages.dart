@@ -1357,14 +1357,8 @@ class _ContentFilterBar extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (queryField != null) queryField,
-          if (languageRow != null) ...[
-            const SizedBox(height: 10),
-            languageRow,
-          ],
-          if (levelRow != null) ...[
-            const SizedBox(height: 4),
-            levelRow,
-          ],
+          if (languageRow != null) ...[const SizedBox(height: 10), languageRow],
+          if (levelRow != null) ...[const SizedBox(height: 4), levelRow],
           OverflowBar(
             alignment: MainAxisAlignment.spaceBetween,
             overflowAlignment: OverflowBarAlignment.start,

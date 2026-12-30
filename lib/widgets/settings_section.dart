@@ -27,8 +27,7 @@ class SettingsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final desktop =
-        refinedDesktop && LargeScreenScope.maybeOf(context) != null;
+    final desktop = refinedDesktop && LargeScreenScope.maybeOf(context) != null;
     return desktop ? _buildDesktop(context) : _buildMaterial(context);
   }
 
@@ -122,7 +121,13 @@ class SettingsSection extends StatelessWidget {
     for (var i = 0; i < children.length; i++) {
       if (i > 0) {
         result.add(
-          Divider(height: 1, thickness: 1, indent: 16, endIndent: 16, color: tokens.line),
+          Divider(
+            height: 1,
+            thickness: 1,
+            indent: 16,
+            endIndent: 16,
+            color: tokens.line,
+          ),
         );
       }
       result.add(

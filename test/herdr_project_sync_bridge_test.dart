@@ -99,11 +99,7 @@ void main() {
       )..start();
 
       herdr.emitSessions([
-        fakeSession(
-          hostId: 'herdr',
-          id: 's1',
-          cwd: projectDir.path,
-        ),
+        fakeSession(hostId: 'herdr', id: 's1', cwd: projectDir.path),
       ]);
       await Future<void>.delayed(const Duration(milliseconds: 200));
 
@@ -113,35 +109,43 @@ void main() {
         Directory(p.join(projectDir.path, ProjectConfig.dirName)).existsSync(),
         isFalse,
       );
-      expect(File(ProjectConfig.configPath(projectDir.path)).existsSync(),
-          isFalse);
+      expect(
+        File(ProjectConfig.configPath(projectDir.path)).existsSync(),
+        isFalse,
+      );
 
       bridge.dispose();
       hub.dispose();
     });
 
-    test('is idempotent: re-emitting the same session registers only once',
-        () async {
-      final projectDir = makeProjectDir('dup_proj');
-      final hub = makeHub();
-      final bridge = HerdrProjectSyncBridge(
-        hub: hub,
-        store: store,
-        settleDelay: const Duration(milliseconds: 20),
-      )..start();
+    test(
+      'is idempotent: re-emitting the same session registers only once',
+      () async {
+        final projectDir = makeProjectDir('dup_proj');
+        final hub = makeHub();
+        final bridge = HerdrProjectSyncBridge(
+          hub: hub,
+          store: store,
+          settleDelay: const Duration(milliseconds: 20),
+        )..start();
 
-      final session = fakeSession(hostId: 'herdr', id: 's1', cwd: projectDir.path);
-      herdr.emitSessions([session]);
-      await Future<void>.delayed(const Duration(milliseconds: 150));
-      // 同一个 cwd 再次刷新（会话列表重发）。
-      herdr.emitSessions([session]);
-      await Future<void>.delayed(const Duration(milliseconds: 150));
+        final session = fakeSession(
+          hostId: 'herdr',
+          id: 's1',
+          cwd: projectDir.path,
+        );
+        herdr.emitSessions([session]);
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+        // 同一个 cwd 再次刷新（会话列表重发）。
+        herdr.emitSessions([session]);
+        await Future<void>.delayed(const Duration(milliseconds: 150));
 
-      expect(store.projects, hasLength(1));
+        expect(store.projects, hasLength(1));
 
-      bridge.dispose();
-      hub.dispose();
-    });
+        bridge.dispose();
+        hub.dispose();
+      },
+    );
 
     test('skips a root already present via scan / manual add', () async {
       final projectDir = makeProjectDir('scanned_proj');
@@ -195,101 +199,109 @@ void main() {
       hub.dispose();
     });
 
-    test('registers a worktree session against its main repository project',
-        () async {
-      // 主仓已登记；Herdr 在 Temp 下的 worktree 里开会话。
-      final mainRepo = makeProjectDir('main_repo');
-      Directory(
-        p.join(mainRepo.path, '.git', 'worktrees', 'wt1'),
-      ).createSync(recursive: true);
-      final existing = await store.addExisting(mainRepo.path);
-      expect(existing.error, isNull);
+    test(
+      'registers a worktree session against its main repository project',
+      () async {
+        // 主仓已登记；Herdr 在 Temp 下的 worktree 里开会话。
+        final mainRepo = makeProjectDir('main_repo');
+        Directory(
+          p.join(mainRepo.path, '.git', 'worktrees', 'wt1'),
+        ).createSync(recursive: true);
+        final existing = await store.addExisting(mainRepo.path);
+        expect(existing.error, isNull);
 
-      final worktree = Directory(p.join(tempRoot.path, 'Temp', 'wt1'))
-        ..createSync(recursive: true);
-      File(p.join(worktree.path, '.git')).writeAsStringSync(
-        'gitdir: ${p.join(mainRepo.path, '.git', 'worktrees', 'wt1')}',
-      );
+        final worktree = Directory(p.join(tempRoot.path, 'Temp', 'wt1'))
+          ..createSync(recursive: true);
+        File(p.join(worktree.path, '.git')).writeAsStringSync(
+          'gitdir: ${p.join(mainRepo.path, '.git', 'worktrees', 'wt1')}',
+        );
 
-      final hub = makeHub();
-      final bridge = HerdrProjectSyncBridge(
-        hub: hub,
-        store: store,
-        settleDelay: const Duration(milliseconds: 20),
-      )..start();
+        final hub = makeHub();
+        final bridge = HerdrProjectSyncBridge(
+          hub: hub,
+          store: store,
+          settleDelay: const Duration(milliseconds: 20),
+        )..start();
 
-      herdr.emitSessions([
-        fakeSession(hostId: 'herdr', id: 'wt', cwd: worktree.path),
-      ]);
-      await Future<void>.delayed(const Duration(milliseconds: 150));
+        herdr.emitSessions([
+          fakeSession(hostId: 'herdr', id: 'wt', cwd: worktree.path),
+        ]);
+        await Future<void>.delayed(const Duration(milliseconds: 150));
 
-      // worktree 追溯回主仓根：主仓已登记，不新增项目；会话能反查到主项目。
-      expect(store.projects, hasLength(1));
-      final matched = ProjectAgentMatcher.matchProjectForSession(
-        worktree.path,
-        store.projects,
-      );
-      expect(matched?.id, existing.project!.id);
+        // worktree 追溯回主仓根：主仓已登记，不新增项目；会话能反查到主项目。
+        expect(store.projects, hasLength(1));
+        final matched = ProjectAgentMatcher.matchProjectForSession(
+          worktree.path,
+          store.projects,
+        );
+        expect(matched?.id, existing.project!.id);
 
-      bridge.dispose();
-      hub.dispose();
-    });
+        bridge.dispose();
+        hub.dispose();
+      },
+    );
 
-    test('bidirectional: scanned project finds the external agent session',
-        () async {
-      // 正向：扫描加入的项目 + Herdr 在其子目录开会话 -> matchProjectForSession。
-      final projectDir = makeProjectDir('bidirectional');
-      final addResult = await store.addExisting(projectDir.path);
-      expect(addResult.error, isNull);
+    test(
+      'bidirectional: scanned project finds the external agent session',
+      () async {
+        // 正向：扫描加入的项目 + Herdr 在其子目录开会话 -> matchProjectForSession。
+        final projectDir = makeProjectDir('bidirectional');
+        final addResult = await store.addExisting(projectDir.path);
+        expect(addResult.error, isNull);
 
-      final subDir = Directory(p.join(projectDir.path, 'lib', 'src'))
-        ..createSync(recursive: true);
-      final session = fakeSession(
-        hostId: 'herdr',
-        id: 'sub',
-        cwd: subDir.path,
-      );
+        final subDir = Directory(p.join(projectDir.path, 'lib', 'src'))
+          ..createSync(recursive: true);
+        final session = fakeSession(
+          hostId: 'herdr',
+          id: 'sub',
+          cwd: subDir.path,
+        );
 
-      final project = ProjectAgentMatcher.matchProjectForSession(
-        subDir.path,
-        store.projects,
-      );
-      expect(project?.id, addResult.project!.id);
+        final project = ProjectAgentMatcher.matchProjectForSession(
+          subDir.path,
+          store.projects,
+        );
+        expect(project?.id, addResult.project!.id);
 
-      // 反向：项目反查它的全部外部会话 -> sessionsForProject。
-      final reverse = ProjectAgentMatcher.sessionsForProject(
-        addResult.project!,
-        [session],
-      );
-      expect(reverse.map((s) => s.id), ['sub']);
-    });
+        // 反向：项目反查它的全部外部会话 -> sessionsForProject。
+        final reverse = ProjectAgentMatcher.sessionsForProject(
+          addResult.project!,
+          [session],
+        );
+        expect(reverse.map((s) => s.id), ['sub']);
+      },
+    );
 
-    test('dispose cancels the subscription and stops further registration',
-        () async {
-      final first = makeProjectDir('first');
-      final hub = makeHub();
-      final bridge = HerdrProjectSyncBridge(
-        hub: hub,
-        store: store,
-        settleDelay: const Duration(milliseconds: 20),
-      )..start();
+    test(
+      'dispose cancels the subscription and stops further registration',
+      () async {
+        final first = makeProjectDir('first');
+        final hub = makeHub();
+        final bridge = HerdrProjectSyncBridge(
+          hub: hub,
+          store: store,
+          settleDelay: const Duration(milliseconds: 20),
+        )..start();
 
-      herdr.emitSessions([fakeSession(hostId: 'herdr', id: 'a', cwd: first.path)]);
-      await Future<void>.delayed(const Duration(milliseconds: 150));
-      expect(store.projects, hasLength(1));
+        herdr.emitSessions([
+          fakeSession(hostId: 'herdr', id: 'a', cwd: first.path),
+        ]);
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+        expect(store.projects, hasLength(1));
 
-      bridge.dispose();
+        bridge.dispose();
 
-      // dispose 后再来新会话：不再登记。
-      final second = makeProjectDir('second');
-      herdr.emitSessions([
-        fakeSession(hostId: 'herdr', id: 'a', cwd: first.path),
-        fakeSession(hostId: 'herdr', id: 'b', cwd: second.path),
-      ]);
-      await Future<void>.delayed(const Duration(milliseconds: 150));
-      expect(store.projects, hasLength(1));
+        // dispose 后再来新会话：不再登记。
+        final second = makeProjectDir('second');
+        herdr.emitSessions([
+          fakeSession(hostId: 'herdr', id: 'a', cwd: first.path),
+          fakeSession(hostId: 'herdr', id: 'b', cwd: second.path),
+        ]);
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+        expect(store.projects, hasLength(1));
 
-      hub.dispose();
-    });
+        hub.dispose();
+      },
+    );
   });
 }

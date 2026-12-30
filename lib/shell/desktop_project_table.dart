@@ -169,34 +169,31 @@ List<Project> sortDesktopProjects(
 
   int compare(Project a, Project b) {
     return switch (field) {
-      ProjectSortField.recent => compareValues(
-          a.lastOpenedAt,
-          b.lastOpenedAt,
-        ),
+      ProjectSortField.recent => compareValues(a.lastOpenedAt, b.lastOpenedAt),
       ProjectSortField.name => () {
-          final value = a.name.toLowerCase().compareTo(b.name.toLowerCase());
-          if (value != 0) return ascending ? value : -value;
-          return compareValues(a.name, b.name);
-        }(),
+        final value = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        if (value != 0) return ascending ? value : -value;
+        return compareValues(a.name, b.name);
+      }(),
       ProjectSortField.path => compareValues(
-          canonicalPathKey(a.path),
-          canonicalPathKey(b.path),
-        ),
+        canonicalPathKey(a.path),
+        canonicalPathKey(b.path),
+      ),
       ProjectSortField.size => compareValues(sizes[a.id], sizes[b.id]),
       ProjectSortField.branch => compareValues(
-          statuses[a.id]?.branch?.toLowerCase(),
-          statuses[b.id]?.branch?.toLowerCase(),
-        ),
+        statuses[a.id]?.branch?.toLowerCase(),
+        statuses[b.id]?.branch?.toLowerCase(),
+      ),
     };
   }
 
   return [...projects]..sort((a, b) {
-      final value = compare(a, b);
-      if (value != 0) return value;
-      final recent = b.lastOpenedAt.compareTo(a.lastOpenedAt);
-      if (recent != 0) return recent;
-      return a.name.toLowerCase().compareTo(b.name.toLowerCase());
-    });
+    final value = compare(a, b);
+    if (value != 0) return value;
+    final recent = b.lastOpenedAt.compareTo(a.lastOpenedAt);
+    if (recent != 0) return recent;
+    return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+  });
 }
 
 /// 桌面主区项目表格。
@@ -431,10 +428,17 @@ class _DesktopProjectHeader extends StatelessWidget {
       color: tokens.mute,
       fontSize: 12,
     );
-    Widget cell(String label, int flex, {bool end = false, ProjectSortField? field}) {
+    Widget cell(
+      String label,
+      int flex, {
+      bool end = false,
+      ProjectSortField? field,
+    }) {
       final active = field != null && field == sortField;
       final child = Row(
-        mainAxisAlignment: end ? MainAxisAlignment.end : MainAxisAlignment.start,
+        mainAxisAlignment: end
+            ? MainAxisAlignment.end
+            : MainAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
           Flexible(
@@ -486,7 +490,11 @@ class _DesktopProjectHeader extends StatelessWidget {
       ),
       child: Row(
         children: [
-          cell('项目', DesktopProjectTableColumns.name, field: ProjectSortField.name),
+          cell(
+            '项目',
+            DesktopProjectTableColumns.name,
+            field: ProjectSortField.name,
+          ),
           const SizedBox(width: desktopProjectTableColumnGap),
           cell('在做的事', DesktopProjectTableColumns.doing),
           const SizedBox(width: desktopProjectTableColumnGap),

@@ -807,7 +807,8 @@ Future<void> _runPopulatePreflight(
   bool active,
   List<String> relatives,
 ) => Isolate.run(
-  () => _populatePreflight(snapshotPath, workspace, baseline, active, relatives),
+  () =>
+      _populatePreflight(snapshotPath, workspace, baseline, active, relatives),
 );
 
 Future<List<(String, String)>> _runPopulateCopy(
@@ -817,14 +818,24 @@ Future<List<(String, String)>> _runPopulateCopy(
   bool onlyIfMissing,
   List<String> relatives,
 ) => Isolate.run(
-  () => _populateCopy(snapshotPath, workspace, baseline, onlyIfMissing, relatives),
+  () => _populateCopy(
+    snapshotPath,
+    workspace,
+    baseline,
+    onlyIfMissing,
+    relatives,
+  ),
 );
 
 /// Write one staged payload file and return `(byteCount, sha256Hex)`.
 ///
 /// Preserves the original semantics: resolve inside the stage, create the
 /// parent, reject links, exclusive-create then flush-write.
-(int, String) _stagePayloadFile(String payload, String path, List<int> content) {
+(int, String) _stagePayloadFile(
+  String payload,
+  String path,
+  List<int> content,
+) {
   final target = CloudCachePaths.resolve(payload, path);
   CloudCachePaths.directory(p.dirname(target));
   CloudCachePaths.noLinks(target);

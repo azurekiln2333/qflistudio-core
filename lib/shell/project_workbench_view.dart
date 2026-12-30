@@ -359,9 +359,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         minimumSize: Size.zero,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        shape: const RoundedRectangleBorder(
-          borderRadius: QfliTokens.radiusAll,
-        ),
+        shape: const RoundedRectangleBorder(borderRadius: QfliTokens.radiusAll),
         textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
           fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
         ),
@@ -650,11 +648,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
 
 /// 最近文件行：design.md 电脑间距表行高 42、hover 离边 8、统一圆角 8。
 class _RecentFileRow extends StatefulWidget {
-  const _RecentFileRow({
-    super.key,
-    required this.label,
-    required this.onTap,
-  });
+  const _RecentFileRow({super.key, required this.label, required this.onTap});
 
   final String label;
   final VoidCallback onTap;

@@ -32,7 +32,10 @@ class _FakeAppCli {
     argv.add(List<String>.unmodifiable(command));
     final key = command.join(' ');
     if (key == '--version') {
-      return const HerdrProcessResult(exitCode: 0, stdout: 'herdr-core 1.4.2\n');
+      return const HerdrProcessResult(
+        exitCode: 0,
+        stdout: 'herdr-core 1.4.2\n',
+      );
     }
     if (key == 'server status --json') {
       return serverUp
@@ -160,19 +163,17 @@ void main() {
     });
 
     test('parses the payload shape without a host', () {
-      final list = HerdrAppTerminalList.fromJson(
-        const <String, dynamic>{
-          'hidden_finished': 2,
-          'terminals': <Map<String, dynamic>>[
-            <String, dynamic>{
-              'address': 'a/1',
-              'agent': 'pi',
-              'state': 'live',
-              'status': 'blocked',
-            },
-          ],
-        },
-      );
+      final list = HerdrAppTerminalList.fromJson(const <String, dynamic>{
+        'hidden_finished': 2,
+        'terminals': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'address': 'a/1',
+            'agent': 'pi',
+            'state': 'live',
+            'status': 'blocked',
+          },
+        ],
+      });
       expect(list.hiddenFinished, 2);
       expect(list.terminals, hasLength(1));
       final terminal = list.terminals.single;
@@ -186,14 +187,12 @@ void main() {
     });
 
     test('unknown enum values degrade instead of throwing', () {
-      final terminal = HerdrAppTerminalInfo.fromJson(
-        const <String, dynamic>{
-          'address': 'a/9',
-          'agent': 'pi',
-          'state': 'paused',
-          'status': 'sleeping',
-        },
-      );
+      final terminal = HerdrAppTerminalInfo.fromJson(const <String, dynamic>{
+        'address': 'a/9',
+        'agent': 'pi',
+        'state': 'paused',
+        'status': 'sleeping',
+      });
       expect(terminal.state, HerdrAppTerminalState.unknown);
       expect(terminal.status, HerdrAppTerminalStatus.unknown);
       expect(
@@ -239,10 +238,9 @@ void main() {
       expect(app.id, 'herdr_app');
       expect(app.label, 'Herdr App');
       expect(app.kind, HarnessHostKind.local);
-      expect(
-        appSessions.map((session) => session.hostId).toSet(),
-        <String>{'herdr_app'},
-      );
+      expect(appSessions.map((session) => session.hostId).toSet(), <String>{
+        'herdr_app',
+      });
 
       final tui = HerdrHost(locator: ({String? explicitPath}) async => null);
       addTearDown(tui.dispose);
@@ -312,10 +310,7 @@ void main() {
     test('send rejects empty text and keys reject unknown names', () async {
       final fake = _FakeAppCli();
       final cli = fake.cli();
-      expect(
-        () => cli.sendText('a/1', '   '),
-        throwsA(isA<ArgumentError>()),
-      );
+      expect(() => cli.sendText('a/1', '   '), throwsA(isA<ArgumentError>()));
       expect(
         () => cli.sendKeys('a/1', const <String>['meta+shift+f13']),
         throwsA(isA<ArgumentError>()),
@@ -334,10 +329,7 @@ void main() {
       await _sessions(host, min: 3);
       final handle = await host.open('qflistudio-core/1');
       await handle.stop();
-      await expectLater(
-        handle.sendPrompt('again'),
-        throwsA(isA<StateError>()),
-      );
+      await expectLater(handle.sendPrompt('again'), throwsA(isA<StateError>()));
       expect(
         fake.argv.where(
           (command) =>
@@ -496,7 +488,8 @@ void main() {
     test('uses the POSIX install directories when PATH is empty', () async {
       final path = await locateHerdrAppExecutable(
         environment: const <String, String>{'PATH': '', 'HOME': '/home/dev'},
-        isExecutable: (candidate) => candidate == '/opt/homebrew/bin/herdr-core',
+        isExecutable: (candidate) =>
+            candidate == '/opt/homebrew/bin/herdr-core',
         isWindows: false,
         isMacOS: true,
       );

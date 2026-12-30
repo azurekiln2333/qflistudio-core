@@ -63,25 +63,30 @@ void main() {
     expect(controller.activeProject, isNull);
   });
 
-  test('openProjectFile switches conversation to code and forwards the path',
-      () {
-    final opened = <String>[];
-    final owner = Object();
-    controller.bindProjectFileOpener(owner, opened.add);
+  test(
+    'openProjectFile switches conversation to code and forwards the path',
+    () {
+      final opened = <String>[];
+      final owner = Object();
+      controller.bindProjectFileOpener(owner, opened.add);
 
-    expect(controller.projectWorkspaceMode, ProjectWorkspaceMode.conversation);
-    controller.openProjectFile('/tmp/a/lib/main.dart');
-    expect(controller.projectWorkspaceMode, ProjectWorkspaceMode.code);
-    expect(opened, ['/tmp/a/lib/main.dart']);
+      expect(
+        controller.projectWorkspaceMode,
+        ProjectWorkspaceMode.conversation,
+      );
+      controller.openProjectFile('/tmp/a/lib/main.dart');
+      expect(controller.projectWorkspaceMode, ProjectWorkspaceMode.code);
+      expect(opened, ['/tmp/a/lib/main.dart']);
 
-    // 已经是 code：不再重复通知，只转发。
-    var notified = 0;
-    controller.addListener(() => notified++);
-    controller.openProjectFile('/tmp/a/lib/app.dart');
-    expect(controller.projectWorkspaceMode, ProjectWorkspaceMode.code);
-    expect(notified, 0);
-    expect(opened, ['/tmp/a/lib/main.dart', '/tmp/a/lib/app.dart']);
-  });
+      // 已经是 code：不再重复通知，只转发。
+      var notified = 0;
+      controller.addListener(() => notified++);
+      controller.openProjectFile('/tmp/a/lib/app.dart');
+      expect(controller.projectWorkspaceMode, ProjectWorkspaceMode.code);
+      expect(notified, 0);
+      expect(opened, ['/tmp/a/lib/main.dart', '/tmp/a/lib/app.dart']);
+    },
+  );
 
   test('openProjectFile keeps split mode untouched', () {
     final opened = <String>[];

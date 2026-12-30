@@ -172,7 +172,8 @@ abstract final class ProjectHistory {
           activeFile: null,
         );
       }
-      final data = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+      final data =
+          jsonDecode(await file.readAsString()) as Map<String, dynamic>;
       final files = data['files'] is Map
           ? Map<String, dynamic>.from(data['files'] as Map)
           : <String, dynamic>{};

@@ -46,37 +46,41 @@ typedef _BatchPrepared = ({
 /// 把准备好的记录经 SendPort 发回。全部磁盘 IO 都在这里，不碰 UI 线程。
 void _batchPrepareEntry(Map<String, Object?> message) async {
   final sendPort = message['sendPort'] as SendPort;
-  final items = (message['items'] as List)
-      .cast<Map<String, String?>>();
+  final items = (message['items'] as List).cast<Map<String, String?>>();
   final writeConfig = message['writeConfig'] == true;
   for (final item in items) {
     final rawPath = (item['path'] ?? '').trim().replaceAll('"', '');
     if (rawPath.isEmpty) {
-      sendPort.send(const _BatchPrepared(
-        path: '',
-        name: '',
-        language: '',
-        type: '',
-        error: '请输入项目路径',
-      ));
+      sendPort.send(
+        const _BatchPrepared(
+          path: '',
+          name: '',
+          language: '',
+          type: '',
+          error: '请输入项目路径',
+        ),
+      );
       continue;
     }
     try {
       final dir = Directory(rawPath);
       if (!dir.existsSync()) {
-        sendPort.send(_BatchPrepared(
-          path: rawPath,
-          name: item['name'] ?? '',
-          language: '',
-          type: '',
-          error: '目录不存在：$rawPath',
-        ));
+        sendPort.send(
+          _BatchPrepared(
+            path: rawPath,
+            name: item['name'] ?? '',
+            language: '',
+            type: '',
+            error: '目录不存在：$rawPath',
+          ),
+        );
         continue;
       }
       final normalized = p.normalize(dir.absolute.path);
       final metadata = ProjectConfig.readMetadata(normalized);
       final passedName = item['name']?.trim() ?? '';
-      var name = metadata.name ??
+      var name =
+          metadata.name ??
           (passedName.isNotEmpty ? passedName : p.basename(normalized));
       if (name.isEmpty) name = normalized; // 盘符根目录
       // 已传语言直接复用，绝不重扫磁盘；未传时先 .qfli 再扩展名检测。
@@ -84,8 +88,8 @@ void _batchPrepareEntry(Map<String, Object?> message) async {
       final language = passedLanguage.isNotEmpty
           ? passedLanguage
           : (metadata.language?.isNotEmpty == true
-              ? metadata.language!
-              : ProjectStore.detectLanguage(normalized));
+                ? metadata.language!
+                : ProjectStore.detectLanguage(normalized));
       final type =
           metadata.type ?? ProjectTemplate.fromLanguage(language)?.type ?? '';
       if (writeConfig) {
@@ -96,21 +100,25 @@ void _batchPrepareEntry(Map<String, Object?> message) async {
           type: type,
         );
       }
-      sendPort.send(_BatchPrepared(
-        path: normalized,
-        name: name,
-        language: language,
-        type: type,
-        error: null,
-      ));
+      sendPort.send(
+        _BatchPrepared(
+          path: normalized,
+          name: name,
+          language: language,
+          type: type,
+          error: null,
+        ),
+      );
     } on Object catch (error) {
-      sendPort.send(_BatchPrepared(
-        path: rawPath,
-        name: item['name'] ?? '',
-        language: '',
-        type: '',
-        error: '$error',
-      ));
+      sendPort.send(
+        _BatchPrepared(
+          path: rawPath,
+          name: item['name'] ?? '',
+          language: '',
+          type: '',
+          error: '$error',
+        ),
+      );
     }
   }
   sendPort.send(null); // 结束标记
@@ -839,46 +847,34 @@ class ProjectStore extends ChangeNotifier {
     }
     // isolate 起不来（极少数嵌入环境）时整体报错，不落回主线程逐条扫盘。
     if (spawnError != null) {
-      return (
-        imported: 0,
-        skipped: 0,
-        firstError: '批量准备失败：$spawnError',
-      );
+      return (imported: 0, skipped: 0, firstError: '批量准备失败：$spawnError');
     }
 
     for (final record in prepared) {
       done++;
       if (record.error != null || record.path.isEmpty) {
         firstError ??= record.error ?? '未知错误';
-        onItem?.call(
-          done,
-          total,
-          (
-            path: record.path,
-            name: record.name,
-            language: record.language,
-            imported: false,
-            skipped: false,
-            error: record.error ?? '未知错误',
-          ),
-        );
+        onItem?.call(done, total, (
+          path: record.path,
+          name: record.name,
+          language: record.language,
+          imported: false,
+          skipped: false,
+          error: record.error ?? '未知错误',
+        ));
         continue;
       }
       final key = canonicalPathKey(record.path);
       if (key.isNotEmpty && !known.add(key)) {
         skipped++;
-        onItem?.call(
-          done,
-          total,
-          (
-            path: record.path,
-            name: record.name,
-            language: record.language,
-            imported: false,
-            skipped: true,
-            error: null,
-          ),
-        );
+        onItem?.call(done, total, (
+          path: record.path,
+          name: record.name,
+          language: record.language,
+          imported: false,
+          skipped: true,
+          error: null,
+        ));
         continue;
       }
       final project = Project.create(
@@ -890,18 +886,14 @@ class ProjectStore extends ChangeNotifier {
       _projects.add(project);
       added.add(project);
       imported++;
-      onItem?.call(
-        done,
-        total,
-        (
-          path: record.path,
-          name: record.name,
-          language: record.language,
-          imported: true,
-          skipped: false,
-          error: null,
-        ),
-      );
+      onItem?.call(done, total, (
+        path: record.path,
+        name: record.name,
+        language: record.language,
+        imported: true,
+        skipped: false,
+        error: null,
+      ));
     }
 
     if (added.isEmpty) {
@@ -932,11 +924,7 @@ class ProjectStore extends ChangeNotifier {
     }
     // 内存一次性 addAll 后只通知这一次。
     notifyListeners();
-    return (
-      imported: imported,
-      skipped: skipped,
-      firstError: firstError,
-    );
+    return (imported: imported, skipped: skipped, firstError: firstError);
   }
 
   /// 注册一个云端项目（本地镜像目录 + 服务器 cloudId）。
