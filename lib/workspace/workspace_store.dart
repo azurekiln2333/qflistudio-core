@@ -486,7 +486,9 @@ class WorkspaceStore extends ChangeNotifier {
   /// latches onto another root's queue.
   Future<String> _rootKey() async {
     final root = await _root();
-    return workspacePathKey(root.resolveSymbolicLinksSync());
+    // Await the symlink resolution: under Windows NTFS or an antivirus scan
+    // the sync form stalls the UI isolate that also drives workspace opens.
+    return workspacePathKey(await root.resolveSymbolicLinks());
   }
 
   /// Deletes metadata only. A failed delete throws and keeps the list entry so
@@ -606,7 +608,7 @@ class WorkspaceStore extends ChangeNotifier {
 
   Future<T> _atRoot<T>(Future<T> Function(Directory root) operation) async {
     final root = await _root();
-    final key = workspacePathKey(root.resolveSymbolicLinksSync());
+    final key = workspacePathKey(await root.resolveSymbolicLinks());
     final previous = _rootOperations[key] ?? Future<void>.value();
     final result = previous.then((_) => operation(root));
     final drained = result.then<void>(
