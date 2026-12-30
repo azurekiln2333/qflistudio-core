@@ -11,6 +11,8 @@ import '../models/project.dart';
 import '../services/file_service.dart';
 import '../theme/qfli_tokens.dart';
 import '../workbench/local_copy.dart';
+import '../workbench/remote_sync_status.dart';
+import 'workbench_explorer.dart' show workbenchPresenceLabel;
 
 /// 项目态右栏的「分支 / Git」卡主体：当前分支、未提交变更数、ahead/behind。
 ///
@@ -21,6 +23,7 @@ class SideProjectGitFacts extends StatefulWidget {
     super.key,
     required this.project,
     required this.bounded,
+    this.status,
     this.inspector,
   });
 
@@ -29,6 +32,10 @@ class SideProjectGitFacts extends StatefulWidget {
   /// 有界高度（外层已分上限）：内容超上限在卡内滚动；无界宿主传 false，
   /// 列表不可滚、随内容自然高。
   final bool bounded;
+
+  /// 外层已查好的状态（SideStack 按项目 id 缓存共享，避免两卡重复探测）。
+  /// 非空时本组件不再自己查；null 时退回自查（独立使用/测试）。
+  final LocalCopyStatus? status;
 
   /// 测试注入；默认真实检查器（无 .git 直接返回，不 fork git）。
   final LocalCopyInspector? inspector;
@@ -41,10 +48,13 @@ class SideProjectGitFactsState extends State<SideProjectGitFacts> {
   LocalCopyStatus? _status;
   String? _inspectedPath;
 
+  /// 显示用状态：外层给了就用外层的，否则用自查结果。
+  LocalCopyStatus? get _effectiveStatus => widget.status ?? _status;
+
   @override
   void initState() {
     super.initState();
-    _inspect();
+    if (widget.status == null) _inspect();
   }
 
   @override
@@ -53,7 +63,7 @@ class SideProjectGitFactsState extends State<SideProjectGitFacts> {
     if (oldWidget.project.path != widget.project.path) {
       // 换项目时先清掉旧状态，不把上一个项目的分支挂到新卡上。
       _status = null;
-      _inspect();
+      if (widget.status == null) _inspect();
     }
   }
 
@@ -81,7 +91,7 @@ class SideProjectGitFactsState extends State<SideProjectGitFacts> {
     final scheme = theme.colorScheme;
     final l = StudioLocalizations.of(context);
     final mute = tokens?.mute ?? scheme.onSurfaceVariant;
-    final status = _status;
+    final status = _effectiveStatus;
     if (status == null) return const SizedBox.shrink();
     final mutedStyle = theme.textTheme.bodySmall?.copyWith(
       color: mute,
@@ -179,6 +189,146 @@ class SideProjectGitFactsState extends State<SideProjectGitFacts> {
           rows[i],
         ],
       ],
+    );
+  }
+}
+
+/// 项目态右栏的「远端与同步」卡主体（纯展示）：每个 git remote 一行
+/// （名称 + 脱敏 URL + 当前分支对它的领先/落后或「未跟踪」），下面一行
+/// 本地拷贝/云同步状态。
+///
+/// 数据全部由外层（SideStack）按项目 id 缓存后传入：git 探测不在 build
+/// 里跑，本组件只管渲染。
+class SideRemotesSyncCard extends StatelessWidget {
+  const SideRemotesSyncCard({
+    super.key,
+    required this.project,
+    required this.bounded,
+    required this.status,
+    required this.report,
+  });
+
+  final Project project;
+
+  /// 有界高度（外层已分上限）：内容超上限在卡内滚动；无界宿主传 false。
+  final bool bounded;
+
+  /// 本地拷贝/云同步状态（外层缓存）；null 表示还在读。
+  final LocalCopyStatus? status;
+
+  /// remotes 查询结果（外层缓存）；null 表示还在读或卡折叠没查。
+  final RemoteSyncReport? report;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tokens = Theme.of(context).extension<QfliTokens>();
+    final scheme = theme.colorScheme;
+    final l = StudioLocalizations.of(context);
+    final mute = tokens?.mute ?? scheme.onSurfaceVariant;
+    final bodyStyle = theme.textTheme.bodySmall?.copyWith(
+      color: tokens?.ink,
+      fontSize: 13.5,
+      fontWeight: FontWeight.w500,
+    );
+    final mutedStyle = theme.textTheme.bodySmall?.copyWith(
+      color: mute,
+      fontSize: 12.5,
+    );
+
+    final rows = <Widget>[];
+    void gap() {
+      if (rows.isNotEmpty) rows.add(const SizedBox(height: 6));
+    }
+
+    final report = this.report;
+    if (report != null) {
+      if (report.remotes.isEmpty) {
+        gap();
+        rows.add(
+          Text(
+            l.isEnglish ? 'No remotes' : '没有远端',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: mutedStyle,
+          ),
+        );
+      } else {
+        for (final entry in report.remotes) {
+          final parts = <String>[
+            if ((entry.ahead ?? 0) > 0)
+              l.isEnglish ? 'ahead ${entry.ahead}' : '领先 ${entry.ahead}',
+            if ((entry.behind ?? 0) > 0)
+              l.isEnglish ? 'behind ${entry.behind}' : '落后 ${entry.behind}',
+          ];
+          final tracking = !entry.tracked
+              ? (l.isEnglish ? 'Untracked' : '未跟踪')
+              : parts.isEmpty
+              ? (l.isEnglish ? 'In sync' : '已同步')
+              : parts.join(l.isEnglish ? ', ' : '，');
+          gap();
+          rows.add(
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    entry.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: bodyStyle,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(tracking, maxLines: 1, style: mutedStyle),
+              ],
+            ),
+          );
+          if (entry.url.isNotEmpty) {
+            rows.add(
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(
+                  entry.url,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: mutedStyle,
+                ),
+              ),
+            );
+          }
+        }
+      }
+    }
+    // 同步状态行：复用 workbenchPresenceLabel 的现成措辞（LocalCopyPhase、
+    // unpushed/behind 都在里面）；云项目读不了本地 git 状态就写「云项目」。
+    final status = this.status;
+    final syncLabel = project.isCloud
+        ? (l.isEnglish ? 'Cloud project' : '云项目')
+        : workbenchPresenceLabel(project, status, l);
+    if (syncLabel.isNotEmpty) {
+      gap();
+      rows.add(
+        Row(
+          children: [
+            Icon(Icons.sync, size: 16, color: mute),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                syncLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: mutedStyle,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return ListView(
+      padding: EdgeInsets.zero,
+      shrinkWrap: true,
+      physics: bounded ? null : const NeverScrollableScrollPhysics(),
+      children: rows,
     );
   }
 }

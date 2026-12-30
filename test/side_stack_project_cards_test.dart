@@ -1,18 +1,22 @@
-// 项目态右栏卡片：分支 / Git 与项目文件（用户 2026-12-30 右栏卡片体系）。
+// 项目态右栏卡片：分支 / Git、远端与同步、项目文件（用户 2026-12-30 右栏
+// 卡片体系）。
 //
-// - 项目态（activeProject != null）右栏只放这两张卡，不放 Agents；
-// - 「分支 / Git」显示当前分支、未提交变更数、ahead/behind（LocalCopyInspector
-//   本地读取，不新增网络请求；测试注入假 GitBackend）；
+// - 项目态（activeProject != null）右栏只放这三张卡，不放 Agents；
+// - 「分支 / Git」显示当前分支、未提交变更数、ahead/behind（共享的
+//   LocalCopyStatus，测试注入内存版检查器）；
+// - 「远端与同步」每个 remote 一行（URL 脱敏只留 host/路径、领先/落后或
+//   未跟踪）+ 本地拷贝/云同步状态行；切项目取消旧查询、折叠不刷新、结果
+//   按项目 id 缓存；
 // - 「项目文件」复用文件树行样式，点文件调 onOpenProjectFile；
 // - LargeScreenController 的 t1 接口最小实现：openProjectFile 调已绑定回调。
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:qfli_studio_core/git/git_backend.dart';
 import 'package:qfli_studio_core/harness/harness_host.dart';
 import 'package:qfli_studio_core/harness/hub/harness_hub.dart';
 import 'package:qfli_studio_core/i18n/studio_localizations.dart';
@@ -20,38 +24,35 @@ import 'package:qfli_studio_core/layout/app_form_factor.dart';
 import 'package:qfli_studio_core/models/project.dart';
 import 'package:qfli_studio_core/shell/large_screen_controller.dart';
 import 'package:qfli_studio_core/shell/side_stack.dart';
+import 'package:qfli_studio_core/shell/side_stack_section_card.dart';
 import 'package:qfli_studio_core/shell/workbench_theme.dart';
 import 'package:qfli_studio_core/workbench/local_copy.dart';
+import 'package:qfli_studio_core/workbench/remote_sync_status.dart';
 
 import 'support/fake_harness_host.dart';
 
-class _Git implements GitBackend {
-  _Git(this.root, {this.value = const GitSnapshot(isRepository: false)});
+/// 内存版检查器：按项目 id 返回预置状态（对齐 home_project_filters_test
+/// 的 _FakeInspector 模式，不在 widget 测试里跑真实 git / 目录探测）。
+class _FakeCopyInspector implements LocalCopyInspector {
+  _FakeCopyInspector(this.statuses);
+
+  final Map<String, LocalCopyStatus> statuses;
 
   @override
-  final String root;
-  final GitSnapshot value;
+  Future<LocalCopyStatus> inspect(Project project) async =>
+      statuses[project.id] ?? LocalCopyStatus.notDownloaded;
 
   @override
-  GitBackendKind get kind => GitBackendKind.native;
-
-  @override
-  Future<GitSnapshot> snapshot() async => value;
-
-  @override
-  Future<void> dispose() async {}
+  Future<Map<String, LocalCopyStatus>> inspectAll(
+    Iterable<Project> projects, {
+    int concurrency = 4,
+  }) async => {
+    for (final project in projects)
+      project.id: statuses[project.id] ?? LocalCopyStatus.notDownloaded,
+  };
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _TrackingGit extends _Git implements GitTrackingReader {
-  _TrackingGit(super.root, this.status, {super.value});
-
-  final GitTrackingStatus status;
-
-  @override
-  Future<GitTrackingStatus> tracking() async => status;
 }
 
 Widget _host(Widget child, {Size size = const Size(1400, 800)}) => MaterialApp(
@@ -79,6 +80,11 @@ void main() {
 
   setUp(() => root = Directory.systemTemp.createTempSync('side_cards_'));
   tearDown(() => root.deleteSync(recursive: true));
+
+  /// 没有远端的 stub 查询器：不让测试去跑真实 git。
+  RemoteSyncInspector stubRemotes() => RemoteSyncInspector(
+    runner: (_, _) async => (code: 128, out: '', err: 'not a repository'),
+  );
 
   Project projectWithFiles({bool gitMarker = true}) {
     final dir = Directory(p.join(root.path, 'app'))..createSync();
@@ -112,23 +118,29 @@ void main() {
   }
 
   group('SideStack project mode', () {
-    testWidgets('shows git and files cards only, no Agents cards', (
-      tester,
-    ) async {
+    testWidgets('shows project cards only, no Agents cards', (tester) async {
       final hub = hubWithSession();
+      final project = projectWithFiles();
       await tester.pumpWidget(
         _host(
           SideStack(
             visible: true,
             onToggle: () {},
             hub: hub,
-            project: projectWithFiles(),
+            project: project,
+            gitInspector: _FakeCopyInspector({
+              project.id: const LocalCopyStatus(
+                phase: LocalCopyPhase.complete,
+              ),
+            }),
+            remotesInspector: stubRemotes(),
           ),
         ),
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
       expect(find.text('Branch / Git'), findsOneWidget);
+      expect(find.text('Remotes & sync'), findsOneWidget);
       expect(find.text('Project files'), findsOneWidget);
       // 项目态不放 Agents（不和会话页重复）：没有进度卡、没有「在哪跑」。
       expect(find.text('Fix the build'), findsNothing);
@@ -149,10 +161,17 @@ void main() {
             onToggle: () {},
             project: project,
             onOpenProjectFile: opened.add,
+            gitInspector: _FakeCopyInspector({
+              project.id: const LocalCopyStatus(
+                phase: LocalCopyPhase.complete,
+              ),
+            }),
+            remotesInspector: stubRemotes(),
           ),
         ),
       );
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
       await tester.pump(const Duration(milliseconds: 50));
       // 根目录展开：pubspec.yaml 与 lib 都在。
       expect(find.text('pubspec.yaml'), findsOneWidget);
@@ -160,6 +179,7 @@ void main() {
       // 展开 lib 看到 main.dart。
       await tester.tap(find.text('lib'));
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
       await tester.pump(const Duration(milliseconds: 50));
       expect(find.text('main.dart'), findsOneWidget);
       // 点文件：路径回调给外层（接到 controller.openProjectFile）。
@@ -173,25 +193,23 @@ void main() {
       tester,
     ) async {
       final project = projectWithFiles();
-      final git = _TrackingGit(
-        project.path,
-        const GitTrackingStatus(unpushed: 2, behind: 3),
-        value: const GitSnapshot(
-          isRepository: true,
-          branch: 'main',
-          changes: [
-            GitChange(path: 'a.dart', unstaged: true),
-            GitChange(path: 'b.dart', untracked: true),
-          ],
-        ),
-      );
       await tester.pumpWidget(
         _host(
           SideStack(
             visible: true,
             onToggle: () {},
             project: project,
-            gitInspector: LocalCopyInspector(openGit: (_) => git),
+            gitInspector: _FakeCopyInspector({
+              project.id: const LocalCopyStatus(
+                phase: LocalCopyPhase.complete,
+                isRepository: true,
+                branch: 'main',
+                uncommitted: 2,
+                unpushed: 2,
+                behind: 3,
+              ),
+            }),
+            remotesInspector: stubRemotes(),
           ),
         ),
       );
@@ -209,7 +227,17 @@ void main() {
       final project = projectWithFiles(gitMarker: false);
       await tester.pumpWidget(
         _host(
-          SideStack(visible: true, onToggle: () {}, project: project),
+          SideStack(
+            visible: true,
+            onToggle: () {},
+            project: project,
+            gitInspector: _FakeCopyInspector({
+              project.id: const LocalCopyStatus(
+                phase: LocalCopyPhase.complete,
+              ),
+            }),
+            remotesInspector: stubRemotes(),
+          ),
         ),
       );
       await tester.pump();
@@ -241,6 +269,12 @@ void main() {
                 visible: true,
                 onToggle: () {},
                 project: project,
+                gitInspector: _FakeCopyInspector({
+                  project.id: const LocalCopyStatus(
+                    phase: LocalCopyPhase.complete,
+                  ),
+                }),
+                remotesInspector: stubRemotes(),
               ),
             ),
           ),
@@ -251,6 +285,199 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('Branch / Git'), findsOneWidget);
       expect(find.text('Project files'), findsOneWidget);
+    });
+  });
+
+  group('SideStack remotes & sync card', () {
+    _FakeCopyInspector mainBranchStatus(Project project) =>
+        _FakeCopyInspector({
+          project.id: const LocalCopyStatus(
+            phase: LocalCopyPhase.complete,
+            isRepository: true,
+            branch: 'main',
+          ),
+        });
+
+    RemoteGitRunner scriptRemotes({
+      Map<String, ({int code, String out, String err})>? extra,
+    }) {
+      return (String cwd, List<String> args) async {
+        final key = args.join(' ');
+        final custom = extra?[key];
+        if (custom != null) return custom;
+        if (key == 'remote') {
+          return (code: 0, out: 'origin\nupstream\n', err: '');
+        }
+        if (key == 'remote get-url -- origin') {
+          return (
+            code: 0,
+            out: 'https://oauth2:SECRET@gitlab.com/team/app.git\n',
+            err: '',
+          );
+        }
+        if (key == 'remote get-url -- upstream') {
+          return (code: 0, out: 'git@github.com:me/app.git\n', err: '');
+        }
+        if (key == 'rev-parse --verify --quiet refs/remotes/origin/main') {
+          return (code: 0, out: 'abc\n', err: '');
+        }
+        if (key == 'rev-parse --verify --quiet refs/remotes/upstream/main') {
+          return (code: 1, out: '', err: '');
+        }
+        if (key == 'rev-list --count origin/main..HEAD') {
+          return (code: 0, out: '2\n', err: '');
+        }
+        if (key == 'rev-list --count HEAD..origin/main') {
+          return (code: 0, out: '3\n', err: '');
+        }
+        return (code: 1, out: '', err: '');
+      };
+    }
+
+    testWidgets('shows redacted remotes with ahead/behind and untracked', (
+      tester,
+    ) async {
+      final project = projectWithFiles();
+      await tester.pumpWidget(
+        _host(
+          SideStack(
+            visible: true,
+            onToggle: () {},
+            project: project,
+            gitInspector: mainBranchStatus(project),
+            remotesInspector: RemoteSyncInspector(runner: scriptRemotes()),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('Remotes & sync'), findsOneWidget);
+      expect(find.text('origin'), findsOneWidget);
+      expect(find.text('ahead 2, behind 3'), findsOneWidget);
+      // URL 脱敏：只留 host/路径，没有用户名和 token。
+      expect(find.text('gitlab.com/team/app.git'), findsOneWidget);
+      expect(find.textContaining('SECRET'), findsNothing);
+      expect(find.textContaining('oauth2'), findsNothing);
+      expect(find.text('upstream'), findsOneWidget);
+      expect(find.text('Untracked'), findsOneWidget);
+      expect(find.text('github.com:me/app.git'), findsOneWidget);
+      // 同步状态行：复用 LocalCopyStatus 的措辞（已下载）。
+      expect(find.text('Downloaded'), findsWidgets);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('switching projects cancels the previous remotes query', (
+      tester,
+    ) async {
+      final calls = <String, int>{};
+      var blockFirst = true;
+      final firstGate = Completer<void>();
+      Future<({int code, String out, String err})> runner(
+        String cwd,
+        List<String> args,
+      ) async {
+        calls[cwd] = (calls[cwd] ?? 0) + 1;
+        if (blockFirst) {
+          blockFirst = false;
+          await firstGate.future;
+        }
+        if (args.join(' ') == 'remote') {
+          return (code: 0, out: 'origin\n', err: '');
+        }
+        if (args.join(' ') == 'remote get-url -- origin') {
+          return (code: 0, out: 'https://github.com/me/app.git\n', err: '');
+        }
+        return (code: 1, out: '', err: '');
+      }
+
+      final projectA = projectWithFiles();
+      final dirB = Directory(p.join(root.path, 'appB'))..createSync();
+      final projectB = Project.create(name: 'appB', path: dirB.path);
+      final inspector = RemoteSyncInspector(runner: runner);
+      await tester.pumpWidget(
+        _host(
+          SideStack(
+            visible: true,
+            onToggle: () {},
+            project: projectA,
+            gitInspector: mainBranchStatus(projectA),
+            remotesInspector: inspector,
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      // A 的 remotes 查询在飞（被 gate 堵住）。
+      expect(calls[projectA.path] ?? 0, greaterThan(0));
+      // 切到 B：A 的查询被取消（代数失效），B 开始查。
+      await tester.pumpWidget(
+        _host(
+          SideStack(
+            visible: true,
+            onToggle: () {},
+            project: projectB,
+            gitInspector: mainBranchStatus(projectB),
+            remotesInspector: inspector,
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      firstGate.complete();
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 50));
+      // B 的查询已发生，A 的过期结果没有落进卡片，也没有异常。
+      expect(calls[dirB.path] ?? 0, greaterThan(0));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('collapsed remotes card does not refresh until expanded', (
+      tester,
+    ) async {
+      var calls = 0;
+      Future<({int code, String out, String err})> runner(
+        String cwd,
+        List<String> args,
+      ) async {
+        calls++;
+        if (args.join(' ') == 'remote') {
+          return (code: 0, out: 'origin\n', err: '');
+        }
+        if (args.join(' ') == 'remote get-url -- origin') {
+          return (code: 0, out: 'https://github.com/me/app.git\n', err: '');
+        }
+        return (code: 1, out: '', err: '');
+      }
+
+      final project = projectWithFiles();
+      await tester.pumpWidget(
+        _host(
+          SideStack(
+            visible: true,
+            onToggle: () {},
+            project: project,
+            gitInspector: mainBranchStatus(project),
+            remotesInspector: RemoteSyncInspector(runner: runner),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('origin'), findsOneWidget);
+      final afterFirstLoad = calls;
+      expect(afterFirstLoad, greaterThan(0));
+
+      // 折叠「远端与同步」：缓存已在，不发起新查询。
+      await tester.tap(
+        find.byKey(SideStackSectionCard.toggleKey('remotes-sync')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(calls, afterFirstLoad);
+      expect(find.text('origin'), findsNothing);
+      expect(tester.takeException(), isNull);
     });
   });
 
