@@ -256,22 +256,49 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
-      openedHandle?.addEvent(
-        const TranscriptEvent(
-          id: 'e1',
-          role: TranscriptRole.user,
-          text: 'Fix the failing widget tests',
-        ),
+      // 等 HubSessionView 把会话打开、订上时间线后再注入假消息；随后用
+      // 有上限的循环等消息渲染出来再截，不赌固定帧数（t1h 2026-12-30）。
+      var eventsSent = false;
+      var timelineReady = false;
+      for (var frame = 0; frame < 20 && !timelineReady; frame++) {
+        if (!eventsSent && openedHandle != null) {
+          openedHandle!.addEvent(
+            const TranscriptEvent(
+              id: 'e1',
+              role: TranscriptRole.user,
+              text: 'Fix the failing widget tests',
+            ),
+          );
+          openedHandle!.addEvent(
+            const TranscriptEvent(
+              id: 'e2',
+              role: TranscriptRole.assistant,
+              text: 'Found the cause: the row padding regressed. Fixing now.',
+            ),
+          );
+          eventsSent = true;
+        }
+        await tester.pump(const Duration(milliseconds: 16));
+        timelineReady =
+            find
+                .text('Fix the failing widget tests', skipOffstage: false)
+                .evaluate()
+                .isNotEmpty &&
+            find
+                .text(
+                  'Found the cause: the row padding regressed. Fixing now.',
+                  skipOffstage: false,
+                )
+                .evaluate()
+                .isNotEmpty;
+      }
+      expect(
+        timelineReady,
+        isTrue,
+        reason: 'The fake transcript never rendered in the side session '
+            'pane after 20 frames x 16 ms; the conversation screenshot '
+            'would show an empty timeline.',
       );
-      openedHandle?.addEvent(
-        const TranscriptEvent(
-          id: 'e2',
-          role: TranscriptRole.assistant,
-          text: 'Found the cause: the row padding regressed. Fixing now.',
-        ),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
       expect(tester.takeException(), isNull);
       await _capture(
         tester,
@@ -457,9 +484,6 @@ class _FixedCopyInspector implements LocalCopyInspector {
     Iterable<Project> projects, {
     int concurrency = 4,
   }) async => {for (final project in projects) project.id: status};
-
-  @override
-  void cancel() {}
 }
 
 /// 固定返回一份 RemoteSyncReport 的假查询器（不跑真实 git、不触网）。

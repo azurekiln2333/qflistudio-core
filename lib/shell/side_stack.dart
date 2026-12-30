@@ -192,9 +192,11 @@ class _SideStackState extends State<SideStack> {
       unawaited(() async {
         LocalCopyStatus? status;
         try {
-          // 云项目读不了本地 git 状态（LocalCopyInspector 只查本地），
-          // 记为查过，卡上只写「云项目」。
-          status = project.isCloud ? null : await inspector.inspect(project);
+          // 云项目：目录在本机（已下载）就照常读本地 git；没下载记
+          // notDownloaded，分支卡显示明确文案，不会一直空等。
+          status = project.isCloud
+              ? await inspectCloudLocalCopy(project, inspector)
+              : await inspector.inspect(project);
         } on Object {
           status = null;
         }

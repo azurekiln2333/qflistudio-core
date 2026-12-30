@@ -281,3 +281,21 @@ class LocalCopyResolver extends ChangeNotifier {
     super.dispose();
   }
 }
+
+/// 云项目「本机有没有下载 + 下载了就读本地 git」的状态读取。
+///
+/// [LocalCopyInspector.inspect] 拒绝云项目（缓存状态请走 fromCloudCache）；
+/// 这里只查本地：目录不在 → [LocalCopyStatus.notDownloaded]，卡片据此显示
+/// 明确文案而不是一直空等；目录在（已下载）→ 按同路径的本地项目照常读
+/// git。
+Future<LocalCopyStatus> inspectCloudLocalCopy(
+  Project project,
+  LocalCopyInspector inspector,
+) async {
+  if (!await Directory(project.path).exists()) {
+    return LocalCopyStatus.notDownloaded;
+  }
+  return inspector.inspect(
+    Project.create(name: project.name, path: project.path),
+  );
+}

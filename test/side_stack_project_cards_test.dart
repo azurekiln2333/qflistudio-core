@@ -58,6 +58,21 @@ class _FakeCopyInspector implements LocalCopyInspector {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// 按项目路径查表的假检查器：云项目已下载时右栏用同路径的本地项目替身
+/// 去读 git，id 会换，只能按路径对上。
+class _PathCopyInspector implements LocalCopyInspector {
+  _PathCopyInspector(this.statusesByPath);
+
+  final Map<String, LocalCopyStatus> statusesByPath;
+
+  @override
+  Future<LocalCopyStatus> inspect(Project project) async =>
+      statusesByPath[project.path] ?? LocalCopyStatus.notDownloaded;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 Widget _host(Widget child, {Size size = const Size(1400, 800)}) => MaterialApp(
   localizationsDelegates: const [
     StudioLocalizations.delegate,
@@ -248,6 +263,83 @@ void main() {
       expect(find.text('Not a Git repository'), findsOneWidget);
       // 不是仓库时文件卡照常。
       expect(find.text('pubspec.yaml'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+      'cloud project without a local copy shows a note, no loading gap',
+      (tester) async {
+        final project = Project.create(
+          name: 'cloud-app',
+          path: p.join(root.path, 'not-on-this-pc'),
+          cloudId: 'c1',
+          cloudOrigin: 'https://x.test',
+          cloudAccountId: 'u1',
+        );
+        await tester.pumpWidget(
+          _host(
+            SideStack(
+              visible: true,
+              onToggle: () {},
+              project: project,
+              // 目录不在本机时 inspectCloudLocalCopy 不会调到检查器；给
+              // 空表只是满足接口。
+              gitInspector: _FakeCopyInspector({}),
+              remotesInspector: stubRemotes(),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(
+          find.text(
+            'Cloud project. Download it to this PC to see the branch.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Not a Git repository'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('downloaded cloud project still reads local git', (
+      tester,
+    ) async {
+      final dir = Directory(p.join(root.path, 'cloud-app'))..createSync();
+      final project = Project.create(
+        name: 'cloud-app',
+        path: dir.path,
+        cloudId: 'c1',
+        cloudOrigin: 'https://x.test',
+        cloudAccountId: 'u1',
+      );
+      await tester.pumpWidget(
+        _host(
+          SideStack(
+            visible: true,
+            onToggle: () {},
+            project: project,
+            // 检查器收到的是同路径的本地项目替身（id 不同），按路径查表。
+            gitInspector: _PathCopyInspector({
+              dir.path: const LocalCopyStatus(
+                phase: LocalCopyPhase.complete,
+                isRepository: true,
+                branch: 'main',
+                uncommitted: 1,
+              ),
+            }),
+            remotesInspector: stubRemotes(),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('main'), findsOneWidget);
+      expect(find.text('1 uncommitted change'), findsOneWidget);
+      expect(
+        find.text('Cloud project. Download it to this PC to see the branch.'),
+        findsNothing,
+      );
       expect(tester.takeException(), isNull);
     });
 
