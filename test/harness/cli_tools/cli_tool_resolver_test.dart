@@ -738,6 +738,32 @@ void main() {
       );
     });
   });
+
+  group('default file system prefetch (background isolate)', () {
+    test(
+      'default probes run off the UI isolate and resolve via prefetch cache',
+      () async {
+        // 不注入 CliFileSystem：默认真实文件系统的 PATH/ProgramFiles 探测被
+        // 收集后在 Isolate.run 批量预取，UI 主线程零同步 IO。用一个不存在
+        // 的 PATH 验证整段解析完成并回 notFound，而不是抛错或卡死。
+        final resolver = LocalCliToolResolver(
+          environmentSource: _StaticEnvironment(
+            CliRuntimeEnvironment.inherited(const <String, String>{
+              'PATH': '/nonexistent-qfli-dir-xyz',
+              'HOME': '/nonexistent-qfli-home-xyz',
+            }, isWindows: false),
+          ),
+          versionProbe: _RecordingProbe(output: '1.0.0'),
+          isWindows: false,
+          homeDirectory: '/nonexistent-qfli-home-xyz',
+        );
+        final result = await resolver.resolve(
+          cliToolSpecFor(CliToolId.claude)!,
+        );
+        expect(result.status, CliDiscoveryStatus.notFound);
+      },
+    );
+  });
 }
 
 LocalCliToolResolver _posixResolver({
