@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:convert';
+import 'dart:isolate';
 
 import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart';
@@ -112,7 +113,7 @@ abstract final class RecycleBin {
         : '$prefix-${p.basename(sourcePath)}-$stamp';
     var name = '$base.zip';
     var i = 1;
-    while (File(p.join(binDir.path, name)).existsSync()) {
+    while (await File(p.join(binDir.path, name)).exists()) {
       name = '$base-${i++}.zip';
     }
     return name;
@@ -124,32 +125,39 @@ abstract final class RecycleBin {
   }
 
   /// 把 [sourcePath]（文件或目录）压缩为 zip 字节流，路径以 [name] 为根。
+  ///
+  /// 目录遍历（`typeSync`/`listSync`）与 `ZipEncoder().encode` 都是同步且
+  /// CPU 密集的操作，绝不能在 UI isolate 上跑：删除项目/文件时它们会把主
+  /// 线程卡死。整个递归与压缩迁进 [Isolate.run]，UI 只 await 结果字节。
   static Future<List<int>> _compress(
     String sourcePath, {
     required String name,
-  }) async {
+  }) => Isolate.run(() => _compressSync(sourcePath, name: name));
+
+  /// 同步压缩实现，仅在后台 isolate 内运行。
+  static List<int> _compressSync(String sourcePath, {required String name}) {
     final archive = Archive();
-    await _addToArchive(archive, sourcePath, name);
+    _addToArchiveSync(archive, sourcePath, name);
     return ZipEncoder().encode(archive, level: DeflateLevel.defaultCompression);
   }
 
-  static Future<void> _addToArchive(
+  static void _addToArchiveSync(
     Archive archive,
     String fsPath,
     String archivePath,
-  ) async {
+  ) {
     final type = FileSystemEntity.typeSync(fsPath, followLinks: false);
     if (type == FileSystemEntityType.directory) {
       archive.add(ArchiveFile.directory('$archivePath/'));
       for (final entity in Directory(fsPath).listSync(followLinks: false)) {
-        await _addToArchive(
+        _addToArchiveSync(
           archive,
           entity.path,
           '$archivePath/${p.basename(entity.path)}',
         );
       }
     } else if (type == FileSystemEntityType.file) {
-      final bytes = await File(fsPath).readAsBytes();
+      final bytes = File(fsPath).readAsBytesSync();
       archive.add(ArchiveFile.bytes(archivePath, bytes));
     }
     // 符号链接等类型跳过，避免环引用。

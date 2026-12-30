@@ -1961,7 +1961,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
       final path = p.normalize(open.path);
       if (onlyPaths != null && !onlyPaths.contains(path)) continue;
       final file = File(open.path);
-      if (!file.existsSync()) continue;
+      if (!await file.exists()) continue;
       if (!open.dirty) {
         await _editor.reloadFromDisk(open);
         continue;
@@ -2038,7 +2038,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
     final abs = p.isAbsolute(relativePath)
         ? relativePath
         : p.join(widget.project.path, relativePath);
-    if (!File(abs).existsSync()) {
+    if (!await File(abs).exists()) {
       _showSnack('文件已被删除：$relativePath');
       return;
     }
@@ -3331,7 +3331,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
       InteropSiblingMemory.instance.markMissing(sibling.language);
       setState(() {});
     }
-    if (!Directory(projectPath).existsSync()) {
+    if (!await Directory(projectPath).exists()) {
       setState(() {
         _terminalCreated = true;
         _closeTerminalWhenIdle = false;
@@ -3375,7 +3375,16 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
           mounted &&
           (active == null ||
               (_editor.files.contains(active) && !_isOrphaned(active)));
-      if (sources.any((open) => !_runSourceWithin(projectPath, open.path))) {
+      // Resolve the within-project check asynchronously once per source. The
+      // sync `shouldSave` callback below cannot await, so it reads this map;
+      // resolving symlinks/stat-ing here keeps that work off the frame where
+      // the user tapped Run.
+      final within = <OpenFile, bool>{
+        for (final open in sources)
+          open: await _runSourceWithin(projectPath, open.path),
+      };
+      if (!mounted || !pane.mounted) return;
+      if (within.values.any((ok) => !ok)) {
         pane.appendSystem('file is outside its project');
         return;
       }
@@ -3386,7 +3395,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
               ownerAvailable() &&
               _editor.files.contains(open) &&
               !_isOrphaned(open) &&
-              _runSourceWithin(projectPath, open.path),
+              (within[open] ?? false),
         );
         if (!mounted || !pane.mounted) return;
         if (error != null) {
@@ -3408,7 +3417,10 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
         );
         return;
       }
-      if (!_runSourceWithin(projectPath, entry)) {
+      if (!await _runSourceWithin(projectPath, entry)) {
+        pane.appendSystem('entry file is outside its project');
+        return;
+      }
         pane.appendSystem('entry file is outside its project');
         return;
       }
@@ -3595,7 +3607,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
   Future<void> _runActiveFile() async {
     if (_runningProject || _debugger.busy) return;
     final open = _editor.current;
-    final reason = _activeFileRunError(open);
+    final reason = await _activeFileRunError(open);
     if (reason != null) {
       setState(() {
         _terminalCreated = true;
@@ -3614,11 +3626,11 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
 
   /// Returns a short English reason when [open] cannot be run directly, or
   /// null when the selected file can be handed to the project runner.
-  String? _activeFileRunError(OpenFile? open) {
+  Future<String?> _activeFileRunError(OpenFile? open) async {
     if (open == null) return 'no active file to run';
     if (open.readOnly) return 'active file is read-only';
     if (_isOrphaned(open)) return 'project folder is no longer available';
-    if (!Directory(open.projectRootPath).existsSync()) {
+    if (!await Directory(open.projectRootPath).exists()) {
       return 'project folder is no longer available';
     }
     final profile = StudioProfile.current;
@@ -3630,26 +3642,29 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
     final root = p.normalize(p.absolute(open.projectRootPath));
     final path = p.normalize(p.absolute(open.path));
     if (!p.isWithin(root, path)) return 'active file is outside the project';
-    if (!File(path).existsSync()) return 'active file no longer exists';
-    if (!_runSourceWithin(root, path)) {
+    if (!await File(path).exists()) return 'active file no longer exists';
+    if (!await _runSourceWithin(root, path)) {
       return 'active file is outside the project';
     }
     return null;
   }
 
-  bool _runSourceWithin(String projectPath, String path) {
+  Future<bool> _runSourceWithin(String projectPath, String path) async {
     final root = p.normalize(p.absolute(projectPath));
     final source = p.normalize(p.absolute(path));
     if (!p.isWithin(root, source)) return false;
     try {
-      final physicalRoot = Directory(root).resolveSymbolicLinksSync();
+      // Await every filesystem call: resolving a symlink or stat-ing a type on
+      // Windows NTFS / under an antivirus scan stalls the UI isolate, which is
+      // exactly the freeze the run button must not cause.
+      final physicalRoot = await Directory(root).resolveSymbolicLinks();
       final physicalSource =
-          FileSystemEntity.typeSync(source) == FileSystemEntityType.notFound
+          await FileSystemEntity.type(source) == FileSystemEntityType.notFound
           ? p.join(
-              File(source).parent.resolveSymbolicLinksSync(),
+              await File(source).parent.resolveSymbolicLinks(),
               p.basename(source),
             )
-          : File(source).resolveSymbolicLinksSync();
+          : await File(source).resolveSymbolicLinks();
       return p.isWithin(physicalRoot, physicalSource);
     } on FileSystemException {
       return false;
@@ -3813,7 +3828,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
       return null;
     }
     final projectPath = active?.projectRootPath ?? widget.project.path;
-    if (!Directory(projectPath).existsSync()) {
+    if (!await Directory(projectPath).exists()) {
       _showSnack('项目文件夹已不可用（$projectPath）');
       return null;
     }
@@ -3918,9 +3933,9 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
     }
     final projectPath = active?.projectRootPath ?? widget.project.path;
     final entry = _entryFileOf(projectPath);
-    if (!Directory(projectPath).existsSync() ||
+    if (!await Directory(projectPath).exists() ||
         entry == null ||
-        !_runSourceWithin(projectPath, entry)) {
+        !await _runSourceWithin(projectPath, entry)) {
       _showSnack('项目入口已不可用');
       return;
     }
