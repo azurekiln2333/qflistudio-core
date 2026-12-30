@@ -55,6 +55,7 @@ class WorkspaceStore extends ChangeNotifier {
 
   static final WorkspaceStore instance = WorkspaceStore();
   static final Map<String, Future<void>> _rootOperations = {};
+  static Future<void> _rootAdmission = Future<void>.value();
   static final RegExp _safeId = RegExp(r'^[A-Za-z0-9_-]{1,128}$');
   static int _identitySequence = 0;
 
@@ -607,15 +608,29 @@ class WorkspaceStore extends ChangeNotifier {
   }
 
   Future<T> _atRoot<T>(Future<T> Function(Directory root) operation) async {
-    final root = await _root();
-    final key = workspacePathKey(await root.resolveSymbolicLinks());
-    final previous = _rootOperations[key] ?? Future<void>.value();
-    final result = previous.then((_) => operation(root));
-    final drained = result.then<void>(
-      (_) {},
-      onError: (Object _, StackTrace _) {},
-    );
-    _rootOperations[key] = drained;
+    // Only admission is serialized. It resolves the physical root and installs
+    // this operation in FIFO order; the operation itself runs after release.
+    final ticket = _rootAdmission;
+    final gate = Completer<void>();
+    _rootAdmission = gate.future;
+    late final Directory root;
+    late final String key;
+    late final Future<T> result;
+    late final Future<void> drained;
+    try {
+      await ticket;
+      root = await _root();
+      key = workspacePathKey(await root.resolveSymbolicLinks());
+      final previous = _rootOperations[key] ?? Future<void>.value();
+      result = previous.then((_) => operation(root));
+      drained = result.then<void>(
+        (_) {},
+        onError: (Object _, StackTrace _) {},
+      );
+      _rootOperations[key] = drained;
+    } finally {
+      gate.complete();
+    }
     return result.whenComplete(() {
       if (identical(_rootOperations[key], drained)) _rootOperations.remove(key);
     });
