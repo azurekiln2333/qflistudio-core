@@ -190,9 +190,12 @@ class _SideStackState extends State<SideStack> {
     // 高度分配（用户 2026-12-30）：展开的卡按权重分剩余高度，每卡钳在
     // min/max，内容短就收缩、到上限卡内滚动；折叠卡只剩标题行。父级高度
     // 无界时（可滚动/不限高宿主）退回自然高度，Flexible/Expanded 不进树。
+    // 卡与侧栏边缘的外边距：四边 12（design.md 间距表电脑列，卡间距 12
+    // 同值；原来是左 6、上 2，边距感不足补上）。
+    const outerPadding = EdgeInsets.all(12);
     if (!bounded) {
       return Padding(
-        padding: const EdgeInsets.fromLTRB(6, 2, 12, 12),
+        padding: outerPadding,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -213,7 +216,7 @@ class _SideStackState extends State<SideStack> {
     final totalGaps = _cardGap * (cards.length - 1);
     final available =
         constraints.maxHeight -
-        2 -
+        12 -
         12 -
         totalGaps -
         collapsedCount * _collapsedCardHeight;
@@ -223,7 +226,7 @@ class _SideStackState extends State<SideStack> {
     );
     var expandedIndex = 0;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(6, 2, 12, 12),
+      padding: outerPadding,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -351,7 +354,7 @@ class _SideStackState extends State<SideStack> {
   Widget _emptyBody(BuildContext context, StudioLocalizations l) {
     final tokens = Theme.of(context).extension<QfliTokens>();
     return ListView(
-      padding: const EdgeInsets.fromLTRB(6, 2, 12, 12),
+      padding: const EdgeInsets.all(12),
       children: [
         SideStackSectionCard(
           cardId: 'progress',

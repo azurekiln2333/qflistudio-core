@@ -318,7 +318,8 @@ class SideProjectFileTreeState extends State<SideProjectFileTree> {
         }
       },
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
+        // 行高 42（design.md 间距表电脑列「列表行高」）：图标 18 + 上下各 12。
+        padding: const EdgeInsets.symmetric(vertical: 12),
         child: Row(
           children: [
             SizedBox(width: depth * 18.0),
