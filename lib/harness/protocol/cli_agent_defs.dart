@@ -68,7 +68,10 @@ const List<BuiltInCliAgentDef> kBuiltInCliAgentDefs = <BuiltInCliAgentDef>[
   BuiltInCliAgentDef(
     id: 'codex',
     protocolKind: BuiltInCliProtocolKind.codex,
+    launchArguments: <String>['app-server', '--stdio'],
   ),
+  // Pi's canonical rpc argv stays at PiRpcAdapter.rpcArguments; the host
+  // reads it from there so the adapter and the registry cannot drift.
   BuiltInCliAgentDef(
     id: 'pi',
     protocolKind: BuiltInCliProtocolKind.piRpc,
