@@ -828,6 +828,8 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
                             _openSideStackSession(context, hub, session),
                         project: _layout.activeProject,
                         onOpenProjectFile: _layout.openProjectFile,
+                        selectedProjectSession: _layout.selectedProjectSession,
+                        onSelectProjectSession: _layout.selectProjectSession,
                       )
                     : ClipRect(
                         child: Transform.translate(
@@ -845,6 +847,10 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
                                   _openSideStackSession(context, hub, session),
                               project: _layout.activeProject,
                               onOpenProjectFile: _layout.openProjectFile,
+                              selectedProjectSession:
+                                  _layout.selectedProjectSession,
+                              onSelectProjectSession:
+                                  _layout.selectProjectSession,
                             ),
                           ),
                         ),
@@ -864,6 +870,8 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
                       _openSideStackSession(context, hub, session),
                   project: _layout.activeProject,
                   onOpenProjectFile: _layout.openProjectFile,
+                  selectedProjectSession: _layout.selectedProjectSession,
+                  onSelectProjectSession: _layout.selectProjectSession,
                 ),
               ),
             if (sideStackOverlay &&
@@ -905,6 +913,8 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
                         _openSideStackSession(context, hub, session),
                     project: _layout.activeProject,
                     onOpenProjectFile: _layout.openProjectFile,
+                    selectedProjectSession: _layout.selectedProjectSession,
+                    onSelectProjectSession: _layout.selectProjectSession,
                   ),
                 ),
               ),

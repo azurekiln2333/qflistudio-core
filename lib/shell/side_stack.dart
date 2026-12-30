@@ -12,6 +12,7 @@ import '../theme/qfli_motion.dart';
 import '../theme/qfli_tokens.dart';
 import '../workbench/local_copy.dart';
 import 'desktop_project_table.dart' show formatDesktopDoingElapsed;
+import 'side_project_agents.dart';
 import 'side_project_cards.dart';
 import 'side_stack_section_card.dart';
 
@@ -39,6 +40,9 @@ class SideStack extends StatefulWidget {
     this.project,
     this.onOpenProjectFile,
     this.gitInspector,
+    this.selectedProjectSession,
+    this.onSelectProjectSession,
+    this.onNewProjectSession,
   });
 
   final bool visible;
@@ -59,6 +63,16 @@ class SideStack extends StatefulWidget {
   /// 「分支 / Git」卡的检查器（测试注入）；默认真实检查器，本地读取，
   /// 不新增网络请求。
   final LocalCopyInspector? gitInspector;
+
+  /// 项目态右栏选中的会话：非空时右栏切成对话态（t1h）。
+  final HarnessSessionInfo? selectedProjectSession;
+
+  /// 「本项目 Agent」卡点行 / 对话态胶囊切换：把选中会话交给外层
+  /// （LargeScreenController.selectProjectSession，按项目各自记住）。
+  final ValueChanged<HarnessSessionInfo?>? onSelectProjectSession;
+
+  /// 「本项目 Agent」卡的新建入口；没有现成入口时为 null，不渲染按钮。
+  final VoidCallback? onNewProjectSession;
 
   /// 一个会话在进度卡排序里排第几。转发统一的
   /// [agentStatusRank]：工作中最前，待处理其次，空闲再后，已完成、未知与
@@ -172,6 +186,24 @@ class _SideStackState extends State<SideStack> {
   ) {
     final bounded = constraints.hasBoundedHeight;
     final project = widget.project;
+    // 对话态（t1h）：项目态下选中了会话，右栏原地换成会话视图。
+    final selected = widget.selectedProjectSession;
+    if (project != null && selected != null && hub != null) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+        child: SideProjectSessionPane(
+          project: project,
+          hub: hub,
+          session: selected,
+          onSelectSession: (session) =>
+              widget.onSelectProjectSession?.call(session),
+          onBack: () => widget.onSelectProjectSession?.call(null),
+          onExpand: widget.onOpenSession == null
+              ? null
+              : (session) => widget.onOpenSession!(session),
+        ),
+      );
+    }
     final cards = <_SideCard>[];
     if (project != null) {
       _projectCards(l, project, bounded, cards);
@@ -301,7 +333,7 @@ class _SideStackState extends State<SideStack> {
     }
   }
 
-  /// 项目态：分支 / Git + 项目文件两张卡，不放 Agents（不和会话页重复）。
+  /// 项目态：分支 / Git + 项目文件 + 本项目 Agent 三张卡。
   void _projectCards(
     StudioLocalizations l,
     Project project,
@@ -342,6 +374,29 @@ class _SideStackState extends State<SideStack> {
         ),
       ),
     );
+    // 第三张：本项目 Agent（t1h，用户原话：点哪个 agent 就把它的会话
+    // 展示在右边）。只列当前项目的会话，点行进对话态。
+    final onSelect = widget.onSelectProjectSession;
+    if (onSelect != null) {
+      cards.add(
+        _SideCard(
+          spec: const SideStackCardSpec(
+            id: 'project-agents',
+            minHeight: 96,
+            maxHeight: 320,
+            weight: 2,
+          ),
+          title: l.isEnglish ? 'Project agents' : '本项目 Agent',
+          childBuilder: (expand) => SideProjectAgentsCard(
+            project: project,
+            hub: widget.hub,
+            bounded: expand,
+            onOpenSession: (session) => onSelect(session),
+            onNewSession: widget.onNewProjectSession,
+          ),
+        ),
+      );
+    }
   }
 
   Widget _emptyBody(BuildContext context, StudioLocalizations l) {
