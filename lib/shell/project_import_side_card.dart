@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../i18n/studio_localizations.dart';
 import '../theme/qfli_tokens.dart';
+import '../widgets/material_symbols.dart';
 import 'side_stack_section_card.dart';
 
 /// 右栏「导入项目」卡（纯展示）：导入进行中/刚完成时出现。
@@ -95,7 +96,7 @@ class ProjectImportSideCard extends StatelessWidget {
                 padding: EdgeInsets.zero,
                 iconSize: 16,
                 color: mute,
-                icon: const Icon(Icons.close),
+                icon: const SymbolIcon(MaterialSymbols.close),
               ),
             )
           : null,

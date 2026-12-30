@@ -9,6 +9,7 @@ import '../harness/ui/hub_status.dart';
 import '../i18n/studio_localizations.dart';
 import '../models/project.dart';
 import '../theme/qfli_tokens.dart';
+import '../widgets/material_symbols.dart';
 
 /// 项目态右栏的「本项目 Agent」卡主体：只列当前项目的会话。
 ///
@@ -79,7 +80,7 @@ class SideProjectAgentsCard extends StatelessWidget {
             TextButton.icon(
               key: const ValueKey('side-project-agents-new'),
               onPressed: onNewSession,
-              icon: const Icon(Icons.add, size: 16),
+              icon: const SymbolIcon(MaterialSymbols.add, size: 16),
               label: Text(l.isEnglish ? 'New agent' : '新建 Agent'),
             ),
           ],
@@ -237,7 +238,11 @@ class SideProjectSessionPane extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.arrow_back, size: 16, color: mute),
+                      SymbolIcon(
+                        MaterialSymbols.arrowBack,
+                        size: 16,
+                        color: mute,
+                      ),
                       const SizedBox(width: 2),
                       Text(
                         l.isEnglish ? 'Project' : '项目',
@@ -288,7 +293,7 @@ class SideProjectSessionPane extends StatelessWidget {
                     padding: EdgeInsets.zero,
                     iconSize: 16,
                     color: mute,
-                    icon: const Icon(Icons.open_in_full),
+                    icon: const SymbolIcon(MaterialSymbols.openInNew),
                   ),
                 ),
             ],

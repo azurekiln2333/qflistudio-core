@@ -12,6 +12,7 @@ import '../services/file_service.dart';
 import '../theme/qfli_tokens.dart';
 import '../workbench/local_copy.dart';
 import '../workbench/remote_sync_status.dart';
+import '../widgets/material_symbols.dart';
 import 'workbench_explorer.dart' show workbenchPresenceLabel;
 
 /// 项目态右栏的「分支 / Git」卡主体：当前分支、未提交变更数、ahead/behind。
@@ -118,7 +119,7 @@ class SideProjectGitFactsState extends State<SideProjectGitFacts> {
         rows.add(
           Row(
             children: [
-              Icon(Icons.account_tree_outlined, size: 16, color: mute),
+              SymbolIcon(MaterialSymbols.accountTree, size: 16, color: mute),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -310,7 +311,7 @@ class SideRemotesSyncCard extends StatelessWidget {
       rows.add(
         Row(
           children: [
-            Icon(Icons.sync, size: 16, color: mute),
+            SymbolIcon(MaterialSymbols.sync, size: 16, color: mute),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
@@ -476,23 +477,31 @@ class SideProjectFileTreeState extends State<SideProjectFileTree> {
           children: [
             SizedBox(width: depth * 18.0),
             if (node.isDir)
-              Icon(
-                expanded
-                    ? Icons.keyboard_arrow_down
-                    : Icons.keyboard_arrow_right,
-                size: 18,
-                color: scheme.onSurfaceVariant,
+              RotatedBox(
+                quarterTurns: expanded ? 1 : 0,
+                child: SymbolIcon(
+                  MaterialSymbols.chevronRight,
+                  size: 18,
+                  color: scheme.onSurfaceVariant,
+                ),
               )
             else
               const SizedBox(width: 18),
             const SizedBox(width: 2),
-            Icon(
-              node.isDir
-                  ? (expanded ? Icons.folder_open : Icons.folder_outlined)
-                  : FileService.iconForFile(node.name),
-              size: 18,
-              color: node.isDir ? scheme.primary : scheme.onSurfaceVariant,
-            ),
+            // 目录用 Material Symbols；文件类型图标来自 FileService 的
+            // 内置 IconData 表（不在桌面壳层图标表范围内）。
+            if (node.isDir)
+              SymbolIcon(
+                expanded ? MaterialSymbols.folderOpen : MaterialSymbols.folder,
+                size: 18,
+                color: scheme.primary,
+              )
+            else
+              Icon(
+                FileService.iconForFile(node.name),
+                size: 18,
+                color: scheme.onSurfaceVariant,
+              ),
             const SizedBox(width: 8),
             Expanded(
               child: Text(

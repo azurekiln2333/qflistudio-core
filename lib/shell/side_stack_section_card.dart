@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/qfli_motion.dart';
 import '../theme/qfli_tokens.dart';
+import '../widgets/material_symbols.dart';
 
 /// 右栏一张区块卡（用户 2026-12-30：每张卡固定一个区域、内容多了在卡内
 /// 滚动、高度自适应，不能被列表撑满）。
@@ -73,7 +74,11 @@ class SideStackSectionCard extends StatelessWidget {
           AnimatedRotation(
             turns: collapsed ? 0 : 0.25,
             duration: QfliMotion.duration(context, QfliMotion.tap),
-            child: Icon(Icons.keyboard_arrow_down, size: 18, color: mute),
+            child: SymbolIcon(
+              MaterialSymbols.chevronRight,
+              size: 18,
+              color: mute,
+            ),
           )
         else
           const SizedBox(width: 18),
