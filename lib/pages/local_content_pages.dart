@@ -662,7 +662,7 @@ class _TutorialListState extends State<_TutorialList> {
       return _LargeScreenContentList(
         slivers: [
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            padding: const EdgeInsets.fromLTRB(22, 4, 22, 0),
             sliver: SliverToBoxAdapter(
               child: _ContentFilterBar(
                 selection: _filter,
@@ -683,7 +683,7 @@ class _TutorialListState extends State<_TutorialList> {
             for (final entry in chapterEntries) ...[
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                  padding: const EdgeInsets.fromLTRB(22, 12, 22, 8),
                   child: Text(
                     entry.chapter.title,
                     style: theme.textTheme.titleSmall?.copyWith(
@@ -693,7 +693,7 @@ class _TutorialListState extends State<_TutorialList> {
                 ),
               ),
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                padding: const EdgeInsets.fromLTRB(22, 0, 22, 16),
                 sliver: _largeScreenCardGrid(
                   itemCount: entry.lessons.length,
                   itemBuilder: (context, index) {
@@ -703,17 +703,13 @@ class _TutorialListState extends State<_TutorialList> {
                       icon: Icons.menu_book_outlined,
                       title: lesson.title,
                       language: _contentLanguage(lesson.type, lesson.language),
+                      levelLabel: labels.level(lesson.level),
                       summary: lesson.summary,
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => _LessonPage(
-                            lesson: lesson,
-                            store: widget.store,
-                            auth: widget.auth,
-                            settings: widget.settings,
-                          ),
-                        ),
+                      previewCode: lesson.code,
+                      action: _LessonTryButton(
+                        onPressed: () => _openLesson(context, lesson),
                       ),
+                      onTap: () => _openLesson(context, lesson),
                     );
                   },
                 ),
@@ -775,6 +771,19 @@ class _TutorialListState extends State<_TutorialList> {
           ),
         );
       },
+    );
+  }
+
+  void _openLesson(BuildContext context, TutorialLesson lesson) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => _LessonPage(
+          lesson: lesson,
+          store: widget.store,
+          auth: widget.auth,
+          settings: widget.settings,
+        ),
+      ),
     );
   }
 
@@ -841,6 +850,24 @@ class _ExampleCodeListState extends State<_ExampleCodeList> {
 
   _ContentFilterSelection get _filter => widget.selection ?? _ownFilter;
 
+  /// 卡片上的一键导入需要项目、账号与设置三者齐全，与详情页一致。
+  bool get _canImport =>
+      widget.store != null && widget.auth != null && widget.settings != null;
+
+  void _openExample(BuildContext context, ExampleCode example) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ExampleDetailPage(
+          example: example,
+          store: widget.store,
+          auth: widget.auth,
+          settings: widget.settings,
+          examples: widget.examples,
+        ),
+      ),
+    );
+  }
+
   List<ExampleCode>? _presentationSource;
   _ContentFilterSelection? _presentationFilter;
   String _presentationQuery = '';
@@ -894,13 +921,14 @@ class _ExampleCodeListState extends State<_ExampleCodeList> {
   @override
   Widget build(BuildContext context) {
     final l10n = StudioLocalizations.of(context);
+    final labels = _ContentLabels(context);
     final presentation = _resolvePresentation();
     final items = presentation.items;
     if (LargeScreenScope.maybeOf(context) != null) {
       return _LargeScreenContentList(
         slivers: [
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            padding: const EdgeInsets.fromLTRB(22, 4, 22, 0),
             sliver: SliverToBoxAdapter(
               child: _ContentFilterBar(
                 selection: _filter,
@@ -919,7 +947,7 @@ class _ExampleCodeListState extends State<_ExampleCodeList> {
             )
           else
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+              padding: const EdgeInsets.fromLTRB(22, 4, 22, 24),
               sliver: _largeScreenCardGrid(
                 itemCount: items.length,
                 itemBuilder: (context, index) {
@@ -929,18 +957,18 @@ class _ExampleCodeListState extends State<_ExampleCodeList> {
                     icon: Icons.code_outlined,
                     title: example.title,
                     language: _contentLanguage(example.type, example.language),
+                    levelLabel: labels.level(example.level),
                     summary: example.summary,
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => ExampleDetailPage(
-                          example: example,
-                          store: widget.store,
-                          auth: widget.auth,
-                          settings: widget.settings,
-                          examples: widget.examples,
-                        ),
-                      ),
-                    ),
+                    previewCode: example.code,
+                    action: _canImport
+                        ? _ImportExampleButton(
+                            example: example,
+                            store: widget.store!,
+                            auth: widget.auth!,
+                            settings: widget.settings!,
+                          )
+                        : null,
+                    onTap: () => _openExample(context, example),
                   );
                 },
               ),
@@ -1135,86 +1163,193 @@ class _ContentFilterBar extends StatelessWidget {
         .where((value) => value.isNotEmpty)
         .toSet()
         .toList();
-    return Padding(
+    final queryField = searchInToolbar
+        ? null
+        : TextField(
+            key: const ValueKey('content-query'),
+            controller: selection.query,
+            onChanged: (_) => onChanged(),
+            textInputAction: TextInputAction.search,
+            decoration: InputDecoration(
+              labelText: labels.search,
+              prefixIcon: const Icon(Icons.search),
+              border: const OutlineInputBorder(),
+              suffixIcon: selection.query.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: labels.clear,
+                      icon: const Icon(Icons.clear),
+                      onPressed: () {
+                        selection.query.clear();
+                        onChanged();
+                      },
+                    ),
+            ),
+          );
+    final languageRow = languageChoices.isEmpty
+        ? null
+        : _SingleLineChipRow(
+            key: const ValueKey('content-language-row'),
+            children: [
+              _filterChip(
+                context,
+                key: const ValueKey('content-language-all'),
+                label: StudioLocalizations.of(context).allLanguages,
+                selected: selection.language == null,
+                onSelected: (_) {
+                  selection.language = null;
+                  onChanged();
+                },
+              ),
+              for (final language in languageChoices)
+                _filterChip(
+                  context,
+                  key: ValueKey('content-language-$language'),
+                  label: languageLabel(language),
+                  selected: selection.language == language,
+                  onSelected: (_) {
+                    selection.language = language;
+                    onChanged();
+                  },
+                ),
+            ],
+          );
+    final levelRow = levelChoices.isEmpty
+        ? null
+        : _SingleLineChipRow(
+            key: const ValueKey('content-level-row'),
+            children: [
+              _filterChip(
+                context,
+                key: const ValueKey('content-level-all'),
+                label: labels.allLevels,
+                selected: selection.level == null,
+                onSelected: (_) {
+                  selection.level = null;
+                  onChanged();
+                },
+              ),
+              for (final level in levelChoices)
+                _filterChip(
+                  context,
+                  key: ValueKey('content-level-$level'),
+                  label: labels.level(level),
+                  selected: selection.level == level,
+                  onSelected: (_) {
+                    selection.level = level;
+                    onChanged();
+                  },
+                ),
+            ],
+          );
+    if (LargeScreenScope.maybeOf(context) != null) {
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth >= 760) {
+            return _desktopFilterRow(
+              context,
+              labels: labels,
+              queryField: queryField,
+              languageRow: languageRow,
+              levelRow: levelRow,
+            );
+          }
+          return _stackedFilterColumn(
+            context,
+            labels: labels,
+            queryField: queryField,
+            languageRow: languageRow,
+            levelRow: levelRow,
+            padding: const EdgeInsets.symmetric(vertical: 8),
+          );
+        },
+      );
+    }
+    return _stackedFilterColumn(
+      context,
+      labels: labels,
+      queryField: queryField,
+      languageRow: languageRow,
+      levelRow: levelRow,
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+    );
+  }
+
+  /// 桌面宽屏的合并过滤条：查询框、语言行、难度行、统计与重置在同一行。
+  Widget _desktopFilterRow(
+    BuildContext context, {
+    required _ContentLabels labels,
+    required Widget? queryField,
+    required Widget? languageRow,
+    required Widget? levelRow,
+  }) {
+    final tokens = qfliTokens(context);
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        children: [
+          if (queryField != null) ...[
+            SizedBox(width: 240, child: queryField),
+            const SizedBox(width: 12),
+          ],
+          if (languageRow != null) Expanded(child: languageRow),
+          if (levelRow != null) ...[
+            Container(
+              width: 1,
+              height: 22,
+              margin: const EdgeInsets.symmetric(horizontal: 12),
+              color: tokens.line,
+            ),
+            Flexible(flex: 0, fit: FlexFit.loose, child: levelRow),
+          ],
+          if (languageRow == null && levelRow == null) const Spacer(),
+          const SizedBox(width: 12),
+          Text(
+            resultLabel,
+            maxLines: 1,
+            softWrap: false,
+            style: theme.textTheme.bodySmall?.copyWith(color: tokens.mute),
+          ),
+          if (selection.active) ...[
+            const SizedBox(width: 4),
+            TextButton.icon(
+              key: const ValueKey('content-reset'),
+              icon: const Icon(Icons.filter_alt_off_outlined),
+              label: Text(labels.reset),
+              onPressed: () {
+                selection.reset();
+                onChanged();
+              },
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// 手机与窄桌面的纵向过滤栏：查询框、语言行、难度行和统计行依次排列。
+  Widget _stackedFilterColumn(
+    BuildContext context, {
+    required _ContentLabels labels,
+    required Widget? queryField,
+    required Widget? languageRow,
+    required Widget? levelRow,
+    required EdgeInsetsGeometry padding,
+  }) {
+    return Padding(
+      padding: padding,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (!searchInToolbar)
-            TextField(
-              key: const ValueKey('content-query'),
-              controller: selection.query,
-              onChanged: (_) => onChanged(),
-              textInputAction: TextInputAction.search,
-              decoration: InputDecoration(
-                labelText: labels.search,
-                prefixIcon: const Icon(Icons.search),
-                border: const OutlineInputBorder(),
-                suffixIcon: selection.query.text.isEmpty
-                    ? null
-                    : IconButton(
-                        tooltip: labels.clear,
-                        icon: const Icon(Icons.clear),
-                        onPressed: () {
-                          selection.query.clear();
-                          onChanged();
-                        },
-                      ),
-              ),
-            ),
-          if (languageChoices.isNotEmpty) ...[
+          if (queryField != null) queryField,
+          if (languageRow != null) ...[
             const SizedBox(height: 10),
-            _SingleLineChipRow(
-              key: const ValueKey('content-language-row'),
-              children: [
-                ChoiceChip(
-                  key: const ValueKey('content-language-all'),
-                  label: Text(StudioLocalizations.of(context).allLanguages),
-                  selected: selection.language == null,
-                  onSelected: (_) {
-                    selection.language = null;
-                    onChanged();
-                  },
-                ),
-                for (final language in languageChoices)
-                  ChoiceChip(
-                    key: ValueKey('content-language-$language'),
-                    label: Text(languageLabel(language)),
-                    selected: selection.language == language,
-                    onSelected: (_) {
-                      selection.language = language;
-                      onChanged();
-                    },
-                  ),
-              ],
-            ),
+            languageRow,
           ],
-          if (levelChoices.isNotEmpty) ...[
+          if (levelRow != null) ...[
             const SizedBox(height: 4),
-            _SingleLineChipRow(
-              key: const ValueKey('content-level-row'),
-              children: [
-                ChoiceChip(
-                  key: const ValueKey('content-level-all'),
-                  label: Text(labels.allLevels),
-                  selected: selection.level == null,
-                  onSelected: (_) {
-                    selection.level = null;
-                    onChanged();
-                  },
-                ),
-                for (final level in levelChoices)
-                  ChoiceChip(
-                    key: ValueKey('content-level-$level'),
-                    label: Text(labels.level(level)),
-                    selected: selection.level == level,
-                    onSelected: (_) {
-                      selection.level = level;
-                      onChanged();
-                    },
-                  ),
-              ],
-            ),
+            levelRow,
           ],
           OverflowBar(
             alignment: MainAxisAlignment.spaceBetween,
@@ -1239,6 +1374,39 @@ class _ContentFilterBar extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 低噪过滤芯片：选中态用柔和 tonal 底与 onTonal 字，未选中透明底加 1px
+/// 细边框，不显示选中勾，圆角统一 8。
+ChoiceChip _filterChip(
+  BuildContext context, {
+  required Key key,
+  required String label,
+  required bool selected,
+  required ValueChanged<bool> onSelected,
+}) {
+  final tokens = qfliTokens(context);
+  final theme = Theme.of(context);
+  return ChoiceChip(
+    key: key,
+    label: Text(label),
+    selected: selected,
+    onSelected: onSelected,
+    showCheckmark: false,
+    elevation: 0,
+    pressElevation: 0,
+    labelStyle: theme.textTheme.labelLarge?.copyWith(
+      color: selected ? tokens.onTonal : tokens.mute,
+    ),
+    selectedColor: tokens.tonal,
+    backgroundColor: Colors.transparent,
+    surfaceTintColor: Colors.transparent,
+    side: selected
+        ? const BorderSide(color: Colors.transparent)
+        : BorderSide(color: tokens.outline),
+    shape: QfliTokens.shape,
+    visualDensity: VisualDensity.compact,
+  );
 }
 
 /// 单行横向滚动的芯片栏（R6）。
@@ -1626,12 +1794,12 @@ Widget _largeScreenCardGrid({
   required IndexedWidgetBuilder itemBuilder,
 }) => SliverLayoutBuilder(
   builder: (context, constraints) {
-    const minCardWidth = 280.0;
+    const minCardWidth = 360.0;
     const spacing = 12.0;
     final crossAxisCount =
         ((constraints.crossAxisExtent + spacing) / (minCardWidth + spacing))
             .floor()
-            .clamp(1, 4)
+            .clamp(1, 2)
             .toInt();
     final textTheme = Theme.of(context).textTheme;
     final scaler = MediaQuery.textScalerOf(context);
@@ -1641,22 +1809,33 @@ Widget _largeScreenCardGrid({
           (style?.height ?? 1.5);
     }
 
-    // Keep normal card geometry and reserve the enlarged label, title and two
-    // summary lines without reducing the user's text scale.
+    // Keep normal card geometry and reserve the enlarged badge/tag row, title,
+    // two summary lines, three code lines and the CTA label without reducing
+    // the user's text scale.
     final extraTextHeight =
-        extraLineHeight(textTheme.labelMedium, 12) +
-        extraLineHeight(textTheme.titleMedium, 16) +
-        2 * extraLineHeight(textTheme.bodySmall, 12);
+        extraLineHeight(textTheme.labelSmall, 12) +
+        extraLineHeight(textTheme.titleSmall, 14) +
+        2 * extraLineHeight(textTheme.bodySmall, 12.5) +
+        3 * extraLineHeight(_codePreviewStyle, 11.5) +
+        extraLineHeight(textTheme.labelLarge, 13.5);
     return SliverGrid(
       delegate: SliverChildBuilderDelegate(itemBuilder, childCount: itemCount),
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: crossAxisCount,
-        mainAxisExtent: 144 + extraTextHeight,
+        mainAxisExtent: 280 + extraTextHeight,
         crossAxisSpacing: spacing,
         mainAxisSpacing: spacing,
       ),
     );
   },
+);
+
+/// The code preview text style: bundled editor mono at a reading size.
+const _codePreviewStyle = TextStyle(
+  fontFamily: EditorFonts.bundledFamily,
+  fontFamilyFallback: EditorFonts.fallbacks,
+  fontSize: 11.5,
+  height: 1.45,
 );
 
 Widget _largeScreenPageBody(BuildContext context, String title, Widget child) {
@@ -1831,31 +2010,55 @@ class _LargeScreenContentList extends StatelessWidget {
   );
 }
 
+/// 桌面内容卡片：1px 细边框、圆角 8、卡片色底，悬停柔和高亮。
+///
+/// 教程课与示例代码共用同一副骨架：语言徽标与难度标签行、标题、一句话
+/// 摘要、等宽字体代码预览块（含复制与运行入口），底部是一键操作按钮。
 class _LargeScreenContentGridCard extends StatelessWidget {
   const _LargeScreenContentGridCard({
     super.key,
     required this.icon,
     required this.title,
     required this.language,
+    required this.levelLabel,
     required this.summary,
+    this.previewCode,
+    this.action,
     required this.onTap,
   });
 
   final IconData icon;
   final String title;
   final String language;
+
+  /// 已本地化的难度标签；为空则不显示。
+  final String levelLabel;
   final String summary;
+
+  /// 卡片内的代码预览；为空则不显示预览块。
+  final String? previewCode;
+
+  /// 底部主操作（导入示例、试一试）；为空时底部只有展开箭头。
+  final Widget? action;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final tokens = qfliTokens(context);
+    final preview = previewCode;
     return Card.filled(
-      color: theme.colorScheme.surfaceContainerLow,
+      color: tokens.card,
+      elevation: 0,
+      margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: QfliTokens.radiusAll,
+        side: BorderSide(color: tokens.line),
+      ),
       child: InkWell(
         onTap: onTap,
+        hoverColor: workbenchColors(context).hoverOverlay,
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Column(
@@ -1863,33 +2066,28 @@ class _LargeScreenContentGridCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Icon(icon, color: tokens.runningText),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Text(
-                        languageLabel(language),
-                        maxLines: 1,
-                        softWrap: false,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ),
+                  if (language.isNotEmpty)
+                    LanguageBadge(language: language, size: 20),
+                  if (levelLabel.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    _LevelTag(label: levelLabel),
+                  ],
+                  const Spacer(),
                   Icon(
-                    Icons.arrow_forward,
+                    icon,
+                    size: 18,
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ],
               ),
-              const Spacer(),
+              const SizedBox(height: 10),
               Text(
                 title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleMedium,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               const SizedBox(height: 4),
               Text(
@@ -1900,12 +2098,246 @@ class _LargeScreenContentGridCard extends StatelessWidget {
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
+              if (preview != null && preview.trim().isNotEmpty) ...[
+                const SizedBox(height: 10),
+                _CardCodePreview(
+                  code: preview,
+                  language: language,
+                  onOpen: onTap,
+                ),
+              ],
+              const Spacer(),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  ?action,
+                  const Spacer(),
+                  Icon(
+                    Icons.chevron_right,
+                    size: 18,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ],
+              ),
             ],
           ),
         ),
       ),
     );
   }
+}
+
+/// 难度标签：1px 细边框小标签，与语言徽标并排，不抢视觉。
+class _LevelTag extends StatelessWidget {
+  const _LevelTag({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = qfliTokens(context);
+    return Container(
+      height: 20,
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      decoration: BoxDecoration(
+        border: Border.all(color: tokens.outline),
+        borderRadius: QfliTokens.radiusAll,
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        label,
+        maxLines: 1,
+        softWrap: false,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+          fontSize: LanguageBadge.labelFontSize,
+          height: 1.1,
+          color: tokens.mute,
+        ),
+      ),
+    );
+  }
+}
+
+/// 卡片内的代码预览块：sunk 底色、1px 细边框、等宽字体，头部是语言名与
+/// 复制/运行入口（运行入口打开详情页的内联运行）。
+class _CardCodePreview extends StatelessWidget {
+  const _CardCodePreview({
+    required this.code,
+    required this.language,
+    required this.onOpen,
+  });
+
+  final String code;
+  final String language;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tokens = qfliTokens(context);
+    final l10n = StudioLocalizations.of(context);
+    return Container(
+      decoration: BoxDecoration(
+        color: tokens.sunk,
+        border: Border.all(color: tokens.line),
+        borderRadius: QfliTokens.radiusAll,
+      ),
+      padding: const EdgeInsets.fromLTRB(10, 2, 4, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  languageLabel(language),
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: tokens.mute,
+                  ),
+                ),
+              ),
+              _previewAction(
+                context,
+                icon: Icons.copy_outlined,
+                tooltip: l10n.copyExample,
+                onPressed: () => _copyContentCode(context, code),
+              ),
+              _previewAction(
+                context,
+                icon: Icons.play_arrow_outlined,
+                tooltip: l10n.runExample,
+                onPressed: onOpen,
+              ),
+            ],
+          ),
+          Text(
+            code.trim(),
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: _codePreviewStyle.copyWith(color: tokens.ink),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _previewAction(
+    BuildContext context, {
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback onPressed,
+  }) {
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      icon: Icon(icon, size: 16),
+      iconSize: 16,
+      visualDensity: VisualDensity.compact,
+      constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+      padding: EdgeInsets.zero,
+    );
+  }
+}
+
+/// 教程卡片的「试一试」按钮：柔和 tonal 小按钮，打开课时详情。
+class _LessonTryButton extends StatelessWidget {
+  const _LessonTryButton({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = qfliTokens(context);
+    return FilledButton.icon(
+      onPressed: onPressed,
+      icon: const Icon(Icons.play_circle_outline, size: 16),
+      label: Text(StudioLocalizations.of(context).tryIt),
+      style: FilledButton.styleFrom(
+        backgroundColor: tokens.tonal,
+        foregroundColor: tokens.onTonal,
+        minimumSize: const Size(0, 30),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        textStyle: Theme.of(context).textTheme.labelLarge,
+        visualDensity: VisualDensity.compact,
+        shape: QfliTokens.shape,
+      ),
+    );
+  }
+}
+
+/// 示例卡片的「导入新建项目」按钮：品牌色主 CTA，直接复用详情页的
+/// 导入流程（与 [CodeSnippet] 同一条验证过的路径）。
+class _ImportExampleButton extends StatefulWidget {
+  const _ImportExampleButton({
+    required this.example,
+    required this.store,
+    required this.auth,
+    required this.settings,
+  });
+
+  final ExampleCode example;
+  final ProjectStore store;
+  final AuthStore auth;
+  final SettingsStore settings;
+
+  @override
+  State<_ImportExampleButton> createState() => _ImportExampleButtonState();
+}
+
+class _ImportExampleButtonState extends State<_ImportExampleButton> {
+  bool _importing = false;
+
+  Future<void> _start() async {
+    if (_importing) return;
+    setState(() => _importing = true);
+    try {
+      await importExampleCode(
+        context,
+        example: widget.example,
+        store: widget.store,
+        auth: widget.auth,
+        settings: widget.settings,
+      );
+    } finally {
+      if (mounted) setState(() => _importing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = qfliTokens(context);
+    return FilledButton.icon(
+      onPressed: _importing ? null : _start,
+      icon: _importing
+          ? const SizedBox.square(
+              dimension: 14,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.drive_file_move_outlined, size: 16),
+      label: Text(StudioLocalizations.of(context).importExampleProject),
+      style: FilledButton.styleFrom(
+        backgroundColor: tokens.brand,
+        foregroundColor: tokens.onBrand,
+        minimumSize: const Size(0, 30),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        textStyle: Theme.of(context).textTheme.labelLarge,
+        visualDensity: VisualDensity.compact,
+        shape: QfliTokens.shape,
+      ),
+    );
+  }
+}
+
+/// 复制卡片上的代码并给出与详情页一致的提示。
+Future<void> _copyContentCode(BuildContext context, String code) async {
+  await Clipboard.setData(ClipboardData(text: code));
+  if (!context.mounted) return;
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(content: Text(StudioLocalizations.of(context).exampleCopied)),
+  );
 }
 
 class _ContentList extends StatelessWidget {
