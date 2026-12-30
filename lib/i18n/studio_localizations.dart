@@ -262,6 +262,7 @@ class StudioLocalizations {
   String get copyExample => _text('copyExample');
   String get exampleCopied => _text('exampleCopied');
   String get importExampleProject => _text('importExampleProject');
+  String get tryIt => _text('tryIt');
   String get importCodeEditor => _text('importCodeEditor');
   String get importCodeProject => _text('importCodeProject');
   String get importAndOpen => _text('importAndOpen');
@@ -413,6 +414,7 @@ class StudioLocalizations {
     'copyExample': '复制示例代码',
     'exampleCopied': '示例代码已复制',
     'importExampleProject': '导入新建项目',
+    'tryIt': '试一试',
     'importCodeEditor': '导入编辑器',
     'codeImportFailed': '代码导入失败：{reason}',
     'importCodeProject': '导入项目',
@@ -536,6 +538,7 @@ class StudioLocalizations {
     'copyExample': '複製範例程式碼',
     'exampleCopied': '範例程式碼已複製',
     'importExampleProject': '匯入並建立專案',
+    'tryIt': '試一試',
     'importCodeEditor': '匯入編輯器',
     'codeImportFailed': '程式碼匯入失敗：{reason}',
     'importCodeProject': '匯入專案',
@@ -660,6 +663,7 @@ class StudioLocalizations {
     'copyExample': 'Copy example code',
     'exampleCopied': 'Example code copied',
     'importExampleProject': 'Import into new project',
+    'tryIt': 'Try it',
     'importCodeEditor': 'Import into editor',
     'codeImportFailed': 'Code import failed: {reason}',
     'importCodeProject': 'Import into project',
