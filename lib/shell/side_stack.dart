@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -11,12 +12,14 @@ import '../models/project.dart';
 import '../theme/qfli_motion.dart';
 import '../theme/qfli_tokens.dart';
 import '../workbench/local_copy.dart';
+import '../workbench/remote_sync_status.dart';
 import 'desktop_project_table.dart' show formatDesktopDoingElapsed;
 import 'side_project_agents.dart';
 import 'side_project_cards.dart';
 import 'side_stack_section_card.dart';
 
-/// 电脑右栏：主页态是进度卡、在哪跑；项目态是分支 / Git、项目文件。
+/// 电脑右栏：主页态是进度卡、在哪跑；项目态是分支 / Git、远端与同步、
+/// 项目文件。
 ///
 /// 1280+ 常驻 292 宽；1100–1280 收成顶部右上角一个按钮，点开是浮层。
 /// 右栏底色与桌面同色（bgDesktop）；每个区块是独立的
@@ -27,8 +30,10 @@ import 'side_stack_section_card.dart';
 ///
 /// 数据只来自 [HarnessHub] 与当前项目：进度卡是正在看的那件事（工作
 /// 中/待处理在最前），「在哪跑」列这些会话所在的主机；项目态给当前项
-/// 目的分支状态与文件树，不放 Agents（不和会话页重复）。没有数据的段
-/// 直接不显示，不写假数据；主页态两段都没有数据时只留一张空进度卡。
+/// 目的分支状态、远端与同步、文件树，不放 Agents（不和会话页重复）。
+/// 项目数据按项目 id 缓存共享，git 探测只在生命周期回调里异步跑、带
+/// 超时与取消，折叠「远端与同步」卡时停止它的查询。没有数据的段直接
+/// 不显示，不写假数据；主页态两段都没有数据时只留一张空进度卡。
 /// 「线上」这期没做，不渲染。
 class SideStack extends StatefulWidget {
   const SideStack({
@@ -40,6 +45,7 @@ class SideStack extends StatefulWidget {
     this.project,
     this.onOpenProjectFile,
     this.gitInspector,
+    this.remotesInspector,
     this.selectedProjectSession,
     this.onSelectProjectSession,
     this.onNewProjectSession,
@@ -61,8 +67,12 @@ class SideStack extends StatefulWidget {
   final ValueChanged<String>? onOpenProjectFile;
 
   /// 「分支 / Git」卡的检查器（测试注入）；默认真实检查器，本地读取，
-  /// 不新增网络请求。
+  /// 不新增网络请求。结果按项目 id 缓存，两张项目卡共享同一次查询。
   final LocalCopyInspector? gitInspector;
+
+  /// 「远端与同步」卡的 remotes 查询器（测试注入）；默认最小实现，带
+  /// 超时与取消，只跑本地 git 查询、不触网。
+  final RemoteSyncInspector? remotesInspector;
 
   /// 项目态右栏选中的会话：非空时右栏切成对话态（t1h）。
   final HarnessSessionInfo? selectedProjectSession;
@@ -113,6 +123,118 @@ class _SideStackState extends State<SideStack> {
   /// 卡与卡之间的缝（.right{gap:12px}）。
   static const double _cardGap = 12;
 
+  /// 「远端与同步」卡的 id（折叠时停止刷新它的 remotes 查询）。
+  static const String _remotesCardId = 'remotes-sync';
+
+  /// 项目数据缓存：按项目 id 记，两张项目卡共享同一次 git 探测。
+  final Map<String, LocalCopyStatus> _statusCache = {};
+  final Map<String, RemoteSyncReport> _remotesCache = {};
+
+  /// 已经查过状态的项目 id（云项目查不了本地 git 状态，记为查过即可，
+  /// 避免每次切回都重跑一遍空流程）。
+  final Set<String> _statusProbed = {};
+  Object? _statusToken;
+  RemoteSyncInspector? _activeRemotesInspect;
+  String? _activeRemotesProject;
+
+  @override
+  void initState() {
+    super.initState();
+    _ensureProjectData();
+  }
+
+  @override
+  void didUpdateWidget(covariant SideStack oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.project?.id != widget.project?.id) {
+      // 切项目：取消上一个项目的 remotes 查询（状态查询用 token 丢弃过期
+      // 结果），再按新项目查。
+      _cancelRemotesInspect();
+      _statusToken = null;
+      _ensureProjectData();
+    }
+  }
+
+  @override
+  void dispose() {
+    _cancelRemotesInspect();
+    super.dispose();
+  }
+
+  void _cancelRemotesInspect() {
+    _activeRemotesInspect?.cancel();
+    _activeRemotesInspect = null;
+    _activeRemotesProject = null;
+  }
+
+  /// 按当前项目与卡片折叠状态补齐数据（只在生命周期里调，不在 build 里
+  /// 跑 git）：状态没查过先查状态；状态落地后再查 remotes（领先/落后要
+  /// 用状态里的当前分支）。
+  void _ensureProjectData() {
+    final project = widget.project;
+    if (project == null) return;
+    if (!_statusProbed.contains(project.id) && _statusToken == null) {
+      final token = Object();
+      _statusToken = token;
+      final inspector = widget.gitInspector ?? const LocalCopyInspector();
+      unawaited(() async {
+        LocalCopyStatus? status;
+        try {
+          // 云项目读不了本地 git 状态（LocalCopyInspector 只查本地），
+          // 记为查过，卡上只写「云项目」。
+          status = project.isCloud ? null : await inspector.inspect(project);
+        } on Object {
+          status = null;
+        }
+        if (!mounted || !identical(_statusToken, token)) return;
+        _statusToken = null;
+        setState(() {
+          _statusProbed.add(project.id);
+          if (status != null) _statusCache[project.id] = status;
+        });
+        _ensureRemotesData();
+      }());
+      return;
+    }
+    _ensureRemotesData();
+  }
+
+  /// 「远端与同步」卡展开且缓存缺时查 remotes；折叠时不启动新查询。
+  void _ensureRemotesData() {
+    final project = widget.project;
+    if (project == null) return;
+    // 状态没落地不查：领先/落后要用状态里的当前分支。
+    if (!_statusProbed.contains(project.id)) return;
+    if (_collapsed.contains(_remotesCardId)) return;
+    if (_remotesCache.containsKey(project.id)) return;
+    if (_activeRemotesProject == project.id) return;
+    _cancelRemotesInspect();
+    final inspector = widget.remotesInspector ?? RemoteSyncInspector();
+    _activeRemotesInspect = inspector;
+    _activeRemotesProject = project.id;
+    unawaited(() async {
+      try {
+        final report = await inspector.inspect(
+          project.path,
+          branch: _statusCache[project.id]?.branch,
+        );
+        if (!mounted || _activeRemotesProject != project.id) return;
+        setState(() => _remotesCache[project.id] = report);
+      } on RemoteSyncCancelled {
+        // 切项目/折叠取消的，吞掉。
+      } on Object {
+        // 查询失败（没装 git、仓库异常等）：不缓存，卡上只留同步状态行。
+      } finally {
+        // 只清自己这次查询的登记：过期查询（已被新项目顶掉）不能清掉
+        // 新项目的登记，否则新项目的结果会被丢弃。
+        if (_activeRemotesProject == project.id) {
+          _activeRemotesInspect = null;
+          _activeRemotesProject = null;
+        }
+      }
+    }());
+  }
+
   void _toggleCard(String id) {
     setState(() {
       if (_collapsed.contains(id)) {
@@ -121,6 +243,15 @@ class _SideStackState extends State<SideStack> {
         _collapsed.add(id);
       }
     });
+    // 「远端与同步」卡折叠时停止刷新（取消在飞查询）；重新展开时按缓存
+    // 缺失情况补查。
+    if (id == _remotesCardId) {
+      if (_collapsed.contains(id)) {
+        _cancelRemotesInspect();
+      } else {
+        _ensureProjectData();
+      }
+    }
   }
 
   @override
@@ -333,7 +464,8 @@ class _SideStackState extends State<SideStack> {
     }
   }
 
-  /// 项目态：分支 / Git + 项目文件 + 本项目 Agent 三张卡。
+  /// 项目态：分支 / Git、远端与同步、项目文件、本项目 Agent 四张卡。
+  /// 状态与 remotes 结果按项目 id 缓存共享。
   void _projectCards(
     StudioLocalizations l,
     Project project,
@@ -353,7 +485,25 @@ class _SideStackState extends State<SideStack> {
         childBuilder: (expand) => SideProjectGitFacts(
           project: project,
           bounded: expand,
+          status: _statusCache[project.id],
           inspector: widget.gitInspector,
+        ),
+      ),
+    );
+    cards.add(
+      _SideCard(
+        spec: const SideStackCardSpec(
+          id: _remotesCardId,
+          minHeight: 120,
+          maxHeight: 300,
+          weight: 2,
+        ),
+        title: l.isEnglish ? 'Remotes & sync' : '远端与同步',
+        childBuilder: (expand) => SideRemotesSyncCard(
+          project: project,
+          bounded: expand,
+          status: _statusCache[project.id],
+          report: _remotesCache[project.id],
         ),
       ),
     );
