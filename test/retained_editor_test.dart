@@ -429,7 +429,7 @@ void main() {
     run.stdout.add('output while hidden');
     await tester.pump();
 
-    await _tab(tester, Icons.apps_outlined);
+    await _tab(tester, WorkbenchActivity.tools);
     final jsonCard = find.text('JSON 格式化');
     // The browser builds cards lazily and defaults to one column, so the JSON
     // card stays outside the build cache extent until the list is scrolled.
@@ -488,7 +488,7 @@ void main() {
       formatted,
     );
     await _back(tester);
-    await _tab(tester, Icons.menu_book_outlined);
+    await _tab(tester, WorkbenchActivity.tutorial);
     await _pumpIoUntil(
       tester,
       () => find.text('Retained lesson').evaluate().isNotEmpty,
@@ -901,7 +901,22 @@ Future<void> _workbenchClose(WidgetTester tester) async {
   await _pumpFrames(tester);
 }
 
-Future<void> _tab(WidgetTester tester, IconData icon) async {
+/// 点一个页签切到某页（工具/教程）。
+///
+/// 桌面工作台用 [WorkbenchSidebar.itemKey] 定位（图标是 Material Symbols
+/// 自绘 [SymbolIcon]，不能按内置 [Icons] 找）；手机布局的 NavigationBar
+/// 仍是内置 [Icons]，按图标找。
+Future<void> _tab(WidgetTester tester, WorkbenchActivity activity) async {
+  if (find.byType(LargeScreenWorkbench).evaluate().isNotEmpty) {
+    await tester.tap(find.byKey(WorkbenchSidebar.itemKey(activity)).first);
+    await _pumpFrames(tester);
+    return;
+  }
+  final icon = switch (activity) {
+    WorkbenchActivity.tools => Icons.apps_outlined,
+    WorkbenchActivity.tutorial => Icons.menu_book_outlined,
+    _ => throw ArgumentError('phone 布局不支持的页签: $activity'),
+  };
   await tester.tap(find.byIcon(icon).first);
   await _pumpFrames(tester);
 }
@@ -912,7 +927,7 @@ Future<void> _tab(WidgetTester tester, IconData icon) async {
 /// example destination, so the section switch inside the page is the entry.
 Future<void> _examplesSection(WidgetTester tester) async {
   if (find.byType(TutorialCenterPage).evaluate().isEmpty) {
-    await _tab(tester, Icons.menu_book_outlined);
+    await _tab(tester, WorkbenchActivity.tutorial);
   }
   await tester.tap(find.byKey(TutorialCenterPage.examplesSectionKey));
   await _pumpFrames(tester);

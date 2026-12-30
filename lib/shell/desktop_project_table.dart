@@ -18,6 +18,7 @@ import '../models/project.dart';
 import '../services/path_key.dart';
 import '../theme/qfli_motion.dart';
 import '../theme/qfli_tokens.dart';
+import '../widgets/material_symbols.dart';
 import '../widgets/project_avatar.dart';
 import '../workbench/local_copy.dart';
 import '../workspace/saved_workspace.dart';
@@ -1021,7 +1022,7 @@ class _DesktopRowActions extends StatelessWidget {
         children: [
           _actionIcon(
             key: const ValueKey('desktop-row-action-terminal'),
-            icon: Icons.terminal,
+            icon: MaterialSymbols.terminal,
             tooltip: '终端',
             color: tokens.ink,
             onPressed: canTerminal ? () => onOpenSession!(session!) : null,
@@ -1029,7 +1030,7 @@ class _DesktopRowActions extends StatelessWidget {
           const SizedBox(width: 9),
           _actionIcon(
             key: const ValueKey('desktop-row-action-download'),
-            icon: Icons.download,
+            icon: MaterialSymbols.download,
             tooltip: '下载',
             color: tokens.ink,
             onPressed: canDownload ? onDownload : null,
@@ -1041,7 +1042,7 @@ class _DesktopRowActions extends StatelessWidget {
             onClose: () => onMenuOpenChanged?.call(false),
             menuChildren: menuItems,
             builder: (context, controller, _) => _actionIcon(
-              icon: Icons.more_horiz,
+              icon: MaterialSymbols.moreHoriz,
               tooltip: '更多',
               color: tokens.ink,
               onPressed: () =>
@@ -1055,7 +1056,7 @@ class _DesktopRowActions extends StatelessWidget {
 
   Widget _actionIcon({
     Key? key,
-    required IconData icon,
+    required String icon,
     required String tooltip,
     required Color color,
     VoidCallback? onPressed,
@@ -1071,7 +1072,7 @@ class _DesktopRowActions extends StatelessWidget {
         color: color,
         disabledColor: color.withValues(alpha: 0.35),
         onPressed: onPressed,
-        icon: Icon(icon),
+        icon: SymbolIcon(icon),
       ),
     );
   }
@@ -1380,7 +1381,7 @@ class DesktopWorkspaceTableRow extends StatelessWidget {
                           onPressed: () => controller.isOpen
                               ? controller.close()
                               : controller.open(),
-                          icon: const Icon(Icons.more_horiz),
+                          icon: const SymbolIcon(MaterialSymbols.moreHoriz),
                         ),
                       ),
                     ),

@@ -8,6 +8,7 @@ import '../harness/ui/hub_status.dart';
 import '../i18n/studio_localizations.dart';
 import '../theme/qfli_motion.dart';
 import '../theme/qfli_tokens.dart';
+import '../widgets/material_symbols.dart';
 
 /// 电脑右栏：在跑的会话、在哪跑的主机。
 ///
@@ -84,7 +85,7 @@ class SideStack extends StatelessWidget {
             key: toggleKey,
             tooltip: l.isEnglish ? 'Show side panel' : '显示右栏',
             onPressed: onToggle,
-            icon: const Icon(Icons.view_sidebar_outlined),
+            icon: const SymbolIcon(MaterialSymbols.viewSidebar),
           ),
         ),
       );
@@ -117,7 +118,7 @@ class SideStack extends StatelessWidget {
         padding: EdgeInsets.zero,
         iconSize: 18,
         color: tokens?.mute ?? Theme.of(context).colorScheme.onSurfaceVariant,
-        icon: const Icon(Icons.chevron_right),
+        icon: const SymbolIcon(MaterialSymbols.chevronRight),
       ),
     );
   }
@@ -393,10 +394,10 @@ class _HostRow extends StatelessWidget {
   final HarnessHost host;
   final HarnessHub hub;
 
-  IconData get _icon => switch (host.kind) {
-    HarnessHostKind.local => Icons.computer,
-    HarnessHostKind.remote => Icons.dns,
-    HarnessHostKind.studio => Icons.cloud_done,
+  String get _icon => switch (host.kind) {
+    HarnessHostKind.local => MaterialSymbols.computer,
+    HarnessHostKind.remote => MaterialSymbols.dns,
+    HarnessHostKind.studio => MaterialSymbols.cloudDone,
   };
 
   @override
@@ -430,7 +431,11 @@ class _HostRow extends StatelessWidget {
       opacity: online ? 1 : 0.55,
       child: Row(
         children: [
-          Icon(_icon, size: 19, color: tokens?.mute ?? scheme.onSurfaceVariant),
+          SymbolIcon(
+            _icon,
+            size: 19,
+            color: tokens?.mute ?? scheme.onSurfaceVariant,
+          ),
           const SizedBox(width: 11),
           Expanded(
             child: Column(
@@ -592,8 +597,8 @@ class SideStackOverlayButton extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    Icons.view_sidebar_outlined,
+                  SymbolIcon(
+                    MaterialSymbols.viewSidebar,
                     size: 17,
                     color: active
                         ? (tokens?.onTonal ?? scheme.onSecondaryContainer)

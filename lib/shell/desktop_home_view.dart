@@ -14,6 +14,7 @@ import '../models/project.dart';
 import '../services/path_key.dart';
 import '../theme/qfli_motion.dart';
 import '../theme/qfli_tokens.dart';
+import '../widgets/material_symbols.dart';
 import '../workbench/local_copy.dart';
 import '../workspace/saved_workspace.dart';
 import 'desktop_project_table.dart';
@@ -241,23 +242,26 @@ class DesktopHomeView extends StatelessWidget {
             key: const ValueKey('desktop-home-add-menu'),
             menuChildren: [
               MenuItemButton(
-                leadingIcon: const Icon(
-                  Icons.create_new_folder_outlined,
+                leadingIcon: const SymbolIcon(
+                  MaterialSymbols.createNewFolder,
                   size: 16,
                 ),
                 onPressed: onCreateProject,
                 child: const Text('新建项目'),
               ),
               MenuItemButton(
-                leadingIcon: const Icon(Icons.folder_open_outlined, size: 16),
+                leadingIcon: const SymbolIcon(
+                  MaterialSymbols.folderOpen,
+                  size: 16,
+                ),
                 onPressed: onOpenFolder,
                 child: const Text('打开文件夹'),
               ),
               if (onScanProjects != null)
                 MenuItemButton(
                   key: const ValueKey('desktop-home-scan-projects'),
-                  leadingIcon: const Icon(
-                    Icons.manage_search_outlined,
+                  leadingIcon: const SymbolIcon(
+                    MaterialSymbols.manageSearch,
                     size: 16,
                   ),
                   onPressed: onScanProjects,
@@ -265,8 +269,8 @@ class DesktopHomeView extends StatelessWidget {
                 ),
               if (onCloneRepository != null)
                 MenuItemButton(
-                  leadingIcon: const Icon(
-                    Icons.cloud_download_outlined,
+                  leadingIcon: const SymbolIcon(
+                    MaterialSymbols.cloudDownload,
                     size: 16,
                   ),
                   onPressed: onCloneRepository,
@@ -287,7 +291,11 @@ class DesktopHomeView extends StatelessWidget {
                     onTap: () => controller.isOpen
                         ? controller.close()
                         : controller.open(),
-                    child: Icon(Icons.add, size: 18, color: tokens.ink),
+                    child: SymbolIcon(
+                      MaterialSymbols.add,
+                      size: 18,
+                      color: tokens.ink,
+                    ),
                   ),
                 ),
               ),
@@ -296,7 +304,7 @@ class DesktopHomeView extends StatelessWidget {
         ] else ...[
           _ghostButton(
             context,
-            icon: Icons.workspaces_outline,
+            icon: MaterialSymbols.workspaces,
             label: '新建工作区',
             onPressed: onCreateWorkspace,
           ),
@@ -307,7 +315,7 @@ class DesktopHomeView extends StatelessWidget {
           child: FilledButton.icon(
             key: sayButtonKey,
             onPressed: onSay,
-            icon: const Icon(Icons.add_box_outlined, size: 16),
+            icon: const SymbolIcon(MaterialSymbols.addBox, size: 16),
             label: const Text('说件事'),
             style: FilledButton.styleFrom(
               backgroundColor: tokens.brand,
@@ -329,14 +337,14 @@ class DesktopHomeView extends StatelessWidget {
 
   Widget _ghostButton(
     BuildContext context, {
-    required IconData icon,
+    required String icon,
     required String label,
     required VoidCallback onPressed,
   }) {
     final tokens = qfliTokens(context);
     return TextButton.icon(
       onPressed: onPressed,
-      icon: Icon(icon, size: 17),
+      icon: SymbolIcon(icon, size: 17),
       label: Text(label),
       style: TextButton.styleFrom(
         foregroundColor: tokens.ink,

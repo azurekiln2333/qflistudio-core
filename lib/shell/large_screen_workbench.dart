@@ -38,6 +38,7 @@ import '../store/project_store.dart';
 import '../store/settings_store.dart';
 import '../theme/qfli_motion.dart';
 import '../theme/qfli_tokens.dart';
+import '../widgets/material_symbols.dart';
 import 'command_bar.dart';
 import 'command_field.dart';
 import 'desktop_pane_layout.dart';
@@ -264,54 +265,54 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     return [
       CommandBarAction(
         id: 'create',
-        icon: Icons.add,
+        icon: MaterialSymbols.add,
         label: l.createProject,
         hint: 'Ctrl Shift N',
         onRun: _layout.createProject,
       ),
       CommandBarAction(
         id: 'open-folder',
-        icon: Icons.folder_open,
+        icon: MaterialSymbols.folderOpen,
         label: l.isEnglish ? 'Open folder' : '打开文件夹',
         hint: 'Ctrl O',
         onRun: _layout.openFolder,
       ),
       CommandBarAction(
         id: 'scan-projects',
-        icon: Icons.manage_search_outlined,
+        icon: MaterialSymbols.manageSearch,
         label: l.isEnglish ? 'Scan projects' : '扫描项目',
         onRun: _layout.scanProjects,
       ),
       if (!offline)
         CommandBarAction(
           id: 'clone',
-          icon: Icons.cloud_download_outlined,
+          icon: MaterialSymbols.cloudDownload,
           label: l.isEnglish ? 'Clone repository' : '克隆仓库',
           hint: 'Ctrl Shift G',
           onRun: _layout.cloneRepository,
         ),
       CommandBarAction(
         id: 'sessions',
-        icon: Icons.forum_outlined,
+        icon: MaterialSymbols.forum,
         label: l.agentsTitle,
         hint: 'Ctrl Shift A',
         onRun: () => to(WorkbenchActivity.agents),
       ),
       CommandBarAction(
         id: 'tools',
-        icon: Icons.build_outlined,
+        icon: MaterialSymbols.construction,
         label: l.tools,
         onRun: () => to(WorkbenchActivity.tools),
       ),
       CommandBarAction(
         id: 'tutorial',
-        icon: Icons.school_outlined,
+        icon: MaterialSymbols.menuBook,
         label: l.tutorial,
         onRun: () => to(WorkbenchActivity.tutorial),
       ),
       CommandBarAction(
         id: 'settings',
-        icon: Icons.settings_outlined,
+        icon: MaterialSymbols.settings,
         label: l.isEnglish ? 'Settings' : '设置',
         hint: 'Ctrl ,',
         onRun: () => to(WorkbenchActivity.settings),

@@ -9,6 +9,7 @@ import '../models/project.dart';
 import '../theme/qfli_glass.dart';
 import '../theme/qfli_motion.dart';
 import '../theme/qfli_tokens.dart';
+import '../widgets/material_symbols.dart';
 import 'command_bar.dart';
 
 /// 电脑顶部居中的常显输入框。
@@ -249,8 +250,8 @@ class _CommandFieldState extends State<CommandField> {
             child: switch (entry) {
               _ProjectEntry(:final project) => Row(
                 children: [
-                  Icon(
-                    Icons.folder_outlined,
+                  SymbolIcon(
+                    MaterialSymbols.folder,
                     size: 18,
                     color: tokens?.mute ?? scheme.onSurfaceVariant,
                   ),
@@ -284,7 +285,7 @@ class _CommandFieldState extends State<CommandField> {
               ),
               _ActionEntry(:final action) => Row(
                 children: [
-                  Icon(
+                  SymbolIcon(
                     action.icon,
                     size: 18,
                     color: tokens?.mute ?? scheme.onSurfaceVariant,
@@ -444,7 +445,11 @@ class _CommandFieldState extends State<CommandField> {
                     horizontal: 11,
                     vertical: 8,
                   ),
-                  prefixIcon: Icon(Icons.search, size: 17, color: mutedColor),
+                  prefixIcon: SymbolIcon(
+                    MaterialSymbols.search,
+                    size: 17,
+                    color: mutedColor,
+                  ),
                   prefixIconConstraints: const BoxConstraints(
                     minWidth: 32,
                     minHeight: 0,

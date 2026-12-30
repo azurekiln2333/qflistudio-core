@@ -9,6 +9,7 @@ import 'package:window_manager/window_manager.dart';
 import '../i18n/studio_localizations.dart';
 import '../theme/qfli_motion.dart';
 import '../theme/qfli_tokens.dart';
+import '../widgets/material_symbols.dart';
 
 /// 标题栏与窗口背景共用的原生通道。与 qflistudio-next runner 约定：
 ///   - `setMaximizeButtonRect`：Windows Snap Layouts 命中矩形。
@@ -247,7 +248,7 @@ class _DefaultCenterSlot extends StatelessWidget {
         padding: const EdgeInsets.only(left: 11, right: 6),
         child: Row(
           children: [
-            Icon(Icons.search, size: 18, color: tokens.mute),
+            SymbolIcon(MaterialSymbols.search, size: 18, color: tokens.mute),
             const SizedBox(width: 9),
             Expanded(
               child: Text(
@@ -482,15 +483,15 @@ class _WindowButtonState extends State<_WindowButton> {
           height: WindowTitleBar.barHeight,
           color: _hover ? hoverBg : Colors.transparent,
           alignment: Alignment.center,
-          child: Icon(_icon(widget.kind), size: 16, color: iconColor),
+          child: SymbolIcon(_icon(widget.kind), size: 16, color: iconColor),
         ),
       ),
     );
   }
 
-  static IconData _icon(_WindowButtonKind kind) => switch (kind) {
-    _WindowButtonKind.minimize => Icons.remove,
-    _WindowButtonKind.maximize => Icons.crop_square,
-    _WindowButtonKind.close => Icons.close,
+  static String _icon(_WindowButtonKind kind) => switch (kind) {
+    _WindowButtonKind.minimize => MaterialSymbols.minimize,
+    _WindowButtonKind.maximize => MaterialSymbols.cropSquare,
+    _WindowButtonKind.close => MaterialSymbols.close,
   };
 }
