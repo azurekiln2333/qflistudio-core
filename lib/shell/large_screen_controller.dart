@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../harness/harness_host.dart';
 import '../layout/app_form_factor.dart';
 import '../models/project.dart';
 import '../services/app_paths.dart';
@@ -39,20 +40,40 @@ class LargeScreenController extends ChangeNotifier {
   VoidCallback? _cloneRepository;
   ValueChanged<Project>? _openRecent;
 
-  /// Agent-first project workbench state. The retained editor stays minimized
-  /// until the user asks for code; this project still owns the main area.
+  /// Agent-first project workbench state. The workbench defaults to its 「代码」
+  /// tab and the shell opens/resumes the single retained editor for it; this
+  /// project still owns the main area when the editor is minimized.
   Project? _workbenchProject;
   Object? _projectFileOpenerOwner;
   ValueChanged<String>? _projectFileOpener;
 
-  Project? get workbenchProject => _workbenchProject;
+  /// 右栏「⤢ 放大到中间」选中的项目会话。项目工作台读到它时切到「事情」
+  /// 页签，把这条会话的对话流展示在中间主区。打开或离开项目工作台时清空。
+  HarnessSessionInfo? _selectedProjectSession;
 
-  /// Opens the Agent-first project workbench without activating the editor.
+  Project? get workbenchProject => _workbenchProject;
+  HarnessSessionInfo? get selectedProjectSession => _selectedProjectSession;
+
+  /// Opens the project workbench; its default 「代码」 tab lets the shell open
+  /// or resume the single retained editor for this project.
   void openProjectWorkbench(Project project) {
     _activity = WorkbenchActivity.explorer;
     _explorerPage = ExplorerPage.projects;
     _workbenchProject = project;
+    _selectedProjectSession = null;
     _sidebarVisible = true;
+    notifyListeners();
+  }
+
+  /// 右栏「⤢ 放大到中间」：把会话切进打开中的项目工作台中间主区。
+  void selectProjectSession(HarnessSessionInfo session) {
+    _selectedProjectSession = session;
+    notifyListeners();
+  }
+
+  void clearSelectedProjectSession() {
+    if (_selectedProjectSession == null) return;
+    _selectedProjectSession = null;
     notifyListeners();
   }
 
@@ -156,6 +177,7 @@ class LargeScreenController extends ChangeNotifier {
     _activity = WorkbenchActivity.explorer;
     _explorerPage = ExplorerPage.projects;
     _workbenchProject = null;
+    _selectedProjectSession = null;
     _sidebarVisible = true;
     notifyListeners();
   }

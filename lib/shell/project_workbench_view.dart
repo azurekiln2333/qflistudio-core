@@ -9,6 +9,7 @@ import '../harness/hub/harness_hub.dart';
 import '../harness/ui/hub_session_view.dart';
 import '../models/project.dart';
 import '../services/path_key.dart';
+import '../theme/qfli_motion.dart';
 import '../theme/qfli_tokens.dart';
 import '../widgets/project_avatar.dart';
 
@@ -17,10 +18,13 @@ enum ProjectWorkbenchMode { conversation, code, split }
 
 /// Main-area project page for the desktop workbench.
 ///
-/// It never renders an empty placeholder: with a matching session it opens the
-/// real conversation view; without one it shows a "say something" composer and
-/// the project's recent files. Code and split entry points delegate to the
-/// caller, which owns the single retained editor instance.
+/// The default tab is 「代码」: the shell opens or resumes the single retained
+/// editor and resolves the first real file, so the middle never renders an
+/// empty placeholder. The Agent-first conversation view stays intact under
+/// 「事情」: with a matching session it opens the real conversation view;
+/// without one it shows a "say something" composer and the project's recent
+/// files. Code and split entry points delegate to the caller, which owns the
+/// single retained editor instance.
 class ProjectWorkbenchView extends StatefulWidget {
   const ProjectWorkbenchView({
     super.key,
@@ -30,6 +34,7 @@ class ProjectWorkbenchView extends StatefulWidget {
     required this.onOpenFile,
     required this.onModeChanged,
     required this.onStartConversation,
+    this.expandSession,
     this.branch,
   });
 
@@ -48,6 +53,10 @@ class ProjectWorkbenchView extends StatefulWidget {
   /// Starts a new conversation for this project with [text].
   final ValueChanged<String> onStartConversation;
 
+  /// 右栏「⤢ 放大到中间」选中的项目会话。切换到这个会话时，工作台落在
+  /// 「事情」页签，把它的对话流展示在中间主区。
+  final HarnessSessionInfo? expandSession;
+
   /// Current branch label when the caller already resolved it. Null hides the
   /// capsule; no fake branch is invented here.
   final String? branch;
@@ -60,6 +69,9 @@ class ProjectWorkbenchView extends StatefulWidget {
   );
   static const ValueKey<String> codeTabKey = ValueKey<String>(
     'project-workbench-tab-code',
+  );
+  static const ValueKey<String> codePanelKey = ValueKey<String>(
+    'project-workbench-code-panel',
   );
   static const ValueKey<String> sayInputKey = ValueKey<String>(
     'project-workbench-say-input',
@@ -77,13 +89,18 @@ class ProjectWorkbenchView extends StatefulWidget {
   static ValueKey<String> recentFileKey(int index) =>
       ValueKey<String>('project-workbench-recent-file-$index');
 
+  /// 右栏「⤢ 放大到中间」的归属判断：会话 cwd 在项目根目录内才算这个项目
+  /// 的会话（路径归一化后比较）。
+  static bool sessionInProject(String projectPath, String? cwd) =>
+      _isProjectPath(projectPath, cwd);
+
   @override
   State<ProjectWorkbenchView> createState() => _ProjectWorkbenchViewState();
 }
 
 class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
   final _sayController = TextEditingController();
-  ProjectWorkbenchMode _mode = ProjectWorkbenchMode.conversation;
+  ProjectWorkbenchMode _mode = ProjectWorkbenchMode.code;
   Future<ProjectSession>? _history;
   String? _selectedSessionId;
 
@@ -91,16 +108,44 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
   void initState() {
     super.initState();
     _history = _loadHistory();
+    final expand = widget.expandSession;
+    if (expand != null) {
+      // 右栏「⤢ 放大到中间」带着会话进来：直接落在「事情」页签。
+      _selectedSessionId = expand.id;
+      _mode = ProjectWorkbenchMode.conversation;
+    }
+    // 首帧后把初始页签同步给外壳：「代码」由外壳打开/恢复单一保活编辑器，
+    // 「事情」由外壳把编辑器最小化。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onModeChanged(_mode);
+    });
   }
 
   @override
   void didUpdateWidget(covariant ProjectWorkbenchView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    var modeChanged = false;
     if (oldWidget.project.id != widget.project.id ||
         oldWidget.project.path != widget.project.path) {
       _history = _loadHistory();
       _selectedSessionId = null;
-      _mode = ProjectWorkbenchMode.conversation;
+      _mode = ProjectWorkbenchMode.code;
+      modeChanged = true;
+    }
+    final expand = widget.expandSession;
+    if (expand != null && expand.id != oldWidget.expandSession?.id) {
+      _selectedSessionId = expand.id;
+      if (_mode != ProjectWorkbenchMode.conversation) {
+        _mode = ProjectWorkbenchMode.conversation;
+        modeChanged = true;
+      }
+    }
+    // 帧后再通知外壳：didUpdateWidget 里直接触发编辑器显隐会在别的组件
+    // 构建期间通知监听者。
+    if (modeChanged) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.onModeChanged(_mode);
+      });
     }
   }
 
@@ -220,14 +265,17 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
     final scheme = theme.colorScheme;
     final branch = widget.branch?.trim() ?? '';
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 8, 12, 8),
+      padding: const EdgeInsets.fromLTRB(22, 12, 22, 12),
       child: Row(
         children: [
           IconButton(
             key: ProjectWorkbenchView.backKey,
             tooltip: '返回项目列表',
             onPressed: widget.onBackProjects,
-            icon: const Icon(Icons.arrow_back),
+            icon: const Icon(Icons.arrow_back, size: 18),
+            constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+            padding: EdgeInsets.zero,
+            visualDensity: VisualDensity.compact,
           ),
           ProjectAvatar(
             projectId: widget.project.id,
@@ -301,9 +349,18 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
       key: key,
       onPressed: onPressed,
       style: TextButton.styleFrom(
+        backgroundColor: selected
+            ? (tokens?.tonal ?? scheme.secondaryContainer)
+            : Colors.transparent,
         foregroundColor: selected
-            ? (tokens?.ink ?? scheme.onSurface)
+            ? (tokens?.onTonal ?? scheme.onSecondaryContainer)
             : (tokens?.mute ?? scheme.onSurfaceVariant),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        minimumSize: Size.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        shape: const RoundedRectangleBorder(
+          borderRadius: QfliTokens.radiusAll,
+        ),
         textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
           fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
         ),
@@ -396,7 +453,10 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
           key: ProjectWorkbenchView.newSessionKey,
           tooltip: '新建会话',
           onPressed: () => widget.onStartConversation(''),
-          icon: const Icon(Icons.add_comment_outlined),
+          icon: const Icon(Icons.add_comment_outlined, size: 18),
+          constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+          padding: EdgeInsets.zero,
+          visualDensity: VisualDensity.compact,
         ),
       ],
     );
@@ -437,7 +497,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 760),
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(24, 28, 24, 32),
+          padding: const EdgeInsets.fromLTRB(22, 22, 22, 22),
           children: [
             Text(
               '说件事',
@@ -451,9 +511,11 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
               decoration: BoxDecoration(
                 color: tokens?.panel ?? scheme.surfaceContainerLow,
                 borderRadius: QfliTokens.radiusAll,
-                border: Border.all(color: tokens?.line ?? scheme.outlineVariant),
+                border: Border.all(
+                  color: tokens?.line ?? scheme.outlineVariant,
+                ),
               ),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Row(
                 children: [
                   Expanded(
@@ -478,7 +540,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
                 ],
               ),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 12),
             _recentFilesSection(tokens),
           ],
         ),
@@ -488,8 +550,9 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
 
   Widget _recentFilesPanel(QfliTokens? tokens, {bool fullPage = false}) {
     final scheme = Theme.of(context).colorScheme;
+    final inset = fullPage ? 22.0 : 12.0;
     final content = ListView(
-      padding: EdgeInsets.fromLTRB(fullPage ? 24 : 16, fullPage ? 28 : 16, 16, 24),
+      padding: EdgeInsets.fromLTRB(inset, inset, inset, inset),
       children: [
         Text(
           '代码',
@@ -503,6 +566,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
       ],
     );
     return Container(
+      key: fullPage ? ProjectWorkbenchView.codePanelKey : null,
       color: tokens?.card ?? scheme.surface,
       child: fullPage
           ? Align(
@@ -540,22 +604,23 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
               decoration: BoxDecoration(
                 color: tokens?.panel ?? scheme.surfaceContainerLow,
                 borderRadius: QfliTokens.radiusAll,
-                border: Border.all(color: tokens?.line ?? scheme.outlineVariant),
+                border: Border.all(
+                  color: tokens?.line ?? scheme.outlineVariant,
+                ),
               ),
               child: Column(
                 children: [
                   for (var index = 0; index < files.length; index++) ...[
                     if (index > 0)
-                      Divider(height: 1, color: tokens?.line ?? scheme.outlineVariant),
-                    ListTile(
-                      key: ProjectWorkbenchView.recentFileKey(index),
-                      dense: true,
-                      leading: const Icon(Icons.insert_drive_file_outlined, size: 18),
-                      title: Text(
-                        files[index],
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                      Divider(
+                        height: 1,
+                        indent: 18,
+                        endIndent: 18,
+                        color: tokens?.line ?? scheme.outlineVariant,
                       ),
+                    _RecentFileRow(
+                      key: ProjectWorkbenchView.recentFileKey(index),
+                      label: files[index],
                       onTap: () => widget.onOpenFile(
                         p.join(widget.project.path, files[index]),
                       ),
@@ -579,5 +644,80 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
       if (file.isNotEmpty && !files.contains(file)) files.add(file);
     }
     return files.take(6).toList(growable: false);
+  }
+}
+
+/// 最近文件行：design.md 电脑间距表行高 42、hover 离边 8、统一圆角 8。
+class _RecentFileRow extends StatefulWidget {
+  const _RecentFileRow({
+    super.key,
+    required this.label,
+    required this.onTap,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  State<_RecentFileRow> createState() => _RecentFileRowState();
+}
+
+class _RecentFileRowState extends State<_RecentFileRow> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<QfliTokens>();
+    final scheme = Theme.of(context).colorScheme;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: AnimatedContainer(
+          duration: QfliMotion.duration(context, QfliMotion.tap),
+          height: 42,
+          decoration: BoxDecoration(
+            color: _hover
+                ? (tokens?.sunk ?? scheme.surfaceContainerHigh)
+                : Colors.transparent,
+            borderRadius: QfliTokens.radiusAll,
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              onTap: widget.onTap,
+              mouseCursor: SystemMouseCursors.click,
+              borderRadius: QfliTokens.radiusAll,
+              hoverColor: Colors.transparent,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.insert_drive_file_outlined,
+                      size: 18,
+                      color: tokens?.mute ?? scheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        widget.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: tokens?.ink ?? scheme.onSurface,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

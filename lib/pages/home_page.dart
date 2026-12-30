@@ -3427,9 +3427,9 @@ class _HomeTabState extends State<HomeTab>
         ? LargeScreenScope.maybeOf(context)
         : null;
     if (largeScreen != null && initialOpenFile == null) {
-      // Agent-first project workbench: opening a project shows its conversation
-      // or say-something launcher first; the retained editor stays minimized
-      // until the user explicitly chooses code or a recent file.
+      // 项目工作台：默认落在「代码」页签，工作台首帧后由外壳打开/恢复
+      // 单一保活编辑器并解析首个真实文件；原来的 Agent-first 对话视图
+      // 完整保留在「事情」页签。
       largeScreen.openProjectWorkbench(project);
       largeScreen.closeCenterOverlay();
       if (mounted) setState(() => _gitRefreshRevision++);

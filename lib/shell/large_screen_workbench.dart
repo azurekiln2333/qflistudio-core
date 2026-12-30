@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
 
 import '../content/asset_content_repository.dart';
 import '../content/content_repository.dart';
@@ -40,6 +41,7 @@ import 'command_bar.dart';
 import 'command_field.dart';
 import 'desktop_pane_layout.dart';
 import 'large_screen_controller.dart';
+import 'project_entry_resolver.dart';
 import 'project_workbench_view.dart';
 import 'side_stack.dart';
 import 'workbench_chrome.dart';
@@ -108,6 +110,9 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
   );
   // 1100–1280 或右栏收起时，顶部栏按钮控制浮层面板开关。
   bool _sideStackOverlayOpen = false;
+  // 工作台当前页签（外壳侧的最新镜像）：代码页签的异步文件解析完成时，
+  // 用户可能已经切走，用它挡住过期打开。
+  ProjectWorkbenchMode _workbenchMode = ProjectWorkbenchMode.code;
 
   @override
   void initState() {
@@ -362,6 +367,18 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     HarnessHub hub,
     HarnessSessionInfo session,
   ) {
+    // 「⤢ 放大到中间」：会话属于当前打开的项目工作台时，切到中间主区的
+    // 「事情/对话流」展示，不再另开会话页面。
+    final workbenchProject = _layout.workbenchProject;
+    if (workbenchProject != null &&
+        ProjectWorkbenchView.sessionInProject(
+          workbenchProject.path,
+          session.cwd,
+        )) {
+      _closeSideStackOverlay();
+      _layout.selectProjectSession(session);
+      return;
+    }
     final host = hub.hostById(session.hostId);
     if (host == null) return;
     final device = harnessDeviceOf(host);
@@ -486,8 +503,8 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     return TutorialsTab(auth: widget.auth);
   }
 
-  /// Explorer main area: the project table, or the Agent-first project page
-  /// once a project is opened. The retained editor remains a sibling above it.
+  /// Explorer main area: the project table, or the project workbench once a
+  /// project is opened. The retained editor remains a sibling above it.
   Widget _explorerMain() => ListenableBuilder(
     listenable: _layout,
     builder: (context, _) {
@@ -496,6 +513,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
       return ProjectWorkbenchView(
         project: project,
         hub: _agentsHub(),
+        expandSession: _layout.selectedProjectSession,
         onBackProjects: _layout.showProjects,
         onOpenFile: _layout.openProjectFile,
         onModeChanged: (mode) => _projectWorkbenchModeChanged(mode),
@@ -506,13 +524,55 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
   );
 
   void _projectWorkbenchModeChanged(ProjectWorkbenchMode mode) {
+    _workbenchMode = mode;
     if (mode == ProjectWorkbenchMode.code) {
-      _openProjectWorkbenchEditor();
+      unawaited(_openProjectWorkbenchCode());
       return;
     }
     // Conversation and split keep the code host minimized so the Agent-first
     // page stays visible; opening a file later resumes the same retained host.
     widget.editors.minimize();
+  }
+
+  /// 「代码」页签：该项目已有保活会话（含以它为主项目的工作区会话）就恢复
+  /// 同一个键，绝不新建第二个 EditorPage；否则按最近记录 → README → 项目
+  /// 入口/首个源码文件解析出首个真实文件再打开，不出现空白占位页。
+  Future<void> _openProjectWorkbenchCode() async {
+    final project = _layout.workbenchProject;
+    if (project == null) return;
+    final retainedKey = _retainedSessionKeyFor(project);
+    if (retainedKey != null) {
+      widget.editors.resumeSession(retainedKey);
+      _layout.showFiles();
+      return;
+    }
+    final initialPath = await resolveProjectEntryFile(project.path);
+    if (!mounted || _workbenchMode != ProjectWorkbenchMode.code) return;
+    final current = _layout.workbenchProject;
+    if (current == null || current.id != project.id) return;
+    _openProjectWorkbenchEditor(initialOpenPath: initialPath);
+  }
+
+  /// 与 home_page 旧打开路径同一条规则：该项目（含作为工作区主项目）已有
+  /// 保活会话时恢复它，当前活跃的会话优先。
+  String? _retainedSessionKeyFor(Project project) {
+    final sessions = widget.editors.sessionInfos
+        .where((session) => _sameProjectPath(session.project, project))
+        .toList();
+    if (sessions.isEmpty) return null;
+    final active = widget.editors.activeSessionKey;
+    for (final session in sessions) {
+      if (session.key == active) return session.key;
+    }
+    return sessions.first.key;
+  }
+
+  static bool _sameProjectPath(Project a, Project b) {
+    final first = p.normalize(p.absolute(a.path));
+    final second = p.normalize(p.absolute(b.path));
+    return Platform.isWindows
+        ? first.toLowerCase() == second.toLowerCase()
+        : first == second;
   }
 
   void _openProjectWorkbenchFile(String path) {
