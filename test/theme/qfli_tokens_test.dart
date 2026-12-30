@@ -88,13 +88,16 @@ void main() {
     },
   );
 
-  test('both application themes use the mint palette and one corner', () {
+  test('both application themes use the emerald palette and one corner', () {
     expect(QfliTokens.radius, 8);
     for (final theme in [AppTheme.light, AppTheme.dark]) {
       final t = theme.extension<QfliTokens>()!;
-      final expectedBrand = const Color(0xff1fcba1);
+      // 主品牌绿：现代翠绿配纯白字，WCAG AA（浅色 ≈5.0、深色 ≈4.9）。
+      final expectedBrand = theme.brightness == Brightness.light
+          ? const Color(0xFF0F7E60)
+          : const Color(0xFF128068);
       expect(t.brand, expectedBrand);
-      expect(t.onBrand, const Color(0xff04261d));
+      expect(t.onBrand, const Color(0xFFFFFFFF));
       expect(t.glassSigma, 24);
       expect(t.glassSheetOpacity, 0.90);
       expect(theme.cardTheme.shape, QfliTokens.shape);
