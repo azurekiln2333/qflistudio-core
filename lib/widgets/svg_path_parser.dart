@@ -51,11 +51,7 @@ class _SvgPathParser {
     var command = _readCommand();
     // 规范：path 必须以 moveto 开头。
     if (command != _M && command != _m) {
-      throw FormatException(
-        'SVG path must start with moveto',
-        _source,
-        _index,
-      );
+      throw FormatException('SVG path must start with moveto', _source, _index);
     }
     while (command != _none) {
       _runCommand(command);

@@ -431,7 +431,11 @@ class _HostRow extends StatelessWidget {
       opacity: online ? 1 : 0.55,
       child: Row(
         children: [
-          SymbolIcon(_icon, size: 19, color: tokens?.mute ?? scheme.onSurfaceVariant),
+          SymbolIcon(
+            _icon,
+            size: 19,
+            color: tokens?.mute ?? scheme.onSurfaceVariant,
+          ),
           const SizedBox(width: 11),
           Expanded(
             child: Column(

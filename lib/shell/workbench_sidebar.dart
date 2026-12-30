@@ -507,21 +507,21 @@ class WorkbenchSidebar extends StatelessWidget {
     );
   }
 
-  static String _iconFor(
-    WorkbenchActivity activity, {
-    bool selected = false,
-  }) => switch (activity) {
-    WorkbenchActivity.explorer =>
-      selected ? MaterialSymbols.gridViewFill : MaterialSymbols.gridView,
-    WorkbenchActivity.agents => MaterialSymbols.forum,
-    WorkbenchActivity.tools =>
-      selected ? MaterialSymbols.constructionFill : MaterialSymbols.construction,
-    WorkbenchActivity.tutorial =>
-      selected ? MaterialSymbols.menuBookFill : MaterialSymbols.menuBook,
-    WorkbenchActivity.settings => MaterialSymbols.settings,
-    WorkbenchActivity.profile =>
-      selected ? MaterialSymbols.personFill : MaterialSymbols.person,
-  };
+  static String _iconFor(WorkbenchActivity activity, {bool selected = false}) =>
+      switch (activity) {
+        WorkbenchActivity.explorer =>
+          selected ? MaterialSymbols.gridViewFill : MaterialSymbols.gridView,
+        WorkbenchActivity.agents => MaterialSymbols.forum,
+        WorkbenchActivity.tools =>
+          selected
+              ? MaterialSymbols.constructionFill
+              : MaterialSymbols.construction,
+        WorkbenchActivity.tutorial =>
+          selected ? MaterialSymbols.menuBookFill : MaterialSymbols.menuBook,
+        WorkbenchActivity.settings => MaterialSymbols.settings,
+        WorkbenchActivity.profile =>
+          selected ? MaterialSymbols.personFill : MaterialSymbols.person,
+      };
 }
 
 class _SidebarEntry extends StatefulWidget {

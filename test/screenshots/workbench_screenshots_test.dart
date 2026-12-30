@@ -35,6 +35,8 @@ import 'package:qfli_studio_core/shell/large_screen_controller.dart';
 import 'package:qfli_studio_core/shell/large_screen_workbench.dart';
 import 'package:qfli_studio_core/shell/side_stack.dart';
 import 'package:qfli_studio_core/widgets/material_symbols.dart';
+
+import '../support/symbol_finder.dart';
 import 'package:qfli_studio_core/shell/workbench_agent_pane.dart';
 import 'package:qfli_studio_core/shell/workbench_chrome.dart';
 import 'package:qfli_studio_core/shell/workbench_sidebar.dart';
@@ -232,13 +234,10 @@ Future<void> _tierConfiguration(
       );
       expect(tester.getSize(sideStack).width, SideStack.width);
       await _capture(tester, '$stem-sidestack-expanded.png');
-      // Restore for next scene.
-      // 收起右栏：按 SymbolIcon（Material Symbols 自绘）而非内置 Icons。
-      await tester.ensureVisible(find.byType(SymbolIcon).first);
-      await tester.tap(
-        find.byType(SymbolIcon).first,
-        warnIfMissed: false,
-      );
+      // 收起右栏：按收起按钮（chevronRight，Material Symbols 自绘）而非内置
+      // Icons 或笼统的 byType（画面里不止一个 SymbolIcon，byType 会点错）。
+      await tester.ensureVisible(findSymbol(MaterialSymbols.chevronRight));
+      await tester.tap(findSymbol(MaterialSymbols.chevronRight));
       await _settle(tester);
       expect(
         sideStack,

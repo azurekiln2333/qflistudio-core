@@ -9,6 +9,8 @@ import 'package:qfli_studio_core/shell/side_stack.dart';
 import 'package:qfli_studio_core/widgets/material_symbols.dart';
 import 'package:qfli_studio_core/shell/workbench_theme.dart';
 
+import 'support/symbol_finder.dart';
+
 import 'support/fake_harness_host.dart';
 
 Widget _host(Widget child, {Size size = const Size(1200, 800)}) => MaterialApp(
@@ -53,7 +55,7 @@ void main() {
       // No hub: only the empty progress card.
       expect(find.text('No active task'), findsOneWidget);
       // The stack's own toggle closes the overlay.
-      await tester.tap(find.byType(SymbolIcon));
+      await tester.tap(findSymbol(MaterialSymbols.chevronRight));
       await tester.pump();
       expect(find.byKey(SideStackOverlay.panelKey), findsNothing);
     });

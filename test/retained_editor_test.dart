@@ -901,12 +901,23 @@ Future<void> _workbenchClose(WidgetTester tester) async {
   await _pumpFrames(tester);
 }
 
-/// 点左侧边栏的一个页签（项目/会话/工具/教程）。
+/// 点一个页签切到某页（工具/教程）。
 ///
-/// 壳层图标是 Material Symbols 自绘（[SymbolIcon]），不能按内置 [Icons]
-/// 查找；按页签的稳定 key 定位。
+/// 桌面工作台用 [WorkbenchSidebar.itemKey] 定位（图标是 Material Symbols
+/// 自绘 [SymbolIcon]，不能按内置 [Icons] 找）；手机布局的 NavigationBar
+/// 仍是内置 [Icons]，按图标找。
 Future<void> _tab(WidgetTester tester, WorkbenchActivity activity) async {
-  await tester.tap(find.byKey(WorkbenchSidebar.itemKey(activity)).first);
+  if (find.byType(LargeScreenWorkbench).evaluate().isNotEmpty) {
+    await tester.tap(find.byKey(WorkbenchSidebar.itemKey(activity)).first);
+    await _pumpFrames(tester);
+    return;
+  }
+  final icon = switch (activity) {
+    WorkbenchActivity.tools => Icons.apps_outlined,
+    WorkbenchActivity.tutorial => Icons.menu_book_outlined,
+    _ => throw ArgumentError('phone 布局不支持的页签: $activity'),
+  };
+  await tester.tap(find.byIcon(icon).first);
   await _pumpFrames(tester);
 }
 

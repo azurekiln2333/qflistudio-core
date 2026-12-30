@@ -46,9 +46,7 @@ void main() {
     });
 
     test('parses decimals, signs and scientific notation', () {
-      final path = parseSvgPathData(
-        'M-24.75 1.6e1q-24.75 0-42.37-17.63Z',
-      );
+      final path = parseSvgPathData('M-24.75 1.6e1q-24.75 0-42.37-17.63Z');
       expect(path.getBounds().isEmpty, isFalse);
     });
 
@@ -73,7 +71,10 @@ void main() {
       );
       final sized = tester.widget<SizedBox>(
         find
-            .ancestor(of: find.byType(CustomPaint), matching: find.byType(SizedBox))
+            .ancestor(
+              of: find.byType(CustomPaint),
+              matching: find.byType(SizedBox),
+            )
             .first,
       );
       expect(sized.width, 32);
@@ -94,7 +95,10 @@ void main() {
       );
       final sized = tester.widget<SizedBox>(
         find
-            .ancestor(of: find.byType(CustomPaint), matching: find.byType(SizedBox))
+            .ancestor(
+              of: find.byType(CustomPaint),
+              matching: find.byType(SizedBox),
+            )
             .first,
       );
       expect(sized.width, 19);

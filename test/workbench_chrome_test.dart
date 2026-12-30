@@ -238,7 +238,7 @@ void main() {
         );
         for (final destination in rail.destinations) {
           final icon = (destination.icon as MouseRegion).child! as Tooltip;
-          expect((icon.child! as Icon).size, 24);
+          expect((icon.child! as SymbolIcon).size, 24);
         }
         expect(
           find.byTooltip('Explorer (${shortcutLabel('Ctrl+Shift+E')})'),
