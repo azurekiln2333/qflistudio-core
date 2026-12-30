@@ -221,9 +221,7 @@ class CloudCacheService extends ChangeNotifier {
         // Write + hash the payload off the UI isolate: a tree with many or
         // large files must never freeze the editor. The stage is owned by
         // this operation and never shared with an editor.
-        final staged = await Isolate.run(
-          () => _stagePayloadFile(payload, entry.path, content),
-        );
+        final staged = await _runStagePayloadFile(payload, entry.path, content);
         files.add(_CacheFile(entry.path, staged.$1, staged.$2));
         bytes += staged.$1;
         _set(
@@ -258,9 +256,7 @@ class CloudCacheService extends ChangeNotifier {
       session.ensureCurrent();
       // Reject any link that slipped into the committed tree. Listing the
       // whole payload is heavy IO, so it runs off the UI isolate.
-      await Isolate.run(
-        () => _assertNoLinksRecursive(p.join(committed, 'files')),
-      );
+      await _runAssertNoLinksRecursive(p.join(committed, 'files'));
       final manifest = _CacheManifest(
         root: root,
         generation: generation,
@@ -339,15 +335,13 @@ class CloudCacheService extends ChangeNotifier {
         }
         _verifyOwner(root, project, session.scope);
         final workspace = p.join(root, 'workspace');
-        final clean = await Isolate.run(
-          () => workspaceIsClean(root, workspace),
-        );
+        final clean = await _runWorkspaceIsClean(root, workspace);
         if (!clean) {
           throw const CloudOperationException('dirty', '缓存有未同步修改，请先保存副本');
         }
         // Refuse unexpected entries instead of deleting user-managed files.
         // The recursive scan is heavy IO, so it runs off the UI isolate.
-        final unexpected = await Isolate.run(() => _firstUnexpectedEntry(root));
+        final unexpected = await _runFirstUnexpectedEntry(root);
         if (unexpected != null) {
           throw const CloudOperationException('ownership', '缓存目录包含未知文件');
         }
@@ -536,7 +530,7 @@ class CloudCacheService extends ChangeNotifier {
     }
     // An extra file would otherwise leak into ZIP even though not in manifest.
     // Listing the payload is heavy IO, so it runs off the UI isolate.
-    final present = await Isolate.run(() => _listPayloadFiles(payload));
+    final present = await _runListPayloadFiles(payload);
     for (final relative in present) {
       if (!seen.contains(relative)) {
         throw const CloudOperationException('manifest', '缓存含有清单外文件');
@@ -675,29 +669,25 @@ class CloudCacheService extends ChangeNotifier {
     // Listing the snapshot and hashing/copying every file is heavy IO and
     // CPU, so the per-file work runs off the UI isolate. Session, activity
     // and ownership checks stay on the main isolate.
-    final relatives = await Isolate.run(() => _listSourceFiles(snapshot.path));
+    final relatives = await _runListSourceFiles(snapshot.path);
     if (!onlyIfMissing) {
       // Preflight *all* existing paths before the first write.
       final active = CloudWorkspaceActivity.active(id);
-      await Isolate.run(
-        () => _populatePreflight(
-          snapshot.path,
-          workspace,
-          baseline,
-          active,
-          relatives,
-        ),
-      );
-    }
-    snapshot.ensureCurrent();
-    final copiedEntries = await Isolate.run(
-      () => _populateCopy(
+      await _runPopulatePreflight(
         snapshot.path,
         workspace,
         baseline,
-        onlyIfMissing,
+        active,
         relatives,
-      ),
+      );
+    }
+    snapshot.ensureCurrent();
+    final copiedEntries = await _runPopulateCopy(
+      snapshot.path,
+      workspace,
+      baseline,
+      onlyIfMissing,
+      relatives,
     );
     for (final entry in copiedEntries) {
       baseline[entry.$1] = entry.$2;
@@ -780,7 +770,55 @@ class _CacheManifest {
 // crypto helpers plus `CloudCachePaths` security checks; session, activity and
 // ownership guards stay on the main isolate. `CloudOperationException` is a
 // plain value object, so it crosses the isolate boundary unchanged.
+//
+// Every `Isolate.run` sits behind a top-level forwarder that takes only plain
+// primitive arguments. Writing `Isolate.run(() => ...)` inline inside an
+// instance method risks the closure context capturing `this` (a
+// ChangeNotifier), a `CloudSession` or a `Directory`, which is not sendable
+// and throws at runtime. The forwarders make the closure scope provably free
+// of any unsendable object.
 // ---------------------------------------------------------------------------
+
+Future<(int, String)> _runStagePayloadFile(
+  String payload,
+  String path,
+  List<int> content,
+) => Isolate.run(() => _stagePayloadFile(payload, path, content));
+
+Future<void> _runAssertNoLinksRecursive(String root) =>
+    Isolate.run(() => _assertNoLinksRecursive(root));
+
+Future<bool> _runWorkspaceIsClean(String root, String workspace) =>
+    Isolate.run(() => CloudCacheService.workspaceIsClean(root, workspace));
+
+Future<String?> _runFirstUnexpectedEntry(String root) =>
+    Isolate.run(() => _firstUnexpectedEntry(root));
+
+Future<List<String>> _runListPayloadFiles(String payload) =>
+    Isolate.run(() => _listPayloadFiles(payload));
+
+Future<List<String>> _runListSourceFiles(String root) =>
+    Isolate.run(() => _listSourceFiles(root));
+
+Future<void> _runPopulatePreflight(
+  String snapshotPath,
+  String workspace,
+  Map<String, dynamic> baseline,
+  bool active,
+  List<String> relatives,
+) => Isolate.run(
+  () => _populatePreflight(snapshotPath, workspace, baseline, active, relatives),
+);
+
+Future<List<(String, String)>> _runPopulateCopy(
+  String snapshotPath,
+  String workspace,
+  Map<String, dynamic> baseline,
+  bool onlyIfMissing,
+  List<String> relatives,
+) => Isolate.run(
+  () => _populateCopy(snapshotPath, workspace, baseline, onlyIfMissing, relatives),
+);
 
 /// Write one staged payload file and return `(byteCount, sha256Hex)`.
 ///
