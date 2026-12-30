@@ -847,6 +847,8 @@ class SideStackOverlay extends StatefulWidget {
     this.onOpenSession,
     this.project,
     this.onOpenProjectFile,
+    this.selectedProjectSession,
+    this.onSelectProjectSession,
   });
 
   /// 会话数据来源。null 时按钮只显示图标，浮层只留一张空进度卡。
@@ -860,6 +862,10 @@ class SideStackOverlay extends StatefulWidget {
 
   /// 「项目文件」卡点文件（收到后浮层由外层决定是否收起）。
   final ValueChanged<String>? onOpenProjectFile;
+
+  /// 项目态选中的会话与切换回调，与常驻栏同一套（转发给内部 SideStack）。
+  final HarnessSessionInfo? selectedProjectSession;
+  final ValueChanged<HarnessSessionInfo?>? onSelectProjectSession;
 
   static const ValueKey<String> buttonKey = ValueKey<String>(
     'side-stack-overlay-button',
@@ -924,6 +930,8 @@ class _SideStackOverlayState extends State<SideStackOverlay> {
                       _close();
                       widget.onOpenProjectFile!(path);
                     },
+              selectedProjectSession: widget.selectedProjectSession,
+              onSelectProjectSession: widget.onSelectProjectSession,
             ),
           ),
         ],
