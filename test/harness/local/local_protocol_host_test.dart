@@ -380,6 +380,52 @@ void main() {
     );
 
     test(
+      'default ACP route binds AGY to the same reviewed acp launch',
+      () async {
+        // AGY exposes the same ACP stdio server as OpenCode via `agy acp`, so
+        // the default registry must resolve it to an AcpProtocolAdapter whose
+        // launch arguments are exactly ['acp'] (no PTY, no file inventory).
+        final resolver = _Resolver('agy');
+        final factory = AdapterFakeFactory((_) {
+          final transport = AdapterFakeTransport();
+          transport.onRequest = (method, params) => switch (method) {
+            'initialize' => <String, Object?>{
+              'protocolVersion': 1,
+              'agentCapabilities': <String, Object?>{
+                'loadSession': false,
+                'sessionCapabilities': <String, Object?>{
+                  'list': <String, Object?>{},
+                },
+              },
+              'authMethods': <Object?>[],
+            },
+            'session/list' => <String, Object?>{'sessions': <Object?>[]},
+            _ => throw StateError('Unexpected ACP method $method'),
+          };
+          return transport;
+        });
+        final launcher = FakePtyLauncher();
+        final host = LocalHarnessHost(
+          registry: _providers('agy'),
+          launcher: launcher,
+          supported: true,
+          protocolResolver: resolver,
+          protocolTransportFactory: factory,
+        );
+        addTearDown(host.dispose);
+        await host.refreshLogSessions();
+        expect(host.protocolErrors, isEmpty);
+        expect(resolver.invocations, hasLength(2));
+        expect(
+          resolver.invocations.every((call) => call.arguments.single == 'acp'),
+          isTrue,
+        );
+        expect(factory.transports.last.calls.last.method, 'session/list');
+        expect(launcher.launches, isEmpty);
+      },
+    );
+
+    test(
       'saved overrides are current inputs, never cached launch results',
       () async {
         final store = _Store();
