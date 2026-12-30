@@ -120,6 +120,7 @@ void main() {
       await tester.pump();
       await tester.runAsync(hub.shutdown);
     }
+
     return (layout: layout, unmount: unmount);
   }
 
@@ -128,11 +129,17 @@ void main() {
     addTearDown(() {
       if (root.existsSync()) root.deleteSync(recursive: true);
     });
-    final projects = ProjectStore();
+    final projects = ProjectStore(
+      storageFile: File('${root.path}/projects.json'),
+    );
     Directory('${root.path}/alpha').createSync();
     Directory('${root.path}/beta').createSync();
-    await projects.addExisting('${root.path}/alpha');
-    await projects.addExisting('${root.path}/beta');
+    // 真实 IO 与 Isolate 必须包 runAsync，FakeAsync 下它们不推进。
+    await tester.runAsync(() async {
+      await projects.load();
+      await projects.addExisting('${root.path}/alpha');
+      await projects.addExisting('${root.path}/beta');
+    });
 
     AgentsIndexRow? opened;
     final mounted = await mount(
@@ -187,9 +194,15 @@ void main() {
     addTearDown(() {
       if (root.existsSync()) root.deleteSync(recursive: true);
     });
-    final projects = ProjectStore();
+    final projects = ProjectStore(
+      storageFile: File('${root.path}/projects.json'),
+    );
     Directory('${root.path}/alpha').createSync();
-    await projects.addExisting('${root.path}/alpha');
+    // 真实 IO 与 Isolate 必须包 runAsync，FakeAsync 下它们不推进。
+    await tester.runAsync(() async {
+      await projects.load();
+      await projects.addExisting('${root.path}/alpha');
+    });
 
     final mounted = await mount(tester, projects: projects, root: root);
 
@@ -218,11 +231,17 @@ void main() {
     addTearDown(() {
       if (root.existsSync()) root.deleteSync(recursive: true);
     });
-    final projects = ProjectStore();
+    final projects = ProjectStore(
+      storageFile: File('${root.path}/projects.json'),
+    );
     Directory('${root.path}/alpha').createSync();
     Directory('${root.path}/beta').createSync();
-    await projects.addExisting('${root.path}/alpha');
-    await projects.addExisting('${root.path}/beta');
+    // 真实 IO 与 Isolate 必须包 runAsync，FakeAsync 下它们不推进。
+    await tester.runAsync(() async {
+      await projects.load();
+      await projects.addExisting('${root.path}/alpha');
+      await projects.addExisting('${root.path}/beta');
+    });
 
     final mounted = await mount(tester, projects: projects, root: root);
 
