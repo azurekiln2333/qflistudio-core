@@ -126,11 +126,12 @@ void main() {
   });
 
   test('dispose releases a bound file opener', () {
+    final local = LargeScreenController();
     final owner = Object();
     final opened = <String>[];
-    controller.bindProjectFileOpener(owner, opened.add);
-    controller.dispose();
-    controller.openProjectFile('/tmp/a');
+    local.bindProjectFileOpener(owner, opened.add);
+    local.dispose();
+    local.openProjectFile('/tmp/a');
     expect(opened, isEmpty);
   });
 }
