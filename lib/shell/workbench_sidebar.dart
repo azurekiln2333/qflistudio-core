@@ -104,7 +104,8 @@ class WorkbenchSidebar extends StatelessWidget {
     WorkbenchActivity.tutorial,
   ];
 
-  static const double _itemHeight = 34;
+  // 间距按 design.md 电脑列：列表行高 42（原 34，现值小于表值补齐）。
+  static const double _itemHeight = 42;
   static const double _itemGap = 2;
   static const double _iconItemHeight = 44;
 
@@ -285,7 +286,8 @@ class WorkbenchSidebar extends StatelessWidget {
               ),
               const SizedBox(height: _itemGap),
               _avatarEntry(context, l, scheme, tokens, iconOnly),
-              const SizedBox(height: 10),
+              // 底部外边距补到基数 4 的倍数（原 10 → 12），与卡间距对齐。
+              const SizedBox(height: 12),
             ],
           ),
         ),
