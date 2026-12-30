@@ -88,10 +88,10 @@ class SideStackSectionCard extends StatelessWidget {
         borderRadius: QfliTokens.radiusAll,
       ),
       // 三条路径（t1h 2026-12-30）：
-      // ① 有界且放得下标题：Column 拉高到约束上限（mainAxisSize: max），
-      //    标题自然排版，正文 Flexible 只拿剩下的高度（内部 shrinkWrap
-      //    列表自己滚动），总高恒等于上限。不用 AnimatedSize：它按子内容
-      //    自然高度量高，动画中间态会把正文顶出上限。
+      // ① 有界且放得下标题：Column(min) 自然排版，正文 Flexible(loose)
+      //    内容短收缩、内容长占剩余高度且内部列表自己滚动，不越上限。
+      //    不用 AnimatedSize：它按子内容自然高度量高，动画中间态会把
+      //    正文顶出上限。
       // ② 有界但连标题都放不下：ClipRect 包 OverflowBox，只排标题行的
       //    min Column，超出裁掉。这条路没有任何 Flexible/Expanded（滚动
       //    视图同理不能包 Flexible，所以不用滚动视图兜底）。
@@ -124,16 +124,18 @@ class SideStackSectionCard extends StatelessWidget {
             );
           }
           if (constraints.maxHeight >= _titleHeightEstimate(context)) {
+            // Column(min) + Flexible(loose)：内容短按内容收缩到 max 以下，
+            // 内容长正文只占剩余高度、内部列表自己滚动，总高不越上限。
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.max,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 _buildTitle(canToggle),
                 if (collapsed)
                   const SizedBox(width: double.infinity)
                 else ...[
                   const SizedBox(height: _bodyGap),
-                  Flexible(child: child),
+                  Flexible(fit: FlexFit.loose, child: child),
                 ],
               ],
             );

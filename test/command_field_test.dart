@@ -1,5 +1,9 @@
 import 'package:flutter/foundation.dart'
-    show debugDefaultTargetPlatformOverride, TargetPlatform;
+    show
+        debugDefaultTargetPlatformOverride,
+        debugPrint,
+        defaultTargetPlatform,
+        TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -174,6 +178,12 @@ void main() {
       await tester.tap(find.byKey(CommandField.fieldKey));
       await tester.pump();
       expect(find.byKey(CommandField.overlayKey), findsOneWidget);
+      // 临时诊断：CI 上浮层已开但找不到 QfliPopupGlass，确认
+      // defaultTargetPlatform 与 override 在这一帧的实际取值。
+      debugPrint(
+        'diag platform=$defaultTargetPlatform '
+        'override=$debugDefaultTargetPlatformOverride',
+      );
       // 桌面浮层的底色/描边/圆角由 QfliPopupGlass 统一给。
       expect(find.byType(QfliPopupGlass), findsOneWidget);
       final glass = tester.widget<QfliPopupGlass>(find.byType(QfliPopupGlass));

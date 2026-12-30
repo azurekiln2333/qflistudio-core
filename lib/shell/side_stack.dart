@@ -511,9 +511,11 @@ class _SideStackState extends State<SideStack> {
   ) {
     cards.add(
       _SideCard(
+        // min 要装下标题 + 三行正文（分支 22、未提交 20、领先落后 20）
+        // 再加一行错误：28 内边距 + 24 标题 + 8 间距 + 4×20 + 3×6 = 158。
         spec: const SideStackCardSpec(
           id: 'git',
-          minHeight: 110,
+          minHeight: 158,
           maxHeight: 240,
           weight: 1,
         ),
@@ -547,6 +549,7 @@ class _SideStackState extends State<SideStack> {
     );
     cards.add(
       _SideCard(
+        // min 装下标题 + 三行树节点：28 内边距 + 24 标题 + 8 间距 + 3×30。
         spec: const SideStackCardSpec(
           id: 'files',
           minHeight: 160,

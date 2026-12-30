@@ -619,11 +619,10 @@ void main() {
       // 文字放大 2 倍：每卡 min 抬到 28 + 24×2 = 76 起步。两张卡的 min
       // （120 与 100）本来就超过 76，之和 220 在 100 内放不下时仍按
       // min 原样给，不缩不裁标题。
-      final heights = allocateSideCardHeights(
-        100,
-        [progress, hosts],
-        textScaler: 2.0,
-      );
+      final heights = allocateSideCardHeights(100, [
+        progress,
+        hosts,
+      ], textScaler: 2.0);
       expect(heights[0], 120);
       expect(heights[1], 100);
     });
