@@ -27,13 +27,28 @@ void main() {
     });
 
     test('honours absolute and relative commands and implicit lineto', () {
-      // M/m 后隐式转 L/l；相对命令基于当前点累加。
+      // M/m 后隐式转 L/l；相对命令基于当前点累加；Z 后当前点回到子路径起点。
+      // M10 10 20 10 20 20 → 角点 (10,10)(20,10)(20,20)，bounds 10..20。
+      // Z 回起点 (10,10)；m5 5 → (15,15)；l3 0 → (18,15)；l0 3 → (18,18)。
+      // 第二段最右 18、最下 18，不超出第一段 10..20，故 right=20、bottom=20。
       final path = parseSvgPathData('M10 10 20 10 20 20Zm5 5 3 0 0 3Z');
       final bounds = path.getBounds();
       expect(bounds.left, 10);
       expect(bounds.top, 10);
-      expect(bounds.right, greaterThanOrEqualTo(23));
-      expect(bounds.bottom, greaterThanOrEqualTo(20));
+      expect(bounds.right, 20);
+      expect(bounds.bottom, 20);
+    });
+
+    test('relative moveto and lineto accumulate beyond the start point', () {
+      // 第一段 M10 10 20 10 20 20 → 最右 20、最下 20。
+      // Z 回起点 (10,10)；m5 5 → (15,15)；l30 0 → (45,15)；l0 3 → (45,18)。
+      // 相对命令在 (10,10) 基础上累加，第二段最右 45、最下 18，
+      // 故整路径 right=45（> 起点 10 + 第一段 20）、bottom=20。若解析器把
+      // 相对命令错当绝对，right 会是 35/33 之类，能测出相对与 Z 回起点。
+      final path = parseSvgPathData('M10 10 20 10 20 20Zm5 5 30 0 0 3Z');
+      final bounds = path.getBounds();
+      expect(bounds.right, 45);
+      expect(bounds.bottom, 20);
     });
 
     test('converts quadratic and smooth curves to cubics', () {
