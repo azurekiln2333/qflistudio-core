@@ -103,10 +103,7 @@ void main() {
     model.select(0);
     await tester.pump();
     await tester.tap(find.byTooltip(_runTooltip));
-    await _until(
-      tester,
-      () => calls == 1 || _hasTextContaining('跨应用运行失败：'),
-    );
+    await _until(tester, () => calls == 1 || _hasTextContaining('跨应用运行失败：'));
     if (fixture.expectNonPosixRefusal(tester, calls)) return;
 
     expect(calls, 1);
@@ -170,9 +167,7 @@ void main() {
       await tester.longPress(find.byTooltip(_runTooltip));
       await _until(
         tester,
-        () =>
-            entries.isNotEmpty ||
-            _hasTextContaining('跨应用运行失败：'),
+        () => entries.isNotEmpty || _hasTextContaining('跨应用运行失败：'),
       );
       if (fixture.expectNonPosixRefusal(tester, entries.length)) return;
       expect(entries, ['Helper.java']);
@@ -193,10 +188,7 @@ void main() {
     controller.text = 'class Main { /* dirty */ }\r\n';
     await tester.pump();
     await tester.tap(find.byTooltip(_runTooltip));
-    await _until(
-      tester,
-      () => _hasText('请先保存 1 个未保存的文件'),
-    );
+    await _until(tester, () => _hasText('请先保存 1 个未保存的文件'));
     expect(find.text('请先保存 1 个未保存的文件'), findsOneWidget);
     expect(fixture.transport.requests, isEmpty);
     expect(fixture.local.calls, 0);
@@ -218,10 +210,7 @@ void main() {
           },
     );
     await tester.tap(find.byTooltip(_runTooltip));
-    await _until(
-      tester,
-      () => calls == 1 || _hasTextContaining('跨应用运行失败：'),
-    );
+    await _until(tester, () => calls == 1 || _hasTextContaining('跨应用运行失败：'));
     if (fixture.expectNonPosixRefusal(tester, calls)) return;
     expect(calls, 1);
     expect(fixture.local.calls, 0);
@@ -268,10 +257,7 @@ void main() {
           'class Main { /* dirty */ }';
       await tester.pump();
       await tester.tap(find.byTooltip(_runTooltip));
-      await _until(
-        tester,
-        () => _hasText('请先保存 1 个未保存的文件'),
-      );
+      await _until(tester, () => _hasText('请先保存 1 个未保存的文件'));
       expect(calls, 0);
       expect(find.text('请先保存 1 个未保存的文件'), findsOneWidget);
       expect(fixture.transport.requests, isEmpty);
@@ -299,10 +285,7 @@ void main() {
       open.controller.text = 'class Main { /* 中文 */ }\r\n';
       await tester.pump();
       await tester.tap(find.byTooltip(_runTooltip));
-      await _until(
-        tester,
-        () => _hasTextContaining('跨应用运行失败：'),
-      );
+      await _until(tester, () => _hasTextContaining('跨应用运行失败：'));
       expect(calls, 0);
       expect(find.textContaining('跨应用运行失败：'), findsOneWidget);
       expect(fixture.transport.requests, isEmpty);
@@ -338,11 +321,7 @@ void main() {
           'class Main { /* dirty */ }';
       await tester.pump();
       await tester.tap(find.byTooltip(_runTooltip));
-      await _until(
-        tester,
-        () =>
-            calls == 1 || _hasTextContaining('跨应用运行失败：'),
-      );
+      await _until(tester, () => calls == 1 || _hasTextContaining('跨应用运行失败：'));
       if (fixture.expectNonPosixRefusal(tester, calls)) return;
       expect(calls, 1);
       expect(
@@ -382,8 +361,7 @@ void main() {
     await tester.tap(find.byTooltip(_runTooltip));
     await _until(
       tester,
-      () =>
-          captured != null || _hasTextContaining('跨应用运行失败：'),
+      () => captured != null || _hasTextContaining('跨应用运行失败：'),
     );
     if (fixture.expectNonPosixRefusal(tester, captured == null ? 0 : 1)) return;
     await tester.pumpWidget(const SizedBox.shrink());
