@@ -140,10 +140,8 @@ abstract final class ProjectHistory {
   @visibleForTesting
   static Duration debugAdmissionTimeout = _defaultAdmissionTimeout;
 
-  static Future<void> _awaitTicket(Future<void> ticket) => ticket.timeout(
-    debugAdmissionTimeout,
-    onTimeout: () {},
-  );
+  static Future<void> _awaitTicket(Future<void> ticket) =>
+      ticket.timeout(debugAdmissionTimeout, onTimeout: () {});
 
   static File historyFile(String projectPath) =>
       File(p.join(projectPath, 'history.json'));

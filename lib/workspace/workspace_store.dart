@@ -624,10 +624,7 @@ class WorkspaceStore extends ChangeNotifier {
         late final Future<T> result;
         late final Future<void> drained;
         try {
-          await ticket.timeout(
-            _rootAdmissionTimeout,
-            onTimeout: () {},
-          );
+          await ticket.timeout(_rootAdmissionTimeout, onTimeout: () {});
           final resolved = await root.resolveSymbolicLinks().timeout(
             _rootAdmissionTimeout,
             onTimeout: () => root.path,
@@ -635,7 +632,10 @@ class WorkspaceStore extends ChangeNotifier {
           key = workspacePathKey(resolved);
           final previous = _rootOperations[key] ?? Future<void>.value();
           result = previous.then((_) => operation(root));
-          drained = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+          drained = result.then<void>(
+            (_) {},
+            onError: (Object _, StackTrace _) {},
+          );
           _rootOperations[key] = drained;
         } finally {
           gate.complete();
