@@ -429,10 +429,17 @@ class _DesktopProjectHeader extends StatelessWidget {
       color: tokens.mute,
       fontSize: 12,
     );
-    Widget cell(String label, int flex, {bool end = false, ProjectSortField? field}) {
+    Widget cell(
+      String label,
+      int flex, {
+      bool end = false,
+      ProjectSortField? field,
+    }) {
       final active = field != null && field == sortField;
       final child = Row(
-        mainAxisAlignment: end ? MainAxisAlignment.end : MainAxisAlignment.start,
+        mainAxisAlignment: end
+            ? MainAxisAlignment.end
+            : MainAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
           Flexible(
@@ -481,7 +488,11 @@ class _DesktopProjectHeader extends StatelessWidget {
       ),
       child: Row(
         children: [
-          cell('项目', DesktopProjectTableColumns.name, field: ProjectSortField.name),
+          cell(
+            '项目',
+            DesktopProjectTableColumns.name,
+            field: ProjectSortField.name,
+          ),
           const SizedBox(width: desktopProjectTableColumnGap),
           cell('在做的事', DesktopProjectTableColumns.doing),
           const SizedBox(width: desktopProjectTableColumnGap),

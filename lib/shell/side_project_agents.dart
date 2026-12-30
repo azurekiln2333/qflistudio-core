@@ -305,7 +305,9 @@ class SideProjectSessionPane extends StatelessWidget {
             key: ValueKey('side-session-view-${session.id}'),
             hub: hub,
             session: session,
+            // 嵌进窄右栏：隐藏它自己的返回/关闭与大标题，外层顶行负责。
             compact: true,
+            embedded: true,
             onClose: onBack,
           ),
         ),
