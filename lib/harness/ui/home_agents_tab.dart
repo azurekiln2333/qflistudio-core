@@ -15,12 +15,15 @@ import '../../i18n/studio_localizations.dart';
 import '../../services/app_paths.dart';
 import '../../shell/agent_runtime_factory.dart';
 import '../../shell/large_screen_controller.dart';
+import '../../shell/workbench_local_session_view.dart';
 import '../../store/auth_store.dart';
 import '../../store/project_store.dart';
 import '../../store/settings_store.dart';
+import '../../theme/qfli_tokens.dart';
 import '../../vibe_coding/vibe_agent_facade.dart';
 import '../device_info.dart';
 import '../harness_host.dart';
+import '../hub/agents_grouping.dart';
 import '../hub/agents_index.dart';
 import '../hub/agents_snapshot.dart';
 import '../hub/default_harness_hosts.dart';
@@ -115,6 +118,10 @@ class HomeAgentsTabState extends State<HomeAgentsTab> {
   bool _loading = true;
   Object? _error;
   bool _disposed = false;
+
+  /// 桌面宽屏 Master-Detail：左列的分组方式与右列选中的会话。
+  AgentsGrouping _grouping = AgentsGrouping.project;
+  AgentsIndexRow? _detailRow;
 
   /// 已经挂上监听的运行时，避免重复挂。
   AgentRuntime? _watchedRuntime;
@@ -368,6 +375,12 @@ class HomeAgentsTabState extends State<HomeAgentsTab> {
     );
     _rows = rows;
     _loading = false;
+    // 选中态跟着最新数据走：会话消失时清空，状态变化时换成新对象。
+    final selected = _detailRow;
+    if (selected != null) {
+      final match = rows.where((row) => row.rowKey == selected.rowKey);
+      _detailRow = match.isEmpty ? null : match.first;
+    }
     // 隐藏时不触发重建：行数据已更新，恢复可见那一帧自然重画。
     if (widget.isActive && mounted) setState(() {});
     _writer.schedule(rows);
@@ -458,7 +471,263 @@ class HomeAgentsTabState extends State<HomeAgentsTab> {
     );
   }
 
+  /// 桌面宽屏进入 Master-Detail 的最小主区宽度：左列 320 + 右列会话区。
+  static const double _masterDetailMinWidth = 760;
+
+  /// Master-Detail 左列宽。design：300–340。
+  static const double _masterWidth = 320;
+
   Widget _buildWorkbench(BuildContext context) {
+    final desktop = LargeScreenScope.isDesktop(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (desktop && constraints.maxWidth >= _masterDetailMinWidth) {
+          return _buildMasterDetail(context);
+        }
+        return _buildWorkbenchList(context);
+      },
+    );
+  }
+
+  /// 桌面宽屏：左列会话清单（按项目 / 按状态分组），右列选中会话的
+  /// 结构化对话与原生终端。选中不再用 centerOverlay 叠盖本页。
+  Widget _buildMasterDetail(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final l10n = StudioLocalizations.of(context);
+    final query = _search.text.trim().toLowerCase();
+    final filtered = <AgentsIndexRow>[
+      for (final row in _rows)
+        if (query.isEmpty ||
+            [
+              row.session.title,
+              row.session.cwd ?? '',
+              row.hostLabel,
+            ].any((value) => value.toLowerCase().contains(query)))
+          row,
+    ];
+    final groups = groupAgentsRows(
+      rows: filtered,
+      grouping: _grouping,
+      projects: widget.store.projects,
+      statusLabel: harnessStatusLabel,
+      otherLabel: '其他',
+    );
+    return Material(
+      key: const ValueKey('agents-workbench-panel'),
+      color: scheme.surfaceContainerLow,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: _masterWidth,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _masterHeader(context, theme, scheme),
+                _searchField(context, theme, scheme, desktop: true),
+                if (_error != null)
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Text(
+                      l10n.agentsRefreshFailed,
+                      key: const ValueKey('agents-refresh-failed'),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.error,
+                      ),
+                    ),
+                  ),
+                Expanded(
+                  child: _loading && _rows.isEmpty
+                      ? const Center(
+                          key: ValueKey('agents-loading'),
+                          child: CircularProgressIndicator(),
+                        )
+                      : groups.isEmpty
+                      ? Center(
+                          key: const ValueKey('agents-empty'),
+                          child: Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Text(
+                              query.isEmpty ? l10n.agentsEmpty : '没有匹配的会话',
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ),
+                        )
+                      : ListView(
+                          key: const ValueKey('agents-list'),
+                          padding: EdgeInsets.zero,
+                          children: [
+                            for (final group in groups) ...[
+                              _masterGroupHeader(context, theme, group),
+                              for (final row in group.rows)
+                                _MasterSessionRow(
+                                  row: row,
+                                  selected:
+                                      _detailRow?.rowKey == row.rowKey,
+                                  onTap: () =>
+                                      setState(() => _detailRow = row),
+                                  onDetails: widget.onOpenDetails == null
+                                      ? null
+                                      : () => widget.onOpenDetails!(row),
+                                ),
+                            ],
+                          ],
+                        ),
+                ),
+              ],
+            ),
+          ),
+          VerticalDivider(
+            width: 1,
+            thickness: 1,
+            color: scheme.outlineVariant,
+          ),
+          Expanded(child: _buildDetail(context, theme, scheme)),
+        ],
+      ),
+    );
+  }
+
+  /// Master-Detail 头部：标题、「按项目 / 按状态」切换、Herdr 工作区与刷新。
+  Widget _masterHeader(
+    BuildContext context,
+    ThemeData theme,
+    ColorScheme scheme,
+  ) {
+    return SizedBox(
+      key: const ValueKey('agents-workbench-header'),
+      height: 40,
+      child: Padding(
+        padding: const EdgeInsets.only(left: 12, right: 4),
+        child: Row(
+          children: [
+            Text('Agents', style: theme.textTheme.titleSmall),
+            const SizedBox(width: 10),
+            _GroupingToggle(
+              grouping: _grouping,
+              onChanged: (value) => setState(() => _grouping = value),
+            ),
+            const Spacer(),
+            if (widget.onOpenHerdrWorkspace != null)
+              IconButton(
+                key: const ValueKey('agents-workbench-herdr'),
+                tooltip: 'Herdr 工作区',
+                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                padding: EdgeInsets.zero,
+                icon: const Icon(Icons.dashboard_outlined, size: 20),
+                onPressed: widget.onOpenHerdrWorkspace,
+              ),
+            IconButton(
+              key: const ValueKey('agents-workbench-refresh'),
+              tooltip: MaterialLocalizations.of(
+                context,
+              ).refreshIndicatorSemanticLabel,
+              constraints: BoxConstraints.tightFor(width: 32, height: 32),
+              padding: EdgeInsets.zero,
+              icon: const Icon(Icons.refresh, size: 20),
+              onPressed: refresh,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 组标题：组名 + 会话数，按项目分组时第二行给项目路径。
+  Widget _masterGroupHeader(
+    BuildContext context,
+    ThemeData theme,
+    AgentsGroup group,
+  ) {
+    final scheme = theme.colorScheme;
+    return Padding(
+      key: ValueKey('agents-group-${group.key}'),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Flexible(
+                child: Text(
+                  group.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                '${group.rows.length}',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+          if (group.subtitle case final subtitle?)
+            Text(
+              subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// 右列：选中会话的结构化对话与原生终端；未选中时给占位。
+  Widget _buildDetail(
+    BuildContext context,
+    ThemeData theme,
+    ColorScheme scheme,
+  ) {
+    final row = _detailRow;
+    if (row == null) {
+      return Center(
+        key: const ValueKey('agents-detail-empty'),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.forum_outlined,
+              size: 32,
+              color: scheme.onSurfaceVariant,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '选择一个会话',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    // 键保持稳定：切换选中由 WorkbenchLocalSessionView 内部接力，最近
+    // 看过的三个会话视图保活。
+    return WorkbenchLocalSessionView(
+      key: const ValueKey('agents-detail'),
+      row: row,
+      hub: _hub,
+      auth: widget.auth,
+      store: widget.store,
+      settings: widget.settings,
+      onClose: () => setState(() => _detailRow = null),
+    );
+  }
+
+  /// 窄屏与平板侧栏：单列列表（保持原有按主机分组与点击进详情的行为）。
+  Widget _buildWorkbenchList(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final l10n = StudioLocalizations.of(context);
@@ -521,50 +790,7 @@ class HomeAgentsTabState extends State<HomeAgentsTab> {
               ),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-            child: SizedBox(
-              height: desktop ? 36 : 48,
-              child: TextField(
-                key: const ValueKey('agents-workbench-search'),
-                controller: _search,
-                onChanged: (_) => setState(() {}),
-                style: theme.textTheme.bodySmall,
-                decoration: InputDecoration(
-                  hintText: '搜索会话',
-                  isDense: true,
-                  filled: true,
-                  fillColor: scheme.surfaceContainerHigh,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  prefixIcon: const Icon(Icons.search, size: 20),
-                  prefixIconConstraints: BoxConstraints.tightFor(
-                    width: desktop ? 36 : 48,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
-                    borderSide: BorderSide.none,
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
-                    borderSide: BorderSide(color: scheme.primary, width: 2),
-                  ),
-                  suffixIcon: query.isEmpty
-                      ? null
-                      : IconButton(
-                          tooltip: MaterialLocalizations.of(
-                            context,
-                          ).deleteButtonTooltip,
-                          padding: EdgeInsets.zero,
-                          icon: const Icon(Icons.close, size: 18),
-                          onPressed: () => setState(_search.clear),
-                        ),
-                ),
-              ),
-            ),
-          ),
+          _searchField(context, theme, scheme, desktop: desktop),
           if (_error != null)
             Padding(
               padding: const EdgeInsets.all(12),
@@ -630,6 +856,235 @@ class HomeAgentsTabState extends State<HomeAgentsTab> {
 
   /// 内置 Agent 的主机 id，与 `kStudioHostId` 同一写法。
   static const String _studioHostId = 'studio';
+
+  /// 搜索框：Master-Detail 与单列列表共用。
+  Widget _searchField(
+    BuildContext context,
+    ThemeData theme,
+    ColorScheme scheme, {
+    required bool desktop,
+  }) {
+    final query = _search.text.trim().toLowerCase();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+      child: SizedBox(
+        height: desktop ? 36 : 48,
+        child: TextField(
+          key: const ValueKey('agents-workbench-search'),
+          controller: _search,
+          onChanged: (_) => setState(() {}),
+          style: theme.textTheme.bodySmall,
+          decoration: InputDecoration(
+            hintText: '搜索会话',
+            isDense: true,
+            filled: true,
+            fillColor: scheme.surfaceContainerHigh,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 8,
+            ),
+            prefixIcon: const Icon(Icons.search, size: 20),
+            prefixIconConstraints: BoxConstraints.tightFor(
+              width: desktop ? 36 : 48,
+            ),
+            border: OutlineInputBorder(
+              borderRadius: QfliTokens.radiusAll,
+              borderSide: BorderSide.none,
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: QfliTokens.radiusAll,
+              borderSide: BorderSide(color: scheme.primary, width: 2),
+            ),
+            suffixIcon: query.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: MaterialLocalizations.of(
+                      context,
+                    ).deleteButtonTooltip,
+                    padding: EdgeInsets.zero,
+                    icon: const Icon(Icons.close, size: 18),
+                    onPressed: () => setState(_search.clear),
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 「按项目 / 按状态」切换：两个小段，选中的用薄荷 tonal 小面积点亮。
+class _GroupingToggle extends StatelessWidget {
+  const _GroupingToggle({required this.grouping, required this.onChanged});
+
+  final AgentsGrouping grouping;
+  final ValueChanged<AgentsGrouping> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tokens = qfliTokens(context);
+    return Container(
+      key: const ValueKey('agents-grouping-toggle'),
+      height: 28,
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: tokens.sunk,
+        borderRadius: QfliTokens.radiusAll,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _option(context, theme, tokens, AgentsGrouping.project, '按项目'),
+          _option(context, theme, tokens, AgentsGrouping.status, '按状态'),
+        ],
+      ),
+    );
+  }
+
+  Widget _option(
+    BuildContext context,
+    ThemeData theme,
+    QfliTokens tokens,
+    AgentsGrouping value,
+    String label,
+  ) {
+    final selected = grouping == value;
+    return InkWell(
+      key: ValueKey('agents-grouping-${value.name}'),
+      borderRadius: QfliTokens.radiusAll,
+      onTap: () => onChanged(value),
+      child: Container(
+        height: 24,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? tokens.tonal : null,
+          borderRadius: QfliTokens.radiusAll,
+        ),
+        child: Text(
+          label,
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: selected ? tokens.onTonal : tokens.mute,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Master-Detail 左列的一行：状态点、标题、来源与目录、相对时间、详情。
+///
+/// 选中行用 sunk 底加 3 像素品牌色左缘点亮（小面积激活点），不用渐变、
+/// 不用彩色投影。
+class _MasterSessionRow extends StatelessWidget {
+  const _MasterSessionRow({
+    required this.row,
+    required this.selected,
+    this.onTap,
+    this.onDetails,
+  });
+
+  final AgentsIndexRow row;
+  final bool selected;
+  final VoidCallback? onTap;
+  final VoidCallback? onDetails;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = qfliTokens(context);
+    final path = row.session.cwd;
+    final subtitle = [
+      row.hostLabel,
+      if (path != null && path.isNotEmpty) p.basename(path),
+    ].join(' · ');
+    return InkWell(
+      key: ValueKey('agents-row-${row.rowKey}'),
+      onTap: onTap,
+      mouseCursor: onTap == null
+          ? SystemMouseCursors.basic
+          : SystemMouseCursors.click,
+      overlayColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.pressed) ||
+            states.contains(WidgetState.focused)) {
+          return scheme.onSurface.withValues(alpha: 0.10);
+        }
+        if (states.contains(WidgetState.hovered)) {
+          return scheme.onSurface.withValues(alpha: 0.08);
+        }
+        return null;
+      }),
+      child: Container(
+        height: 56,
+        decoration: BoxDecoration(
+          color: selected ? tokens.sunk : null,
+          border: Border(
+            left: BorderSide(
+              color: selected ? tokens.brand : Colors.transparent,
+              width: 3,
+            ),
+          ),
+        ),
+        padding: const EdgeInsets.only(left: 9, right: 4),
+        child: Row(
+          children: [
+            _StatusDot(
+              status: row.session.status,
+              label: harnessStatusLabel(row.session.status),
+              rowKey: row.rowKey,
+              themed: true,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    row.session.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (row.session.updatedAt case final updated?) ...[
+              const SizedBox(width: 6),
+              Text(
+                harnessRelativeTime(updated),
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+            if (onDetails != null)
+              IconButton(
+                key: ValueKey('agents-details-${row.rowKey}'),
+                tooltip: StudioLocalizations.of(context).agentsDetails,
+                constraints: BoxConstraints.tightFor(width: 32, height: 32),
+                padding: EdgeInsets.zero,
+                icon: const Icon(Icons.info_outline, size: 16),
+                onPressed: onDetails,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// 列表里的一行：状态圆点、标题、端标注与会话路径、相对时间与详情入口。
