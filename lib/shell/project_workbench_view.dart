@@ -11,6 +11,7 @@ import '../models/project.dart';
 import '../services/path_key.dart';
 import '../theme/qfli_motion.dart';
 import '../theme/qfli_tokens.dart';
+import '../widgets/material_symbols.dart';
 import '../widgets/project_avatar.dart';
 
 /// Agent-first project workbench: conversation first, code on demand.
@@ -272,7 +273,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
             key: ProjectWorkbenchView.backKey,
             tooltip: '返回项目列表',
             onPressed: widget.onBackProjects,
-            icon: const Icon(Icons.arrow_back, size: 18),
+            icon: const SymbolIcon(MaterialSymbols.arrowBack, size: 18),
             constraints: const BoxConstraints.tightFor(width: 32, height: 32),
             padding: EdgeInsets.zero,
             visualDensity: VisualDensity.compact,
@@ -453,7 +454,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
           key: ProjectWorkbenchView.newSessionKey,
           tooltip: '新建会话',
           onPressed: () => widget.onStartConversation(''),
-          icon: const Icon(Icons.add_comment_outlined, size: 18),
+          icon: const SymbolIcon(MaterialSymbols.addComment, size: 18),
           constraints: const BoxConstraints.tightFor(width: 32, height: 32),
           padding: EdgeInsets.zero,
           visualDensity: VisualDensity.compact,
@@ -535,7 +536,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
                   IconButton.filled(
                     tooltip: '开始',
                     onPressed: () => unawaited(_submitSay()),
-                    icon: const Icon(Icons.north_east, size: 18),
+                    icon: const SymbolIcon(MaterialSymbols.openInNew, size: 18),
                   ),
                 ],
               ),
@@ -694,8 +695,8 @@ class _RecentFileRowState extends State<_RecentFileRow> {
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 child: Row(
                   children: [
-                    Icon(
-                      Icons.insert_drive_file_outlined,
+                    SymbolIcon(
+                      MaterialSymbols.folder,
                       size: 18,
                       color: tokens?.mute ?? scheme.onSurfaceVariant,
                     ),

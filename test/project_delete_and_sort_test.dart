@@ -8,8 +8,11 @@ import 'package:qfli_studio_core/services/recycle_bin.dart';
 import 'package:qfli_studio_core/shell/desktop_project_table.dart';
 import 'package:qfli_studio_core/store/project_store.dart';
 import 'package:qfli_studio_core/theme/app_theme.dart';
+import 'package:qfli_studio_core/widgets/material_symbols.dart';
 import 'package:qfli_studio_core/widgets/project_dialogs.dart';
 import 'package:qfli_studio_core/workbench/local_copy.dart';
+
+import 'support/symbol_finder.dart';
 
 void main() {
   Project project({
@@ -269,7 +272,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.byIcon(Icons.arrow_upward), findsOneWidget);
+    expect(findSymbol(MaterialSymbols.arrowBack), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('desktop-project-header-size')));
     await tester.pumpAndSettle();
     expect(sorts, [ProjectSortField.size]);

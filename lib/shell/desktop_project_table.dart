@@ -11,6 +11,8 @@
 // 下载、终端回调全部交给外层（p16 接 HomeTab 现有的打开、收藏、导出、分享、
 // 删除菜单与命令面板）。
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../harness/harness_host.dart';
@@ -446,10 +448,13 @@ class _DesktopProjectHeader extends StatelessWidget {
           ),
           if (active) ...[
             const SizedBox(width: 3),
-            Icon(
-              ascending ? Icons.arrow_upward : Icons.arrow_downward,
-              size: 13,
-              color: tokens.mute,
+            Transform.rotate(
+              angle: ascending ? -math.pi / 2 : math.pi / 2,
+              child: SymbolIcon(
+                MaterialSymbols.arrowBack,
+                size: 13,
+                color: tokens.mute,
+              ),
             ),
           ],
         ],
