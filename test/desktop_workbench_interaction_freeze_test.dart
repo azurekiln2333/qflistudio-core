@@ -357,24 +357,25 @@ void main() {
     );
 
     int? result;
-    await tester.runAsync(() async {
-      unawaited(
-        showScanProjectsDialog(
-          context,
-          store,
-          importController: controller,
-          initialPath: source.path,
-        ).then((value) => result = value),
+    unawaited(
+      showScanProjectsDialog(
+        context,
+        store,
+        importController: controller,
+        initialPath: source.path,
+      ).then((value) => result = value),
+    );
+    await tester.pump();
+    final watch = Stopwatch()..start();
+    // 结果列表是懒加载的 ListView，视口外的行不建：
+    // 等统计文本更稳。
+    while (find.text('找到 30 个项目').evaluate().isEmpty &&
+        watch.elapsed < const Duration(seconds: 15)) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
       );
       await tester.pump();
-      final watch = Stopwatch()..start();
-      // 结果列表是懒加载的 ListView，视口外的行不建：等统计文本更稳。
-      while (find.text('找到 30 个项目').evaluate().isEmpty &&
-          watch.elapsed < const Duration(seconds: 15)) {
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-        await tester.pump();
-      }
-    });
+    }
     await tester.pump();
 
     // 扫描出 30 项（统计文本），可见行里有第一项，点「导入已选」进进度态。

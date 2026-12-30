@@ -71,25 +71,25 @@ void main() {
     makeScannable('proj_b');
 
     int? result;
-    await tester.runAsync(() async {
-      final homeContext = await pumpHome(tester);
-      unawaited(
-        showScanProjectsDialog(
-          homeContext,
-          store,
-          importController: controller,
-          initialPath: temp.path,
-        ).then((value) => result = value),
+    final homeContext = await pumpHome(tester);
+    unawaited(
+      showScanProjectsDialog(
+        homeContext,
+        store,
+        importController: controller,
+        initialPath: temp.path,
+      ).then((value) => result = value),
+    );
+    await tester.pump();
+    // 等首帧自动扫描跑完（真实目录 IO）。
+    final watch = Stopwatch()..start();
+    while (find.text('proj_a').evaluate().isEmpty &&
+        watch.elapsed < const Duration(seconds: 10)) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
       );
       await tester.pump();
-      // 等首帧自动扫描跑完（真实目录 IO）。
-      final watch = Stopwatch()..start();
-      while (find.text('proj_a').evaluate().isEmpty &&
-          watch.elapsed < const Duration(seconds: 10)) {
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-        await tester.pump();
-      }
-    });
+    }
     await tester.pump();
 
     // 扫描结果两项都在（名称与相对路径两行都会显示项目名），默认全选。
@@ -124,10 +124,7 @@ void main() {
       '已完成：成功 2 · 跳过 0 · 失败 0',
       reason: '导入日志：${controller.logs.join(' | ')}',
     );
-    expect(
-      find.text('已完成：成功 2 · 跳过 0 · 失败 0'),
-      findsOneWidget,
-    );
+    expect(find.text('已完成：成功 2 · 跳过 0 · 失败 0'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('scan-projects-progress-done')),
       findsOneWidget,
