@@ -317,8 +317,11 @@ class SideProjectFileTreeState extends State<SideProjectFileTree> {
           openFile?.call(node.path);
         }
       },
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
+      child: ConstrainedBox(
+        // 行高与编辑器文件树桌面值一致（file_explorer.dart largeScreen 桌面
+        // minHeight 28、竖向内边距 0）：不低于设计表点击区 26，文本放大时
+        // 行随内容长高不裁切。
+        constraints: const BoxConstraints(minHeight: 28),
         child: Row(
           children: [
             SizedBox(width: depth * 18.0),
