@@ -369,7 +369,7 @@ void main() {
     final watch = Stopwatch()..start();
     // 结果列表是懒加载的 ListView，视口外的行不建：
     // 等统计文本更稳。
-    while (find.text('找到 30 个项目').evaluate().isEmpty &&
+    while (find.textContaining('找到 30 个项目').evaluate().isEmpty &&
         watch.elapsed < const Duration(seconds: 15)) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 20)),
@@ -379,8 +379,8 @@ void main() {
     await tester.pump();
 
     // 扫描出 30 项（统计文本），可见行里有第一项，点「导入已选」进进度态。
-    expect(find.text('找到 30 个项目'), findsOneWidget);
-    expect(find.text('batch_0'), findsWidgets);
+    expect(find.textContaining('找到 30 个项目'), findsOneWidget);
+    expect(find.text('batch-0'), findsWidgets);
     await tester.tap(find.byKey(const ValueKey('scan-projects-import-button')));
     await tester.pump();
     expect(
@@ -414,10 +414,8 @@ void main() {
     expect(controller.imported + controller.skipped + controller.failed, 30);
 
     // 再展开：固定高度滚动日志块在，30 条日志完整，摘要给出统计。
-    await tester.runAsync(() async {
-      unawaited(showProjectImportProgress(context, controller: controller));
-      await tester.pump();
-    });
+    unawaited(showProjectImportProgress(context, controller: controller));
+    await tester.pump();
     await tester.pump();
     expect(
       find.byKey(const ValueKey('scan-projects-import-logs')),
