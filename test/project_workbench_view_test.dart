@@ -64,7 +64,7 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 300));
 
     // 默认落在「代码」页签：代码面板在岗，对话流和「说件事」不抢中间。
     expect(find.byKey(ProjectWorkbenchView.codePanelKey), findsOneWidget);
@@ -79,7 +79,7 @@ void main() {
 
     // Agent-first 视图完整保留在「事情」页签：匹配会话直接开对话流。
     await tester.tap(find.byKey(ProjectWorkbenchView.thingsTabKey));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(HubSessionView), findsOneWidget);
     expect(modes, hasLength(2));
     expect(modes.last, ProjectWorkbenchMode.conversation);
@@ -213,7 +213,13 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    for (var attempt = 0; attempt < 20; attempt++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+      if (find.text('lib/b.dart').evaluate().isNotEmpty) break;
+    }
 
     // 默认「代码」页签：最近文件直接列在中间，不出现空白占位页。
     expect(find.byKey(ProjectWorkbenchView.codePanelKey), findsOneWidget);
@@ -229,7 +235,7 @@ void main() {
 
     // 切到「事情」页签：说件事输入框和最近文件都在。
     await tester.tap(find.byKey(ProjectWorkbenchView.thingsTabKey));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 300));
     expect(find.byKey(ProjectWorkbenchView.sayInputKey), findsOneWidget);
     expect(find.text('lib/b.dart'), findsOneWidget);
 
