@@ -324,10 +324,9 @@ class _TutorialCenterPageState extends State<TutorialCenterPage>
               ),
             ],
           )
-        : IconButton(
+        : CollapsedSearchButton(
             tooltip: l10n.searchContent,
             onPressed: _openSearch,
-            icon: const Icon(Icons.search),
           );
     return Scaffold(
       appBar: largeScreen
@@ -2066,13 +2065,23 @@ class _LargeScreenContentGridCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  if (language.isNotEmpty)
-                    LanguageBadge(language: language, size: 20),
-                  if (levelLabel.isNotEmpty) ...[
-                    const SizedBox(width: 8),
-                    _LevelTag(label: levelLabel),
-                  ],
-                  const Spacer(),
+                  Expanded(
+                    // 徽标与标签整组过宽时横向滑动，永不顶破卡片。
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          if (language.isNotEmpty)
+                            LanguageBadge(language: language, size: 20),
+                          if (levelLabel.isNotEmpty) ...[
+                            const SizedBox(width: 8),
+                            _LevelTag(label: levelLabel),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
                   Icon(
                     icon,
                     size: 18,
