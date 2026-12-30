@@ -239,7 +239,9 @@ class _CommandFieldState extends State<CommandField> {
     }
     final list = ListView.builder(
       shrinkWrap: true,
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      // 浮层内边距对齐弹出层标准：上下至少 8（原 4）；左右 8 让条目
+      // hover 底色不贴浮层边缘。
+      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
       itemCount: entries.length,
       itemBuilder: (context, index) {
         final entry = entries[index];

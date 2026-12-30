@@ -141,8 +141,11 @@ abstract final class WorkbenchTheme {
           // 半透明只配模糊，菜单不对背景采样就不透。
           backgroundColor: WidgetStatePropertyAll(tokens.card),
           surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
-          padding: const WidgetStatePropertyAll(
-            EdgeInsets.symmetric(vertical: 4),
+          padding: WidgetStatePropertyAll(
+            // hover 底色与面板边缘至少留 8（工单·间距标准，仅桌面档调整）。
+            desktop
+                ? const EdgeInsets.symmetric(vertical: 8, horizontal: 8)
+                : const EdgeInsets.symmetric(vertical: 8),
           ),
           shape: const WidgetStatePropertyAll(QfliTokens.shape),
           // 1px hairline so the desktop menu reads crisp against the surface.
@@ -154,7 +157,10 @@ abstract final class WorkbenchTheme {
       popupMenuTheme: base.popupMenuTheme.copyWith(
         color: tokens.card,
         surfaceTintColor: Colors.transparent,
-        menuPadding: const EdgeInsets.symmetric(vertical: 4),
+        // hover 底色与面板边缘至少留 8（工单·间距标准，仅桌面档调整）。
+        menuPadding: desktop
+            ? const EdgeInsets.symmetric(vertical: 8, horizontal: 8)
+            : const EdgeInsets.symmetric(vertical: 8),
         shape: QfliTokens.shape,
       ),
       tooltipTheme: base.tooltipTheme.copyWith(
