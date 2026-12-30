@@ -127,12 +127,19 @@ int _skipEscape(String text, int start) {
 (bool, bool) _sgr(String escape, bool background, bool reverse) {
   if (!escape.startsWith('\u001b[') || !escape.endsWith('m'))
     return (background, reverse);
-  final values = escape.substring(2, escape.length - 1).split(';');
+  // Split on both `;` and `:` so ISO-8613-6 colon sub-parameters (modern
+  // truecolor, e.g. `ESC[48:2::r:g:bm`) still mark the background; otherwise
+  // styled trailing spaces would be misread as plain grid fill and cut.
+  final values = escape.substring(2, escape.length - 1).split(RegExp(r'[;:]'));
   var i = 0;
   while (i < values.length) {
     final value = values[i].isEmpty ? 0 : int.tryParse(values[i]);
     if (value == 38 || value == 48 || value == 58) {
       final form = i + 1 < values.length ? int.tryParse(values[i + 1]) : null;
+      // form 2 (truecolor) consumes a mode plus an optional color space plus
+      // R,G,B — up to five entries; form 5 consumes a mode plus one index.
+      // Skipping the maximum keeps a colon sequence from being re-read as
+      // opcodes; an empty color-space field parses as 0 and is skipped too.
       i += form == 5
           ? 3
           : form == 2

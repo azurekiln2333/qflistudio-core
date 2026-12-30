@@ -216,6 +216,7 @@ class EscapeParser {
     }
 
     _csi.params.clear();
+    _csi.subParams.clear();
 
     // test whether the csi is a `CSI ? Ps ...` or `CSI Ps ...`
     final prefix = _queue.peek();
@@ -228,6 +229,10 @@ class EscapeParser {
 
     var param = 0;
     var hasParam = false;
+    // Whether the parameter being accumulated follows a `:` (ISO-8613-6
+    // sub-parameter separator) instead of a `;`. Modern TUIs (AGY, Bubble
+    // Tea, Ratatui) emit colon-form SGR truecolor (`ESC[38:2::r:g:bm`).
+    var afterColon = false;
     while (true) {
       // The sequence isn't completed, just ignore it.
       if (_queue.isEmpty) {
@@ -236,11 +241,17 @@ class EscapeParser {
 
       final char = _queue.consume();
 
-      if (char == Ascii.semicolon) {
+      if (char == Ascii.semicolon || char == Ascii.colon) {
         if (hasParam) {
           _csi.params.add(param);
+          _csi.subParams.add(afterColon);
         }
         param = 0;
+        // Note: an empty field (e.g. `;;` or `::`) pushes a zero, matching
+        // both the historical semicolon behaviour and the ISO-8613-6 omitted
+        // sub-parameter (the default color space) — hasParam stays true here
+        // only because the previous field already set it; do not reset it.
+        afterColon = char == Ascii.colon;
         continue;
       }
 
@@ -259,6 +270,7 @@ class EscapeParser {
       if (char >= Ascii.atSign && char <= Ascii.tilde) {
         if (hasParam) {
           _csi.params.add(param);
+          _csi.subParams.add(afterColon);
         }
 
         _csi.finalByte = char;
@@ -497,20 +509,14 @@ class EscapeParser {
           handler.setForegroundColor16(NamedColor.white);
           continue;
         case 38:
-          final mode = params[i + 1];
-          switch (mode) {
-            case 2:
-              final r = params[i + 2];
-              final g = params[i + 3];
-              final b = params[i + 4];
-              handler.setForegroundColorRgb(r, g, b);
-              i += 4;
-              break;
-            case 5:
-              final index = params[i + 2];
-              handler.setForegroundColor256(index);
-              i += 2;
-              break;
+          final color = _sgrExtendedColor(i);
+          if (color != null) {
+            if (color.paletteIndex != null) {
+              handler.setForegroundColor256(color.paletteIndex!);
+            } else {
+              handler.setForegroundColorRgb(color.r!, color.g!, color.b!);
+            }
+            i += color.consumed;
           }
           continue;
         case 39:
@@ -542,20 +548,14 @@ class EscapeParser {
           handler.setBackgroundColor16(NamedColor.white);
           continue;
         case 48:
-          final mode = params[i + 1];
-          switch (mode) {
-            case 2:
-              final r = params[i + 2];
-              final g = params[i + 3];
-              final b = params[i + 4];
-              handler.setBackgroundColorRgb(r, g, b);
-              i += 4;
-              break;
-            case 5:
-              final index = params[i + 2];
-              handler.setBackgroundColor256(index);
-              i += 2;
-              break;
+          final color = _sgrExtendedColor(i);
+          if (color != null) {
+            if (color.paletteIndex != null) {
+              handler.setBackgroundColor256(color.paletteIndex!);
+            } else {
+              handler.setBackgroundColorRgb(color.r!, color.g!, color.b!);
+            }
+            i += color.consumed;
           }
           continue;
         case 49:
@@ -617,6 +617,74 @@ class EscapeParser {
           continue;
       }
     }
+  }
+
+  /// Parses the extended-color operand of SGR `38` / `48` at [i].
+  ///
+  /// Handles every form a modern TUI emits:
+  ///
+  ///   * semicolon 256-colour  `ESC[38;5;Nm`      → mode 5, one operand;
+  ///   * semicolon truecolor   `ESC[38;2;R;G;Bm`  → mode 2, three operands;
+  ///   * colon 256-colour      `ESC[38:5:Nm`      → mode 5, one operand;
+  ///   * colon truecolor       `ESC[38:2:R:G:Bm`  → mode 2, three operands;
+  ///   * colon truecolor with an (optional or empty) color space
+  ///     `ESC[38:2::R:G:Bm` / `ESC[38:2:0:R:G:Bm` → mode 2, color space plus
+  ///     three operands (the flattened list then has a leading color-space
+  ///     sub-parameter, which is skipped).
+  ///
+  /// Returns null when the operand list is too short (a malformed short
+  /// sequence such as `ESC[38m` or `ESC[38:2m`), so the caller simply skips
+  /// the `38`/`48` instead of throwing a [RangeError].
+  ({int consumed, int? r, int? g, int? b, int? paletteIndex})?
+  _sgrExtendedColor(int i) {
+    final params = _csi.params;
+    final subParams = _csi.subParams;
+    if (i + 1 >= params.length) return null;
+    final mode = params[i + 1];
+    // Whether `mode` itself was a colon sub-parameter (colon-form sequence).
+    final colonForm = i + 1 < subParams.length && subParams[i + 1];
+
+    if (mode == 5) {
+      if (i + 2 >= params.length) return null;
+      return (consumed: 2, r: null, g: null, b: null, paletteIndex: params[i + 2]);
+    }
+    if (mode != 2) return null;
+
+    // Truecolor. In colon form an optional color-space sub-parameter may
+    // precede the three color components. Count the run of colon
+    // sub-parameters that follows `mode`: three means R,G,B only; four or
+    // more means a leading color space precedes R,G,B.
+    if (colonForm) {
+      var run = 0;
+      var j = i + 2;
+      while (j < params.length && j < subParams.length && subParams[j]) {
+        run++;
+        j++;
+      }
+      if (run < 3) return null;
+      // Skip the optional color space so the last three sub-parameters are
+      // the R,G,B components.
+      final skip = run - 3;
+      final base = i + 2 + skip;
+      if (base + 2 >= params.length) return null;
+      return (
+        consumed: 1 + run,
+        r: params[base],
+        g: params[base + 1],
+        b: params[base + 2],
+        paletteIndex: null,
+      );
+    }
+
+    // Semicolon form: exactly R,G,B follow the mode.
+    if (i + 4 >= params.length) return null;
+    return (
+      consumed: 4,
+      r: params[i + 2],
+      g: params[i + 3],
+      b: params[i + 4],
+      paletteIndex: null,
+    );
   }
 
   /// `ESC [ Ps n` Device Status Report [Dispatch] (DSR)
@@ -1135,6 +1203,12 @@ class _Csi {
   int? prefix;
 
   List<int> params;
+
+  /// For each entry in [params], whether it was introduced by a `:`
+  /// (ISO-8613-6 sub-parameter separator) instead of a `;`. Kept parallel to
+  /// [params] so consumers (SGR truecolor) can tell `ESC[38:2::r:g:bm` (an
+  /// omitted color-space sub-parameter) apart from `ESC[38;2;0;r;g;bm`.
+  final List<bool> subParams = <bool>[];
 
   int finalByte;
   // final List<int> intermediates;

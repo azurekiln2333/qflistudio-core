@@ -230,6 +230,15 @@ const List<HarnessProviderSpec> kBuiltInHarnessProviders =
         executable: 'opencode',
       ),
       HarnessProviderSpec(
+        id: 'agy',
+        label: 'Antigravity (AGY)',
+        executable: 'agy',
+        detectPaths: <String>[
+          r'%LOCALAPPDATA%\agy\bin\agy.exe',
+          '~/.local/bin/agy',
+        ],
+      ),
+      HarnessProviderSpec(
         id: 'gemini',
         label: 'Gemini CLI',
         executable: 'gemini',
