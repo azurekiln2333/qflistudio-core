@@ -607,12 +607,25 @@ void main() {
       expect(heights.single, 300);
     });
 
-    test('shrinks below min only when the mins do not fit', () {
+    test('gives the mins untouched when the mins do not fit', () {
+      // min 总和 220 放不下：不再等比缩（缩了卡内标题都放不下），
+      // 按 min 原样给，多出来的高度由外层栏滚动兜住（t1h 2026-12-30）。
       final heights = allocateSideCardHeights(150, [progress, hosts]);
-      // min 总和 220 放不下：按 min 等比缩，加起来刚好 150，不溢出。
-      expect(heights[0] + heights[1], closeTo(150, 0.01));
-      expect(heights[0], lessThan(120));
-      expect(heights[1], lessThan(100));
+      expect(heights[0], 120);
+      expect(heights[1], 100);
+    });
+
+    test('mins scaled up by the text scaler still exceed and stay whole', () {
+      // 文字放大 2 倍：每卡 min 抬到 28 + 24×2 = 76 起步。两张卡的 min
+      // （120 与 100）本来就超过 76，之和 220 在 100 内放不下时仍按
+      // min 原样给，不缩不裁标题。
+      final heights = allocateSideCardHeights(
+        100,
+        [progress, hosts],
+        textScaler: 2.0,
+      );
+      expect(heights[0], 120);
+      expect(heights[1], 100);
     });
 
     test('empty and non-positive inputs stay safe', () {

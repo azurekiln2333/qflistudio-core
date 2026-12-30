@@ -412,24 +412,30 @@ class _SideStackState extends State<SideStack> {
       textScaler: MediaQuery.textScalerOf(context).scale(1.0),
     );
     var expandedIndex = 0;
+    // 外层 Column 不含任何 Flexible，每张卡都有显式 maxHeight，可以安全
+    // 包一层滚动：卡放得下就不滚，放不下（min 之和超 available、文字
+    // 放大抬高 min、栏被压矮）整栏滚动，绝不溢出（t1h 2026-12-30）。
     return Padding(
       padding: outerPadding,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var i = 0; i < cards.length; i++) ...[
-            if (i > 0) const SizedBox(height: _cardGap),
-            if (_collapsed.contains(cards[i].spec.id))
-              cards[i].build(this, expand: true)
-            else
-              ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight: heights[expandedIndex++],
+      child: SingleChildScrollView(
+        physics: const ClampingScrollPhysics(),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < cards.length; i++) ...[
+              if (i > 0) const SizedBox(height: _cardGap),
+              if (_collapsed.contains(cards[i].spec.id))
+                cards[i].build(this, expand: true)
+              else
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: heights[expandedIndex++],
+                  ),
+                  child: cards[i].build(this, expand: true),
                 ),
-                child: cards[i].build(this, expand: true),
-              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

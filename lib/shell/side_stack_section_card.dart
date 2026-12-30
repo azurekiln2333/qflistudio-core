@@ -57,9 +57,6 @@ class SideStackSectionCard extends StatelessWidget {
   /// 标题与正文之间的间距。
   static const double _bodyGap = 8;
 
-  /// 卡片纵向内边距（上下各 14）。
-  static const double _verticalPadding = 28;
-
   /// 标题行基准高度：1 号文字缩放下图标 18 + 行内边距 4，文字 14 号
   /// 行高约 20；取 24。随 textScaler 线性放大，用来判断「连标题都放
   /// 不下」的兜底路径（真正排版时标题行仍按自然高度，不写死）。
@@ -126,8 +123,7 @@ class SideStackSectionCard extends StatelessWidget {
               ],
             );
           }
-          if (collapsed ||
-              constraints.maxHeight >= _titleHeightEstimate(context)) {
+          if (constraints.maxHeight >= _titleHeightEstimate(context)) {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.max,
@@ -267,9 +263,9 @@ List<double> allocateSideCardHeights(
   ];
   if (available <= 0) return [for (final _ in specs) 0.0];
   final minTotal = specs.fold<double>(0, (sum, card) => sum + card.minHeight);
+  // min 之和超过 available 时不再给超额：按 min 给，外层栏滚动兜住。
   if (minTotal >= available) {
-    final scale = available / minTotal;
-    return [for (final card in specs) card.minHeight * scale];
+    return [for (final card in specs) card.minHeight];
   }
   final weightTotal = specs.fold<int>(0, (sum, card) => sum + card.weight);
   final heights = <double>[
