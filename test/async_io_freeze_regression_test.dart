@@ -123,6 +123,47 @@ void main() {
       expect(session.cursors['main.py']!.extentOffset, 4);
     });
 
+    test('a stuck link probe times out and later roots proceed', () async {
+      final previousResolve = ProjectHistory.debugResolveLink;
+      final previousTimeout = ProjectHistory.debugAdmissionTimeout;
+      final stuck = Completer<String>();
+      ProjectHistory.debugAdmissionTimeout = const Duration(milliseconds: 50);
+      ProjectHistory.debugResolveLink = (path) {
+        if (p.basename(path) == 'stuck') return stuck.future;
+        return Future.value(path);
+      };
+      addTearDown(() {
+        ProjectHistory.debugResolveLink = previousResolve;
+        ProjectHistory.debugAdmissionTimeout = previousTimeout;
+      });
+
+      const cursor = FileCursor(
+        baseIndex: 0,
+        baseOffset: 0,
+        extentIndex: 0,
+        extentOffset: 0,
+      );
+      final stuckRoot = p.join(root.path, 'stuck');
+      final otherRoot = p.join(root.path, 'other');
+      final stuckSave = ProjectHistory.save(
+        stuckRoot,
+        cursors: const {'stuck.py': cursor},
+        openFiles: const ['stuck.py'],
+        activeFile: 'stuck.py',
+      );
+      await ProjectHistory.save(
+        otherRoot,
+        cursors: const {'other.py': cursor},
+        openFiles: const ['other.py'],
+        activeFile: 'other.py',
+      );
+
+      final session = await ProjectHistory.load(otherRoot);
+      expect(session.openFiles, ['other.py']);
+      expect(session.activeFile, 'other.py');
+      await stuckSave;
+    });
+
     test(
       'concurrent writes to one root serialize without losing data',
       () async {

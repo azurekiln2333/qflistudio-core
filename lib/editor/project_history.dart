@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import '../services/app_paths.dart';
@@ -128,6 +129,21 @@ class ProjectSession {
 abstract final class ProjectHistory {
   static final Map<String, Future<void>> _writes = {};
   static Future<void> _admission = Future<void>.value();
+  static const Duration _defaultAdmissionTimeout = Duration(seconds: 5);
+
+  /// Test seam for a symbolic-link probe that never settles.
+  @visibleForTesting
+  static Future<String> Function(String)? debugResolveLink;
+
+  /// Bounds both queue admission and the symbolic-link probe. A slow mount
+  /// falls back to the caller's path instead of blocking every other lane.
+  @visibleForTesting
+  static Duration debugAdmissionTimeout = _defaultAdmissionTimeout;
+
+  static Future<void> _awaitTicket(Future<void> ticket) => ticket.timeout(
+    debugAdmissionTimeout,
+    onTimeout: () {},
+  );
 
   static File historyFile(String projectPath) =>
       File(p.join(projectPath, 'history.json'));
@@ -137,37 +153,56 @@ abstract final class ProjectHistory {
       // A junction/symlink alias writes the same physical history file. Resolve
       // asynchronously so a slow disk or antivirus never stalls the UI isolate;
       // callers still enter the resolved lane before any queued write is read.
-      return p.canonicalize(
-        await Directory(projectPath).resolveSymbolicLinks(),
+      final probe = debugResolveLink;
+      final Future<String> resolving;
+      if (probe == null) {
+        resolving = Directory(projectPath).resolveSymbolicLinks();
+      } else {
+        resolving = probe(projectPath);
+      }
+      final resolved = await resolving.timeout(
+        debugAdmissionTimeout,
+        onTimeout: () => projectPath,
       );
+      return p.canonicalize(resolved);
     } on FileSystemException {
       return p.canonicalize(projectPath);
     }
   }
 
-  static Future<ProjectSession> load(String projectPath) async {
-    final ticket = _admission;
-    final gate = Completer<void>();
-    _admission = gate.future;
-    late final String key;
-    Future<void>? pending;
-    try {
-      await ticket;
-      key = await _queueKey(projectPath);
-      pending = _writes[key];
-    } finally {
-      gate.complete();
-    }
-    // A reconstructed explorer can load before its predecessor's unawaited
-    // expansion save finishes. Observe all writes already queued for this root.
-    while (pending != null) {
-      await pending;
-      final current = _writes[key];
-      if (identical(pending, current)) break;
-      pending = current;
-    }
-    final iosPaths = AppPaths.isIos ? await AppPaths.iosSandboxPaths() : null;
-    return _read(projectPath, iosPaths);
+  static Future<ProjectSession> load(String projectPath) {
+    final done = Completer<ProjectSession>();
+    Zone.root.run(() async {
+      try {
+        final ticket = _admission;
+        final gate = Completer<void>();
+        _admission = gate.future;
+        late final String key;
+        Future<void>? pending;
+        try {
+          await _awaitTicket(ticket);
+          key = await _queueKey(projectPath);
+          pending = _writes[key];
+        } finally {
+          gate.complete();
+        }
+        // A reconstructed explorer can load before its predecessor's
+        // unawaited expansion save finishes. Observe queued writes.
+        while (pending != null) {
+          await pending;
+          final current = _writes[key];
+          if (identical(pending, current)) break;
+          pending = current;
+        }
+        final iosPaths = AppPaths.isIos
+            ? await AppPaths.iosSandboxPaths()
+            : null;
+        done.complete(await _read(projectPath, iosPaths));
+      } catch (error, stackTrace) {
+        done.completeError(error, stackTrace);
+      }
+    });
+    return done.future;
   }
 
   static Future<ProjectSession> _read(
@@ -310,35 +345,45 @@ abstract final class ProjectHistory {
   static Future<void> _enqueue(
     String projectPath,
     Future<void> Function() write,
-  ) async {
-    // Admission is the only serialized section. It resolves the physical lane
-    // and registers this write in FIFO order; the actual disk work for
-    // different projects still runs in parallel.
-    final ticket = _admission;
-    final gate = Completer<void>();
-    _admission = gate.future;
-    final writeDone = Completer<void>();
-    final next = writeDone.future;
-    late final String key;
-    Future<void>? previous;
-    try {
-      await ticket;
-      key = await _queueKey(projectPath);
-      previous = _writes[key];
-      _writes[key] = next;
-    } finally {
-      gate.complete();
-    }
-    unawaited(() async {
+  ) {
+    final done = Completer<void>();
+    Zone.root.run(() async {
       try {
-        if (previous != null) await previous;
-        await write();
-      } finally {
-        if (identical(_writes[key], next)) _writes.remove(key);
-        writeDone.complete();
+        // Admission is the only serialized section. It resolves the physical
+        // lane and registers this write in FIFO order; actual disk work for
+        // different projects still runs in parallel.
+        final ticket = _admission;
+        final gate = Completer<void>();
+        _admission = gate.future;
+        final writeDone = Completer<void>();
+        final next = writeDone.future;
+        late final String key;
+        Future<void>? previous;
+        try {
+          await _awaitTicket(ticket);
+          key = await _queueKey(projectPath);
+          previous = _writes[key];
+          _writes[key] = next;
+        } finally {
+          gate.complete();
+        }
+        unawaited(() async {
+          try {
+            if (previous != null) await previous;
+            await write();
+            done.complete();
+          } catch (error, stackTrace) {
+            done.completeError(error, stackTrace);
+          } finally {
+            if (identical(_writes[key], next)) _writes.remove(key);
+            writeDone.complete();
+          }
+        }());
+      } catch (error, stackTrace) {
+        done.completeError(error, stackTrace);
       }
-    }());
-    return next;
+    });
+    return done.future;
   }
 
   static Future<void> _write(
