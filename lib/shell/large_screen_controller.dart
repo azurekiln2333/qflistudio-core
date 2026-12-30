@@ -46,7 +46,9 @@ class LargeScreenController extends ChangeNotifier {
   // t1 项目工作区接口的最小实现（t9 在 core 统一落地，合并时以 t9 为准）：
   // 右侧栏卡片体系先按这套签名消费。字段 + notifyListeners，不含主区逻辑。
   Project? _activeProject;
-  HarnessSessionInfo? _selectedProjectSession;
+  // 每个项目各自记住右栏停在哪（t1h）：卡片态（缺省）还是某个会话的
+  // 对话态。按 projectId 存在内存里，切项目各自恢复。
+  final Map<String, HarnessSessionInfo> _projectSessionSelections = {};
   ProjectWorkspaceMode _projectWorkspaceMode = ProjectWorkspaceMode.conversation;
   Object? _projectFileOpenerOwner;
   ValueChanged<String>? _projectFileOpener;
@@ -60,12 +62,21 @@ class LargeScreenController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 项目态下选中的会话；没有为 null。
-  HarnessSessionInfo? get selectedProjectSession => _selectedProjectSession;
+  /// 项目态下选中的会话；没有为 null。跟随 [activeProject]，每个项目
+  /// 各自记住。
+  HarnessSessionInfo? get selectedProjectSession =>
+      _projectSessionSelections[_activeProject?.id];
 
   void selectProjectSession(HarnessSessionInfo? session) {
-    if (identical(session, _selectedProjectSession)) return;
-    _selectedProjectSession = session;
+    final id = _activeProject?.id;
+    if (id == null) return;
+    if (session == null) {
+      if (!_projectSessionSelections.containsKey(id)) return;
+      _projectSessionSelections.remove(id);
+    } else {
+      if (identical(_projectSessionSelections[id], session)) return;
+      _projectSessionSelections[id] = session;
+    }
     notifyListeners();
   }
 
