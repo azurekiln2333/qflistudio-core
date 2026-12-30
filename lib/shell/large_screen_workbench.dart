@@ -113,6 +113,11 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     widget.editors.setRootBackHandling(false);
     widget.editors.addListener(_editorsChanged);
     _paneLayout.attachStore(widget.settings);
+    // t1 的 openProjectFile 还没落到 core：先绑一个占位实现，点右侧栏
+    // 「项目文件」卡的文件时经现有 openEditorPage 通道（RetainedEditorScope
+    // 下的 RetainedEditorController.open）用 initialOpenPath 打开该文件。
+    // 合并时以 t9 的绑定为准。
+    _layout.bindProjectFileOpener(this, _openProjectFilePlaceholder);
     // 无打开项目时主区就是电脑首页（explorer 页，即 HomeTab 的大屏形态），
     // 替代旧的「从资源管理器选择项目」/ WorkbenchWelcome。编辑器打开时
     // RetainedEditorHost 会把编辑器盖在它上面，首页保留在后台。
@@ -122,6 +127,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
       child: _page(WorkbenchActivity.explorer),
     );
     _page(WorkbenchActivity.explorer);
+    _layout.setActiveProject(widget.editors.activeProject);
     if (Platform.isWindows) {
       _drop = DesktopFolderDrop(
         store: widget.store,
@@ -152,6 +158,8 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
   void _editorsChanged() {
     if (!mounted) return;
     final session = widget.editors.activeSessionKey;
+    // 项目态判断：activeProject != null（右侧栏换分支/文件卡）。
+    _layout.setActiveProject(widget.editors.activeProject);
     // Popup notifications are not project opens. Keep a conversation overlay
     // until a session actually changes or an explicit open clears it.
     if (session == _visibleSession) return;
@@ -161,6 +169,22 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
       return;
     }
     _resumeSession = null;
+    _layout.closeCenterOverlay();
+    _layout.showFiles();
+  }
+
+  /// 占位实现（t9 落地前）：经 RetainedEditorController.open 用
+  /// initialOpenPath 打开当前项目的文件；没有打开的项目就不动。
+  void _openProjectFilePlaceholder(String path) {
+    final project = widget.editors.activeProject;
+    if (project == null) return;
+    widget.editors.open(
+      project: project,
+      auth: widget.auth,
+      store: widget.store,
+      settings: widget.settings,
+      initialOpenPath: path,
+    );
     _layout.closeCenterOverlay();
     _layout.showFiles();
   }
@@ -489,6 +513,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     _sideStackAnim.dispose();
     widget.editors.removeListener(_editorsChanged);
     widget.editors.setRootBackHandling(true);
+    _layout.unbindProjectFileOpener(this);
     _agents?.dispose();
     _examples.dispose();
     _commandFocus.dispose();
@@ -780,6 +805,8 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
                         hub: hub,
                         onOpenSession: (session) =>
                             _openSideStackSession(context, hub, session),
+                        project: _layout.activeProject,
+                        onOpenProjectFile: _layout.openProjectFile,
                       )
                     : ClipRect(
                         child: Transform.translate(
@@ -795,6 +822,8 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
                               hub: hub,
                               onOpenSession: (session) =>
                                   _openSideStackSession(context, hub, session),
+                              project: _layout.activeProject,
+                              onOpenProjectFile: _layout.openProjectFile,
                             ),
                           ),
                         ),
@@ -812,6 +841,8 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
                   hub: hub,
                   onOpenSession: (session) =>
                       _openSideStackSession(context, hub, session),
+                  project: _layout.activeProject,
+                  onOpenProjectFile: _layout.openProjectFile,
                 ),
               ),
             if (sideStackOverlay &&
@@ -851,6 +882,8 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
                     hub: hub,
                     onOpenSession: (session) =>
                         _openSideStackSession(context, hub, session),
+                    project: _layout.activeProject,
+                    onOpenProjectFile: _layout.openProjectFile,
                   ),
                 ),
               ),

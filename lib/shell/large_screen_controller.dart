@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../harness/harness_host.dart';
 import '../layout/app_form_factor.dart';
 import '../models/project.dart';
 import '../services/app_paths.dart';
@@ -7,6 +8,9 @@ import '../layout/breakpoints.dart';
 import 'workbench_chrome.dart';
 
 enum ExplorerPage { projects, files }
+
+/// 项目工作区的主区形态：会话、代码、或左右分屏（t1 项目工作区接口）。
+enum ProjectWorkspaceMode { conversation, code, split }
 
 /// Presentation state only. Project, editor and Agent lifetimes remain with
 /// their existing owners. Resizing never replaces this controller.
@@ -38,6 +42,56 @@ class LargeScreenController extends ChangeNotifier {
   VoidCallback? _scanProjects;
   VoidCallback? _cloneRepository;
   ValueChanged<Project>? _openRecent;
+
+  // t1 项目工作区接口的最小实现（t9 在 core 统一落地，合并时以 t9 为准）：
+  // 右侧栏卡片体系先按这套签名消费。字段 + notifyListeners，不含主区逻辑。
+  Project? _activeProject;
+  HarnessSessionInfo? _selectedProjectSession;
+  ProjectWorkspaceMode _projectWorkspaceMode = ProjectWorkspaceMode.conversation;
+  Object? _projectFileOpenerOwner;
+  ValueChanged<String>? _projectFileOpener;
+
+  /// 当前打开的项目；非空即「项目态」（右侧栏换成分支/文件卡）。
+  Project? get activeProject => _activeProject;
+
+  void setActiveProject(Project? project) {
+    if (identical(project, _activeProject)) return;
+    _activeProject = project;
+    notifyListeners();
+  }
+
+  /// 项目态下选中的会话；没有为 null。
+  HarnessSessionInfo? get selectedProjectSession => _selectedProjectSession;
+
+  void selectProjectSession(HarnessSessionInfo? session) {
+    if (identical(session, _selectedProjectSession)) return;
+    _selectedProjectSession = session;
+    notifyListeners();
+  }
+
+  /// 项目工作区主区形态（会话 / 代码 / 分屏）。
+  ProjectWorkspaceMode get projectWorkspaceMode => _projectWorkspaceMode;
+
+  void setProjectWorkspaceMode(ProjectWorkspaceMode mode) {
+    if (mode == _projectWorkspaceMode) return;
+    _projectWorkspaceMode = mode;
+    notifyListeners();
+  }
+
+  /// 主区（t1）绑定项目文件的打开方式；重复绑定只认最新 owner。
+  void bindProjectFileOpener(Object owner, ValueChanged<String> opener) {
+    _projectFileOpenerOwner = owner;
+    _projectFileOpener = opener;
+  }
+
+  void unbindProjectFileOpener(Object owner) {
+    if (!identical(owner, _projectFileOpenerOwner)) return;
+    _projectFileOpenerOwner = null;
+    _projectFileOpener = null;
+  }
+
+  /// 右侧栏「项目文件」卡点击文件：转给已绑定的主区打开回调；没绑定不动。
+  void openProjectFile(String path) => _projectFileOpener?.call(path);
 
   // The retained project panel owns the existing dialog/clone lifetimes.
   // Binding callbacks during its build does not notify or rebuild editors.
@@ -199,6 +253,9 @@ class LargeScreenController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     if (_projectActionsOwner case final owner?) unbindProjectActions(owner);
+    if (_projectFileOpenerOwner case final owner?) {
+      unbindProjectFileOpener(owner);
+    }
     _files.clear();
     super.dispose();
   }
