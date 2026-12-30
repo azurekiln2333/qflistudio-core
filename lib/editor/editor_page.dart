@@ -485,6 +485,21 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
   /// deleted directory, so both are blocked until the user exports the text.
   final Set<String> _orphanedPaths = {};
 
+  /// Non-blocking cache for `_agentFileExists`.
+  ///
+  /// A long Agent conversation can link dozens of file paths. Rendering each
+  /// card must not run a synchronous `existsSync()` per link (it stalls the UI
+  /// isolate on Windows). The synchronous callback reads this cache and kicks
+  /// an async probe for unknown paths; the card repaints once the probe lands.
+  final Map<String, bool> _agentFileExistsCache = <String, bool>{};
+
+  /// Paths whose existence probe is already in flight.
+  final Set<String> _agentFileExistsProbing = <String>{};
+
+  /// Upper bound so a very long conversation cannot grow the cache without
+  /// limit. The oldest-inserted entry is dropped first.
+  static const int _agentFileExistsCacheLimit = 512;
+
   WorkspaceStore get _workspaceStore =>
       widget.workspaceStore ?? WorkspaceStore.instance;
 
@@ -618,6 +633,11 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
   void didUpdateWidget(covariant EditorPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     _largeScreen?.refreshFiles();
+    if (!p.equals(oldWidget.project.path, widget.project.path)) {
+      // A different project means different files on disk: cached existence
+      // answers for the old root no longer apply.
+      _invalidateAgentFileExistsCache();
+    }
     if (oldWidget.retainedVisibility != widget.retainedVisibility) {
       oldWidget.retainedVisibility?.removeListener(
         _onRetainedVisibilityChanged,
@@ -1200,6 +1220,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
     widget.retainedVisibility?.removeListener(_onRetainedVisibilityChanged);
     _agentFileSub?.cancel();
     _agentFileSub = null;
+    _invalidateAgentFileExistsCache();
     _treeRefresh.dispose();
     _agentHost?.removeListener(_onAgentHostChanged);
     _agentHost?.dispose();
@@ -1648,6 +1669,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
   }) async {
     if (!mounted) return;
     _treeRefresh.value++;
+    _invalidateAgentFileExistsCache();
     if (_largeScreen != null) {
       setState(() => _branchLabels.remove(root));
     }
@@ -1933,6 +1955,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
     if (!mounted) return;
     if (!_belongsToThisPage(change)) return;
     _treeRefresh.value++;
+    _invalidateAgentFileExistsCache();
     if (change.kind == AgentFileChangeKind.removed) {
       _closeTabsRemovedOnDisk(change.absolutePath);
       return;
@@ -2475,15 +2498,43 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
   }
 
   /// 相对项目根的路径现在是否还是一个文件。文件卡片据此决定可不可点。
+  ///
+  /// 同步路径绝不调用 `existsSync()`：命中缓存直接返回，未命中则发起一次
+  /// 异步探测并按保守默认 `false` 返回，卡片在探测落盘后经一次 setState
+  /// 重绘。这样 Agent 长对话里上百个文件链接也不会在渲染期阻塞 UI 线程。
   bool _agentFileExists(String relativePath) {
     final abs = p.isAbsolute(relativePath)
         ? relativePath
         : p.join(widget.project.path, relativePath);
-    try {
-      return File(abs).existsSync();
-    } on FileSystemException {
-      return false;
-    }
+    final cached = _agentFileExistsCache[abs];
+    if (cached != null) return cached;
+    _probeAgentFileExists(abs);
+    return _agentFileExistsCache[abs] ?? false;
+  }
+
+  /// Kicks an async existence probe for [abs] if none is in flight.
+  void _probeAgentFileExists(String abs) {
+    if (!_agentFileExistsProbing.add(abs)) return;
+    File(abs).exists().then((exists) {
+      _agentFileExistsProbing.remove(abs);
+      if (!mounted) return;
+      _agentFileExistsCache[abs] = exists;
+      if (_agentFileExistsCache.length > _agentFileExistsCacheLimit) {
+        _agentFileExistsCache.remove(_agentFileExistsCache.keys.first);
+      }
+      // Repaint only when the answer changes the default a card already drew.
+      if (!exists) return;
+      if (mounted) setState(() {});
+    }, onError: (_) {
+      _agentFileExistsProbing.remove(abs);
+      if (mounted) _agentFileExistsCache[abs] = false;
+    });
+  }
+
+  /// Drops cached existence answers after the files on disk may have changed.
+  void _invalidateAgentFileExistsCache() {
+    _agentFileExistsCache.clear();
+    _agentFileExistsProbing.clear();
   }
 
   // ---- 编辑动作 ----
@@ -2610,6 +2661,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
       await ProjectFileAccess.writeBytes(path, const <int>[]);
       if (!mounted) return;
       _treeRefresh.value++;
+      _invalidateAgentFileExistsCache();
       final error = await _editor.openPath(
         path,
         ownerProjectName: owner.name,

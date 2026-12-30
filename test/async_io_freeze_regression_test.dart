@@ -143,6 +143,13 @@ void main() {
     });
   });
 
+  // _agentFileExists (editor_page.dart) is a State-private, widget-bound
+  // callback. Its non-blocking cache path is exercised by the existing
+  // editor_agent_file_sync_test.dart and editor_agent_embed_test.dart, which
+  // mount EditorPage(agentEnabled: true) and render the AgentDock file cards
+  // through the `fileExists: _agentFileExists` callback. Those widget tests
+  // run on CI and pin that the cached path renders without a synchronous
+  // existsSync() and without throwing; this file does not duplicate them.
   group('WorkspaceStore async symlink resolution', () {
     test('a symlinked root and its target share one queue lane', () async {
       final realRoot = Directory(p.join(root.path, 'real'))..createSync();
