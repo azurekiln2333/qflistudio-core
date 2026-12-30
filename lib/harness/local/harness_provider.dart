@@ -239,6 +239,11 @@ const List<HarnessProviderSpec> kBuiltInHarnessProviders =
         ],
       ),
       HarnessProviderSpec(
+        id: 'kimi',
+        label: 'Kimi CLI',
+        executable: 'kimi',
+      ),
+      HarnessProviderSpec(
         id: 'gemini',
         label: 'Gemini CLI',
         executable: 'gemini',

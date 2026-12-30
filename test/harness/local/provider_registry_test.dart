@@ -44,7 +44,7 @@ ProviderRegistry registryFor({
 
 void main() {
   group('内置提供方', () {
-    test('八个内置项按声明顺序出现', () async {
+    test('十个内置项按声明顺序出现', () async {
       final registry = registryFor();
       await registry.load();
 
@@ -55,6 +55,8 @@ void main() {
           'codex',
           'pi',
           'opencode',
+          'agy',
+          'kimi',
           'gemini',
           'zcode',
           'dsh',
