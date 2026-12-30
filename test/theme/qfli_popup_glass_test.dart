@@ -55,8 +55,8 @@ void main() {
       WidgetTester tester, {
       bool highContrast = false,
       bool disableAnimations = false,
-    }) {
-      return tester.pumpWidget(
+    }) async {
+      await tester.pumpWidget(
         MediaQuery(
           data: MediaQueryData(
             highContrast: highContrast,
@@ -70,6 +70,9 @@ void main() {
           ),
         ),
       );
+      // initState 里探「降低透明度」带了 200ms 超时：把定时器耗完，
+      // 测试结束时没有 pending timer。
+      await tester.pump(const Duration(milliseconds: 250));
     }
 
     testWidgets('玻璃态：一个 sigma 12 的 BackdropFilter，card 0.85、描边、阴影、裁剪', (

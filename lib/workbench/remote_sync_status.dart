@@ -182,12 +182,8 @@ class RemoteSyncInspector {
     try {
       final out = StringBuffer();
       final err = StringBuffer();
-      final outDone = process.stdout
-          .transform(utf8.decoder)
-          .forEach(out.write);
-      final errDone = process.stderr
-          .transform(utf8.decoder)
-          .forEach(err.write);
+      final outDone = process.stdout.transform(utf8.decoder).forEach(out.write);
+      final errDone = process.stderr.transform(utf8.decoder).forEach(err.write);
       final code = await process.exitCode.timeout(
         _timeout,
         onTimeout: () {

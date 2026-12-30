@@ -160,6 +160,10 @@ void main() {
     });
 
     testWidgets('uses the 8 radius and no gradient', (tester) async {
+      // flutter_tester 上 Platform.is* 全 false：声明桌面平台让浮层走
+      // QfliPopupGlass 分支。
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
       final runs = <String, int>{};
       await tester.pumpWidget(_host(CommandField(actions: actions(runs))));
       await tester.pumpAndSettle();

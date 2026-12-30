@@ -289,16 +289,21 @@ class _SideStackState extends State<SideStack> {
     }
     final hub = widget.hub;
     final syncListenable = widget.cloudSyncListenable;
-    return Container(
-      key: SideStack.stackKey,
-      width: SideStack.width,
-      color: tokens?.bgDesktop ?? scheme.surface,
-      child: syncListenable == null
-          ? _hubBoundBody(l, hub)
-          : ListenableBuilder(
-              listenable: syncListenable,
-              builder: (context, _) => _hubBoundBody(l, hub),
-            ),
+    // 卡片与按钮都是 InkWell：右栏根上先给一块透明 Material 作墨水画布
+    // （父级只是 ColoredBox，没有 Material 祖先时 InkWell 会断言）。
+    return Material(
+      type: MaterialType.transparency,
+      child: Container(
+        key: SideStack.stackKey,
+        width: SideStack.width,
+        color: tokens?.bgDesktop ?? scheme.surface,
+        child: syncListenable == null
+            ? _hubBoundBody(l, hub)
+            : ListenableBuilder(
+                listenable: syncListenable,
+                builder: (context, _) => _hubBoundBody(l, hub),
+              ),
+      ),
     );
   }
 
@@ -400,10 +405,9 @@ class _SideStackState extends State<SideStack> {
         12 -
         totalGaps -
         collapsedCount * _collapsedCardHeight;
-    final heights = allocateSideCardHeights(
-      math.max(0.0, available),
-      [for (final card in expanded) card.spec],
-    );
+    final heights = allocateSideCardHeights(math.max(0.0, available), [
+      for (final card in expanded) card.spec,
+    ]);
     var expandedIndex = 0;
     return Padding(
       padding: outerPadding,

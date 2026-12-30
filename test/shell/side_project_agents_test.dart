@@ -195,6 +195,8 @@ void main() {
             onToggle: () {},
             hub: hub,
             project: project,
+            // 与真接线一致：controller 的选中态回传给右栏。
+            selectedProjectSession: layout.selectedProjectSession,
             onSelectProjectSession: layout.selectProjectSession,
             onOpenSession: (_) => expanded++,
           ),

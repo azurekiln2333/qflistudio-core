@@ -131,13 +131,30 @@ class SideStackSectionCard extends StatelessWidget {
             alignment: Alignment.topCenter,
             child: collapsed
                 ? const SizedBox(width: double.infinity)
-                : Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SizedBox(height: 8),
-                      if (expand) Flexible(child: child) else child,
-                    ],
+                // 卡被父级压了高度上限（分配器）时，AnimatedSize 会把
+                // 内容自然高度直接顶到上限之外（它按子内容量高）：
+                // 这里按实际约束把正文压进剩余高度，超出交给外层
+                // Container 的 clipBehavior 裁掉。
+                : LayoutBuilder(
+                    builder: (context, bodyConstraints) {
+                      final capped = bodyConstraints.hasBoundedHeight;
+                      final body = Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const SizedBox(height: 8),
+                          capped
+                              ? ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    maxHeight: bodyConstraints.maxHeight,
+                                  ),
+                                  child: child,
+                                )
+                              : child,
+                        ],
+                      );
+                      return body;
+                    },
                   ),
           ),
         ],
