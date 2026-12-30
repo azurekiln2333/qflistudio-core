@@ -10,10 +10,12 @@ import '../i18n/studio_localizations.dart';
 import '../models/project.dart';
 import '../services/file_service.dart';
 import '../theme/qfli_tokens.dart';
+import '../widgets/material_symbols.dart';
+import '../workbench/cloud_sync_snapshot.dart';
 import '../workbench/local_copy.dart';
 import '../workbench/remote_sync_status.dart';
-import '../widgets/material_symbols.dart';
-import 'workbench_explorer.dart' show workbenchPresenceLabel;
+import 'workbench_explorer.dart'
+    show formatWorkbenchTime, workbenchPresenceLabel;
 
 /// 项目态右栏的「分支 / Git」卡主体：当前分支、未提交变更数、ahead/behind。
 ///
@@ -207,6 +209,7 @@ class SideRemotesSyncCard extends StatelessWidget {
     required this.bounded,
     required this.status,
     required this.report,
+    this.cloudSync,
   });
 
   final Project project;
@@ -219,6 +222,10 @@ class SideRemotesSyncCard extends StatelessWidget {
 
   /// remotes 查询结果（外层缓存）；null 表示还在读或卡折叠没查。
   final RemoteSyncReport? report;
+
+  /// 云项目的同步状态快照（外层从缓存拼好）；非云项目或没有数据源为
+  /// null，云项目退回只写「云项目」。
+  final CloudSyncSnapshot? cloudSync;
 
   @override
   Widget build(BuildContext context) {
@@ -300,22 +307,21 @@ class SideRemotesSyncCard extends StatelessWidget {
         }
       }
     }
-    // 同步状态行：复用 workbenchPresenceLabel 的现成措辞（LocalCopyPhase、
-    // unpushed/behind 都在里面）；云项目读不了本地 git 状态就写「云项目」。
-    final status = this.status;
-    final syncLabel = project.isCloud
-        ? (l.isEnglish ? 'Cloud project' : '云项目')
-        : workbenchPresenceLabel(project, status, l);
-    if (syncLabel.isNotEmpty) {
+    // 同步状态：云项目用 CloudSyncSnapshot（离线/有本地改动未上传/云端
+    // 有更新/已同步 + 最后同步时间）；本地项目复用
+    // workbenchPresenceLabel 的现成措辞。
+    final cloudSync = this.cloudSync;
+    if (project.isCloud && cloudSync != null) {
+      final state = cloudSyncStateOf(cloudSync);
       gap();
       rows.add(
         Row(
           children: [
-            SymbolIcon(MaterialSymbols.sync, size: 16, color: mute),
+            SymbolIcon(_syncStateIcon(state), size: 16, color: mute),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                syncLabel,
+                _syncStateLabel(state, l),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: mutedStyle,
@@ -324,6 +330,45 @@ class SideRemotesSyncCard extends StatelessWidget {
           ],
         ),
       );
+      final cachedAt = cloudSync.cachedAt;
+      if (cachedAt != null) {
+        rows.add(
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              l.isEnglish
+                  ? 'Last synced ${formatWorkbenchTime(cachedAt, l)}'
+                  : '最后同步 ${formatWorkbenchTime(cachedAt, l)}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: mutedStyle,
+            ),
+          ),
+        );
+      }
+    } else {
+      final syncLabel = project.isCloud
+          ? (l.isEnglish ? 'Cloud project' : '云项目')
+          : workbenchPresenceLabel(project, status, l);
+      if (syncLabel.isNotEmpty) {
+        gap();
+        rows.add(
+          Row(
+            children: [
+              Icon(Icons.sync, size: 16, color: mute),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  syncLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: mutedStyle,
+                ),
+              ),
+            ],
+          ),
+        );
+      }
     }
     return ListView(
       padding: EdgeInsets.zero,
@@ -332,6 +377,39 @@ class SideRemotesSyncCard extends StatelessWidget {
       children: rows,
     );
   }
+
+  // 状态图标统一走 Material Symbols：offline/notCached 在图标表里没有
+  // 专用字形（原型 icons.js 未收录 cloud_off），用 cloud 兜底，区分靠
+  // 旁边的状态文案。
+  static String _syncStateIcon(CloudSyncStateLabel state) =>
+      switch (state) {
+        CloudSyncStateLabel.offline => MaterialSymbols.cloud,
+        CloudSyncStateLabel.localChanges => MaterialSymbols.upload,
+        CloudSyncStateLabel.cloudHasUpdates => MaterialSymbols.download,
+        CloudSyncStateLabel.synced => MaterialSymbols.cloudDone,
+        CloudSyncStateLabel.caching => MaterialSymbols.sync,
+        CloudSyncStateLabel.failed => MaterialSymbols.error,
+        CloudSyncStateLabel.notCached => MaterialSymbols.cloud,
+      };
+
+  static String _syncStateLabel(
+    CloudSyncStateLabel state,
+    StudioLocalizations l,
+  ) => switch (state) {
+    CloudSyncStateLabel.offline => l.isEnglish ? 'Offline' : '离线',
+    CloudSyncStateLabel.localChanges => l.isEnglish
+        ? 'Local changes not uploaded'
+        : '有本地改动未上传',
+    CloudSyncStateLabel.cloudHasUpdates => l.isEnglish
+        ? 'Cloud has updates'
+        : '云端有更新',
+    CloudSyncStateLabel.synced => l.isEnglish ? 'Synced' : '已同步',
+    CloudSyncStateLabel.caching => l.isEnglish ? 'Syncing' : '正在同步',
+    CloudSyncStateLabel.failed => l.isEnglish ? 'Sync failed' : '同步失败',
+    CloudSyncStateLabel.notCached => l.isEnglish
+        ? 'Not downloaded'
+        : '没下载',
+  };
 }
 
 /// 项目态右栏的「项目文件」卡主体：当前项目的文件树。

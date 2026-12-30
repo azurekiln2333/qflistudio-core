@@ -21,11 +21,14 @@ import 'package:qfli_studio_core/harness/harness_host.dart';
 import 'package:qfli_studio_core/harness/hub/harness_hub.dart';
 import 'package:qfli_studio_core/i18n/studio_localizations.dart';
 import 'package:qfli_studio_core/layout/app_form_factor.dart';
+import 'package:qfli_studio_core/models/cloud_project.dart';
 import 'package:qfli_studio_core/models/project.dart';
 import 'package:qfli_studio_core/shell/large_screen_controller.dart';
+import 'package:qfli_studio_core/shell/side_project_cards.dart';
 import 'package:qfli_studio_core/shell/side_stack.dart';
 import 'package:qfli_studio_core/shell/side_stack_section_card.dart';
 import 'package:qfli_studio_core/shell/workbench_theme.dart';
+import 'package:qfli_studio_core/workbench/cloud_sync_snapshot.dart';
 import 'package:qfli_studio_core/workbench/local_copy.dart';
 import 'package:qfli_studio_core/workbench/remote_sync_status.dart';
 
@@ -477,6 +480,122 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       expect(calls, afterFirstLoad);
       expect(find.text('origin'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('SideRemotesSyncCard cloud sync states', () {
+    Project cloudProject() => Project.create(
+      name: 'cloud-app',
+      path: p.join(root.path, 'cloud-app'),
+      cloudId: 'c1',
+      cloudOrigin: 'https://x.test',
+      cloudAccountId: 'u1',
+    );
+
+    Widget cardWith(CloudSyncSnapshot snapshot) => _host(
+      SideRemotesSyncCard(
+        project: cloudProject(),
+        bounded: false,
+        status: null,
+        report: null,
+        cloudSync: snapshot,
+      ),
+    );
+
+    CloudSyncSnapshot snapshot({
+      bool online = true,
+      CloudCachePhase phase = CloudCachePhase.cached,
+      bool localChanges = false,
+      bool? cloudHasNewer,
+      DateTime? cachedAt,
+    }) => CloudSyncSnapshot(
+      online: online,
+      phase: phase,
+      localChanges: localChanges,
+      cloudHasNewer: cloudHasNewer,
+      cachedAt: cachedAt,
+    );
+
+    testWidgets('offline shows 离线 without a sync time', (tester) async {
+      await tester.pumpWidget(
+        cardWith(snapshot(online: false, cachedAt: null)),
+      );
+      await tester.pump();
+      expect(find.text('Offline'), findsOneWidget);
+      expect(find.textContaining('Last synced'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('local changes not uploaded beats the cached state', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        cardWith(
+          snapshot(
+            localChanges: true,
+            cachedAt: DateTime(2026, 12, 29, 10, 30),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Local changes not uploaded'), findsOneWidget);
+      expect(find.textContaining('Last synced'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('cloud has updates shows when the source knows it', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        cardWith(
+          snapshot(
+            cloudHasNewer: true,
+            cachedAt: DateTime(2026, 12, 29, 10, 30),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Cloud has updates'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('synced shows with the last sync time', (tester) async {
+      await tester.pumpWidget(
+        cardWith(snapshot(cachedAt: DateTime(2026, 12, 29, 10, 30))),
+      );
+      await tester.pump();
+      expect(find.text('Synced'), findsOneWidget);
+      expect(find.textContaining('Last synced 2026/12/29'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('SideStack shows the cloud sync state from the provider', (
+      tester,
+    ) async {
+      final project = cloudProject();
+      await tester.pumpWidget(
+        _host(
+          SideStack(
+            visible: true,
+            onToggle: () {},
+            project: project,
+            gitInspector: _FakeCopyInspector({}),
+            remotesInspector: stubRemotes(),
+            cloudSyncStatusOf: (p) => CloudSyncSnapshot(
+              online: true,
+              phase: CloudCachePhase.cached,
+              localChanges: false,
+              cachedAt: DateTime(2026, 12, 29, 10, 30),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('Remotes & sync'), findsOneWidget);
+      expect(find.text('Synced'), findsOneWidget);
+      expect(find.textContaining('Last synced 2026/12/29'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });

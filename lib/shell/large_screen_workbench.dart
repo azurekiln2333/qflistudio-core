@@ -20,6 +20,7 @@ import '../harness/agent_status_order.dart';
 import '../i18n/studio_localizations.dart';
 import '../layout/app_form_factor.dart';
 import '../layout/breakpoints.dart';
+import '../models/cloud_project.dart';
 import '../models/project.dart';
 import '../pages/home_page.dart';
 import '../pages/local_content_pages.dart';
@@ -28,6 +29,7 @@ import '../pages/quick_tools_page.dart';
 import '../pages/settings_page.dart';
 import '../pages/terminax_terminal_page.dart';
 import '../services/app_paths.dart';
+import '../services/cloud_project_actions.dart';
 import '../services/desktop_folder_drop.dart';
 import '../services/example_code_store.dart';
 import '../services/studio_profile.dart';
@@ -37,6 +39,7 @@ import '../store/settings_store.dart';
 import '../theme/qfli_motion.dart';
 import '../theme/qfli_tokens.dart';
 import '../widgets/material_symbols.dart';
+import '../workbench/cloud_sync_snapshot.dart';
 import 'command_bar.dart';
 import 'command_field.dart';
 import 'desktop_pane_layout.dart';
@@ -95,6 +98,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
   final _commandFocus = FocusNode();
   ContentRepository? _content;
   HarnessHub? _agents;
+  CloudProjectActions? _cloudActions;
   DesktopFolderDrop? _drop;
   String? _resumeSession;
   String? _visibleSession;
@@ -427,6 +431,45 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     hostBuildError: HarnessHosts.lastBuildError,
   );
 
+  /// 右栏「远端与同步」卡的云同步数据源：只读缓存拼快照，不发网络请求。
+  CloudProjectActions _cloud() => _cloudActions ??= CloudProjectActions(
+    auth: widget.auth,
+    store: widget.store,
+  );
+
+  /// 云同步缓存的变更通知源：只有当前打开的是云项目才建（没云项目时
+  /// 右栏用不到，省一个常驻监听）。
+  Listenable? get _sideCloudSyncListenable =>
+      _layout.activeProject?.isCloud == true ? _cloud() : null;
+
+  /// 云项目同步状态快照（给右栏的只读数据）：会话可用性、缓存阶段、最后
+  /// 同步时间来自 CloudCacheService 的内存缓存；「有本地改动未上传」来自
+  /// CloudWorkspaceActivity 的进程内 dirty/pending 标记；「云端有更新」
+  /// 缓存数据里没有可靠来源，传 null（卡片不显示这个状态）。
+  CloudSyncSnapshot? _cloudSyncSnapshotOf(Project project) {
+    if (!project.isCloud) return null;
+    final actions = _cloud();
+    final status = actions.status(project);
+    final scope = actions.scope;
+    final cloudId = project.cloudId;
+    final online = actions.available;
+    var localChanges = false;
+    if (scope != null && cloudId != null) {
+      final key = CloudWorkspaceActivity.key(scope, cloudId);
+      localChanges =
+          CloudWorkspaceActivity.dirty(key) ||
+          CloudWorkspaceActivity.pending(key);
+    }
+    return CloudSyncSnapshot(
+      online: online,
+      phase: status.phase,
+      localChanges: localChanges,
+      cloudHasNewer: null,
+      cachedAt: status.cachedAt,
+      error: status.error,
+    );
+  }
+
   void _openHerdrWorkspace(HarnessHub hub) {
     HerdrHost? host;
     for (final candidate in hub.hosts) {
@@ -517,6 +560,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     widget.editors.setRootBackHandling(true);
     _layout.unbindProjectFileOpener(this);
     _agents?.dispose();
+    _cloudActions?.dispose();
     _examples.dispose();
     _commandFocus.dispose();
     _pages.clear();
@@ -831,6 +875,8 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
                         onOpenProjectFile: _layout.openProjectFile,
                         selectedProjectSession: _layout.selectedProjectSession,
                         onSelectProjectSession: _layout.selectProjectSession,
+                        cloudSyncStatusOf: _cloudSyncSnapshotOf,
+                        cloudSyncListenable: _sideCloudSyncListenable,
                       )
                     : ClipRect(
                         child: Transform.translate(
@@ -848,10 +894,10 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
                                   _openSideStackSession(context, hub, session),
                               project: _layout.activeProject,
                               onOpenProjectFile: _layout.openProjectFile,
-                              selectedProjectSession:
-                                  _layout.selectedProjectSession,
-                              onSelectProjectSession:
-                                  _layout.selectProjectSession,
+                              selectedProjectSession: _layout.selectedProjectSession,
+                              onSelectProjectSession: _layout.selectProjectSession,
+                              cloudSyncStatusOf: _cloudSyncSnapshotOf,
+                              cloudSyncListenable: _sideCloudSyncListenable,
                             ),
                           ),
                         ),
@@ -873,6 +919,8 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
                   onOpenProjectFile: _layout.openProjectFile,
                   selectedProjectSession: _layout.selectedProjectSession,
                   onSelectProjectSession: _layout.selectProjectSession,
+                  cloudSyncStatusOf: _cloudSyncSnapshotOf,
+                  cloudSyncListenable: _sideCloudSyncListenable,
                 ),
               ),
             if (sideStackOverlay &&
@@ -916,6 +964,8 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
                     onOpenProjectFile: _layout.openProjectFile,
                     selectedProjectSession: _layout.selectedProjectSession,
                     onSelectProjectSession: _layout.selectProjectSession,
+                    cloudSyncStatusOf: _cloudSyncSnapshotOf,
+                    cloudSyncListenable: _sideCloudSyncListenable,
                   ),
                 ),
               ),

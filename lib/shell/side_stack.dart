@@ -12,6 +12,7 @@ import '../models/project.dart';
 import '../theme/qfli_motion.dart';
 import '../theme/qfli_tokens.dart';
 import '../widgets/material_symbols.dart';
+import '../workbench/cloud_sync_snapshot.dart';
 import '../workbench/local_copy.dart';
 import '../workbench/remote_sync_status.dart';
 import 'desktop_project_table.dart' show formatDesktopDoingElapsed;
@@ -47,6 +48,8 @@ class SideStack extends StatefulWidget {
     this.onOpenProjectFile,
     this.gitInspector,
     this.remotesInspector,
+    this.cloudSyncStatusOf,
+    this.cloudSyncListenable,
     this.selectedProjectSession,
     this.onSelectProjectSession,
     this.onNewProjectSession,
@@ -74,6 +77,14 @@ class SideStack extends StatefulWidget {
   /// 「远端与同步」卡的 remotes 查询器（测试注入）；默认最小实现，带
   /// 超时与取消，只跑本地 git 查询、不触网。
   final RemoteSyncInspector? remotesInspector;
+
+  /// 云项目同步状态的只读数据源：外层（工作台壳）从 CloudCacheService
+  /// 等本地缓存拼好快照传进来；右栏不拿 CloudProjectActions 本身，也不
+  /// 发任何网络请求。null 时云项目只写「云项目」。
+  final CloudSyncSnapshot? Function(Project project)? cloudSyncStatusOf;
+
+  /// 云同步缓存的变更通知（可选）：变了就重建右栏重取快照。
+  final Listenable? cloudSyncListenable;
 
   /// 项目态右栏选中的会话：非空时右栏切成对话态（t1h）。
   final HarnessSessionInfo? selectedProjectSession;
@@ -275,23 +286,33 @@ class _SideStackState extends State<SideStack> {
       );
     }
     final hub = widget.hub;
+    final syncListenable = widget.cloudSyncListenable;
     return Container(
       key: SideStack.stackKey,
       width: SideStack.width,
       color: tokens?.bgDesktop ?? scheme.surface,
-      child: hub == null
-          ? LayoutBuilder(
-              builder: (context, constraints) =>
-                  _body(context, l, null, constraints),
-            )
+      child: syncListenable == null
+          ? _hubBoundBody(l, hub)
           : ListenableBuilder(
-              listenable: hub,
-              builder: (context, _) => LayoutBuilder(
-                builder: (context, constraints) =>
-                    _body(context, l, hub, constraints),
-              ),
+              listenable: syncListenable,
+              builder: (context, _) => _hubBoundBody(l, hub),
             ),
     );
+  }
+
+  Widget _hubBoundBody(StudioLocalizations l, HarnessHub? hub) {
+    return hub == null
+        ? LayoutBuilder(
+            builder: (context, constraints) =>
+                _body(context, l, null, constraints),
+          )
+        : ListenableBuilder(
+            listenable: hub,
+            builder: (context, _) => LayoutBuilder(
+              builder: (context, constraints) =>
+                  _body(context, l, hub, constraints),
+            ),
+          );
   }
 
   Widget _collapseButton(StudioLocalizations l, BuildContext context) {
@@ -505,6 +526,7 @@ class _SideStackState extends State<SideStack> {
           bounded: expand,
           status: _statusCache[project.id],
           report: _remotesCache[project.id],
+          cloudSync: widget.cloudSyncStatusOf?.call(project),
         ),
       ),
     );
@@ -1002,6 +1024,8 @@ class SideStackOverlay extends StatefulWidget {
     this.onOpenSession,
     this.project,
     this.onOpenProjectFile,
+    this.cloudSyncStatusOf,
+    this.cloudSyncListenable,
     this.selectedProjectSession,
     this.onSelectProjectSession,
   });
@@ -1017,6 +1041,12 @@ class SideStackOverlay extends StatefulWidget {
 
   /// 「项目文件」卡点文件（收到后浮层由外层决定是否收起）。
   final ValueChanged<String>? onOpenProjectFile;
+
+  /// 云项目同步状态只读数据源（同 [SideStack.cloudSyncStatusOf]）。
+  final CloudSyncSnapshot? Function(Project project)? cloudSyncStatusOf;
+
+  /// 云同步缓存的变更通知（同 [SideStack.cloudSyncListenable]）。
+  final Listenable? cloudSyncListenable;
 
   /// 项目态选中的会话与切换回调，与常驻栏同一套（转发给内部 SideStack）。
   final HarnessSessionInfo? selectedProjectSession;
@@ -1085,6 +1115,8 @@ class _SideStackOverlayState extends State<SideStackOverlay> {
                       _close();
                       widget.onOpenProjectFile!(path);
                     },
+              cloudSyncStatusOf: widget.cloudSyncStatusOf,
+              cloudSyncListenable: widget.cloudSyncListenable,
               selectedProjectSession: widget.selectedProjectSession,
               onSelectProjectSession: widget.onSelectProjectSession,
             ),
