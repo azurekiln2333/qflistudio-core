@@ -7,6 +7,23 @@ import '../theme/qfli_motion.dart';
 import '../theme/qfli_tokens.dart';
 import 'workbench_chrome.dart';
 
+/// 侧栏「会话」菜单项的徽标计数。
+///
+/// 等你（blocked）用醒目色，工作中（working）用普通次要色，都为 0 时不
+/// 显示徽标。计数由接线方用 agent_status_order 的 statusCounts 算出传入。
+class SidebarSessionsBadge {
+  const SidebarSessionsBadge({required this.working, required this.waiting});
+
+  /// 工作中（普通色）。
+  final int working;
+
+  /// 等你（醒目色）。
+  final int waiting;
+
+  /// 是否显示任何徽标。
+  bool get isEmpty => working <= 0 && waiting <= 0;
+}
+
 /// The single 208-wide left column of the desktop shell.
 ///
 /// Replaces the old 80dp [WorkbenchActivityRail] plus the 300-wide
@@ -20,26 +37,50 @@ class WorkbenchSidebar extends StatelessWidget {
     super.key,
     required this.selected,
     required this.onSelected,
-    required this.favorites,
-    required this.onOpenFavorite,
+    this.favorites = const <Project>[],
+    this.onOpenFavorite,
     this.avatarImage,
     this.accountLabel,
     this.projectCount,
     this.sessionCount,
     this.width = Breakpoints.sidebarExpandedWidth,
     this.showBrand = true,
+    this.sessionsBadge,
+    this.projectList = const <Project>[],
+    this.currentProjectId,
+    this.onOpenProject,
   });
 
   final WorkbenchActivity selected;
   final ValueChanged<WorkbenchActivity> onSelected;
+
+  /// 收藏项目列表。已不在侧栏展示：主页态左栏留空，项目态由
+  /// [projectList] 切换列表取代。保留此参数仅为兼容旧签名，不再渲染。
+  /// 收藏功能不删：主区项目表的「收藏」筛选仍可进入。
   final List<Project> favorites;
-  final ValueChanged<Project> onOpenFavorite;
+
+  /// 打开收藏 / 切换列表里一个项目。
+  final ValueChanged<Project>? onOpenFavorite;
   final ImageProvider? avatarImage;
   final String? accountLabel;
   final int? projectCount;
   final int? sessionCount;
   final double width;
   final bool showBrand;
+
+  /// 「会话」菜单项的徽标计数。null 或 [SidebarSessionsBadge.isEmpty] 不显示。
+  final SidebarSessionsBadge? sessionsBadge;
+
+  /// 项目态的「切换项目」列表（当前项目 + 收藏，组内按最近打开）。非空即
+  /// 项目态，替换掉收藏列表；空则回退到主页态的收藏列表。左栏不放 Agents
+  /// 列表（与会话页重复）。
+  final List<Project> projectList;
+
+  /// 当前打开的项目 id，用于在切换列表里高亮。
+  final String? currentProjectId;
+
+  /// 打开切换列表里一个项目。null 时退回 [onOpenFavorite]。
+  final ValueChanged<Project>? onOpenProject;
 
   static const ValueKey<String> sidebarKey = ValueKey<String>(
     'workbench-sidebar',
@@ -63,9 +104,15 @@ class WorkbenchSidebar extends StatelessWidget {
     WorkbenchActivity.tutorial,
   ];
 
-  static const double _itemHeight = 34;
+  // 间距按 design.md 电脑列：列表行高 42（原 34，现值小于表值补齐）。
+  static const double _itemHeight = 42;
   static const double _itemGap = 2;
   static const double _iconItemHeight = 44;
+
+  /// 选中胶囊的统一动效（先用 200ms easeOutCubic，t17 的动效 token 出来后
+  /// 再换成 token）。
+  static const Duration pillSlideDuration = Duration(milliseconds: 200);
+  static const Curve pillSlideCurve = Curves.easeOutCubic;
 
   bool get _iconOnly => width <= Breakpoints.sidebarCollapsedWidth + 8;
 
@@ -93,6 +140,13 @@ class WorkbenchSidebar extends StatelessWidget {
       _ => null,
     };
     return keys == null ? label : '$label ($keys)';
+  }
+
+  /// 打开一个项目：优先 [onOpenProject]（项目态切换列表），退回
+  /// [onOpenFavorite]（主页收藏列表）。
+  void _openProject(Project project) {
+    final opener = onOpenProject ?? onOpenFavorite;
+    opener?.call(project);
   }
 
   int? _countFor(WorkbenchActivity activity) => switch (activity) {
@@ -126,9 +180,12 @@ class WorkbenchSidebar extends StatelessWidget {
     final tokens = Theme.of(context).extension<QfliTokens>();
     final l = StudioLocalizations.of(context);
     final iconOnly = _iconOnly;
+    // 项目态（有切换列表）隐藏主页的收藏列表，换成精简的切换项目列表；
+    // 收藏功能不删，主区项目表的「收藏」筛选仍可进入。
+    final projectMode = projectList.isNotEmpty;
     final topIndex = _top.indexOf(selected);
-    final slideDuration = QfliMotion.duration(context, QfliMotion.enter);
-    final slideCurve = QfliMotion.curve(context, QfliMotion.move);
+    const slideDuration = WorkbenchSidebar.pillSlideDuration;
+    const slideCurve = WorkbenchSidebar.pillSlideCurve;
 
     // 用 Material 而不是 Container 上色：侧栏里的 InkWell（如 profile 项）
     // 需要 Material 祖先渲染墨水效果，截图宿主不套 MaterialApp 也能过。
@@ -164,12 +221,15 @@ class WorkbenchSidebar extends StatelessWidget {
                         slideDuration: slideDuration,
                         slideCurve: slideCurve,
                       ),
-                      if (!iconOnly && favorites.isNotEmpty) ...[
+                      // 主页态四个主菜单下面留空：左栏不放任何项目列表（含
+                      // 收藏），避免和主区重复；收藏入口靠主区项目表的
+                      // 「收藏」筛选。项目态才显示「切换项目」列表。
+                      if (!iconOnly && projectMode) ...[
                         const SizedBox(height: 18),
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 20),
                           child: Text(
-                            l.isEnglish ? 'Favorites' : '收藏',
+                            l.isEnglish ? 'Switch project' : '切换项目',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: Theme.of(context).textTheme.labelSmall
@@ -183,11 +243,18 @@ class WorkbenchSidebar extends StatelessWidget {
                         ),
                         const SizedBox(height: 6),
                         Column(
-                          key: favoriteSectionKey,
+                          key: switchSectionKey,
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            for (final project in favorites)
-                              _favoriteEntry(context, project, scheme, tokens),
+                            for (final project in projectList)
+                              _favoriteEntry(
+                                context,
+                                project,
+                                scheme,
+                                tokens,
+                                selected: project.id == currentProjectId,
+                                onTap: () => _openProject(project),
+                              ),
                           ],
                         ),
                       ],
@@ -219,7 +286,8 @@ class WorkbenchSidebar extends StatelessWidget {
               ),
               const SizedBox(height: _itemGap),
               _avatarEntry(context, l, scheme, tokens, iconOnly),
-              const SizedBox(height: 10),
+              // 底部外边距补到基数 4 的倍数（原 10 → 12），与卡间距对齐。
+              const SizedBox(height: 12),
             ],
           ),
         ),
@@ -279,6 +347,9 @@ class WorkbenchSidebar extends StatelessWidget {
                 icon: _iconFor(_top[i], selected: selected == _top[i]),
                 label: labelFor(_top[i], l),
                 count: _countFor(_top[i]),
+                badge: _top[i] == WorkbenchActivity.agents
+                    ? sessionsBadge
+                    : null,
                 tokens: tokens,
                 scheme: scheme,
                 onTap: () => onSelected(_top[i]),
@@ -364,16 +435,22 @@ class WorkbenchSidebar extends StatelessWidget {
     BuildContext context,
     Project project,
     ColorScheme scheme,
-    QfliTokens? tokens,
-  ) {
+    QfliTokens? tokens, {
+    bool selected = false,
+    VoidCallback? onTap,
+  }) {
     final resolvedTokens = tokens ?? qfliTokens(context);
     final hue = resolvedTokens.avatarHueForProject(project.id.hashCode.abs());
     return _SidebarHoverTile(
       key: favoriteKey(project.id),
       height: _itemHeight,
+      selected: selected,
+      selectedDecoration: selected
+          ? _selectedDecoration(context, scheme, tokens)
+          : null,
       tokens: tokens,
       scheme: scheme,
-      onTap: () => onOpenFavorite(project),
+      onTap: onTap ?? () => _openProject(project),
       child: Row(
         children: [
           Container(
@@ -404,7 +481,7 @@ class WorkbenchSidebar extends StatelessWidget {
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: tokens?.ink ?? scheme.onSurface,
                 fontSize: 13.5,
-                fontWeight: FontWeight.w500,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
               ),
             ),
           ),
@@ -541,6 +618,7 @@ class _SidebarEntry extends StatefulWidget {
     required this.scheme,
     required this.onTap,
     this.count,
+    this.badge,
   });
 
   final bool iconOnly;
@@ -556,6 +634,9 @@ class _SidebarEntry extends StatefulWidget {
   final QfliTokens? tokens;
   final ColorScheme scheme;
   final VoidCallback onTap;
+
+  /// 「会话」项的徽标计数（等你醒目色、工作中普通色）。null 不显示。
+  final SidebarSessionsBadge? badge;
 
   @override
   State<_SidebarEntry> createState() => _SidebarEntryState();
@@ -667,12 +748,69 @@ class _SidebarEntryState extends State<_SidebarEntry> {
                       ),
                     ),
                   ],
+                  if (widget.badge != null && !widget.badge!.isEmpty) ...[
+                    const SizedBox(width: 8),
+                    _SessionsBadge(
+                      badge: widget.badge!,
+                      tokens: tokens,
+                      scheme: scheme,
+                    ),
+                  ],
                 ],
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 「会话」徽标：等你（blocked）醒目色，工作中（working）普通次要色，
+/// 各为 0 的段不显示。
+class _SessionsBadge extends StatelessWidget {
+  const _SessionsBadge({
+    required this.badge,
+    required this.tokens,
+    required this.scheme,
+  });
+
+  final SidebarSessionsBadge badge;
+  final QfliTokens? tokens;
+  final ColorScheme scheme;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = Theme.of(context).textTheme.labelSmall;
+    const figures = [FontFeature.tabularFigures()];
+    return Row(
+      key: const ValueKey('sidebar-sessions-badge'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (badge.waiting > 0) ...[
+          Text(
+            '${badge.waiting}',
+            style: label?.copyWith(
+              // 等你的数量用醒目色（wait），需要人处理。
+              color: tokens?.waitText ?? scheme.error,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              fontFeatures: figures,
+            ),
+          ),
+          if (badge.working > 0) const SizedBox(width: 6),
+        ],
+        if (badge.working > 0)
+          Text(
+            '${badge.working}',
+            style: label?.copyWith(
+              // 工作中用普通次要色。
+              color: tokens?.mute ?? scheme.onSurfaceVariant,
+              fontSize: 12,
+              fontFeatures: figures,
+            ),
+          ),
+      ],
     );
   }
 }
