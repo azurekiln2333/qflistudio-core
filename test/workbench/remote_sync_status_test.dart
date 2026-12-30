@@ -128,52 +128,58 @@ void main() {
       expect(report.remotes.single.ahead, isNull);
     });
 
-    test('not a repository yields an empty report instead of throwing', () async {
-      Future<({int code, String out, String err})> runner(
-        String cwd,
-        List<String> args,
-      ) async => (code: 128, out: '', err: 'fatal: not a git repository');
+    test(
+      'not a repository yields an empty report instead of throwing',
+      () async {
+        Future<({int code, String out, String err})> runner(
+          String cwd,
+          List<String> args,
+        ) async => (code: 128, out: '', err: 'fatal: not a git repository');
 
-      final report = await RemoteSyncInspector(
-        runner: runner,
-      ).inspect('/repo', branch: 'main');
-      expect(report.remotes, isEmpty);
-    });
+        final report = await RemoteSyncInspector(
+          runner: runner,
+        ).inspect('/repo', branch: 'main');
+        expect(report.remotes, isEmpty);
+      },
+    );
 
-    test('cancel aborts the in-flight query and the instance stays usable', () async {
-      final gates = <Completer<void>>[];
-      var blocked = false;
-      Future<({int code, String out, String err})> runner(
-        String cwd,
-        List<String> args,
-      ) async {
-        // 只在第一次调用时堵住，模拟在飞查询；之后调用立即返回。
-        if (!blocked) {
-          blocked = true;
-          final gate = Completer<void>();
-          gates.add(gate);
-          await gate.future;
+    test(
+      'cancel aborts the in-flight query and the instance stays usable',
+      () async {
+        final gates = <Completer<void>>[];
+        var blocked = false;
+        Future<({int code, String out, String err})> runner(
+          String cwd,
+          List<String> args,
+        ) async {
+          // 只在第一次调用时堵住，模拟在飞查询；之后调用立即返回。
+          if (!blocked) {
+            blocked = true;
+            final gate = Completer<void>();
+            gates.add(gate);
+            await gate.future;
+          }
+          if (args.join(' ') == 'remote') {
+            return (code: 0, out: 'origin\n', err: '');
+          }
+          if (args.join(' ') == 'remote get-url -- origin') {
+            return (code: 0, out: 'https://github.com/me/app.git\n', err: '');
+          }
+          return (code: 1, out: '', err: '');
         }
-        if (args.join(' ') == 'remote') {
-          return (code: 0, out: 'origin\n', err: '');
-        }
-        if (args.join(' ') == 'remote get-url -- origin') {
-          return (code: 0, out: 'https://github.com/me/app.git\n', err: '');
-        }
-        return (code: 1, out: '', err: '');
-      }
 
-      final inspector = RemoteSyncInspector(runner: runner);
-      final first = inspector.inspect('/repo', branch: 'main');
-      await Future<void>.delayed(Duration.zero);
-      expect(gates, hasLength(1));
-      inspector.cancel();
-      gates.single.complete();
-      await expectLater(first, throwsA(isA<RemoteSyncCancelled>()));
+        final inspector = RemoteSyncInspector(runner: runner);
+        final first = inspector.inspect('/repo', branch: 'main');
+        await Future<void>.delayed(Duration.zero);
+        expect(gates, hasLength(1));
+        inspector.cancel();
+        gates.single.complete();
+        await expectLater(first, throwsA(isA<RemoteSyncCancelled>()));
 
-      // 同一个实例取消后还能开新查询。
-      final report = await inspector.inspect('/repo', branch: 'main');
-      expect(report.remotes.single.name, 'origin');
-    });
+        // 同一个实例取消后还能开新查询。
+        final report = await inspector.inspect('/repo', branch: 'main');
+        expect(report.remotes.single.name, 'origin');
+      },
+    );
   });
 }
