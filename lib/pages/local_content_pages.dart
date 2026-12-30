@@ -634,11 +634,13 @@ class _TutorialListState extends State<_TutorialList> {
       lessons: lessons,
       rows: rows,
       chapterEntries: chapterEntries,
-      languages: [
+      // 在 memo 里就去重：滤芯栏每次 build 直接取用，不再对全部课时
+      // 重复 toSet。
+      languages: _dedupeContentLanguages([
         for (final lesson in lessons)
           _contentLanguage(lesson.type, lesson.language),
-      ],
-      levels: [for (final lesson in lessons) lesson.level],
+      ]),
+      levels: _dedupeContentLevels([for (final lesson in lessons) lesson.level]),
       count: rows.where((row) => row.lesson != null).length,
     );
     _presentationTutorial = widget.tutorial;
@@ -810,7 +812,11 @@ class _TutorialPresentation {
   final List<({TutorialChapter chapter, TutorialLesson? lesson})> rows;
   final List<({TutorialChapter chapter, List<TutorialLesson> lessons})>
   chapterEntries;
+
+  /// 已去重（出现序、无空值），滤芯栏直接取用。
   final List<String> languages;
+
+  /// 已去重（小写、出现序、无空值），滤芯栏直接取用。
   final List<String> levels;
   final int count;
 }
@@ -903,11 +909,14 @@ class _ExampleCodeListState extends State<_ExampleCodeList> {
             ),
           )
           .toList(growable: false),
-      languages: [
+      // 与教程 memo 同一规则：languages/levels 在这里去重缓存。
+      languages: _dedupeContentLanguages([
         for (final example in widget.items)
           _contentLanguage(example.type, example.language),
-      ],
-      levels: [for (final example in widget.items) example.level],
+      ]),
+      levels: _dedupeContentLevels([
+        for (final example in widget.items) example.level,
+      ]),
     );
     _presentationSource = widget.items;
     _presentationFilter = filter;
@@ -1029,9 +1038,26 @@ class _ExamplePresentation {
   });
 
   final List<ExampleCode> items;
+
+  /// 已去重（出现序、无空值），滤芯栏直接取用。
   final List<String> languages;
+
+  /// 已去重（小写、出现序、无空值），滤芯栏直接取用。
   final List<String> levels;
 }
+
+/// 语言选项去重：保留出现顺序，丢空值。与滤芯栏原 `toSet()` 语义一致。
+List<String> _dedupeContentLanguages(List<String> values) => [
+  for (final value in values)
+    if (value.isNotEmpty) value,
+].toSet().toList(growable: false);
+
+/// 难度选项去重：小写、保留出现顺序、丢空值。与滤芯栏原处理一致。
+List<String> _dedupeContentLevels(List<String> values) => values
+    .map((value) => value.trim().toLowerCase())
+    .where((value) => value.isNotEmpty)
+    .toSet()
+    .toList(growable: false);
 
 String _contentLanguage(String type, String language) =>
     languageKey(language.trim().isEmpty ? type : language);
@@ -1142,7 +1168,11 @@ class _ContentFilterBar extends StatelessWidget {
   });
 
   final _ContentFilterSelection selection;
+
+  /// 已去重的语言选项（出现序、无空值）。
   final List<String> languages;
+
+  /// 已去重的难度选项（小写、出现序、无空值）。
   final List<String> levels;
   final String resultLabel;
   final VoidCallback onChanged;
@@ -1153,15 +1183,9 @@ class _ContentFilterBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final labels = _ContentLabels(context);
-    final languageChoices = languages
-        .where((value) => value.isNotEmpty)
-        .toSet()
-        .toList();
-    final levelChoices = levels
-        .map((value) => value.trim().toLowerCase())
-        .where((value) => value.isNotEmpty)
-        .toSet()
-        .toList();
+    // presentations 已在 memo 里去重，滤芯栏直接取用，不再逐 build toSet。
+    final languageChoices = languages;
+    final levelChoices = levels;
     final queryField = searchInToolbar
         ? null
         : TextField(
