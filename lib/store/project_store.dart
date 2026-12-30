@@ -34,13 +34,21 @@ typedef BatchImportOutcome = ({
 });
 
 /// 批量导入的后台准备结果（ isolate 内逐条产出）。
-typedef _BatchPrepared = ({
-  String path,
-  String name,
-  String language,
-  String type,
-  String? error,
-});
+class _BatchPrepared {
+  const _BatchPrepared({
+    required this.path,
+    required this.name,
+    required this.language,
+    required this.type,
+    required this.error,
+  });
+
+  final String path;
+  final String name;
+  final String language;
+  final String type;
+  final String? error;
+}
 
 /// 后台 isolate 的入口：逐条校验目录、归一路径、读 .qfli 配置，
 /// 把准备好的记录经 SendPort 发回。全部磁盘 IO 都在这里，不碰 UI 线程。

@@ -106,7 +106,7 @@ List<String> _commonHerdrAppLocations({
         if (base != null && base.isNotEmpty)
           tui.joinHerdrPath(base, 'Herdr', windows, 'herdr-core.exe'),
       if (home != null)
-        tui.joinHerdrPath(home, '.cargo', windows, 'bin', 'herdr-core.exe'),
+        tui.joinHerdrPath(home, '.cargo/bin/herdr-core.exe', windows),
     ];
   }
   return <String>[

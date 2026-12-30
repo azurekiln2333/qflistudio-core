@@ -92,8 +92,15 @@ class ProjectWorkbenchView extends StatefulWidget {
 
   /// 右栏「⤢ 放大到中间」的归属判断：会话 cwd 在项目根目录内才算这个项目
   /// 的会话（路径归一化后比较）。
-  static bool sessionInProject(String projectPath, String? cwd) =>
-      _isProjectPath(projectPath, cwd);
+  static bool sessionInProject(String projectPath, String? cwd) {
+    if (cwd == null || cwd.trim().isEmpty) return false;
+    final root = canonicalPathKey(projectPath).replaceAll('\\', '/');
+    final current = canonicalPathKey(cwd).replaceAll('\\', '/');
+    if (root.isEmpty || current.isEmpty) return false;
+    if (current == root) return true;
+    final prefix = root.endsWith('/') ? root : '$root/';
+    return current.startsWith(prefix);
+  }
 
   @override
   State<ProjectWorkbenchView> createState() => _ProjectWorkbenchViewState();
@@ -167,7 +174,11 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
   List<HarnessSessionInfo> _projectSessions() {
     final sessions = [
       for (final session in widget.hub.allSessions)
-        if (_isProjectPath(widget.project.path, session.cwd)) session,
+        if (ProjectWorkbenchView.sessionInProject(
+          widget.project.path,
+          session.cwd,
+        ))
+          session,
     ];
     sessions.sort((a, b) {
       final rank = _statusRank(a.status).compareTo(_statusRank(b.status));
@@ -190,16 +201,6 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
     HarnessSessionStatus.unknown => 4,
     HarnessSessionStatus.exited => 5,
   };
-
-  static bool _isProjectPath(String projectPath, String? cwd) {
-    if (cwd == null || cwd.trim().isEmpty) return false;
-    final root = canonicalPathKey(projectPath).replaceAll('\\', '/');
-    final current = canonicalPathKey(cwd).replaceAll('\\', '/');
-    if (root.isEmpty || current.isEmpty) return false;
-    if (current == root) return true;
-    final prefix = root.endsWith('/') ? root : '$root/';
-    return current.startsWith(prefix);
-  }
 
   HarnessSessionInfo? _selectedSession(List<HarnessSessionInfo> sessions) {
     if (sessions.isEmpty) return null;

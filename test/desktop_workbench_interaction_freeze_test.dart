@@ -29,6 +29,7 @@ import 'package:qfli_studio_core/services/app_paths.dart';
 import 'package:qfli_studio_core/services/example_code_store.dart';
 import 'package:qfli_studio_core/services/local_store_backend.dart';
 import 'package:qfli_studio_core/services/project_import_controller.dart';
+import 'package:qfli_studio_core/services/project_templates.dart';
 import 'package:qfli_studio_core/services/studio_profile.dart';
 import 'package:qfli_studio_core/services/task_activity_service.dart';
 import 'package:qfli_studio_core/shell/desktop_pane_layout.dart';
@@ -119,9 +120,9 @@ Future<void> _drain(WidgetTester tester, {int millis = 400}) async {
 
 /// 计数的本地副本探测器：跟踪 inspect 次数与峰值并发。
 class _CountingInspector extends LocalCopyInspector {
-  _CountingInspector({this.delay = const Duration(milliseconds: 2)});
+  _CountingInspector();
 
-  final Duration delay;
+  final Duration delay = const Duration(milliseconds: 2);
   final List<String> inspected = <String>[];
   int current = 0;
   int peak = 0;

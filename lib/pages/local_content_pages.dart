@@ -1983,22 +1983,14 @@ class _SectionCapsule extends StatelessWidget {
 }
 
 class _LargeScreenPageHeader extends StatelessWidget {
-  const _LargeScreenPageHeader({required this.title, this.actions = const []});
+  const _LargeScreenPageHeader({required this.title});
 
   final String title;
-  final List<Widget> actions;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(22, 16, 22, 12),
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(title, style: Theme.of(context).textTheme.headlineSmall),
-        ),
-        ...actions,
-      ],
-    ),
+    child: Text(title, style: Theme.of(context).textTheme.headlineSmall),
   );
 }
 

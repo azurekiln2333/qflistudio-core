@@ -95,7 +95,7 @@ void main() {
     test('recycleBinRoot follows the data directory by default', () async {
       final root0 = await AppPaths.recycleBinRoot();
       final storage = await AppPaths.storageDirectory();
-      expect(root0, p.join(storage, 'recyclebin'));
+      expect(root0, p.join(storage!, 'recyclebin'));
       expect(AppPaths.customRecycleBinDirectory, isNull);
     });
 
@@ -133,7 +133,7 @@ void main() {
 
       final root0 = await AppPaths.recycleBinRoot();
       final storage = await AppPaths.storageDirectory();
-      expect(root0, p.join(storage, 'recyclebin'));
+      expect(root0, p.join(storage!, 'recyclebin'));
     });
   });
 }

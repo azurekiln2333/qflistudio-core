@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import '../harness/harness_host.dart';
 import '../harness/hub/harness_hub.dart';
 import '../store/project_store.dart';
 import 'path_key.dart';

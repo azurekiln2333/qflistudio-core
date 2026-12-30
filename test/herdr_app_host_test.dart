@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfli_studio_core/harness/harness_host.dart';
 import 'package:qfli_studio_core/harness/herdr/herdr_app_cli.dart';
@@ -281,7 +283,7 @@ void main() {
       addTearDown(handle.detach);
       await handle.sendPrompt('继续修复冻结');
       // 回车是控制字节，翻译器把它转成 keys 调用（字面文本走 send）。
-      handle.terminal!.write('\r'.codeUnits);
+      handle.terminal!.write(Uint8List.fromList('\r'.codeUnits));
 
       // 快照终端的输入先排队成 send/keys；drain 是异步的，等它落地。
       for (var attempt = 0; attempt < 200; attempt++) {

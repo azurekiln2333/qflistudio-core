@@ -40,7 +40,7 @@ AgentsIndexRow _row(
   hostKind: kind,
 );
 
-List<AgentsGroup> group(
+List<AgentsGroup> _groupAgents(
   List<AgentsIndexRow> rows,
   AgentsGrouping grouping,
   List<Project> projects,
@@ -125,7 +125,7 @@ void main() {
     ];
 
     test('按项目分组，其他组排最后', () {
-      final groups = group(
+      final groups = _groupAgents(
         [
           _row('1', cwd: '/home/u/weather', status: HarnessSessionStatus.idle),
           _row('2', cwd: '/home/u/ledger', status: HarnessSessionStatus.idle),
@@ -141,7 +141,7 @@ void main() {
     });
 
     test('组间按最活跃行排序', () {
-      final groups = group(
+      final groups = _groupAgents(
         [
           _row('1', cwd: '/home/u/ledger', status: HarnessSessionStatus.idle),
           _row(
@@ -157,7 +157,7 @@ void main() {
     });
 
     test('组内按活跃优先排序', () {
-      final groups = group(
+      final groups = _groupAgents(
         [
           _row('idle', cwd: '/home/u/ledger'),
           _row(
@@ -190,7 +190,7 @@ void main() {
 
   group('groupAgentsRows 按状态', () {
     test('状态组固定顺序，组内同样活跃优先', () {
-      final groups = group(
+      final groups = _groupAgents(
         [
           _row('e', status: HarnessSessionStatus.exited),
           _row('i', status: HarnessSessionStatus.idle),
@@ -217,7 +217,7 @@ void main() {
     });
 
     test('空状态不出组', () {
-      final groups = group(
+      final groups = _groupAgents(
         [_row('w', status: HarnessSessionStatus.working)],
         AgentsGrouping.status,
         const [],
