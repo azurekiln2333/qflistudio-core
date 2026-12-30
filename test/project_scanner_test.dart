@@ -230,6 +230,16 @@ void main() {
         const ValueKey('scan-projects-import-button'),
       );
       await tester.tap(importBtn);
+      // 新版弹窗导入完成后停在进度/日志页，点「完成」才返回导入数。
+      final doneKey = const ValueKey('scan-projects-progress-done');
+      for (var i = 0; i < 40 && find.byKey(doneKey).evaluate().isEmpty; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump();
+      }
+      expect(find.byKey(doneKey), findsOneWidget);
+      await tester.tap(find.byKey(doneKey));
       for (var i = 0; i < 40 && imported == null; i++) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 50)),

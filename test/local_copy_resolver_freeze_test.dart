@@ -44,15 +44,26 @@ void main() {
     );
     addTearDown(resolver.dispose);
     await _settle();
+    // 并发 2 的完成顺序可能交错，用集合比对。
     expect(inspector.inspected.toSet(), projects.map((p) => p.id).toSet());
-    final baseline = List<String>.of(inspector.inspected);
+    // 从未离开列表的项目 id（前 3 个一直留在子集里）。
+    final alwaysPresent = projects.sublist(0, 3).map((p) => p.id).toSet();
 
-    // 换序 + 子集 + 父集，revision 不变：一个都不重扫。
+    // 换序 + 子集 + 父集，revision 不变：留下的绝不重扫。
     resolver.updateProjects(projects.reversed.toList(), revision: 0);
     resolver.updateProjects(projects.sublist(0, 3), revision: 0);
     resolver.updateProjects(projects, revision: 0);
     await _settle();
-    expect(inspector.inspected, baseline);
+    // 从未离开的项目恰好各探测一次。
+    for (final id in alwaysPresent) {
+      expect(
+        inspector.inspected.where((seen) => seen == id),
+        hasLength(1),
+        reason: '$id 不应重扫',
+      );
+    }
+    // 离开又回来的项目状态被清掉，回来后会重探测一次：总数 6 + 3。
+    expect(inspector.inspected, hasLength(9));
     // 子集期间被移除的 id 状态被清掉，回来后仍在。
     expect(resolver.statuses.keys.toSet(), projects.map((p) => p.id).toSet());
   });
@@ -69,10 +80,12 @@ void main() {
     await _settle();
     expect(inspector.inspected, hasLength(4));
 
-    resolver.updateProjects([...projects, _project('p4')], revision: 0);
+    // Project.create 自动生成随机 id，比对要用创建出来的对象。
+    final added = _project('p4');
+    resolver.updateProjects([...projects, added], revision: 0);
     await _settle();
     expect(inspector.inspected, hasLength(5));
-    expect(inspector.inspected.last, 'p4');
+    expect(inspector.inspected.last, added.id);
   });
 
   test('revision 显式递增才全量重查', () async {

@@ -86,9 +86,9 @@ void main() {
     });
     await tester.pump();
 
-    // 扫描结果两项都在，默认全选；点「导入已选」。
-    expect(find.text('proj_a'), findsOneWidget);
-    expect(find.text('proj_b'), findsOneWidget);
+    // 扫描结果两项都在（名称与相对路径两行都会显示项目名），默认全选。
+    expect(find.text('proj_a'), findsWidgets);
+    expect(find.text('proj_b'), findsWidgets);
     await tester.tap(find.byKey(const ValueKey('scan-projects-import-button')));
     await tester.pump();
 

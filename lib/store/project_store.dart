@@ -818,7 +818,17 @@ class ProjectStore extends ChangeNotifier {
     void Function(int done, int total, BatchImportOutcome outcome)? onItem,
   }) async {
     if (items.isEmpty) return (imported: 0, skipped: 0, firstError: null);
-    if (!_loaded) await load();
+    // 静默装载：load() 末尾会 notifyListeners，加上批次结尾的一次就变
+    // 成两次通知。这里复用 _reload 的语义但不发通知，保证整个批次只在
+    // 末尾通知一次监听者。
+    if (!_loaded) {
+      try {
+        await _reload();
+      } catch (_) {
+        // 配置文件损坏时保持空列表，与 load() 的行为一致。
+      }
+      _loaded = true;
+    }
     // 已登记的路径键：canonicalPathKey 归一后比较，幂等去重。
     final known = <String>{
       for (final project in _projects)
