@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
@@ -16,12 +17,15 @@ import 'project_templates.dart';
 /// path_provider 失败，这里按候选顺序逐个探测真实可写性。
 abstract final class AppPaths {
   static const String _probeMarker = '.qfli_write_probe';
+  static const String _storageOverrideFileName = 'storage_override.json';
   static Future<String?>? _storageFuture;
+  static Future<String?>? _defaultStorageFuture;
   static Future<String?>? _writableFuture;
   static Future<String?>? _iosDocumentsFuture;
   static Future<IosSandboxPaths>? _iosSandboxPathsFuture;
   static int _probeId = 0;
   static String? _storagePathCache;
+  static _StorageOverride? _storageOverride;
 
   static bool get isIos => !kIsWeb && Platform.isIOS;
 
@@ -68,16 +72,32 @@ abstract final class AppPaths {
   }
 
   /// 配置文件所在目录：优先应用支持目录，其次文档目录，最后任意可写目录。
+  ///
+  /// 桌面端若配置了自定义数据目录且真实可写，优先返回该目录；未配置或
+  /// 目录不可写时回退到系统默认目录。配置只存路径，不移动任何旧文件。
   static Future<String?> storageDirectory() =>
       _storageFuture ??= _findStorageDirectory();
 
+  /// 系统默认的存储目录，忽略任何自定义覆盖。设置页用它显示「默认」。
+  static Future<String?> defaultStorageDirectory() =>
+      _defaultStorageFuture ??= _findDefaultStorageDirectory();
+
   static Future<String?> _findStorageDirectory() async {
+    final fallback = await defaultStorageDirectory();
+    if (isDesktop) {
+      final custom = (await _loadStorageOverride()).dataDir;
+      if (custom != null && await _isWritable(custom)) {
+        return _storagePathCache = custom;
+      }
+    }
+    return _storagePathCache = fallback;
+  }
+
+  static Future<String?> _findDefaultStorageDirectory() async {
     if (isIos) {
       // Files exposes Documents. Keep the registry, settings and credentials
       // in Application Support even when it cannot be reached.
-      return _storagePathCache = await _writableProviderPath(
-        getApplicationSupportDirectory,
-      );
+      return _writableProviderPath(getApplicationSupportDirectory);
     }
     // 三个 Store 共享一次探测；第一个候选成功后立即返回。
     for (final getter in [
@@ -85,9 +105,9 @@ abstract final class AppPaths {
       getApplicationDocumentsDirectory,
     ]) {
       final path = await _writableProviderPath(getter);
-      if (path != null) return _storagePathCache = path;
+      if (path != null) return path;
     }
-    return _storagePathCache = await writableDirectory();
+    return writableDirectory();
   }
 
   static Future<String?> _writableProviderPath(
@@ -253,6 +273,178 @@ abstract final class AppPaths {
       !kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
 
   // ---------------------------------------------------------------------
+  // 桌面自定义数据目录 / 回收站目录
+  //
+  // 配置写在操作系统固定的默认应用支持目录下的 `storage_override.json`，
+  // 与数据目录解耦：改了数据目录之后下次启动仍能读到这份配置。只存两个
+  // 可选绝对路径，严禁移动或删除旧目录里的任何文件。
+  // ---------------------------------------------------------------------
+
+  /// 当前配置的自定义数据目录；未配置或配置不可写时为 null。
+  ///
+  /// 同步读取的是最近一次 [storageDirectory] / [loadStorageOverrides] 解析
+  /// 出的缓存，供设置页在首屏渲染前已 `await` 过的路径使用。
+  static String? get customDataDirectory => _storageOverride?.dataDir;
+
+  /// 当前配置的自定义回收站目录；未配置时为 null（跟随数据目录）。
+  static String? get customRecycleBinDirectory => _storageOverride?.recycleBinDir;
+
+  /// 显式加载覆盖配置，供设置页在读同步 getter 前调用。
+  static Future<void> loadStorageOverrides() => _loadStorageOverride();
+
+  /// 测试专用：清掉存储路径与覆盖配置的缓存，让下一次解析重读磁盘。
+  /// 不删任何文件，只清内存缓存。
+  @visibleForTesting
+  static void debugResetStorageCaches() {
+    _storageFuture = null;
+    _defaultStorageFuture = null;
+    _storagePathCache = null;
+    _storageOverride = null;
+  }
+
+  /// 设定自定义数据目录。[path] 为 null 时恢复默认目录。
+  ///
+  /// 非桌面平台直接拒绝。目录必须真实可写（必要时先递归创建），校验通过
+  /// 才落盘并清掉缓存的存储路径；不可写时不改动任何配置并返回 false。
+  /// 绝不移动或删除旧数据目录里的文件。
+  static Future<bool> setCustomDataDirectory(String? path) =>
+      _setStorageOverride(dataDir: path, updateDataDir: true);
+
+  /// 设定自定义回收站目录。[path] 为 null 时恢复跟随数据目录。
+  static Future<bool> setCustomRecycleBinDirectory(String? path) =>
+      _setStorageOverride(recycleBinDir: path, updateRecycleBinDir: true);
+
+  /// 回收站根目录：优先自定义回收站目录，否则为 `<数据目录>/recyclebin`。
+  static Future<String?> recycleBinRoot() async {
+    if (isDesktop) {
+      final custom = (await _loadStorageOverride()).recycleBinDir;
+      if (custom != null) return custom;
+    }
+    final base = await storageDirectory();
+    return base == null ? null : p.join(base, 'recyclebin');
+  }
+
+  static Future<bool> _setStorageOverride({
+    String? dataDir,
+    String? recycleBinDir,
+    bool updateDataDir = false,
+    bool updateRecycleBinDir = false,
+  }) async {
+    if (!isDesktop) return false;
+    final current = await _loadStorageOverride();
+    String? nextDataDir = current.dataDir;
+    String? nextRecycleBinDir = current.recycleBinDir;
+    if (updateDataDir) {
+      if (dataDir == null) {
+        nextDataDir = null;
+      } else {
+        final validated = await _validatedWritableDirectory(dataDir);
+        if (validated == null) return false;
+        nextDataDir = validated;
+      }
+    }
+    if (updateRecycleBinDir) {
+      if (recycleBinDir == null) {
+        nextRecycleBinDir = null;
+      } else {
+        final validated = await _validatedWritableDirectory(recycleBinDir);
+        if (validated == null) return false;
+        nextRecycleBinDir = validated;
+      }
+    }
+    final next = _StorageOverride(
+      dataDir: nextDataDir,
+      recycleBinDir: nextRecycleBinDir,
+    );
+    if (!await _writeStorageOverride(next)) return false;
+    _storageOverride = next;
+    // 数据目录变化要让下一次 storageDirectory() 重新探测；回收站不缓存，
+    // recycleBinRoot() 每次读覆盖，立即生效。
+    if (updateDataDir) _clearStorageCache();
+    return true;
+  }
+
+  static void _clearStorageCache() {
+    _storageFuture = null;
+    _storagePathCache = null;
+  }
+
+  /// 校验并规范化一个用户选定目录：必要时创建，必须真实可写。
+  static Future<String?> _validatedWritableDirectory(String path) async {
+    final trimmed = path.trim();
+    if (trimmed.isEmpty) return null;
+    final normalized = p.normalize(p.absolute(trimmed));
+    try {
+      await Directory(normalized).create(recursive: true);
+    } on FileSystemException {
+      return null;
+    }
+    return await _isWritable(normalized) ? normalized : null;
+  }
+
+  static Future<_StorageOverride> _loadStorageOverride() async {
+    final cached = _storageOverride;
+    if (cached != null) return cached;
+    var result = const _StorageOverride();
+    final dir = await _defaultSupportDirectoryPath();
+    if (dir != null) {
+      try {
+        final file = File(p.join(dir, _storageOverrideFileName));
+        if (await file.exists()) {
+          final raw = jsonDecode(await file.readAsString());
+          if (raw is Map) {
+            result = _StorageOverride(
+              dataDir: _cleanOverridePath(raw['dataDir']),
+              recycleBinDir: _cleanOverridePath(raw['recycleBinDir']),
+            );
+          }
+        }
+      } catch (_) {
+        // 配置损坏时按未配置处理，绝不因读取失败而清空或改写。
+      }
+    }
+    _storageOverride = result;
+    return result;
+  }
+
+  static Future<bool> _writeStorageOverride(_StorageOverride next) async {
+    final dir = await _defaultSupportDirectoryPath();
+    if (dir == null) return false;
+    try {
+      await Directory(dir).create(recursive: true);
+      final file = File(p.join(dir, _storageOverrideFileName));
+      await file.writeAsString(
+        jsonEncode({
+          if (next.dataDir != null) 'dataDir': next.dataDir,
+          if (next.recycleBinDir != null) 'recycleBinDir': next.recycleBinDir,
+        }),
+        flush: true,
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static String? _cleanOverridePath(Object? value) {
+    if (value is! String) return null;
+    final trimmed = value.trim();
+    return trimmed.isEmpty ? null : trimmed;
+  }
+
+  /// 操作系统固定的默认应用支持目录，与是否设置了数据目录覆盖无关。
+  static Future<String?> _defaultSupportDirectoryPath() async {
+    try {
+      final dir = await getApplicationSupportDirectory().timeout(
+        const Duration(seconds: 2),
+      );
+      return dir.path;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // ---------------------------------------------------------------------
   // 设备同步目录
   //
   // 从配对电脑拉下来的项目副本与会话目录都放在应用数据目录下，不进用户
@@ -309,4 +501,15 @@ abstract final class AppPaths {
     }
     return dir.path;
   }
+}
+
+/// 桌面路径覆盖配置的两个可选绝对路径。null 表示未配置（跟随系统默认）。
+class _StorageOverride {
+  const _StorageOverride({this.dataDir, this.recycleBinDir});
+
+  /// 自定义数据目录。
+  final String? dataDir;
+
+  /// 自定义回收站目录。
+  final String? recycleBinDir;
 }

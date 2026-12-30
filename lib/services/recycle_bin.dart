@@ -16,15 +16,23 @@ abstract final class RecycleBin {
   static const String projectsBin = 'projects_bin';
   static const String filesBin = 'files_bin';
 
-  /// 测试注入应用数据目录的覆盖项；为 null 时走 [AppPaths.storageDirectory]。
+  /// 测试注入应用数据目录的覆盖项；为 null 时走 [AppPaths.recycleBinRoot]。
   @visibleForTesting
   static String? baseOverride;
 
   static Future<Directory> directory(String bin) async {
     if (bin != projectsBin && bin != filesBin) throw ArgumentError.value(bin);
-    final base = baseOverride ?? await AppPaths.storageDirectory();
-    if (base == null) throw const FileSystemException('未找到应用数据目录');
-    return Directory(p.join(base, 'recyclebin', bin));
+    final root = await _binRoot();
+    if (root == null) throw const FileSystemException('未找到应用数据目录');
+    return Directory(p.join(root, bin));
+  }
+
+  /// 回收站根目录：测试注入优先，否则跟随 [AppPaths.recycleBinRoot]（自定
+  /// 义回收站目录或 `<数据目录>/recyclebin`）。
+  static Future<String?> _binRoot() async {
+    final override = baseOverride;
+    if (override != null) return p.join(override, 'recyclebin');
+    return AppPaths.recycleBinRoot();
   }
 
   /// 删除整个项目文件夹前的备份。返回错误信息，null 表示成功。
@@ -53,11 +61,11 @@ abstract final class RecycleBin {
     String? namePrefix,
   }) async {
     try {
-      final base = baseOverride ?? await AppPaths.storageDirectory();
-      if (base == null) {
+      final binPath = await _binRoot();
+      if (binPath == null) {
         return '未找到可写的应用数据目录，无法备份到回收站';
       }
-      final binDir = Directory(p.join(base, 'recyclebin', bin));
+      final binDir = Directory(p.join(binPath, bin));
       await binDir.create(recursive: true);
       final target = File(
         p.join(
