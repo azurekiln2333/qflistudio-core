@@ -679,19 +679,19 @@ abstract final class AppBackupService {
       final base = Directory(entry.value);
       if (await base.exists()) {
         plannedOrigins[entry.key] = [
-          for (final entity in base.listSync(followLinks: false))
+          await for (final entity in base.list(followLinks: false))
             if (!_isTransientTopLevel(p.basename(entity.path)))
               p.basename(entity.path),
         ];
       }
     }
-    for (final rootDir in payload.listSync(followLinks: false)) {
+    await for (final rootDir in payload.list(followLinks: false)) {
       final key = p.basename(rootDir.path);
       if (rootDir is! Directory) {
         throw AppBackupException('暂存数据包含意外条目：$key');
       }
       plannedNew[key] = [
-        for (final entity in rootDir.listSync(followLinks: false))
+        await for (final entity in rootDir.list(followLinks: false))
           p.basename(entity.path),
       ];
     }
@@ -950,7 +950,7 @@ abstract final class AppBackupService {
       for (final entry in roots.entries) {
         final originals = _originalsDir(backupRoots[entry.key]!);
         if (await originals.exists()) {
-          for (final entity in originals.listSync(followLinks: false)) {
+          await for (final entity in originals.list(followLinks: false)) {
             final name = p.basename(entity.path);
             if (!moved[entry.key]!.contains(name)) {
               moved[entry.key]!.add(name);
@@ -990,13 +990,13 @@ abstract final class AppBackupService {
           final payloadDir = Directory(p.join(stagingPayload.path, entry.key));
           final payloadNames = <String>{};
           if (await payloadDir.exists()) {
-            for (final entity in payloadDir.listSync(followLinks: false)) {
+            await for (final entity in payloadDir.list(followLinks: false)) {
               payloadNames.add(p.basename(entity.path));
             }
           }
           final base = Directory(entry.value);
           if (await base.exists()) {
-            for (final entity in base.listSync(followLinks: false)) {
+            await for (final entity in base.list(followLinks: false)) {
               final name = p.basename(entity.path);
               if (_isTransientTopLevel(name)) continue;
               if (payloadNames.contains(name)) continue;
