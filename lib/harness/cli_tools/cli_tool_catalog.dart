@@ -1,4 +1,4 @@
-/// 命令行工具目录：唯一一份 13 项不可变列表。
+/// 命令行工具目录：唯一一份 14 项不可变列表。
 library;
 
 import 'cli_tool_spec.dart';
@@ -42,6 +42,12 @@ const List<CliToolSpec> kCliToolCatalog = <CliToolSpec>[
     id: CliToolId.opencode,
     label: 'OpenCode',
     executableNames: <String>['opencode'],
+    versionArguments: <String>['--version'],
+  ),
+  CliToolSpec(
+    id: CliToolId.agy,
+    label: 'Antigravity (AGY)',
+    executableNames: <String>['agy', 'agy.exe'],
     versionArguments: <String>['--version'],
   ),
   CliToolSpec(

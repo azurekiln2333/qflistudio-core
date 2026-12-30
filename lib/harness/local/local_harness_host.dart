@@ -1565,6 +1565,8 @@ class LocalHarnessHost
       if (creating) '--session-id=$sessionId' else '--resume=$sessionId',
     ],
     'opencode' => const <String>['acp'],
+    // AGY exposes the same ACP stdio server as OpenCode via `agy acp`.
+    'agy' => const <String>['acp'],
     _ => const <String>[],
   };
 
@@ -1845,7 +1847,7 @@ class LocalHarnessHost
 }
 
 bool _isBuiltInProtocolProvider(String providerId) =>
-    const <String>{'claude', 'codex', 'pi', 'opencode'}.contains(providerId);
+    const <String>{'claude', 'codex', 'pi', 'opencode', 'agy'}.contains(providerId);
 
 bool _sameProtocolBinding(_ProtocolEntry left, _ProtocolEntry right) =>
     identical(left.adapter, right.adapter) &&
@@ -1951,6 +1953,7 @@ class _LocalProtocolRegistry implements AgentProtocolRegistry {
       'codex',
       'pi',
       'opencode',
+      'agy',
     }.contains(providerId)) {
       return null;
     }
