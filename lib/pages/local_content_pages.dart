@@ -1939,16 +1939,14 @@ class _SectionCapsule extends StatelessWidget {
             context,
             key: TutorialCenterPage.tutorialSectionKey,
             label: tutorialLabel,
-            selected:
-                selectedIndex == TutorialCenterSection.tutorial.index,
+            selected: selectedIndex == TutorialCenterSection.tutorial.index,
             onTap: () => onSelected(TutorialCenterSection.tutorial.index),
           ),
           _segment(
             context,
             key: TutorialCenterPage.examplesSectionKey,
             label: examplesLabel,
-            selected:
-                selectedIndex == TutorialCenterSection.examples.index,
+            selected: selectedIndex == TutorialCenterSection.examples.index,
             onTap: () => onSelected(TutorialCenterSection.examples.index),
           ),
         ],
