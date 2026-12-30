@@ -541,7 +541,9 @@ void main() {
     RecycleBin.baseOverride = tempDir.path;
     addTearDown(() => RecycleBin.baseOverride = null);
 
-    final error = await store.deleteProject(project);
+    // 测试名明确测「删除文件夹」：默认 deleteFiles=false 按用户安全要求
+    // 保留磁盘文件，这里显式打开。
+    final error = await store.deleteProject(project, deleteFiles: true);
     expect(error, isNull);
     expect(Directory(projPath).existsSync(), isFalse);
     expect(store.projects.any((e) => e.id == project.id), isFalse);

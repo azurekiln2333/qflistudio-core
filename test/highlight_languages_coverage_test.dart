@@ -33,7 +33,8 @@ const _sources = <String, String>{
   'scss': '.a { \$x: 1px; &:hover { margin: \$x; } }',
   'less': '.a { @x: 1px; &:hover { margin: @x; } }',
   'xml': '<root a="1"><child>text</child></root>',
-  'vue': '<template><div>{{ msg }}</div></template>\n'
+  'vue':
+      '<template><div>{{ msg }}</div></template>\n'
       '<script>export default { data() { return { msg: 1 }; } };</script>',
   'groovy': 'def f(x) { return x + 1 }',
   'gradle': 'plugins { id "java" }\ndependencies { implementation "a:b:1" }',
@@ -50,7 +51,8 @@ const _sources = <String, String>{
   'json': '{"a": 1, "b": [true, null]}',
   'ini': '[section]\nkey=value\n',
   'properties': 'key=value\nother=2\n',
-  'dockerfile': 'FROM alpine:3\nRUN apk add --no-cache curl\nENTRYPOINT ["/bin/sh"]',
+  'dockerfile':
+      'FROM alpine:3\nRUN apk add --no-cache curl\nENTRYPOINT ["/bin/sh"]',
   'makefile': 'CC=gcc\nall: main.o\n\t\$(CC) -o main main.o\n',
   'cmake': 'cmake_minimum_required(VERSION 3.20)\nproject(demo C)\n',
   'nginx': 'server {\n  listen 80;\n  location / { proxy_pass http://up; }\n}',
@@ -291,16 +293,33 @@ void main() {
     final dart = HighlightThemes.themeFor(context, 'a.dart', _sources['dart']);
     expect(dart!.languages.keys, <String>['dart']);
 
-    final ts = HighlightThemes.themeFor(context, 'a.ts', _sources['typescript']);
+    final ts = HighlightThemes.themeFor(
+      context,
+      'a.ts',
+      _sources['typescript'],
+    );
     expect(
       ts!.languages.keys,
-      containsAll(<String>['typescript', 'css', 'graphql', 'xml', 'javascript']),
+      containsAll(<String>[
+        'typescript',
+        'css',
+        'graphql',
+        'xml',
+        'javascript',
+      ]),
     );
 
     final vue = HighlightThemes.themeFor(context, 'App.vue', _sources['vue']);
     expect(
       vue!.languages.keys,
-      containsAll(<String>['vue', 'xml', 'css', 'scss', 'javascript', 'typescript']),
+      containsAll(<String>[
+        'vue',
+        'xml',
+        'css',
+        'scss',
+        'javascript',
+        'typescript',
+      ]),
     );
 
     final md = HighlightThemes.themeFor(context, 'a.md', _sources['markdown']);

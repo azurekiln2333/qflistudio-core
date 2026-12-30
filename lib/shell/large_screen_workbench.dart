@@ -175,9 +175,18 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     // Popup notifications are not project opens. Keep a conversation overlay
     // until a session actually changes or an explicit open clears it.
     if (session == _visibleSession) return;
+    final previous = _visibleSession;
     _visibleSession = session;
     if (session == null) {
       _layout.activateFiles(null);
+      // An explicit close removes the previous retained session; minimizing
+      // keeps it available. Only the former returns to the project table.
+      final closed =
+          previous != null &&
+          !widget.editors.sessionInfos.any((info) => info.key == previous);
+      if (closed && _layout.workbenchProject != null) {
+        _layout.showProjects();
+      }
       return;
     }
     _resumeSession = null;
@@ -197,11 +206,11 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     // its Positioned.fill scrim mounted over the new page swallows every tap
     // there while the rail itself stays clickable (a "frozen" main area).
     if (!same) _closeSideStackOverlay();
-    // Clicking 项目 again while an editor is open returns cleanly to the
-    // desktop project home table without hiding the sidebar.
+    // Clicking 项目 again while an editor or project workbench is open
+    // returns cleanly to the desktop project home table.
     if (same &&
         activity == WorkbenchActivity.explorer &&
-        widget.editors.isVisible) {
+        (widget.editors.isVisible || _layout.workbenchProject != null)) {
       _resumeSession = widget.editors.activeSessionKey;
       widget.editors.minimize();
       _layout.showProjects();

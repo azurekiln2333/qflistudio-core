@@ -2515,20 +2515,23 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
   /// Kicks an async existence probe for [abs] if none is in flight.
   void _probeAgentFileExists(String abs) {
     if (!_agentFileExistsProbing.add(abs)) return;
-    File(abs).exists().then((exists) {
-      _agentFileExistsProbing.remove(abs);
-      if (!mounted) return;
-      _agentFileExistsCache[abs] = exists;
-      if (_agentFileExistsCache.length > _agentFileExistsCacheLimit) {
-        _agentFileExistsCache.remove(_agentFileExistsCache.keys.first);
-      }
-      // Repaint only when the answer changes the default a card already drew.
-      if (!exists) return;
-      if (mounted) setState(() {});
-    }, onError: (_) {
-      _agentFileExistsProbing.remove(abs);
-      if (mounted) _agentFileExistsCache[abs] = false;
-    });
+    File(abs).exists().then(
+      (exists) {
+        _agentFileExistsProbing.remove(abs);
+        if (!mounted) return;
+        _agentFileExistsCache[abs] = exists;
+        if (_agentFileExistsCache.length > _agentFileExistsCacheLimit) {
+          _agentFileExistsCache.remove(_agentFileExistsCache.keys.first);
+        }
+        // Repaint only when the answer changes the default a card already drew.
+        if (!exists) return;
+        if (mounted) setState(() {});
+      },
+      onError: (_) {
+        _agentFileExistsProbing.remove(abs);
+        if (mounted) _agentFileExistsCache[abs] = false;
+      },
+    );
   }
 
   /// Drops cached existence answers after the files on disk may have changed.

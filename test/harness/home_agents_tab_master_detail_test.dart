@@ -20,7 +20,12 @@ import 'package:qfli_studio_core/store/settings_store.dart';
 import '../support/fake_harness_host.dart';
 
 void main() {
-  Future<LargeScreenController> mount(
+  /// 挂载并返回布局控制器与显式清理函数。
+  ///
+  /// 清理必须在测试体内显式调用：addTearDown 里调用 tester.pumpWidget /
+  /// tester.runAsync 会在 FakeAsync 清理后死等（10 分钟超时）。
+  Future<({LargeScreenController layout, Future<void> Function() unmount})>
+  mount(
     WidgetTester tester, {
     required ProjectStore projects,
     required Directory root,
@@ -59,10 +64,8 @@ void main() {
       ),
     ];
     final hub = HarnessHub(hosts: hosts, desktop: AppPaths.isDesktop);
-    addTearDown(() async {
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump();
-      await hub.shutdown();
+    // addTearDown 只做同步 dispose，绝不调 tester 或异步 shutdown。
+    addTearDown(() {
       layout.dispose();
       settings.dispose();
       projects.dispose();
@@ -85,34 +88,39 @@ void main() {
     tester.view.physicalSize = const Size(1400, 900);
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.runAsync(() async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData(
-            colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
-          ),
-          home: Scaffold(
-            body: Align(
-              alignment: Alignment.topLeft,
-              child: SizedBox(
-                width: 1200,
-                child: LargeScreenScope(controller: layout, child: tab),
-              ),
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
+        ),
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 1200,
+              child: LargeScreenScope(controller: layout, child: tab),
             ),
           ),
         ),
-      );
+      ),
+    );
+    // 只在等待后台流事件时用短 runAsync 推进真实时钟，pump 留在外面。
+    await tester.runAsync(() async {
       final watch = Stopwatch()..start();
       while ((key.currentState?.rows.length ?? 0) != 3 &&
           watch.elapsed < const Duration(seconds: 5)) {
         await Future<void>.delayed(const Duration(milliseconds: 5));
-        await tester.pump();
       }
-      await key.currentState!.refresh();
-      await tester.pump();
     });
+    await tester.pump();
+    await tester.runAsync(() => key.currentState!.refresh());
     await tester.pump(const Duration(seconds: 2));
-    return layout;
+    Future<void> unmount() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      await tester.runAsync(hub.shutdown);
+    }
+    return (layout: layout, unmount: unmount);
   }
 
   testWidgets('桌面宽屏是 Master-Detail：选中进右列，不叠盖 centerOverlay', (tester) async {
@@ -127,12 +135,13 @@ void main() {
     await projects.addExisting('${root.path}/beta');
 
     AgentsIndexRow? opened;
-    final layout = await mount(
+    final mounted = await mount(
       tester,
       projects: projects,
       root: root,
       onOpen: (row) => opened = row,
     );
+    final layout = mounted.layout;
 
     // 左列与右列占位都在；按项目分组，「其他」组排最后。
     expect(find.byKey(const ValueKey('agents-detail-empty')), findsOneWidget);
@@ -170,6 +179,7 @@ void main() {
     expect(find.byKey(const ValueKey('agents-detail-empty')), findsOneWidget);
     expect(layout.centerOverlay, isNull);
     expect(tester.takeException(), isNull);
+    await mounted.unmount();
   });
 
   testWidgets('分组切换：按项目 / 按状态', (tester) async {
@@ -181,7 +191,7 @@ void main() {
     Directory('${root.path}/alpha').createSync();
     await projects.addExisting('${root.path}/alpha');
 
-    await mount(tester, projects: projects, root: root);
+    final mounted = await mount(tester, projects: projects, root: root);
 
     // 默认按项目：项目名与其他组都在。
     expect(find.text('alpha'), findsWidgets);
@@ -200,6 +210,7 @@ void main() {
     await tester.pump();
     expect(find.text('其他'), findsOneWidget);
     expect(tester.takeException(), isNull);
+    await mounted.unmount();
   });
 
   testWidgets('活跃优先排序：组内工作中最前，其他组沉底', (tester) async {
@@ -213,7 +224,7 @@ void main() {
     await projects.addExisting('${root.path}/alpha');
     await projects.addExisting('${root.path}/beta');
 
-    await mount(tester, projects: projects, root: root);
+    final mounted = await mount(tester, projects: projects, root: root);
 
     final working = tester.getTopLeft(find.text('在跑的会话'));
     final blocked = tester.getTopLeft(find.text('等你的会话'));
@@ -221,5 +232,6 @@ void main() {
     // alpha 组有工作中排最前；beta 组（等你）次之；「其他」组沉底。
     expect(working.dy, lessThan(blocked.dy));
     expect(blocked.dy, lessThan(other.dy));
+    await mounted.unmount();
   });
 }

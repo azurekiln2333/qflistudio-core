@@ -155,7 +155,7 @@ class LocalCopyInspector {
         }
         if (isCancelled?.call() ?? false) break;
         // 让出事件循环：长队列不让 UI 挨饿。
-        await Future<void>.delayed(Duration.zero);
+        await Future<void>.microtask(() {});
       }
     }
 
