@@ -355,7 +355,7 @@ class SideRemotesSyncCard extends StatelessWidget {
         rows.add(
           Row(
             children: [
-              Icon(Icons.sync, size: 16, color: mute),
+              SymbolIcon(MaterialSymbols.sync, size: 16, color: mute),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
