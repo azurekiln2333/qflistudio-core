@@ -121,10 +121,11 @@ class SideStackSectionCard extends StatelessWidget {
         borderRadius: QfliTokens.radiusAll,
       ),
       // 卡被分配器压了高度上限时，AnimatedSize 按子内容自然高度量高，
-      // 会把正文顶到上限之外（折叠动画中同样如此）。这里在读得到真实
-      // 约束的位置（AnimatedSize 之外）给标题和正文一起夹出上限：标题
-      // 预留 [_titleRowExtent]，正文只拿剩下的，不够 1px 就直接不建。
-      // 超出部分由外层 Container 的 clipBehavior 兜住视觉。
+      // 会把正文顶到上限之外（折叠/展开动画中同样如此）。所以有界宿主
+      // 不走 AnimatedSize：标题预留 [_titleRowExtent]，正文只拿剩下的
+      // （不足 1px 不建），外 Column 总高任何时候都不超过约束上限，
+      // 超出部分由正文内部的 shrinkWrap 列表滚动 + 外层 clip 兜住。
+      // 无界宿主没有上限问题，保留 AnimatedSize 的收高动画。
       child: LayoutBuilder(
         builder: (context, constraints) {
           final bounded = constraints.hasBoundedHeight;
@@ -152,36 +153,36 @@ class SideStackSectionCard extends StatelessWidget {
                   child: titleRow,
                 ),
               ),
-              ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight: bounded ? bodyMax + _bodyGap : double.infinity,
-                ),
-                child: ClipRect(
-                  child: AnimatedSize(
-                    duration: QfliMotion.duration(context, QfliMotion.swap),
-                    curve: QfliMotion.move,
-                    alignment: Alignment.topCenter,
-                    child: collapsed || (bounded && bodyMax < 1)
-                        ? const SizedBox(width: double.infinity)
-                        : Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const SizedBox(height: _bodyGap),
-                              if (bounded)
-                                ConstrainedBox(
-                                  constraints: BoxConstraints(
-                                    maxHeight: bodyMax,
-                                  ),
-                                  child: child,
-                                )
-                              else
-                                child,
-                            ],
+              if (bounded)
+                (collapsed || bodyMax < 1)
+                    ? const SizedBox(width: double.infinity)
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const SizedBox(height: _bodyGap),
+                          ConstrainedBox(
+                            constraints: BoxConstraints(maxHeight: bodyMax),
+                            child: child,
                           ),
-                  ),
+                        ],
+                      )
+              else
+                AnimatedSize(
+                  duration: QfliMotion.duration(context, QfliMotion.swap),
+                  curve: QfliMotion.move,
+                  alignment: Alignment.topCenter,
+                  child: collapsed
+                      ? const SizedBox(width: double.infinity)
+                      : Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const SizedBox(height: _bodyGap),
+                            child,
+                          ],
+                        ),
                 ),
-              ),
             ],
           );
         },
