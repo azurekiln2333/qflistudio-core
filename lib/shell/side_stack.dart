@@ -11,6 +11,7 @@ import '../i18n/studio_localizations.dart';
 import '../models/project.dart';
 import '../theme/qfli_motion.dart';
 import '../theme/qfli_tokens.dart';
+import '../widgets/material_symbols.dart';
 import '../workbench/local_copy.dart';
 import '../workbench/remote_sync_status.dart';
 import 'desktop_project_table.dart' show formatDesktopDoingElapsed;
@@ -268,7 +269,7 @@ class _SideStackState extends State<SideStack> {
             key: SideStack.toggleKey,
             tooltip: l.isEnglish ? 'Show side panel' : '显示右栏',
             onPressed: widget.onToggle,
-            icon: const Icon(Icons.view_sidebar_outlined),
+            icon: const SymbolIcon(MaterialSymbols.viewSidebar),
           ),
         ),
       );
@@ -304,7 +305,7 @@ class _SideStackState extends State<SideStack> {
         padding: EdgeInsets.zero,
         iconSize: 18,
         color: tokens?.mute ?? Theme.of(context).colorScheme.onSurfaceVariant,
-        icon: const Icon(Icons.chevron_right),
+        icon: const SymbolIcon(MaterialSymbols.chevronRight),
       ),
     );
   }
@@ -774,8 +775,8 @@ class _ProgressDotState extends State<_ProgressDot>
           color: tokens?.tonal ?? scheme.secondaryContainer,
           shape: BoxShape.circle,
         ),
-        child: Icon(
-          Icons.check,
+        child: SymbolIcon(
+          MaterialSymbols.check,
           size: 12,
           color: tokens?.onTonal ?? scheme.onSecondaryContainer,
         ),
@@ -829,10 +830,10 @@ class _HostRow extends StatelessWidget {
   final HarnessHost host;
   final HarnessHub hub;
 
-  IconData get _icon => switch (host.kind) {
-    HarnessHostKind.local => Icons.computer,
-    HarnessHostKind.remote => Icons.dns,
-    HarnessHostKind.studio => Icons.cloud_done,
+  String get _icon => switch (host.kind) {
+    HarnessHostKind.local => MaterialSymbols.computer,
+    HarnessHostKind.remote => MaterialSymbols.dns,
+    HarnessHostKind.studio => MaterialSymbols.cloudDone,
   };
 
   @override
@@ -866,7 +867,11 @@ class _HostRow extends StatelessWidget {
       opacity: online ? 1 : 0.55,
       child: Row(
         children: [
-          Icon(_icon, size: 19, color: tokens?.mute ?? scheme.onSurfaceVariant),
+          SymbolIcon(
+            _icon,
+            size: 19,
+            color: tokens?.mute ?? scheme.onSurfaceVariant,
+          ),
           const SizedBox(width: 11),
           Expanded(
             child: Column(
@@ -960,8 +965,8 @@ class SideStackOverlayButton extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    Icons.view_sidebar_outlined,
+                  SymbolIcon(
+                    MaterialSymbols.viewSidebar,
                     size: 17,
                     color: active
                         ? (tokens?.onTonal ?? scheme.onSecondaryContainer)

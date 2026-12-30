@@ -5,6 +5,7 @@ import '../layout/breakpoints.dart';
 import '../models/project.dart';
 import '../theme/qfli_motion.dart';
 import '../theme/qfli_tokens.dart';
+import '../widgets/material_symbols.dart';
 import 'workbench_chrome.dart';
 
 /// 侧栏「会话」菜单项的徽标计数。
@@ -569,8 +570,8 @@ class WorkbenchSidebar extends StatelessWidget {
 
   Widget _avatarFallback(ColorScheme scheme, String initial) {
     if (initial.isEmpty) {
-      return Icon(
-        Icons.person_outline,
+      return SymbolIcon(
+        MaterialSymbols.person,
         size: 14,
         color: scheme.onSurfaceVariant,
       );
@@ -583,23 +584,21 @@ class WorkbenchSidebar extends StatelessWidget {
     );
   }
 
-  static IconData _iconFor(
-    WorkbenchActivity activity, {
-    bool selected = false,
-  }) => switch (activity) {
-    WorkbenchActivity.explorer =>
-      selected ? Icons.grid_view_rounded : Icons.grid_view_outlined,
-    WorkbenchActivity.agents =>
-      selected ? Icons.forum_rounded : Icons.forum_outlined,
-    WorkbenchActivity.tools =>
-      selected ? Icons.handyman_rounded : Icons.handyman_outlined,
-    WorkbenchActivity.tutorial =>
-      selected ? Icons.menu_book_rounded : Icons.menu_book_outlined,
-    WorkbenchActivity.settings =>
-      selected ? Icons.settings_rounded : Icons.settings_outlined,
-    WorkbenchActivity.profile =>
-      selected ? Icons.person_rounded : Icons.person_outline,
-  };
+  static String _iconFor(WorkbenchActivity activity, {bool selected = false}) =>
+      switch (activity) {
+        WorkbenchActivity.explorer =>
+          selected ? MaterialSymbols.gridViewFill : MaterialSymbols.gridView,
+        WorkbenchActivity.agents => MaterialSymbols.forum,
+        WorkbenchActivity.tools =>
+          selected
+              ? MaterialSymbols.constructionFill
+              : MaterialSymbols.construction,
+        WorkbenchActivity.tutorial =>
+          selected ? MaterialSymbols.menuBookFill : MaterialSymbols.menuBook,
+        WorkbenchActivity.settings => MaterialSymbols.settings,
+        WorkbenchActivity.profile =>
+          selected ? MaterialSymbols.personFill : MaterialSymbols.person,
+      };
 }
 
 class _SidebarEntry extends StatefulWidget {
@@ -628,7 +627,7 @@ class _SidebarEntry extends StatefulWidget {
   final BoxDecoration selectedDecoration;
   final bool showOwnPill;
   final String tooltip;
-  final IconData icon;
+  final String icon;
   final String label;
   final int? count;
   final QfliTokens? tokens;
@@ -687,7 +686,7 @@ class _SidebarEntryState extends State<_SidebarEntry> {
                               : Colors.transparent,
                           borderRadius: QfliTokens.radiusAll,
                         ),
-                  child: Icon(widget.icon, size: 19, color: iconColor),
+                  child: SymbolIcon(widget.icon, size: 19, color: iconColor),
                 ),
               ),
             ),
@@ -721,7 +720,7 @@ class _SidebarEntryState extends State<_SidebarEntry> {
                     ),
               child: Row(
                 children: [
-                  Icon(widget.icon, size: 16, color: iconColor),
+                  SymbolIcon(widget.icon, size: 16, color: iconColor),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(

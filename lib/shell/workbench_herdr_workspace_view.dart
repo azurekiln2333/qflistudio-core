@@ -9,6 +9,7 @@ import '../harness/herdr/herdr_host.dart';
 import '../harness/herdr/herdr_workspace_source.dart';
 import '../harness/hub/harness_hub.dart';
 import '../harness/ui/hub_session_view.dart';
+import '../widgets/material_symbols.dart';
 
 /// Local workspace browser. Metadata and pane leases belong to this view, not
 /// the retained editor or the hub's legacy activeHandle selection.
@@ -103,7 +104,7 @@ class _WorkbenchHerdrWorkspaceViewState
           IconButton(
             tooltip: '关闭视图（会话继续运行）',
             onPressed: widget.onClose,
-            icon: const Icon(Icons.close),
+            icon: const SymbolIcon(MaterialSymbols.close),
           ),
         ],
       ),
