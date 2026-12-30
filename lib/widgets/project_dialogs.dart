@@ -9,6 +9,7 @@ import '../services/file_service.dart';
 import '../services/project_templates.dart';
 import '../services/studio_profile.dart';
 import '../store/project_store.dart';
+import '../theme/qfli_tokens.dart';
 
 /// 创建项目对话框的返回结果：新项目 + 建议自动打开的主文件。
 typedef CreateProjectResult = ({Project project, String? openFile});
@@ -37,36 +38,29 @@ Future<Project?> showAddExistingDialog(
   );
 }
 
+/// 删除项目确认结果：是否确认，以及是否同时删除本地项目文件。
+typedef DeleteProjectChoice = ({bool confirmed, bool deleteFiles});
+
+/// 删除项目的安全确认对话框：默认只从列表移除，不删除本地文件。
+Future<DeleteProjectChoice> showDeleteProjectDialog(
+  BuildContext context,
+  Project project,
+) async {
+  final result = await showDialog<DeleteProjectChoice>(
+    context: context,
+    builder: (_) => _DeleteProjectDialog(project: project),
+  );
+  return result ?? (confirmed: false, deleteFiles: false);
+}
+
 /// 删除项目的确认对话框（先压缩备份到回收站，再删除文件夹）。
 Future<bool> showDeleteProjectConfirm(
   BuildContext context,
   Project project,
 ) async {
-  final result = await showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text('删除项目“${project.name}”？'),
-      content: Text(
-        '将先把项目文件夹压缩备份到应用数据回收站（recyclebin/projects_bin），'
-        '然后从磁盘删除并移出列表。',
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
-          child: const Text('取消'),
-        ),
-        FilledButton(
-          style: FilledButton.styleFrom(
-            backgroundColor: Theme.of(context).colorScheme.error,
-            foregroundColor: Theme.of(context).colorScheme.onError,
-          ),
-          onPressed: () => Navigator.of(context).pop(true),
-          child: const Text('删除'),
-        ),
-      ],
-    ),
-  );
-  return result ?? false;
+  final choice = await showDeleteProjectDialog(context, project);
+  // 兼容旧调用：旧版“确认”语义就是备份并删除文件。
+  return choice.confirmed && choice.deleteFiles;
 }
 
 /// R3: permanent server deletion is not a local recycle-bin operation.
@@ -176,6 +170,78 @@ Future<bool> showDeleteEntryConfirm(
     ),
   );
   return result ?? false;
+}
+
+class _DeleteProjectDialog extends StatefulWidget {
+  const _DeleteProjectDialog({required this.project});
+
+  final Project project;
+
+  @override
+  State<_DeleteProjectDialog> createState() => _DeleteProjectDialogState();
+}
+
+class _DeleteProjectDialogState extends State<_DeleteProjectDialog> {
+  bool _deleteFiles = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = Theme.of(context).extension<QfliTokens>();
+    return AlertDialog(
+      scrollable: true,
+      titlePadding: const EdgeInsets.fromLTRB(24, 22, 24, 8),
+      contentPadding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+      actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+      actionsOverflowButtonSpacing: 10,
+      title: Text('删除项目“${widget.project.name}”？'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            widget.project.path,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: tokens?.mute ?? scheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 16),
+          CheckboxListTile(
+            key: const ValueKey('delete-project-files-checkbox'),
+            value: _deleteFiles,
+            onChanged: (value) =>
+                setState(() => _deleteFiles = value ?? false),
+            controlAffinity: ListTileControlAffinity.leading,
+            contentPadding: EdgeInsets.zero,
+            title: const Text('同时删除本地项目文件'),
+            subtitle: const Text('将先备份至回收站后从磁盘移除'),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(
+            context,
+          ).pop((confirmed: false, deleteFiles: false)),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          key: const ValueKey('delete-project-confirm'),
+          style: _deleteFiles
+              ? FilledButton.styleFrom(
+                  backgroundColor: scheme.error,
+                  foregroundColor: scheme.onError,
+                )
+              : null,
+          onPressed: () => Navigator.of(
+            context,
+          ).pop((confirmed: true, deleteFiles: _deleteFiles)),
+          child: Text(_deleteFiles ? '备份并删除文件' : '从列表移除'),
+        ),
+      ],
+    );
+  }
 }
 
 class _CreateProjectDialog extends StatefulWidget {

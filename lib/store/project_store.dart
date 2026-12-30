@@ -1116,18 +1116,24 @@ class ProjectStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 删除项目：先压缩整个文件夹备份到回收站 projects_bin，再从磁盘删除
-  /// 并移出列表。返回错误信息，null 表示成功。
+  /// 删除项目。默认只从列表移除，不碰磁盘目录（安全第一）。
   ///
-  /// 外部文件夹只移出列表并释放书签（裁定 R6）。用户目录保持不动。
-  Future<String?> deleteProject(Project project) async {
+  /// 仅当 [deleteFiles] 为 true 且项目不是外部文件夹时，才先压缩整个文件夹
+  /// 备份到回收站 projects_bin，再从磁盘删除并移出列表。返回错误信息，null
+  /// 表示成功。外部文件夹只移出列表并释放书签（裁定 R6），用户目录保持不动。
+  Future<String?> deleteProject(
+    Project project, {
+    bool deleteFiles = false,
+  }) async {
     if (project.isCloud) return '云端项目请在云端管理中删除';
-    if (project.isExternalFolder) {
+    if (!deleteFiles || project.isExternalFolder) {
       _projects.removeWhere((e) => e.id == project.id);
       await _persist();
-      final folderId = project.externalFolderId;
-      if (folderId != null) {
-        await ExternalFolderService.release(folderId);
+      if (project.isExternalFolder) {
+        final folderId = project.externalFolderId;
+        if (folderId != null) {
+          await ExternalFolderService.release(folderId);
+        }
       }
       notifyListeners();
       return null;
