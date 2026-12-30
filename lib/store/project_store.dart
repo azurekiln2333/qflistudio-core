@@ -13,6 +13,7 @@ import '../services/code_import_service.dart';
 import '../services/external_folder_service.dart';
 import '../services/file_service.dart';
 import '../services/ios_sandbox_paths.dart';
+import '../services/path_key.dart';
 import '../services/project_config.dart';
 import '../services/project_templates.dart';
 import '../services/project_zip_service.dart';
@@ -596,6 +597,55 @@ class ProjectStore extends ChangeNotifier {
     String rawPath, {
     required String folderId,
   }) => _registerExistingFolder(rawPath, externalFolderId: folderId);
+
+  /// 登记一个外部 / Herdr Agent 会话发现的项目根目录。
+  ///
+  /// 与 [addExisting] 的差别：
+  ///
+  /// * **幂等**：按 canonicalPathKey 去重，已存在时直接返回既有
+  ///   [Project]，不重复添加，也不覆盖用户已有的 `cloudId`、
+  ///   `favorite`、`lastOpenedAt`；
+  /// * **不污染原目录**：绝不往目录里写 `.qfli/project.json`（外部可能
+  ///   是未授权的干净 Git 仓库，写入会污染 `git status`），元数据只
+  ///   落进主程序总表 `projects.json`；
+  /// * **只读项目内配置**：目录内已有 `.qfli/project.json` 时读取其
+  ///   name / language / type，没有才按扩展名 [detectLanguage]。
+  ///
+  /// 返回 null 表示路径无效（空、不存在或不是目录）。
+  Future<Project?> registerDiscoveredProject(String rawRootPath) async {
+    final path = rawRootPath.trim().replaceAll('"', '');
+    if (path.isEmpty) return null;
+    final dir = Directory(path);
+    if (!dir.existsSync()) return null;
+    final normalized = p.normalize(dir.absolute.path);
+    final key = canonicalPathKey(normalized);
+    if (key.isEmpty) return null;
+
+    // 幂等去重：已登记（含云端镜像、外部书签、设备占位）直接复用，
+    // 不覆盖任何用户已有状态。canonicalPathKey 归一 Windows 盘符与大小写。
+    for (final existing in _projects) {
+      if (canonicalPathKey(existing.path) == key) return existing;
+    }
+
+    // 只读项目内已有的 .qfli/project.json；不写入，避免污染外部 Git 仓库。
+    final metadata = ProjectConfig.readMetadata(normalized);
+    var name = metadata.name ?? p.basename(normalized);
+    if (name.isEmpty) name = normalized; // 盘符根目录
+    final language = (metadata.language ?? '').isNotEmpty
+        ? metadata.language!
+        : detectLanguage(normalized);
+    final type =
+        metadata.type ?? ProjectTemplate.fromLanguage(language)?.type ?? '';
+
+    final project = Project.create(
+      name: name,
+      path: normalized,
+      language: language,
+      type: type,
+    );
+    final result = await _registerLocalProject(project);
+    return result.project;
+  }
 
   Future<ProjectResult> _registerExistingFolder(
     String rawPath, {

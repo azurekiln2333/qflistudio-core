@@ -29,6 +29,7 @@ import '../pages/terminax_terminal_page.dart';
 import '../services/app_paths.dart';
 import '../services/desktop_folder_drop.dart';
 import '../services/example_code_store.dart';
+import '../services/herdr_project_sync_bridge.dart';
 import '../services/studio_profile.dart';
 import '../store/auth_store.dart';
 import '../store/project_store.dart';
@@ -93,6 +94,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
   final _commandFocus = FocusNode();
   ContentRepository? _content;
   HarnessHub? _agents;
+  HerdrProjectSyncBridge? _projectSyncBridge;
   DesktopFolderDrop? _drop;
   String? _resumeSession;
   String? _visibleSession;
@@ -387,19 +389,28 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
 
   /// The shared HarnessHub behind both the Agents panel and the right-hand
   /// SideStack's real 「在跑 / 在哪跑」 cards. One hub, one connection per host.
-  HarnessHub _agentsHub() => _agents ??= HarnessHub(
-    hosts: HarnessHosts.build(
-      HubHostContext(
-        auth: widget.auth,
-        projectStore: widget.store,
-        settings: widget.settings,
-        projectRoot: '',
-        desktop: AppPaths.isDesktop,
+  HarnessHub _agentsHub() {
+    final hub = _agents ??= HarnessHub(
+      hosts: HarnessHosts.build(
+        HubHostContext(
+          auth: widget.auth,
+          projectStore: widget.store,
+          settings: widget.settings,
+          projectRoot: '',
+          desktop: AppPaths.isDesktop,
+        ),
       ),
-    ),
-    desktop: AppPaths.isDesktop,
-    hostBuildError: HarnessHosts.lastBuildError,
-  );
+      desktop: AppPaths.isDesktop,
+      hostBuildError: HarnessHosts.lastBuildError,
+    );
+    // 项目 ↔ Agent 双向同步：Herdr / 本机出现带 cwd 的新会话时把其项目根
+    // 自动登记进总项目表（只读不写原目录）。与 hub 同生命周期。
+    (_projectSyncBridge ??= HerdrProjectSyncBridge(
+      hub: hub,
+      store: widget.store,
+    )).start();
+    return hub;
+  }
 
   void _openHerdrWorkspace(HarnessHub hub) {
     HerdrHost? host;
@@ -489,6 +500,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     _sideStackAnim.dispose();
     widget.editors.removeListener(_editorsChanged);
     widget.editors.setRootBackHandling(true);
+    _projectSyncBridge?.dispose();
     _agents?.dispose();
     _examples.dispose();
     _commandFocus.dispose();
