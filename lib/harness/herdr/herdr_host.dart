@@ -197,6 +197,17 @@ class HerdrHost
       ),
     );
     if (_disposed) return const <HarnessProviderInfo>[];
+    // runner 缺席时逐个异步探测（默认探针放进后台 isolate，不卡 UI）。
+    final fallbackAvailable = runner == null
+        ? <String>{
+            for (final kind in HerdrCli.agentKinds)
+              if (await executableOnPathAsync(
+                HerdrProviderSpec.forKind(kind).executable,
+              ))
+                HerdrProviderSpec.forKind(kind).executable,
+          }
+        : const <String>{};
+    if (_disposed) return const <HarnessProviderInfo>[];
     // Only agent kinds: HerdrHost lists the panes Herdr reports as agents, so a
     // bare shell pane would be invisible in the list and a "new terminal" entry
     // would create a session nobody can see. `shell` is therefore not offered.
@@ -213,7 +224,7 @@ class HerdrHost
             available:
                 !spec.verified ||
                 (available?.contains(spec.executable) ??
-                    executableOnPath(spec.executable)),
+                    fallbackAvailable.contains(spec.executable)),
             executable: spec.executable,
             builtIn: true,
           );

@@ -137,9 +137,10 @@ String? _locateHerdrExecutableWith({
 
 /// Whether [name] (an agent CLI, not Herdr itself) can be launched.
 ///
-/// Used to mark a provider unavailable instead of offering a menu entry whose
-/// launch would fail. Covers PATH plus the package-manager bins agents are
-/// usually installed into.
+/// 与 [locateHerdrExecutable] 同一条规矩：未注入探针时同步磁盘探测会扫
+/// PATH 与各包管理器 bin 目录，不能跑在 UI 主线程。请用
+/// [executableOnPathAsync]；本同步版只在已注入探针（测试/调用方自备文件
+/// 系统）时不触盘、可直接调用。
 bool executableOnPath(
   String name, {
   Map<String, String>? environment,
@@ -153,15 +154,71 @@ bool executableOnPath(
   final windows = isWindows ?? Platform.isWindows;
   final macos = isMacOS ?? Platform.isMacOS;
   final probe = isExecutable ?? _defaultIsExecutable;
+  final lister = listDirectory ?? _defaultListDirectory;
+  return _executableOnPathWith(
+    name,
+    env: env,
+    windows: windows,
+    macos: macos,
+    probe: probe,
+    listDirectory: lister,
+  );
+}
+
+/// 异步版 [executableOnPath]：未注入探针时把整段默认磁盘探测放进后台
+/// isolate，避免在 UI 主线程同步扫 PATH / ProgramFiles。注入了探针则走
+/// 原同步路径（测试闭包不能跨 isolate）。
+Future<bool> executableOnPathAsync(
+  String name, {
+  Map<String, String>? environment,
+  HerdrPathProbe? isExecutable,
+  HerdrDirectoryLister? listDirectory,
+  bool? isWindows,
+  bool? isMacOS,
+}) async {
+  if (name.trim().isEmpty) return false;
+  final env = environment ?? Platform.environment;
+  final windows = isWindows ?? Platform.isWindows;
+  final macos = isMacOS ?? Platform.isMacOS;
+  if (isExecutable == null && listDirectory == null) {
+    return Isolate.run<bool>(
+      () => _executableOnPathWith(
+        name,
+        env: env,
+        windows: windows,
+        macos: macos,
+        probe: _defaultIsExecutable,
+        listDirectory: _defaultListDirectory,
+      ),
+    );
+  }
+  return _executableOnPathWith(
+    name,
+    env: env,
+    windows: windows,
+    macos: macos,
+    probe: isExecutable ?? _defaultIsExecutable,
+    listDirectory: listDirectory ?? _defaultListDirectory,
+  );
+}
+
+/// 判定的公共实现：PATH 先行，再各包管理器 bin 目录，探针可注入。
+bool _executableOnPathWith(
+  String name, {
+  required Map<String, String> env,
+  required bool windows,
+  required bool macos,
+  required HerdrPathProbe probe,
+  required HerdrDirectoryLister listDirectory,
+}) {
   if (_findOnPath(name, env: env, probe: probe, windows: windows) != null) {
     return true;
   }
-  final lister = listDirectory ?? _defaultListDirectory;
   for (final directory in _agentBinDirectories(
     env: env,
     windows: windows,
     macos: macos,
-    listDirectory: lister,
+    listDirectory: listDirectory,
   )) {
     for (final candidate in _executableNames(name, windows, env)) {
       if (probe(_join(directory, candidate, windows))) return true;
