@@ -236,13 +236,22 @@ List<String> _executableNames(
   ];
 }
 
-Future<Map<String, String>> _readCurrentEnvironment() async =>
+Future<Map<String, String>> _readCurrentEnvironment() =>
+    readCurrentHerdrEnvironment();
+
+/// Registry-backed current environment (30 s cache), shared by the TUI and
+/// the Herdr App runners so both read the same PATH snapshot.
+Future<Map<String, String>> readCurrentHerdrEnvironment() async =>
     (await ProcessCliEnvironmentSource().read()).toProcessEnvironment();
 
 Future<String?> _readHerdrOverride() async =>
     (await JsonCliToolStore().load()).overrides[CliToolId.herdr];
 
-String? _home(Map<String, String> env, bool windows) {
+String? _home(Map<String, String> env, bool windows) =>
+    herdrHomeDirectory(env, windows);
+
+/// Home directory for discovery, following the platform casing rules.
+String? herdrHomeDirectory(Map<String, String> env, bool windows) {
   final value = windows
       ? (env['USERPROFILE'] ?? env['HOMEDRIVE'])
       : env['HOME'];
@@ -255,13 +264,36 @@ String? _home(Map<String, String> env, bool windows) {
 /// states which platform it is describing, and a probe that mixes separators
 /// would never match. That also lets the Windows rules be checked on a Linux
 /// runner.
-String _join(String base, String leaf, bool windows, [String? more]) {
+String joinHerdrPath(String base, String leaf, bool windows, [String? more]) {
   final separator = windows ? r'\' : '/';
   final prefix = base.endsWith('/') || base.endsWith(r'\')
       ? base
       : '$base$separator';
   return more == null ? '$prefix$leaf' : '$prefix$leaf$separator$more';
 }
+
+String _join(String base, String leaf, bool windows, [String? more]) =>
+    joinHerdrPath(base, leaf, windows, more);
+
+/// Platform flags as values, so sibling adapters (Herdr App) branch on the
+/// same source instead of importing dart:io Platform themselves.
+bool get platformIsWindows => Platform.isWindows;
+bool get platformIsMacOS => Platform.isMacOS;
+
+/// Default executable probe: a real file, and on POSIX an executable mode.
+bool defaultHerdrExecutableProbe(String path) => _defaultIsExecutable(path);
+
+/// Default directory lister used by discovery: subdirectories only, no links.
+List<String> defaultHerdrListDirectory(String path) =>
+    _defaultListDirectory(path);
+
+/// PATH lookup shared by the TUI and Herdr App discovery.
+String? findExecutableOnPath(
+  String name, {
+  required Map<String, String> env,
+  required HerdrPathProbe probe,
+  required bool windows,
+}) => _findOnPath(name, env: env, probe: probe, windows: windows);
 
 bool _defaultIsExecutable(String path) {
   try {
@@ -412,114 +444,33 @@ class HerdrCliRunner {
     if (_disposed) {
       return const HerdrProcessResult(exitCode: -1, spawnError: 'disposed');
     }
-    final stdout = _BoundedBytes(_maxCapturedBytes);
-    final stderr = _BoundedBytes(_maxCapturedBytes);
-    StreamSubscription<List<int>>? stdoutSubscription;
-    StreamSubscription<List<int>>? stderrSubscription;
-    final stdoutDone = Completer<void>();
-    final stderrDone = Completer<void>();
     try {
       final invocation = await prepareInvocation(
         argv,
         workingDirectory: workingDirectory,
       );
       if (_disposed) throw StateError('Herdr runner disposed');
-      // 在注册后、子进程启动前订阅：`herdr` 可能极快写完全部输出并退出，
-      // start() 返回后再订阅会丢掉它。
-      final process = await _supervisor.start(
-        invocation.executable,
-        invocation.arguments,
+      return runSupervisedHerdrProcess(
+        _supervisor,
+        executable: invocation.executable,
+        arguments: invocation.arguments,
         workingDirectory: invocation.workingDirectory,
         environment: invocation.environment,
-        includeParentEnvironment: false,
-        runInShell: invocation.runInShell,
-        onRegistered: (ManagedProcess managed) {
-          stdoutSubscription = managed.stdout.listen(
-            stdout.add,
-            onDone: () {
-              _completeQuietly(stdoutDone);
-            },
-            onError: (Object _) {
-              _completeQuietly(stdoutDone);
-            },
-          );
-          stderrSubscription = managed.stderr.listen(
-            stderr.add,
-            onDone: () {
-              _completeQuietly(stderrDone);
-            },
-            onError: (Object _) {
-              _completeQuietly(stderrDone);
-            },
-          );
-        },
-      );
-      var timedOut = false;
-      int code;
-      try {
-        code = await process.exitCode.timeout(timeout);
-      } on TimeoutException {
-        timedOut = true;
-        await process.cancel();
-        code = await process.exitCode;
-      }
-      // 两个管道都要读完：退出后字节可能还没交完。
-      try {
-        await Future.wait<void>(<Future<void>>[
-          stdoutDone.future,
-          stderrDone.future,
-        ]).timeout(const Duration(seconds: 2));
-      } on Object {
-        // 保留已收到的部分输出。
-      }
-      await stdoutSubscription?.cancel();
-      await stderrSubscription?.cancel();
-      return HerdrProcessResult(
-        exitCode: code,
-        stdout: stdout.decode(),
-        stderr: stderr.decode(),
-        timedOut: timedOut,
+        timeout: timeout,
       );
     } on HerdrException catch (error) {
-      await stdoutSubscription?.cancel();
-      await stderrSubscription?.cancel();
       return HerdrProcessResult(exitCode: -1, spawnError: error.herdrCode);
     } on CliToolResolutionException catch (error) {
-      await stdoutSubscription?.cancel();
-      await stderrSubscription?.cancel();
       return HerdrProcessResult(
         exitCode: -1,
         spawnError: error.status == CliDiscoveryStatus.notFound
             ? 'ENOENT'
             : error.status.name,
       );
-    } on ProcessException catch (error) {
-      await stdoutSubscription?.cancel();
-      await stderrSubscription?.cancel();
-      return HerdrProcessResult(
-        exitCode: -1,
-        stderr: error.message,
-        spawnError: _looksMissing(error) ? 'ENOENT' : error.message,
-      );
     } on StateError {
       // Supervisor disposed while the call was in flight.
-      await stdoutSubscription?.cancel();
-      await stderrSubscription?.cancel();
       return const HerdrProcessResult(exitCode: -1, spawnError: 'disposed');
-    } on Object catch (error) {
-      // 启动失败（回调或 starter）也要释放订阅，并报告真实原因。
-      await stdoutSubscription?.cancel();
-      await stderrSubscription?.cancel();
-      return HerdrProcessResult(
-        exitCode: -1,
-        stderr: error.toString(),
-        spawnError: 'spawn_failed',
-      );
     }
-  }
-
-  static void _completeQuietly(Completer<void> completer) {
-    if (!completer.isCompleted) completer.complete();
   }
 
   /// Retain explicit choices; redo automatic PATH/common-directory discovery.
@@ -569,7 +520,8 @@ class HerdrCliRunner {
     await _supervisor.dispose();
   }
 
-  static bool _looksMissing(ProcessException error) {
+  /// Whether the spawn error means the binary is missing (`ENOENT`).
+  static bool looksLikeMissing(ProcessException error) {
     if (error.errorCode == 2) return true;
     final message = error.message.toLowerCase();
     return message.contains('no such file') ||
@@ -577,6 +529,113 @@ class HerdrCliRunner {
         message.contains('not found');
   }
 }
+
+/// Spawns one already-resolved executable under [supervisor] and captures its
+/// bounded output. Shared by the TUI and Herdr App runners so both drain both
+/// pipes, honour the timeout and map spawn failures to the same codes.
+Future<HerdrProcessResult> runSupervisedHerdrProcess(
+  ProcessSupervisor supervisor, {
+  required String executable,
+  required List<String> arguments,
+  String? workingDirectory,
+  Map<String, String>? environment,
+  required Duration timeout,
+}) async {
+  final stdout = _BoundedBytes(_maxCapturedBytes);
+  final stderr = _BoundedBytes(_maxCapturedBytes);
+  StreamSubscription<List<int>>? stdoutSubscription;
+  StreamSubscription<List<int>>? stderrSubscription;
+  final stdoutDone = Completer<void>();
+  final stderrDone = Completer<void>();
+  void completeQuietly(Completer<void> completer) {
+    if (!completer.isCompleted) completer.complete();
+  }
+
+  try {
+    // 在注册后、子进程启动前订阅：子进程可能极快写完全部输出并退出，
+    // start() 返回后再订阅会丢掉它。
+    final process = await supervisor.start(
+      executable,
+      arguments,
+      workingDirectory: workingDirectory,
+      environment: environment,
+      includeParentEnvironment: false,
+      runInShell: false,
+      onRegistered: (ManagedProcess managed) {
+        stdoutSubscription = managed.stdout.listen(
+          stdout.add,
+          onDone: () {
+            completeQuietly(stdoutDone);
+          },
+          onError: (Object _) {
+            completeQuietly(stdoutDone);
+          },
+        );
+        stderrSubscription = managed.stderr.listen(
+          stderr.add,
+          onDone: () {
+            completeQuietly(stderrDone);
+          },
+          onError: (Object _) {
+            completeQuietly(stderrDone);
+          },
+        );
+      },
+    );
+    var timedOut = false;
+    int code;
+    try {
+      code = await process.exitCode.timeout(timeout);
+    } on TimeoutException {
+      timedOut = true;
+      await process.cancel();
+      code = await process.exitCode;
+    }
+    // 两个管道都要读完：退出后字节可能还没交完。
+    try {
+      await Future.wait<void>(<Future<void>>[
+        stdoutDone.future,
+        stderrDone.future,
+      ]).timeout(const Duration(seconds: 2));
+    } on Object {
+      // 保留已收到的部分输出。
+    }
+    await stdoutSubscription?.cancel();
+    await stderrSubscription?.cancel();
+    return HerdrProcessResult(
+      exitCode: code,
+      stdout: stdout.decode(),
+      stderr: stderr.decode(),
+      timedOut: timedOut,
+    );
+  } on ProcessException catch (error) {
+    await stdoutSubscription?.cancel();
+    await stderrSubscription?.cancel();
+    return HerdrProcessResult(
+      exitCode: -1,
+      stderr: error.message,
+      spawnError: looksLikeMissingProcess(error) ? 'ENOENT' : error.message,
+    );
+  } on StateError {
+    // Supervisor disposed while the call was in flight.
+    await stdoutSubscription?.cancel();
+    await stderrSubscription?.cancel();
+    return const HerdrProcessResult(exitCode: -1, spawnError: 'disposed');
+  } on Object catch (error) {
+    // 启动失败（回调或 starter）也要释放订阅，并报告真实原因。
+    await stdoutSubscription?.cancel();
+    await stderrSubscription?.cancel();
+    return HerdrProcessResult(
+      exitCode: -1,
+      stderr: error.toString(),
+      spawnError: 'spawn_failed',
+    );
+  }
+}
+
+/// Whether the spawn error means the binary is missing (`ENOENT`).
+bool looksLikeMissingProcess(ProcessException error) =>
+    HerdrCliRunner.looksLikeMissing(error);
 
 class _SnapshotEnvironmentSource implements CliEnvironmentSource {
   _SnapshotEnvironmentSource(
