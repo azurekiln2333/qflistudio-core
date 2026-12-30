@@ -14,6 +14,7 @@ enum CliToolId {
   pi('pi'),
   gemini('gemini'),
   opencode('opencode'),
+  agy('agy'),
   qwen('qwen'),
   kimi('kimi'),
   cursorAgent('cursor-agent'),

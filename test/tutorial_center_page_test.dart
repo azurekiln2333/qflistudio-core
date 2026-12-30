@@ -6,9 +6,11 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfli_studio_core/content/content_repository.dart';
 import 'package:qfli_studio_core/i18n/studio_localizations.dart';
+import 'package:qfli_studio_core/layout/app_form_factor.dart';
 import 'package:qfli_studio_core/pages/local_content_pages.dart';
 import 'package:qfli_studio_core/services/example_code_store.dart';
 import 'package:qfli_studio_core/services/studio_profile.dart';
+import 'package:qfli_studio_core/shell/large_screen_controller.dart';
 import 'package:qfli_studio_core/theme/app_theme.dart';
 import 'package:qfli_studio_core/widgets/collapsed_search_field.dart';
 import 'package:qfli_studio_core/widgets/language_badge.dart';
@@ -455,6 +457,229 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'the desktop header merges title, section capsule and compact search',
+    (tester) async {
+      tester.view.physicalSize = const Size(1400, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final shell = LargeScreenController();
+      addTearDown(shell.dispose);
+      final repository = _CountingRepository(fixtureCatalog());
+
+      await tester.pumpWidget(
+        _desktopApp(
+          shell,
+          TutorialCenterPage(language: 'java', repository: repository),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final l10n = StudioLocalizations.of(
+        tester.element(find.byType(TutorialCenterPage)),
+      );
+      // The capsule replaces the full-width tab row on desktop.
+      expect(find.byType(TabBar), findsNothing);
+      expect(find.byKey(TutorialCenterPage.tutorialSectionKey), findsOneWidget);
+      expect(find.byKey(TutorialCenterPage.examplesSectionKey), findsOneWidget);
+      // The page title and the capsule label both read 教程.
+      expect(find.text(l10n.tutorial), findsWidgets);
+      // Collapsed compact search sits in the header; the field stays hidden.
+      expect(find.byType(CollapsedSearchButton), findsOneWidget);
+      expect(find.byKey(const ValueKey('content-query')), findsNothing);
+      expect(find.byType(Tab), findsNothing);
+      expect(find.text('Java lesson 0-0'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.byType(CollapsedSearchButton));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('content-query')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('desktop section switches keep both lists alive', (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final shell = LargeScreenController();
+    addTearDown(shell.dispose);
+    final repository = _CountingRepository(fixtureCatalog());
+
+    await tester.pumpWidget(
+      _desktopApp(
+        shell,
+        TutorialCenterPage(language: 'java', repository: repository),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Java lesson 0-0'), findsOneWidget);
+    expect(repository.tutorialRequests, 1);
+    expect(repository.exampleRequests, 1);
+
+    await tester.tap(find.byKey(TutorialCenterPage.examplesSectionKey));
+    await tester.pumpAndSettle();
+    expect(find.text('Java example 0'), findsOneWidget);
+    expect(repository.exampleRequests, 2);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+
+    await tester.tap(find.byKey(TutorialCenterPage.tutorialSectionKey));
+    await tester.pumpAndSettle();
+    expect(find.text('Java lesson 0-0'), findsOneWidget);
+    await tester.tap(find.byKey(TutorialCenterPage.examplesSectionKey));
+    await tester.pumpAndSettle();
+    expect(find.text('Java example 0'), findsOneWidget);
+
+    // Retained sections: no new repository read, no stray frame, no exception.
+    expect(repository.tutorialRequests, 1);
+    expect(repository.exampleRequests, 2);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('desktop cards show badge, level, summary and a code preview', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final shell = LargeScreenController();
+    addTearDown(shell.dispose);
+
+    await tester.pumpWidget(
+      _desktopApp(
+        shell,
+        TutorialCenterPage(
+          language: 'java',
+          repository: FixtureContentRepository(fixtureCatalog()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Two-column card grid on a wide window: the second card sits right of
+    // the first one in the same row.
+    final first = tester.getRect(find.text('Java lesson 0-0'));
+    final second = tester.getRect(find.text('Java lesson 0-1'));
+    expect(second.left, greaterThan(first.left));
+    expect((second.top - first.top).abs(), lessThan(2));
+
+    // Badge, difficulty tag, summary and the mono code preview with its copy
+    // and run entries.
+    final title = find.text('Java lesson 0-0');
+    final card = find.ancestor(of: title, matching: find.byType(Card));
+    expect(card, findsWidgets);
+    expect(
+      find.descendant(of: card.first, matching: find.byType(LanguageBadge)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: card.first, matching: find.text('Beginner')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: card.first,
+        matching: find.text('Lesson summary 0-0'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: card.first, matching: find.textContaining('print')),
+      findsWidgets,
+    );
+    expect(
+      find.descendant(
+        of: card.first,
+        matching: find.byIcon(Icons.copy_outlined),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: card.first,
+        matching: find.byIcon(Icons.play_arrow_outlined),
+      ),
+      findsOneWidget,
+    );
+
+    // The lesson card's try-it action opens the same detail page as the tap.
+    final l10n = StudioLocalizations.of(
+      tester.element(find.byType(TutorialCenterPage)),
+    );
+    await tester.tap(find.text(l10n.tryIt).first);
+    await tester.pumpAndSettle();
+    expect(find.text('Explanation 0-0'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'the desktop filter bar keeps language and level on one low-noise row',
+    (tester) async {
+      tester.view.physicalSize = const Size(1400, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final shell = LargeScreenController();
+      addTearDown(shell.dispose);
+      // The full subject set exercises the scrollable language row.
+      StudioProfile.current = const StudioProfile(
+        id: StudioProductCatalog.qfliStudioKey,
+        appTitle: StudioProductCatalog.qfliStudio,
+        templates: [],
+        productKey: StudioProductCatalog.qfliStudioKey,
+      );
+
+      await tester.pumpWidget(
+        _desktopApp(
+          shell,
+          TutorialCenterPage(
+            language: StudioProductCatalog.qfliStudioKey,
+            repository: _CountingRepository(
+              ContentCatalog.fromJson(
+                tutorialsSource: _tutorials,
+                examplesSource: _examples,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final languageRow = find.byKey(const ValueKey('content-language-row'));
+      final levelRow = find.byKey(const ValueKey('content-level-row'));
+      expect(languageRow, findsOneWidget);
+      expect(levelRow, findsOneWidget);
+      // One merged bar: both rows share the same horizontal band.
+      final languageRect = tester.getRect(languageRow);
+      final levelRect = tester.getRect(levelRow);
+      expect(
+        (languageRect.center.dy - levelRect.center.dy).abs(),
+        lessThanOrEqualTo(2),
+      );
+      expect(levelRect.left, greaterThan(languageRect.left));
+
+      await tester.tap(find.byKey(const ValueKey('content-language-cpp')));
+      await tester.pumpAndSettle();
+      expect(find.text('C++ lesson'), findsOneWidget);
+      expect(find.text('Java lesson'), findsNothing);
+      expect(
+        tester
+            .widget<ChoiceChip>(
+              find.byKey(const ValueKey('content-language-cpp')),
+            )
+            .selected,
+        isTrue,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('a section can start on example code', (tester) async {
     await tester.pumpWidget(
       _app(
@@ -653,6 +878,24 @@ MaterialApp _app(Widget home) => MaterialApp(
   theme: AppTheme.light,
   home: home,
 );
+
+MaterialApp _desktopApp(LargeScreenController shell, Widget page) =>
+    MaterialApp(
+      locale: const Locale('en'),
+      supportedLocales: StudioLocalizations.supportedLocales,
+      localizationsDelegates: const [
+        StudioLocalizations.delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      theme: AppTheme.light,
+      home: LargeScreenScope(
+        controller: shell,
+        formFactor: AppFormFactor.desktop,
+        child: page,
+      ),
+    );
 
 /// Counts how often each section asks the repository for content.
 class _CountingRepository extends FixtureContentRepository {

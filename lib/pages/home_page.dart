@@ -75,6 +75,7 @@ import '../workspace/saved_workspace.dart';
 import '../workspace/saved_workspaces_tab.dart';
 import '../workspace/workspace_store.dart';
 import '../shell/desktop_home_view.dart';
+import '../shell/desktop_project_table.dart';
 import '../services/file_service.dart';
 import '../shell/side_stack.dart';
 import '../shell/large_screen_controller.dart';
@@ -440,8 +441,29 @@ class _HomeTabState extends State<HomeTab>
   RetainedEditorController? _retainedEditor;
   LargeScreenController? _workbenchLayout;
   LocalCopyResolver? _localCopies;
-  int _localCopiesGeneration = 0;
-  int? _pendingLocalCopyGeneration;
+
+  /// Keeps exactly one persistent [LocalCopyResolver] for the whole page.
+  ///
+  /// The resolver is never rebuilt for filter, sort or lastOpenedAt order
+  /// changes: it always receives the full unfiltered project list and
+  /// updates incrementally, so inspected statuses survive. Creating or
+  /// updating it here is build-safe: neither path notifies listeners
+  /// synchronously.
+  void _ensureLocalCopies() {
+    final revision = _gitRefreshRevision;
+    final snapshot = List<Project>.unmodifiable(widget.store.projects);
+    final resolver = _localCopies;
+    if (resolver == null) {
+      _localCopies = LocalCopyResolver(
+        projects: snapshot,
+        revision: revision,
+        cloudActions: _cloudActions,
+      );
+      return;
+    }
+    resolver.updateProjects(snapshot, revision: revision);
+  }
+
   bool _retainedEditorVisible = false;
   String? _archiveBusyLabel;
   final Map<int, _HomeCloneTaskState> _cloneTasks = {};
@@ -537,6 +559,8 @@ class _HomeTabState extends State<HomeTab>
   bool _desktopProjectsMode = true;
   bool _desktopModeChosen = false;
   _DesktopQuickFilter _desktopFilter = _DesktopQuickFilter.none;
+  ProjectSortField _desktopSortField = ProjectSortField.recent;
+  bool _desktopSortAscending = false;
   final ProjectSelectionController _selection = ProjectSelectionController();
   bool get _workspaceOffered =>
       !widget.embedded &&
@@ -644,39 +668,6 @@ class _HomeTabState extends State<HomeTab>
     } else if (widget.embedded && LargeScreenScope.maybeOf(context) != null) {
       setState(() {});
     }
-  }
-
-  /// Schedules the [LocalCopyResolver] swap outside the build frame.
-  ///
-  /// The desktop project table derives the resolver generation inside build;
-  /// swapping there disposes the old ChangeNotifier (which notifies its
-  /// listeners mid-frame) and restarts the Git inspect pass for every
-  /// rebuild of the search field. Deferring to after the frame keeps one
-  /// resolver per project-set generation and lets the table read the
-  /// previous resolver's statuses until the swap lands.
-  void _scheduleLocalCopySwap(int generation, List<Project> projects) {
-    if (_localCopies != null && _localCopiesGeneration == generation) return;
-    if (_pendingLocalCopyGeneration == generation) return;
-    _pendingLocalCopyGeneration = generation;
-    final snapshot = List<Project>.unmodifiable(projects);
-    final revision = _gitRefreshRevision;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) {
-        return;
-      }
-      if (_pendingLocalCopyGeneration != generation) return;
-      _pendingLocalCopyGeneration = null;
-      _localCopies?.dispose();
-      _localCopiesGeneration = generation;
-      _localCopies = LocalCopyResolver(
-        projects: snapshot,
-        revision: revision,
-        cloudActions: _cloudActions,
-      );
-      // Rebuild so the table subscribes to the fresh resolver immediately
-      // instead of waiting for the inspect pass to notify.
-      setState(() {});
-    });
   }
 
   /// Reads the saved tab order once, as soon as the store can read without a
@@ -1280,24 +1271,13 @@ class _HomeTabState extends State<HomeTab>
               .where((project) => project.language == _languageFilter)
               .toList();
         }
-        // 电脑首页按最近使用排序（screens.md §1：历史就是默认的最近排序）。
-        projects = [...projects]
-          ..sort((a, b) => b.lastOpenedAt.compareTo(a.lastOpenedAt));
         // Resolve real on-this-computer state for the 「这台电脑」 column once
         // per project set + refresh revision. The resolver owns the background
         // LocalCopyInspector pass and the cloud cache listen; the table only
         // reads the already-resolved map. Missing ids leave the column blank.
-        // The swap itself is scheduled: disposing/creating a ChangeNotifier
-        // inside build notifies listeners during the frame and restarts the
-        // Git inspect pass on every keystroke of the search field.
-        _scheduleLocalCopySwap(
-          Object.hash(
-            _gitRefreshRevision,
-            projects.length,
-            Object.hashAll(projects.map((project) => project.id)),
-          ),
-          projects,
-        );
+        // One persistent resolver: filtering, sorting and opening a project
+        // update it in place instead of rebuilding and re-inspecting.
+        _ensureLocalCopies();
         final current = _retainedEditor?.activeProject;
         final opened = _retainedEditor?.sessionInfos;
         final l10n = StudioLocalizations.of(context);
@@ -1311,18 +1291,24 @@ class _HomeTabState extends State<HomeTab>
             _workspaces,
           ]),
           builder: (context, _) {
-            // Before the first post-frame swap lands the column stays blank,
-            // matching an unresolved (missing-id) status.
+            // Before the first background inspect lands the column stays
+            // blank, matching an unresolved (missing-id) status.
             final statuses =
                 _localCopies?.statuses ?? const <String, LocalCopyStatus>{};
+            const sizes = <String, int>{};
+            final sortedProjects = _sortDesktopProjects(
+              projects,
+              statuses: statuses,
+              sizes: sizes,
+            );
             final visibleProjects = switch (_desktopFilter) {
-              _DesktopQuickFilter.none => projects,
+              _DesktopQuickFilter.none => sortedProjects,
               _DesktopQuickFilter.unpushed => [
-                for (final project in projects)
+                for (final project in sortedProjects)
                   if ((statuses[project.id]?.unpushed ?? 0) > 0) project,
               ],
               _DesktopQuickFilter.notDownloaded => [
-                for (final project in projects)
+                for (final project in sortedProjects)
                   if (statuses[project.id]?.phase ==
                       LocalCopyPhase.notDownloaded)
                     project,
@@ -1362,12 +1348,38 @@ class _HomeTabState extends State<HomeTab>
               onPushProject: (project) =>
                   unawaited(_openProject(context, project)),
               filterChips: _desktopFilterChips(l10n),
+              sortField: _desktopSortField,
+              sortAscending: _desktopSortAscending,
+              onSort: _onDesktopSort,
             );
           },
         );
       },
     );
   }
+
+  void _onDesktopSort(ProjectSortField field) {
+    setState(() {
+      if (_desktopSortField == field) {
+        _desktopSortAscending = !_desktopSortAscending;
+      } else {
+        _desktopSortField = field;
+        _desktopSortAscending = field != ProjectSortField.recent;
+      }
+    });
+  }
+
+  List<Project> _sortDesktopProjects(
+    List<Project> projects, {
+    required Map<String, LocalCopyStatus> statuses,
+    required Map<String, int> sizes,
+  }) => sortDesktopProjects(
+    projects,
+    field: _desktopSortField,
+    ascending: _desktopSortAscending,
+    statuses: statuses,
+    sizes: sizes,
+  );
 
   /// 电脑首页「项目」态的项目菜单：打开、收藏、在文件管理器显示、导出、
   /// 分享、云端缓存、删除，与 HomeTab 现有的菜单同一套动作。
@@ -1446,7 +1458,7 @@ class _HomeTabState extends State<HomeTab>
       IconData? trailingIcon,
     }) {
       return Padding(
-        padding: const EdgeInsets.only(right: 2),
+        padding: const EdgeInsets.only(right: 8),
         child: AnimatedContainer(
           duration: swapDuration,
           curve: swapCurve,
@@ -1493,6 +1505,14 @@ class _HomeTabState extends State<HomeTab>
         ),
       );
     }
+
+    String sortLabel(ProjectSortField field) => switch (field) {
+      ProjectSortField.recent => l.isEnglish ? 'Recent' : '最近',
+      ProjectSortField.name => l.isEnglish ? 'Name' : '名称',
+      ProjectSortField.path => l.isEnglish ? 'Path' : '路径',
+      ProjectSortField.size => l.isEnglish ? 'Size' : '大小',
+      ProjectSortField.branch => l.isEnglish ? 'Branch' : '分支',
+    };
 
     void selectScope(
       ProjectScope target, {
@@ -1542,7 +1562,7 @@ class _HomeTabState extends State<HomeTab>
       ),
       // 按语言筛选下拉。
       Padding(
-        padding: const EdgeInsets.only(right: 4),
+        padding: const EdgeInsets.only(right: 8),
         child: MenuAnchor(
           menuChildren: [
             MenuItemButton(
@@ -1573,6 +1593,46 @@ class _HomeTabState extends State<HomeTab>
                 controller.isOpen ? controller.close() : controller.open(),
           ),
         ),
+      ),
+      // 排序字段与方向。
+      Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: MenuAnchor(
+          menuChildren: [
+            for (final field in ProjectSortField.values)
+              MenuItemButton(
+                leadingIcon: Icon(
+                  _desktopSortField == field ? Icons.check : null,
+                  size: 16,
+                ),
+                onPressed: () {
+                  if (_desktopSortField != field) _onDesktopSort(field);
+                },
+                child: Text(sortLabel(field)),
+              ),
+          ],
+          builder: (context, controller, _) => pill(
+            label: l.isEnglish
+                ? 'Sort: ${sortLabel(_desktopSortField)}'
+                : '排序：${sortLabel(_desktopSortField)}',
+            selected:
+                _desktopSortField != ProjectSortField.recent ||
+                _desktopSortAscending,
+            trailingIcon: Icons.keyboard_arrow_down,
+            onTap: () =>
+                controller.isOpen ? controller.close() : controller.open(),
+          ),
+        ),
+      ),
+      pill(
+        label: _desktopSortAscending
+            ? (l.isEnglish ? 'Asc' : '升序')
+            : (l.isEnglish ? 'Desc' : '降序'),
+        selected: true,
+        trailingIcon: _desktopSortAscending
+            ? Icons.arrow_upward
+            : Icons.arrow_downward,
+        onTap: () => _onDesktopSort(_desktopSortField),
       ),
     ];
   }
@@ -3426,6 +3486,16 @@ class _HomeTabState extends State<HomeTab>
     final largeScreen = widget.embedded
         ? LargeScreenScope.maybeOf(context)
         : null;
+    if (largeScreen != null && initialOpenFile == null) {
+      // 项目工作台：默认落在「代码」页签，工作台首帧后由外壳打开/恢复
+      // 单一保活编辑器并解析首个真实文件；原来的 Agent-first 对话视图
+      // 完整保留在「事情」页签。
+      largeScreen.openProjectWorkbench(project);
+      largeScreen.closeCenterOverlay();
+      if (mounted) setState(() => _gitRefreshRevision++);
+      OpenPerformance.endOpen();
+      return;
+    }
     final editors = largeScreen == null
         ? null
         : RetainedEditorScope.maybeOf(context);
@@ -3505,26 +3575,31 @@ class _HomeTabState extends State<HomeTab>
       await _deleteCloudProject(project);
       return;
     }
-    final confirmed = await showDeleteProjectConfirm(context, project);
-    if (!confirmed || !context.mounted) return;
-    // 压缩备份可能耗时，显示进度提示。
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) {
-        final l10n = StudioLocalizations.of(context);
-        return AlertDialog(
-          content: Row(
-            children: [
-              const CircularProgressIndicator(),
-              const SizedBox(width: 20),
-              Expanded(child: Text(l10n.backupAndDelete)),
-            ],
-          ),
-        );
-      },
+    final choice = await showDeleteProjectDialog(context, project);
+    if (!choice.confirmed || !context.mounted) return;
+    if (choice.deleteFiles) {
+      // 压缩备份可能耗时，显示进度提示。
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) {
+          final l10n = StudioLocalizations.of(context);
+          return AlertDialog(
+            content: Row(
+              children: [
+                const CircularProgressIndicator(),
+                const SizedBox(width: 20),
+                Expanded(child: Text(l10n.backupAndDelete)),
+              ],
+            ),
+          );
+        },
+      );
+    }
+    final error = await widget.store.deleteProject(
+      project,
+      deleteFiles: choice.deleteFiles,
     );
-    final error = await widget.store.deleteProject(project);
     if (error == null) {
       unawaited(
         LocalStatsService.instance.recordFileDeleted(
@@ -3542,11 +3617,17 @@ class _HomeTabState extends State<HomeTab>
       );
     }
     if (!context.mounted) return;
-    Navigator.of(context, rootNavigator: true).pop();
+    if (choice.deleteFiles) {
+      Navigator.of(context, rootNavigator: true).pop();
+    }
+    final l10n = StudioLocalizations.of(context);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          error ?? StudioLocalizations.of(context).deletedProject(project.name),
+          error ??
+              (choice.deleteFiles
+                  ? l10n.deletedProject(project.name)
+                  : '已从列表移除 ${project.name}（本地文件已保留）'),
         ),
       ),
     );

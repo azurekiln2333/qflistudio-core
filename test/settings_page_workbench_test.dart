@@ -102,8 +102,9 @@ void main() {
     final shell = LargeScreenController();
     await tester.pumpWidget(_app(settings, shell));
     await tester.pumpAndSettle();
-    // R21/V10: the MD3 settings rail replaces scrolling the full settings list.
-    await tester.tap(find.widgetWithText(ListTile, '编辑器'));
+    // The redesigned category rail switches sections in place; tap the
+    // 编辑器 category rather than scrolling the full settings list.
+    await tester.tap(find.byKey(const ValueKey('settings-category-1')));
     await tester.pumpAndSettle();
     final toggle = find.byKey(const ValueKey('settings-large-screen-symbols'));
     await tester.ensureVisible(toggle);
@@ -132,8 +133,9 @@ void main() {
     final shell = LargeScreenController();
     await tester.pumpWidget(_app(settings, shell));
     await tester.pumpAndSettle();
-    // R21/V10: select the shortcut detail rather than scrolling the rail.
-    await tester.tap(find.widgetWithText(ListTile, '快捷键'));
+    // The redesigned category rail switches sections in place; select the
+    // 快捷键 category rather than scrolling the rail.
+    await tester.tap(find.byKey(const ValueKey('settings-category-2')));
     await tester.pumpAndSettle();
     final expected = [
       'Ctrl+= / Ctrl++ / Ctrl+NumpadAdd',
@@ -164,6 +166,41 @@ void main() {
       expect(tile.onTap, isNull, reason: '$key must be read-only');
     }
     expect(find.text('终端获得焦点时，关闭标签、底部面板和 Agent 栏的快捷键交给终端。'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    shell.dispose();
+    settings.dispose();
+  });
+
+  testWidgets('desktop shows the storage and directory card', (tester) async {
+    tester.view.physicalSize = const Size(1100, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    AppPaths.debugResetStorageCaches();
+    addTearDown(AppPaths.debugResetStorageCaches);
+    final settings = SettingsStore();
+    final shell = LargeScreenController();
+    await tester.pumpWidget(_app(settings, shell));
+    await tester.pumpAndSettle();
+
+    // The redesigned rail switches sections in place; open 存储与目录.
+    await tester.tap(find.byKey(const ValueKey('settings-category-7')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('存储与目录'), findsWidgets);
+    expect(
+      find.byKey(const ValueKey('settings-data-directory')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('settings-recycle-bin-directory')),
+      findsOneWidget,
+    );
+    expect(find.text('数据目录'), findsOneWidget);
+    expect(find.text('回收站目录'), findsOneWidget);
+    // Both entries offer a change action; default state has no reset button.
+    expect(find.text('更改目录'), findsNWidgets(2));
+    expect(find.text('恢复默认'), findsNothing);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     shell.dispose();
     settings.dispose();

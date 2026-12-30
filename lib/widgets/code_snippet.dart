@@ -237,32 +237,56 @@ class _CodeSnippetState extends State<CodeSnippet> {
     setState(() => _importing = true);
     try {
       final example = widget.example.copyWith(code: _code);
-      final result = await showDialog<CodeImportResult>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) => _CodeImportDialog(
-          example: example,
-          intoProject: intoProject,
-          store: widget.store!,
-          auth: widget.auth!,
-        ),
-      );
-      if (result == null || !mounted) return;
-      widget.store!.touch(result.project);
-      TaskActivityService.report(widget.auth!, 'open_project');
-      widget.store!.setBrowsedProject(result.project);
-      await openEditorPage(
+      await importExampleCode(
         context,
-        project: result.project,
-        auth: widget.auth!,
+        example: example,
         store: widget.store!,
+        auth: widget.auth!,
         settings: widget.settings!,
-        initialOpenPath: result.path,
+        intoProject: intoProject,
       );
     } finally {
       if (mounted) setState(() => _importing = false);
     }
   }
+}
+
+/// Runs the example-import dialog and opens the imported code in the editor.
+///
+/// Shared by the detail-page code surface ([CodeSnippet]) and the tutorial
+/// center's desktop example cards, so both entries run the same validated
+/// flow. The caller decides which [example] code ships (the detail page
+/// passes the edited code; a card passes the catalog code).
+Future<void> importExampleCode(
+  BuildContext context, {
+  required ExampleCode example,
+  required ProjectStore store,
+  required AuthStore auth,
+  required SettingsStore settings,
+  bool intoProject = true,
+}) async {
+  final result = await showDialog<CodeImportResult>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => _CodeImportDialog(
+      example: example,
+      intoProject: intoProject,
+      store: store,
+      auth: auth,
+    ),
+  );
+  if (result == null || !context.mounted) return;
+  store.touch(result.project);
+  TaskActivityService.report(auth, 'open_project');
+  store.setBrowsedProject(result.project);
+  await openEditorPage(
+    context,
+    project: result.project,
+    auth: auth,
+    store: store,
+    settings: settings,
+    initialOpenPath: result.path,
+  );
 }
 
 class _CodeImportDialog extends StatefulWidget {

@@ -44,7 +44,7 @@ ProviderRegistry registryFor({
 
 void main() {
   group('内置提供方', () {
-    test('八个内置项按声明顺序出现', () async {
+    test('十个内置项按声明顺序出现', () async {
       final registry = registryFor();
       await registry.load();
 
@@ -55,6 +55,8 @@ void main() {
           'codex',
           'pi',
           'opencode',
+          'agy',
+          'kimi',
           'gemini',
           'zcode',
           'dsh',
@@ -213,7 +215,7 @@ void main() {
       await registry.load();
 
       expect(registry.warnings.single, contains('JSON'));
-      expect(registry.resolved, hasLength(8));
+      expect(registry.resolved, hasLength(10));
     });
 
     test('超长配置被拒绝', () async {
@@ -234,7 +236,7 @@ void main() {
       await registry.load();
 
       expect(registry.warnings, isEmpty);
-      expect(registry.resolved, hasLength(8));
+      expect(registry.resolved, hasLength(10));
     });
 
     test('同 id 的 enabled:false 覆盖项禁用内置 provider', () async {
@@ -246,7 +248,7 @@ void main() {
       await registry.load();
 
       expect(registry.byId('claude'), isNull);
-      expect(registry.resolved, hasLength(7));
+      expect(registry.resolved, hasLength(9));
     });
 
     test('用户给 shell 指定的可执行文件优先', () async {
@@ -308,7 +310,7 @@ void main() {
       await registry.reload();
 
       expect(registry.byId('aider'), isNull);
-      expect(registry.resolved, hasLength(8));
+      expect(registry.resolved, hasLength(10));
     });
   });
 }

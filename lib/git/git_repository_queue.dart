@@ -7,11 +7,11 @@ import 'package:path/path.dart' as p;
 abstract final class GitRepositoryQueue {
   static final Map<String, Future<void>> _tails = {};
 
-  static Future<T> run<T>(String root, Future<T> Function() action) {
-    // Resolve synchronously before enqueueing to preserve invocation order.
+  static Future<T> run<T>(String root, Future<T> Function() action) async {
+    // NTFS 挂载点、网络盘与杀软都可能让同步解析符号链接卡死 UI 线程。
     var key = p.normalize(p.absolute(root));
     try {
-      key = Directory(key).resolveSymbolicLinksSync();
+      key = await Directory(key).resolveSymbolicLinks();
     } on FileSystemException {
       // init/clone may refer to a directory that does not exist yet.
     }

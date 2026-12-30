@@ -23,6 +23,7 @@ import '../shell/shortcut_label.dart';
 import '../store/auth_store.dart';
 import '../store/settings_store.dart';
 import '../store/project_store.dart';
+import '../theme/qfli_tokens.dart';
 import '../widgets/settings_section.dart';
 import 'auth/agreement_page.dart';
 import 'command_line_tools_page.dart';
@@ -64,8 +65,11 @@ class _SettingsPageState extends State<SettingsPage> {
   /// Set in [dispose]; guards every post-await `setState` / context use.
   bool _disposed = false;
   CliToolController? _ownedCliTools;
-  final _sectionKeys = List<GlobalKey>.generate(7, (_) => GlobalKey());
+  final _sectionKeys = List<GlobalKey>.generate(8, (_) => GlobalKey());
   int _selectedCategory = 0;
+
+  /// 桌面「存储与目录」的当前生效配置；进入页面与每次改动后异步重读。
+  _StorageDirs? _storageDirs;
 
   SettingsStore get settings => widget.settings;
 
@@ -81,6 +85,31 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   AuthStore? get _auth => widget.auth;
+
+  @override
+  void initState() {
+    super.initState();
+    _reloadStorageDirs();
+  }
+
+  /// 读取数据目录与回收站目录的当前生效路径（桌面端「存储与目录」用）。
+  Future<void> _reloadStorageDirs() async {
+    if (!AppPaths.isDesktop) return;
+    await AppPaths.loadStorageOverrides();
+    final effective = await AppPaths.storageDirectory();
+    final fallback = await AppPaths.defaultStorageDirectory();
+    final recycle = await AppPaths.recycleBinRoot();
+    if (_disposed || !mounted) return;
+    setState(
+      () => _storageDirs = _StorageDirs(
+        dataDir: effective,
+        defaultDataDir: fallback,
+        customDataDir: AppPaths.customDataDirectory,
+        recycleBinDir: recycle,
+        customRecycleBinDir: AppPaths.customRecycleBinDirectory,
+      ),
+    );
+  }
 
   /// 账户与隐私分组只在能真正生效时出现。
   ///
@@ -104,6 +133,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final auth = _auth!;
     return SettingsSection(
       key: key,
+      refinedDesktop: true,
       title: '账户与隐私',
       children: [
         ListTile(
@@ -151,6 +181,7 @@ class _SettingsPageState extends State<SettingsPage> {
   /// 配对不再占用独立首页，会话已并入编辑器页的 Agents 面板。
   Widget _devicesSection(BuildContext context, {Key? key}) => SettingsSection(
     key: key,
+    refinedDesktop: true,
     title: '设备与远程',
     children: [
       ListTile(
@@ -290,6 +321,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final largeScreen = LargeScreenScope.maybeOf(context) != null;
     bool showCategory(int index) => !largeScreen || _selectedCategory == index;
     return Scaffold(
+      backgroundColor: largeScreen ? qfliTokens(context).panel : null,
       appBar: largeScreen ? null : AppBar(title: const Text('设置')),
       body: ListenableBuilder(
         listenable: settings,
@@ -302,27 +334,20 @@ class _SettingsPageState extends State<SettingsPage> {
                 alignment: Alignment.topCenter,
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
-                    maxWidth: largeScreen ? 720 : 840,
+                    maxWidth: largeScreen ? 740 : 840,
                   ),
                   child: ListView(
                     padding: EdgeInsets.fromLTRB(
-                      largeScreen ? 24 : 16,
-                      largeScreen ? 20 : 12,
-                      largeScreen ? 24 : 16,
+                      largeScreen ? 22 : 16,
+                      largeScreen ? 22 : 12,
+                      largeScreen ? 22 : 16,
                       32,
                     ),
                     children: [
-                      if (largeScreen)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 24),
-                          child: Text(
-                            '设置',
-                            style: Theme.of(context).textTheme.headlineSmall,
-                          ),
-                        ),
                       if (showCategory(0))
                         SettingsSection(
                           key: _sectionKeys[0],
+                          refinedDesktop: true,
                           title: '外观与体验',
                           children: [
                             ListTile(
@@ -354,6 +379,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       if (showCategory(1))
                         SettingsSection(
                           key: _sectionKeys[1],
+                          refinedDesktop: true,
                           title: '编辑器',
                           children: [
                             ListTile(
@@ -435,6 +461,7 @@ class _SettingsPageState extends State<SettingsPage> {
                           _customAiEndpointAllowed)
                         SettingsSection(
                           key: _sectionKeys[3],
+                          refinedDesktop: true,
                           title: 'AI 助手',
                           children: [
                             ListTile(
@@ -466,9 +493,12 @@ class _SettingsPageState extends State<SettingsPage> {
                         _accountSection(context, key: _sectionKeys[4]),
                       if (showCategory(5) && RemoteComputerPage.isSupported)
                         _devicesSection(context, key: _sectionKeys[5]),
+                      if (largeScreen && AppPaths.isDesktop && showCategory(7))
+                        _storageSection(key: _sectionKeys[7]),
                       if (showCategory(6))
                         SettingsSection(
                           key: _sectionKeys[6],
+                          refinedDesktop: true,
                           title: '数据与存储',
                           children: [
                             FutureBuilder<String?>(
@@ -543,6 +573,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Widget _settingsCategoryRail(BuildContext context) {
     final theme = Theme.of(context);
+    final tokens = qfliTokens(context);
     final entries = <(String, IconData, int)>[
       ('外观与体验', Icons.palette_outlined, 0),
       ('编辑器', Icons.code_outlined, 1),
@@ -554,54 +585,145 @@ class _SettingsPageState extends State<SettingsPage> {
       if (RemoteComputerPage.isSupported)
         ('设备与远程', Icons.devices_other_outlined, 5),
       ('数据与存储', Icons.storage_outlined, 6),
+      if (AppPaths.isDesktop) ('存储与目录', Icons.folder_outlined, 7),
     ];
-    return SizedBox(
-      width: 240,
-      child: Material(
-        color: theme.colorScheme.surfaceContainerLow,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(12, 20, 12, 16),
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Text('设置', style: theme.textTheme.titleLarge),
-            ),
-            const SizedBox(height: 16),
-            for (final entry in entries)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: ListTile(
-                  dense: true,
-                  selected: _selectedCategory == entry.$3,
-                  selectedTileColor: theme.colorScheme.secondaryContainer,
-                  leading: Icon(
-                    entry.$2,
-                    size: 20,
-                    color: _selectedCategory == entry.$3
-                        ? theme.colorScheme.onSecondaryContainer
-                        : null,
-                  ),
-                  title: Text(
-                    entry.$1,
-                    style: _selectedCategory == entry.$3
-                        ? TextStyle(
-                            color: theme.colorScheme.onSecondaryContainer,
-                          )
-                        : null,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(28),
-                  ),
-                  onTap: () {
-                    if (_selectedCategory == entry.$3) return;
-                    setState(() => _selectedCategory = entry.$3);
-                  },
-                ),
+    return Container(
+      width: 192,
+      decoration: BoxDecoration(
+        color: tokens.panel,
+        border: Border(right: BorderSide(color: tokens.line)),
+      ),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(8, 22, 8, 16),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 14),
+            child: Text(
+              '设置',
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontSize: 20,
+                height: 26 / 20,
+                fontWeight: FontWeight.w700,
+                color: tokens.ink,
               ),
-          ],
-        ),
+            ),
+          ),
+          for (final entry in entries)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 2),
+              child: _CategoryRailItem(
+                key: ValueKey('settings-category-${entry.$3}'),
+                icon: entry.$2,
+                label: entry.$1,
+                selected: _selectedCategory == entry.$3,
+                tokens: tokens,
+                onTap: () {
+                  if (_selectedCategory == entry.$3) return;
+                  setState(() => _selectedCategory = entry.$3);
+                },
+              ),
+            ),
+        ],
       ),
     );
+  }
+
+  /// 桌面「存储与目录」：自定义数据目录与回收站目录。
+  ///
+  /// 两个目录都只改配置，不移动、不删除旧目录里的任何文件。数据目录在
+  /// 重启后生效，回收站目录立即生效。
+  Widget _storageSection({Key? key}) {
+    final dirs = _storageDirs;
+    return SettingsSection(
+      key: key,
+      refinedDesktop: true,
+      title: '存储与目录',
+      children: [
+        _directoryTile(
+          key: const ValueKey('settings-data-directory'),
+          icon: Icons.folder_copy_outlined,
+          title: '数据目录',
+          path: dirs?.dataDir,
+          isCustom: dirs?.customDataDir != null,
+          onChange: () => _pickDirectory(isDataDir: true),
+          onReset: dirs?.customDataDir != null
+              ? () => _resetDirectory(isDataDir: true)
+              : null,
+        ),
+        _directoryTile(
+          key: const ValueKey('settings-recycle-bin-directory'),
+          icon: Icons.delete_sweep_outlined,
+          title: '回收站目录',
+          path: dirs?.recycleBinDir,
+          isCustom: dirs?.customRecycleBinDir != null,
+          onChange: () => _pickDirectory(isDataDir: false),
+          onReset: dirs?.customRecycleBinDir != null
+              ? () => _resetDirectory(isDataDir: false)
+              : null,
+        ),
+      ],
+    );
+  }
+
+  Widget _directoryTile({
+    required Key key,
+    required IconData icon,
+    required String title,
+    required String? path,
+    required bool isCustom,
+    required VoidCallback onChange,
+    required VoidCallback? onReset,
+  }) {
+    final subtitle = path == null
+        ? '正在读取…'
+        : isCustom
+        ? '$path\n自定义'
+        : path;
+    return ListTile(
+      key: key,
+      leading: Icon(icon),
+      title: Text(title),
+      subtitle: Text(subtitle),
+      isThreeLine: isCustom,
+      trailing: Wrap(
+        spacing: 8,
+        children: [
+          TextButton(onPressed: onChange, child: const Text('更改目录')),
+          if (onReset != null)
+            TextButton(onPressed: onReset, child: const Text('恢复默认')),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _pickDirectory({required bool isDataDir}) async {
+    final picked = await PickerService.pickDocument(folder: true);
+    final path = picked?.path;
+    if (path == null || path.isEmpty) return;
+    final ok = isDataDir
+        ? await AppPaths.setCustomDataDirectory(path)
+        : await AppPaths.setCustomRecycleBinDirectory(path);
+    if (_disposed || !mounted) return;
+    if (!ok) {
+      _showMessage('该目录不可写，未更改');
+      return;
+    }
+    await _reloadStorageDirs();
+    if (_disposed || !mounted) return;
+    _showMessage(
+      isDataDir ? '已更新数据目录，重启后新配置与数据将生效，旧目录文件保持不动' : '已更新回收站目录，立即生效',
+    );
+  }
+
+  Future<void> _resetDirectory({required bool isDataDir}) async {
+    final ok = isDataDir
+        ? await AppPaths.setCustomDataDirectory(null)
+        : await AppPaths.setCustomRecycleBinDirectory(null);
+    if (_disposed || !mounted) return;
+    if (!ok) return;
+    await _reloadStorageDirs();
+    if (_disposed || !mounted) return;
+    _showMessage(isDataDir ? '已恢复默认数据目录，重启后生效' : '已恢复默认回收站目录');
   }
 
   Widget _zoomSetting() => ListTile(
@@ -645,6 +767,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Widget _shortcutSection({Key? key}) => SettingsSection(
     key: key,
+    refinedDesktop: true,
     title: '快捷键',
     children: [
       const ListTile(subtitle: Text('终端获得焦点时，关闭标签、底部面板和 Agent 栏的快捷键交给终端。')),
@@ -935,4 +1058,114 @@ class _ErasureConfirmDialogState extends State<_ErasureConfirmDialog> {
       ],
     );
   }
+}
+
+/// 桌面分类目录的一项：干净图标加分类名，选中是高亮胶囊。
+///
+/// 选中底色是纯白（夜间深）圆角 8 胶囊加 1px 细描边，层次靠描边与留白，
+/// 不用彩色容器或投影。未选中只有 hover 的浅底色。
+class _CategoryRailItem extends StatefulWidget {
+  const _CategoryRailItem({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.tokens,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final QfliTokens tokens;
+  final VoidCallback onTap;
+
+  @override
+  State<_CategoryRailItem> createState() => _CategoryRailItemState();
+}
+
+class _CategoryRailItemState extends State<_CategoryRailItem> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = widget.tokens;
+    final selected = widget.selected;
+    final fg = selected ? tokens.ink : tokens.mute;
+    return Semantics(
+      selected: selected,
+      button: true,
+      label: widget.label,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 100),
+            height: 36,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              color: selected
+                  ? tokens.card
+                  : _hover
+                  ? tokens.ink.withValues(alpha: 0.05)
+                  : Colors.transparent,
+              borderRadius: QfliTokens.radiusAll,
+              border: selected
+                  ? Border.all(color: tokens.line, width: 0.75)
+                  : null,
+            ),
+            child: Row(
+              children: [
+                Icon(widget.icon, size: 17, color: fg),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    widget.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      height: 20 / 13.5,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                      color: selected ? tokens.ink : tokens.mute,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 桌面「存储与目录」卡片要显示的一组路径。
+class _StorageDirs {
+  const _StorageDirs({
+    required this.dataDir,
+    required this.defaultDataDir,
+    required this.customDataDir,
+    required this.recycleBinDir,
+    required this.customRecycleBinDir,
+  });
+
+  /// 当前生效的数据目录。
+  final String? dataDir;
+
+  /// 系统默认数据目录（「恢复默认」回到这里）。
+  final String? defaultDataDir;
+
+  /// 配置的自定义数据目录；null 表示跟随默认。
+  final String? customDataDir;
+
+  /// 当前生效的回收站目录。
+  final String? recycleBinDir;
+
+  /// 配置的自定义回收站目录；null 表示跟随数据目录。
+  final String? customRecycleBinDir;
 }

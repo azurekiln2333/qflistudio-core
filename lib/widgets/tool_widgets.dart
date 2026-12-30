@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../shell/large_screen_controller.dart';
+import '../theme/qfli_tokens.dart';
+
 /// Design tokens shared by offline tool cards and detail pages.
 ///
 /// Mirrors the visual language of the sibling `netrix` tool app: Material 3
@@ -12,6 +15,9 @@ abstract final class ToolsTheme {
   static double horizontalPadding(double width) =>
       width < 600 ? 16 : (width >= 1200 ? 32 : 24);
 
+  /// 桌面屏边距（design.md 电脑列间距表：22）。
+  static const double desktopPagePadding = 22;
+
   /// Widest the content column grows before it is centred on a large screen.
   static const double contentMaxWidth = 1000;
 
@@ -20,6 +26,11 @@ abstract final class ToolsTheme {
   static const double cardMaxWidth = 360;
   static const double cardHeight = 176;
   static const double cardSpacing = 14;
+
+  /// 桌面卡片间距与最小卡宽（design.md 间距表：卡片间距 12；网格 2–4 列自适应）。
+  static const double desktopCardSpacing = 12;
+  static const double desktopCardMinWidth = 280;
+  static const int desktopMaxColumns = 4;
 
   static const double cardRadius = 12;
   static const double cardPadding = 14;
@@ -117,6 +128,18 @@ class ToolCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    if (LargeScreenScope.maybeOf(context) != null) {
+      return _DesktopToolCard(
+        icon: icon,
+        title: title,
+        description: description,
+        onTap: onTap,
+        isFavorite: isFavorite,
+        onToggleFavorite: onToggleFavorite,
+        favoriteTooltip: favoriteTooltip,
+        openTooltip: openTooltip,
+      );
+    }
     return Semantics(
       button: true,
       label: title,
@@ -144,6 +167,111 @@ class ToolCard extends StatelessWidget {
                           ),
                         ),
                       // Narrow cards still open through the whole-card target.
+                      if (constraints.maxWidth >=
+                          24 + 2 * kMinInteractiveDimension)
+                        IconButton(
+                          tooltip: openTooltip,
+                          onPressed: onTap,
+                          icon: const Icon(Icons.arrow_forward_outlined),
+                        ),
+                    ],
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleMedium,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  description,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 桌面工具卡：tokens.card 纯色底 + 1px tokens.line 细边框 + tonal 图标容器，
+/// 悬停柔和提亮（design.md：无渐变、无彩色投影，品牌色只用于小面积图标）。
+class _DesktopToolCard extends StatelessWidget {
+  const _DesktopToolCard({
+    required this.icon,
+    required this.title,
+    required this.description,
+    required this.onTap,
+    required this.isFavorite,
+    required this.onToggleFavorite,
+    required this.favoriteTooltip,
+    required this.openTooltip,
+  });
+
+  final IconData icon;
+  final String title;
+  final String description;
+  final VoidCallback onTap;
+  final bool? isFavorite;
+  final VoidCallback? onToggleFavorite;
+  final String? favoriteTooltip;
+  final String? openTooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tokens = qfliTokens(context);
+    return Semantics(
+      button: true,
+      label: title,
+      child: Material(
+        color: tokens.card,
+        shape: RoundedRectangleBorder(
+          borderRadius: QfliTokens.radiusAll,
+          side: BorderSide(color: tokens.line),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          hoverColor: tokens.sunk,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                LayoutBuilder(
+                  builder: (context, constraints) => Row(
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: tokens.tonal,
+                          borderRadius: QfliTokens.radiusAll,
+                        ),
+                        child: Icon(
+                          icon,
+                          size: 22,
+                          color: theme.colorScheme.primary,
+                        ),
+                      ),
+                      const Spacer(),
+                      if (isFavorite != null && onToggleFavorite != null)
+                        IconButton(
+                          tooltip: favoriteTooltip,
+                          onPressed: onToggleFavorite,
+                          icon: Icon(
+                            isFavorite! ? Icons.star : Icons.star_border,
+                          ),
+                        ),
                       if (constraints.maxWidth >=
                           24 + 2 * kMinInteractiveDimension)
                         IconButton(

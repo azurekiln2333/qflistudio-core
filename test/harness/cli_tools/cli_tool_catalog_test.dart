@@ -6,8 +6,8 @@ import 'package:qfli_studio_core/harness/cli_tools/cli_tool_catalog.dart';
 import 'package:qfli_studio_core/harness/cli_tools/cli_tool_spec.dart';
 
 void main() {
-  test('catalog has exactly 13 entries in PRD order', () {
-    expect(kCliToolCatalog, hasLength(13));
+  test('catalog has exactly 14 entries in PRD order', () {
+    expect(kCliToolCatalog, hasLength(14));
     expect(
       <CliToolId>[for (final spec in kCliToolCatalog) spec.id],
       <CliToolId>[
@@ -17,6 +17,7 @@ void main() {
         CliToolId.pi,
         CliToolId.gemini,
         CliToolId.opencode,
+        CliToolId.agy,
         CliToolId.qwen,
         CliToolId.kimi,
         CliToolId.cursorAgent,

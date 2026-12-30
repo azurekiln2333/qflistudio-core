@@ -28,6 +28,16 @@ bool executableOnPath(
   bool? isMacOS,
 }) => false;
 
+/// No PATH to inspect (async twin of [executableOnPath]).
+Future<bool> executableOnPathAsync(
+  String name, {
+  Map<String, String>? environment,
+  HerdrPathProbe? isExecutable,
+  HerdrDirectoryLister? listDirectory,
+  bool? isWindows,
+  bool? isMacOS,
+}) async => false;
+
 /// A runner that reports the platform limitation on every call.
 class HerdrCliRunner {
   HerdrCliRunner({

@@ -43,74 +43,56 @@ void main() {
 
   tearDown(() => StudioProfile.current = originalProfile);
 
-  testWidgets('settings uses a 240dp category rail and 720dp detail column', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(1440, 900);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    final settings = SettingsStore(
-      storageFile: File('${root.path}/settings.json'),
-    );
-    final shell = LargeScreenController();
-    addTearDown(() async {
-      await tester.pumpWidget(const SizedBox.shrink());
-      shell.dispose();
-      settings.dispose();
-    });
+  testWidgets(
+    'settings uses a category rail and a width-limited detail column',
+    (tester) async {
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final settings = SettingsStore(
+        storageFile: File('${root.path}/settings.json'),
+      );
+      final shell = LargeScreenController();
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        shell.dispose();
+        settings.dispose();
+      });
 
-    await tester.pumpWidget(
-      _app(
-        LargeScreenScope(
-          controller: shell,
-          child: SettingsPage(settings: settings, showAi: false),
+      await tester.pumpWidget(
+        _app(
+          LargeScreenScope(
+            controller: shell,
+            child: SettingsPage(settings: settings, showAi: false),
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    final rail = find.ancestor(
-      of: find.text('外观与体验').first,
-      matching: find.byType(ListView),
-    );
-    expect(rail, findsWidgets);
-    expect(find.byType(AppBar), findsNothing);
-    // 设置 repeats on a large screen: rail heading, page heading, and one
-    // shortcut row title. Assert the rail heading specifically, since a bare
-    // text count would pin unrelated shortcut content.
-    expect(
-      find.descendant(
-        of: find.byType(ListTile).first,
-        matching: find.text('外观与体验'),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      tester.getSize(find.byKey(const ValueKey('settings-ui-zoom'))).width,
-      lessThanOrEqualTo(720),
-    );
-    expect(find.text('外观'), findsOneWidget);
-    expect(find.text('项目回收站'), findsNothing);
+      // The redesigned desktop settings is a category rail plus a centered,
+      // width-limited detail column with no AppBar.
+      expect(find.byType(AppBar), findsNothing);
+      expect(find.byKey(const ValueKey('settings-category-0')), findsOneWidget);
+      expect(find.text('设置'), findsWidgets);
+      expect(
+        tester.getSize(find.byKey(const ValueKey('settings-ui-zoom'))).width,
+        lessThanOrEqualTo(740),
+      );
+      expect(find.text('外观'), findsOneWidget);
+      expect(find.text('项目回收站'), findsNothing);
 
-    final editorCategory = find.ancestor(
-      of: find.text('编辑器').first,
-      matching: find.byType(ListTile),
-    );
-    await tester.tap(editorCategory.first);
-    await tester.pumpAndSettle();
-    expect(find.text('外观'), findsNothing);
-    expect(find.text('编辑器字体'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('settings-category-1')));
+      await tester.pumpAndSettle();
+      expect(find.text('外观'), findsNothing);
+      expect(find.text('编辑器字体'), findsOneWidget);
 
-    final dataCategory = find.ancestor(
-      of: find.text('数据与存储').first,
-      matching: find.byType(ListTile),
-    );
-    await tester.tap(dataCategory.first);
-    await tester.pumpAndSettle();
-    expect(find.text('项目回收站').hitTestable(), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+      await tester.tap(find.byKey(const ValueKey('settings-category-6')));
+      await tester.pumpAndSettle();
+      expect(find.text('项目回收站').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'large-screen profile and tools use page headings without AppBars',

@@ -98,6 +98,27 @@ void main() {
       );
       expect(path, isNull);
     });
+
+    test(
+      'default probes run off the UI isolate and still resolve a PATH hit',
+      () async {
+        // 未注入探针时整段发现放进 Isolate.run（默认探针同步扫盘，不能卡 UI）。
+        // 这里仍注入 readEnvironment / readOverride 保持测试可控，但不注入
+        // isExecutable / listDirectory，验证真实默认探针在后台 isolate 跑通。
+        // 用一个不存在的目录保证真实 typeSync 返回 false（不命中），即可断言
+        // 异步路径返回 null 而不是抛错或卡死。
+        final path = await locateHerdrExecutable(
+          environment: const <String, String>{
+            'PATH': '/nonexistent-qfli-dir-xyz',
+            'HOME': '/nonexistent-qfli-home-xyz',
+          },
+          readOverride: () async => null,
+          isWindows: false,
+          isMacOS: false,
+        );
+        expect(path, isNull);
+      },
+    );
   });
 
   group('executableOnPath', () {
@@ -126,5 +147,23 @@ void main() {
       );
       expect(available, isFalse);
     });
+
+    test(
+      'async twin probes off the UI isolate without an injected probe',
+      () async {
+        // 未注入探针时 executableOnPathAsync 把默认磁盘探测放进 Isolate.run；
+        // 用一个不存在的 PATH 验证异步路径返回 false 而不抛错或卡死。
+        final available = await executableOnPathAsync(
+          'definitely-not-a-real-cli-xyz',
+          environment: const <String, String>{
+            'PATH': '/nonexistent-qfli-dir-xyz',
+            'HOME': '/nonexistent-qfli-home-xyz',
+          },
+          isWindows: false,
+          isMacOS: false,
+        );
+        expect(available, isFalse);
+      },
+    );
   });
 }

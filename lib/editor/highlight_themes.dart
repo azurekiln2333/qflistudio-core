@@ -2,24 +2,54 @@ import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import 'package:re_editor/re_editor.dart';
 import 'package:re_highlight/re_highlight.dart';
-import 'package:re_highlight/languages/c.dart';
 import 'package:re_highlight/languages/bash.dart';
+import 'package:re_highlight/languages/c.dart';
+import 'package:re_highlight/languages/clojure.dart';
+import 'package:re_highlight/languages/cmake.dart';
 import 'package:re_highlight/languages/cpp.dart';
+import 'package:re_highlight/languages/csharp.dart';
 import 'package:re_highlight/languages/css.dart';
 import 'package:re_highlight/languages/dart.dart';
+import 'package:re_highlight/languages/diff.dart';
+import 'package:re_highlight/languages/dockerfile.dart';
+import 'package:re_highlight/languages/dos.dart';
+import 'package:re_highlight/languages/elixir.dart';
+import 'package:re_highlight/languages/erlang.dart';
+import 'package:re_highlight/languages/go.dart';
+import 'package:re_highlight/languages/graphql.dart';
+import 'package:re_highlight/languages/groovy.dart';
+import 'package:re_highlight/languages/gradle.dart';
+import 'package:re_highlight/languages/haskell.dart';
+import 'package:re_highlight/languages/ini.dart';
 import 'package:re_highlight/languages/java.dart';
 import 'package:re_highlight/languages/javascript.dart';
 import 'package:re_highlight/languages/json.dart';
-import 'package:re_highlight/languages/go.dart';
-import 'package:re_highlight/languages/graphql.dart';
-import 'package:re_highlight/languages/lua.dart';
 import 'package:re_highlight/languages/kotlin.dart';
+import 'package:re_highlight/languages/latex.dart';
+import 'package:re_highlight/languages/less.dart';
+import 'package:re_highlight/languages/lua.dart';
+import 'package:re_highlight/languages/makefile.dart';
 import 'package:re_highlight/languages/markdown.dart';
+import 'package:re_highlight/languages/nginx.dart';
+import 'package:re_highlight/languages/objectivec.dart';
+import 'package:re_highlight/languages/perl.dart';
+import 'package:re_highlight/languages/php.dart';
+import 'package:re_highlight/languages/powershell.dart';
+import 'package:re_highlight/languages/properties.dart';
+import 'package:re_highlight/languages/protobuf.dart';
 import 'package:re_highlight/languages/python.dart';
+import 'package:re_highlight/languages/r.dart';
+import 'package:re_highlight/languages/ruby.dart';
 import 'package:re_highlight/languages/rust.dart';
+import 'package:re_highlight/languages/scala.dart';
+import 'package:re_highlight/languages/scss.dart';
 import 'package:re_highlight/languages/sql.dart';
+import 'package:re_highlight/languages/swift.dart';
 import 'package:re_highlight/languages/typescript.dart';
+import 'package:re_highlight/languages/vue.dart';
+import 'package:re_highlight/languages/x86asm.dart';
 import 'package:re_highlight/languages/xml.dart';
+import 'package:re_highlight/languages/yaml.dart';
 import 'package:re_highlight/styles/github-dark.dart';
 import 'package:re_highlight/styles/vs.dart';
 
@@ -31,61 +61,221 @@ abstract final class HighlightThemes {
   static const maxFileSize = 256 * 1024;
   static const maxLineLength = 2048;
 
+  /// Built-in grammars keyed by the canonical re_highlight language key.
+  ///
+  /// Keys follow highlight.js / builtinAllLanguages exactly: TOML lives under
+  /// `ini` (highlight.js merged it), JSON5/JSONC under `json`, and there is no
+  /// dedicated TSX grammar, so TSX/ArkTS files use `typescript`. Explicit
+  /// imports keep the package size down (no 190-language bundle).
   static final Map<String, Mode> _languages = {
-    'dart': langDart,
-    'java': langJava,
-    'python': langPython,
-    'c': langC,
-    'cpp': langCpp,
-    'kotlin': langKotlin,
-    'javascript': langJavascript,
-    'typescript': langTypescript,
-    'rust': langRust,
-    'go': langGo,
-    'lua': langLua,
     'bash': langBash,
-    'sql': langSql,
+    'c': langC,
+    'clojure': langClojure,
+    'cmake': langCmake,
+    'cpp': langCpp,
+    'csharp': langCsharp,
     'css': langCss,
-    'xml': _htmlMode(),
+    'dart': langDart,
+    'diff': langDiff,
+    'dockerfile': langDockerfile,
+    'dos': langDos,
+    'elixir': langElixir,
+    'erlang': langErlang,
+    'go': langGo,
+    'graphql': langGraphql,
+    'groovy': langGroovy,
+    'gradle': langGradle,
+    'haskell': langHaskell,
+    'ini': langIni,
+    'java': langJava,
+    'javascript': langJavascript,
     'json': langJson,
+    'kotlin': langKotlin,
+    'latex': langLatex,
+    'less': langLess,
+    'lua': langLua,
+    'makefile': langMakefile,
     'markdown': langMarkdown,
+    'nginx': langNginx,
+    'objectivec': langObjectivec,
+    'perl': langPerl,
+    'php': langPhp,
+    'powershell': langPowershell,
+    'properties': langProperties,
+    'protobuf': langProtobuf,
+    'python': langPython,
+    'r': langR,
+    'ruby': langRuby,
+    'rust': langRust,
+    'scala': langScala,
+    'scss': langScss,
+    'sql': langSql,
+    'swift': langSwift,
+    'typescript': langTypescript,
+    'vue': langVue,
+    'x86asm': langX86Asm,
+    'xml': _htmlMode(),
+    'yaml': langYaml,
   };
 
+  /// Embedded grammars each language can reach through subLanguage. The theme
+  /// registers the closure so an embedded block never hits a missing key.
+  static const _subLanguages = <String, List<String>>{
+    'javascript': ['css', 'graphql', 'xml'],
+    'typescript': ['css', 'graphql', 'xml'],
+    'xml': ['css', 'javascript'],
+    'markdown': ['xml'],
+    'vue': ['xml', 'css', 'scss', 'javascript', 'typescript'],
+  };
+
+  /// 扩展名 → 语言 key（小写，含前导点）。.h 走 ownerType 消歧，不在这里。
   static const _extToLang = {
     '.dart': 'dart',
     '.java': 'java',
+    '.kt': 'kotlin',
+    '.kts': 'kotlin',
     '.py': 'python',
+    '.pyw': 'python',
+    '.pyi': 'python',
     '.c': 'c',
-    '.h': 'c',
     '.cpp': 'cpp',
     '.hpp': 'cpp',
+    '.cc': 'cpp',
+    '.cxx': 'cpp',
     '.hh': 'cpp',
     '.hxx': 'cpp',
     '.inl': 'cpp',
-    '.cc': 'cpp',
-    '.cxx': 'cpp',
-    '.kt': 'kotlin',
-    '.kts': 'kotlin',
+    '.cu': 'cpp',
+    '.cuh': 'cpp',
     '.js': 'javascript',
     '.mjs': 'javascript',
-    '.ts': 'typescript',
+    '.cjs': 'javascript',
     '.jsx': 'javascript',
+    '.ts': 'typescript',
+    '.mts': 'typescript',
+    '.cts': 'typescript',
     '.tsx': 'typescript',
+    '.ets': 'typescript',
     '.rs': 'rust',
     '.go': 'go',
     '.lua': 'lua',
+    '.cs': 'csharp',
+    '.php': 'php',
+    '.phtml': 'php',
+    '.rb': 'ruby',
+    '.rake': 'ruby',
+    '.gemspec': 'ruby',
+    '.swift': 'swift',
+    '.m': 'objectivec',
+    '.mm': 'objectivec',
     '.sh': 'bash',
     '.bash': 'bash',
+    '.zsh': 'bash',
+    '.fish': 'bash',
+    '.ps1': 'powershell',
+    '.psm1': 'powershell',
+    '.psd1': 'powershell',
+    '.bat': 'dos',
+    '.cmd': 'dos',
     '.sql': 'sql',
+    '.graphql': 'graphql',
+    '.gql': 'graphql',
+    '.proto': 'protobuf',
     '.css': 'css',
-    '.scss': 'css',
+    '.scss': 'scss',
+    '.less': 'less',
     '.html': 'xml',
     '.htm': 'xml',
+    '.xhtml': 'xml',
     '.xml': 'xml',
     '.svg': 'xml',
+    '.plist': 'xml',
+    '.xaml': 'xml',
+    '.csproj': 'xml',
+    '.props': 'xml',
+    '.targets': 'xml',
+    '.vue': 'vue',
+    '.svelte': 'xml',
+    '.astro': 'xml',
+    '.jsp': 'xml',
+    '.groovy': 'groovy',
+    '.gradle': 'gradle',
+    '.scala': 'scala',
+    '.pl': 'perl',
+    '.pm': 'perl',
+    '.r': 'r',
+    '.ex': 'elixir',
+    '.exs': 'elixir',
+    '.erl': 'erlang',
+    '.hs': 'haskell',
+    '.clj': 'clojure',
+    '.cljs': 'clojure',
+    '.tex': 'latex',
+    '.asm': 'x86asm',
+    '.s': 'x86asm',
+    '.yaml': 'yaml',
+    '.yml': 'yaml',
     '.json': 'json',
+    '.json5': 'json',
+    '.jsonc': 'json',
+    '.arb': 'json',
+    '.jsonl': 'json',
+    '.code-workspace': 'json',
+    '.ini': 'ini',
+    '.toml': 'ini',
+    '.cfg': 'ini',
+    '.conf': 'ini',
+    '.properties': 'properties',
+    '.env': 'ini',
+    '.dockerfile': 'dockerfile',
+    '.mk': 'makefile',
+    '.mak': 'makefile',
+    '.cmake': 'cmake',
+    '.nginx': 'nginx',
+    '.diff': 'diff',
+    '.patch': 'diff',
     '.md': 'markdown',
     '.markdown': 'markdown',
+    '.mdx': 'markdown',
+  };
+
+  /// 精确文件名（含无后缀名与点文件）→ 语言 key，匹配时忽略大小写。
+  static const _fileToLang = {
+    'dockerfile': 'dockerfile',
+    'makefile': 'makefile',
+    'gnumakefile': 'makefile',
+    'justfile': 'makefile',
+    'cmakelists.txt': 'cmake',
+    'nginx.conf': 'nginx',
+    'gemfile': 'ruby',
+    'rakefile': 'ruby',
+    'podfile': 'ruby',
+    'fastfile': 'ruby',
+    'vagrantfile': 'ruby',
+    'jenkinsfile': 'groovy',
+    '.bashrc': 'bash',
+    '.bash_profile': 'bash',
+    '.zshrc': 'bash',
+    '.profile': 'bash',
+    '.eslintrc': 'json',
+    '.prettierrc': 'json',
+    '.babelrc': 'json',
+    '.swcrc': 'json',
+    '.env': 'ini',
+    '.editorconfig': 'ini',
+    '.gitconfig': 'ini',
+    '.npmrc': 'ini',
+    '.yarnrc': 'ini',
+    '.gitignore': 'ini',
+    '.dockerignore': 'ini',
+    '.gitattributes': 'ini',
+  };
+
+  /// 文件名前缀 → 语言 key（忽略大小写）。覆盖 Dockerfile.*（如
+  /// Dockerfile.dev）与 .env.*（如 .env.example）两个家族。
+  static const _filePrefixToLang = {
+    'dockerfile.': 'dockerfile',
+    '.env.': 'ini',
   };
 
   static const tokenLabels = {
@@ -230,13 +420,8 @@ abstract final class HighlightThemes {
         }
       }
     }
-    final extension = p.extension(fileName).toLowerCase();
-    final owner = ownerType.trim().toLowerCase();
     final language =
-        grammar?.scopeName ??
-        (extension == '.h' && (owner == 'cpp' || owner == 'c++')
-            ? 'cpp'
-            : _extToLang[extension]);
+        grammar?.scopeName ?? languageForFile(fileName, ownerType: ownerType);
     if (language == null) return null;
     final cacheKey = grammar == null ? language : 'tm:$language';
     if (_cache[cacheKey] case final cached?) return cached;
@@ -268,21 +453,56 @@ abstract final class HighlightThemes {
         );
       }
     } else {
-      register(language, _languages[language]!);
-      if (language == 'xml' ||
-          language == 'javascript' ||
-          language == 'typescript') {
-        register('xml', _languages['xml']!);
-        register('css', _languages['css']!);
-        register('javascript', _languages['javascript']!);
-        register('graphql', langGraphql);
-      }
+      // 只注册当前语言及其嵌入子语言（闭包），每个打开的文件保持最小的
+      // 语法集合，高亮性能零退化。
+      _registerLanguageClosure(language, register);
     }
     return _cache[cacheKey] = CodeHighlightTheme(
       languages: modes,
       language: language,
       theme: palette,
     );
+  }
+
+  /// Resolves the re_highlight language key for [fileName], or null when no
+  /// built-in grammar matches. [ownerType] disambiguates `.h` only (C vs
+  /// C++); explicit extensions and custom grammars win.
+  ///
+  /// Order: exact file name / extensionless dotfile (case-insensitive) →
+  /// file-name prefix (Dockerfile.*, .env.*) → extension.
+  static String? languageForFile(String fileName, {String ownerType = ''}) {
+    final base = p.basename(fileName).toLowerCase();
+    final byName = _fileToLang[base];
+    if (byName != null) return byName;
+    for (final entry in _filePrefixToLang.entries) {
+      if (base.startsWith(entry.key)) return entry.value;
+    }
+    final extension = p.extension(base).toLowerCase();
+    if (extension == '.h') {
+      final owner = ownerType.trim().toLowerCase();
+      return (owner == 'cpp' || owner == 'c++') ? 'cpp' : 'c';
+    }
+    return _extToLang[extension];
+  }
+
+  /// Registers [language] plus every embedded grammar it can reach, so a
+  /// subLanguage reference never resolves to a missing key.
+  static void _registerLanguageClosure(
+    String language,
+    void Function(String key, Mode mode) register,
+  ) {
+    final seen = <String>{};
+    void visit(String key) {
+      if (!seen.add(key)) return;
+      final mode = _languages[key];
+      if (mode == null) return;
+      register(key, mode);
+      for (final sub in _subLanguages[key] ?? const <String>[]) {
+        visit(sub);
+      }
+    }
+
+    visit(language);
   }
 
   static String _tokenForScope(String scope) {

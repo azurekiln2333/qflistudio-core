@@ -506,9 +506,26 @@ Future<void> _configuration(
     );
     expect(layout.activity, WorkbenchActivity.settings);
     expect(find.byType(SettingsPage), findsOneWidget);
-    final appearanceCategory = find.widgetWithText(ListTile, '外观与体验');
+    // 桌面设置页左侧分类是 _CategoryRailItem（不再是 ListTile），默认选中
+    // 第一项「外观与体验」。
+    final appearanceCategory = find.byKey(
+      const ValueKey('settings-category-0'),
+    );
     expect(appearanceCategory, findsOneWidget);
-    expect(tester.widget<ListTile>(appearanceCategory).selected, isTrue);
+    expect(
+      find.descendant(of: appearanceCategory, matching: find.text('外观与体验')),
+      findsOneWidget,
+    );
+    final appearanceSemantics = tester.widget<Semantics>(
+      find.descendant(
+        of: appearanceCategory,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Semantics && widget.properties.selected != null,
+        ),
+      ),
+    );
+    expect(appearanceSemantics.properties.selected, isTrue);
+    expect(appearanceSemantics.properties.button, isTrue);
     expect(find.byKey(const ValueKey('settings-ui-zoom')), findsOneWidget);
     await _capture(tester, '$stem-settings.png');
 

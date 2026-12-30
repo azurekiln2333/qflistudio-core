@@ -29,9 +29,10 @@ result set without a repository reload; do not constrain accessibility text scal
 or hide the action to conceal an overflow.
 
 Large-screen tutorial/example cards keep the full text scale in narrow workbench
-columns. Derive extra grid-card height from the active `TextScaler` for one
-language-label line, one title line and two summary lines; keep the language label
-single-line and horizontally scrollable so its identity is not wrapped or clipped.
+columns. Derive extra grid-card height from the active `TextScaler` for the
+badge/tag line, one title line, two summary lines, the three-line mono code
+preview and the card action label; keep the badge/tag row single-line and
+horizontally scrollable so the language identity is not wrapped or clipped.
 Preserve card tap/detail navigation and content bounds. Do not cap text scale,
 hide summaries, or suppress overflow assertions to fit the old fixed height.
 

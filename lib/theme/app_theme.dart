@@ -209,14 +209,15 @@ abstract final class AppTheme {
         side: BorderSide(color: tokens.outline),
       ),
       switchTheme: SwitchThemeData(
-        thumbColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) return tokens.onBrand;
-          return tokens.mute;
-        }),
+        // iOS / 现代桌面质感：选中翠绿轨 + 纯白圆球；未选中中性灰轨。
+        thumbColor: const WidgetStatePropertyAll(Color(0xFFFFFFFF)),
         trackColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) return tokens.brand;
-          return tokens.track;
+          return brightness == Brightness.light
+              ? const Color(0xFFD5DAE0)
+              : const Color(0xFF333942);
         }),
+        trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(
         color: tokens.brand,

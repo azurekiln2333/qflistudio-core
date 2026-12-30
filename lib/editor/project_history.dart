@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import '../services/app_paths.dart';
@@ -126,45 +128,98 @@ class ProjectSession {
 
 abstract final class ProjectHistory {
   static final Map<String, Future<void>> _writes = {};
+  static Future<void> _admission = Future<void>.value();
+  static const Duration _defaultAdmissionTimeout = Duration(seconds: 5);
+
+  /// Test seam for a symbolic-link probe that never settles.
+  @visibleForTesting
+  static Future<String> Function(String)? debugResolveLink;
+
+  /// Bounds both queue admission and the symbolic-link probe. A slow mount
+  /// falls back to the caller's path instead of blocking every other lane.
+  @visibleForTesting
+  static Duration debugAdmissionTimeout = _defaultAdmissionTimeout;
+
+  static Future<void> _awaitTicket(Future<void> ticket) =>
+      ticket.timeout(debugAdmissionTimeout, onTimeout: () {});
 
   static File historyFile(String projectPath) =>
       File(p.join(projectPath, 'history.json'));
 
-  static String _queueKey(String projectPath) {
+  static Future<String> _queueKey(String projectPath) async {
     try {
       // A junction/symlink alias writes the same physical history file. Resolve
-      // synchronously so callers enter its lane in invocation order.
-      return p.canonicalize(Directory(projectPath).resolveSymbolicLinksSync());
+      // asynchronously so a slow disk or antivirus never stalls the UI isolate;
+      // callers still enter the resolved lane before any queued write is read.
+      final probe = debugResolveLink;
+      final Future<String> resolving;
+      if (probe == null) {
+        resolving = Directory(projectPath).resolveSymbolicLinks();
+      } else {
+        resolving = probe(projectPath);
+      }
+      final resolved = await resolving.timeout(
+        debugAdmissionTimeout,
+        onTimeout: () => projectPath,
+      );
+      return p.canonicalize(resolved);
     } on FileSystemException {
       return p.canonicalize(projectPath);
     }
   }
 
-  static Future<ProjectSession> load(String projectPath) async {
-    final key = _queueKey(projectPath);
-    // A reconstructed explorer can load before its predecessor's unawaited
-    // expansion save finishes. Observe all writes already queued for this root.
-    while (true) {
-      final pending = _writes[key];
-      if (pending == null) break;
-      await pending;
-      if (identical(pending, _writes[key])) break;
-    }
-    final iosPaths = AppPaths.isIos ? await AppPaths.iosSandboxPaths() : null;
-    return _read(projectPath, iosPaths);
+  static Future<ProjectSession> load(String projectPath) {
+    final done = Completer<ProjectSession>();
+    Zone.root.run(() async {
+      try {
+        final ticket = _admission;
+        final gate = Completer<void>();
+        _admission = gate.future;
+        late final String key;
+        Future<void>? pending;
+        try {
+          await _awaitTicket(ticket);
+          key = await _queueKey(projectPath);
+          pending = _writes[key];
+        } finally {
+          gate.complete();
+        }
+        // A reconstructed explorer can load before its predecessor's
+        // unawaited expansion save finishes. Observe queued writes.
+        while (pending != null) {
+          await pending;
+          final current = _writes[key];
+          if (identical(pending, current)) break;
+          pending = current;
+        }
+        final iosPaths = AppPaths.isIos
+            ? await AppPaths.iosSandboxPaths()
+            : null;
+        done.complete(await _read(projectPath, iosPaths));
+      } catch (error, stackTrace) {
+        done.completeError(error, stackTrace);
+      }
+    });
+    return done.future;
   }
 
-  static ProjectSession _read(String projectPath, [IosSandboxPaths? iosPaths]) {
+  static Future<ProjectSession> _read(
+    String projectPath, [
+    IosSandboxPaths? iosPaths,
+  ]) async {
     try {
       final file = historyFile(projectPath);
-      if (!file.existsSync()) {
+      // Await the existence probe and the read: the sync forms block the UI
+      // isolate that also drives the editor's open-project transition.
+      if (!await file.exists()) {
         return const ProjectSession(
           cursors: {},
           openFiles: [],
           activeFile: null,
         );
       }
-      final data = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
+      final data =
+          jsonDecode(await file.readAsString()) as Map<String, dynamic>;
       final files = data['files'] is Map
           ? Map<String, dynamic>.from(data['files'] as Map)
           : <String, dynamic>{};
@@ -218,7 +273,7 @@ abstract final class ProjectHistory {
   }) {
     final snapshot = List<String>.of(dirs);
     return _enqueue(projectPath, () async {
-      final session = _read(projectPath);
+      final session = await _read(projectPath);
       await _write(
         projectPath,
         cursors: session.cursors,
@@ -239,7 +294,7 @@ abstract final class ProjectHistory {
   ) {
     final snapshot = List<String>.of(roots);
     return _enqueue(projectPath, () async {
-      final session = _read(projectPath);
+      final session = await _read(projectPath);
       await _write(
         projectPath,
         cursors: session.cursors,
@@ -271,7 +326,7 @@ abstract final class ProjectHistory {
         ? null
         : List<ProjectDocumentSession>.of(documents);
     return _enqueue(projectPath, () async {
-      final session = _read(projectPath);
+      final session = await _read(projectPath);
       await _write(
         projectPath,
         cursors: cursorSnapshot,
@@ -289,16 +344,44 @@ abstract final class ProjectHistory {
     String projectPath,
     Future<void> Function() write,
   ) {
-    final key = _queueKey(projectPath);
-    final previous = _writes[key];
-    final next = () async {
-      if (previous != null) await previous;
-      await write();
-    }();
-    _writes[key] = next;
-    return next.whenComplete(() {
-      if (identical(_writes[key], next)) _writes.remove(key);
+    final done = Completer<void>();
+    Zone.root.run(() async {
+      try {
+        // Admission is the only serialized section. It resolves the physical
+        // lane and registers this write in FIFO order; actual disk work for
+        // different projects still runs in parallel.
+        final ticket = _admission;
+        final gate = Completer<void>();
+        _admission = gate.future;
+        final writeDone = Completer<void>();
+        final next = writeDone.future;
+        late final String key;
+        Future<void>? previous;
+        try {
+          await _awaitTicket(ticket);
+          key = await _queueKey(projectPath);
+          previous = _writes[key];
+          _writes[key] = next;
+        } finally {
+          gate.complete();
+        }
+        unawaited(() async {
+          try {
+            if (previous != null) await previous;
+            await write();
+            done.complete();
+          } catch (error, stackTrace) {
+            done.completeError(error, stackTrace);
+          } finally {
+            if (identical(_writes[key], next)) _writes.remove(key);
+            writeDone.complete();
+          }
+        }());
+      } catch (error, stackTrace) {
+        done.completeError(error, stackTrace);
+      }
     });
+    return done.future;
   }
 
   static Future<void> _write(

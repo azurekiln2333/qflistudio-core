@@ -54,13 +54,16 @@ class DesktopHomeView extends StatelessWidget {
     this.filterChips = const [],
     this.sizes = const {},
     this.backupLabels = const {},
+    this.sortField = ProjectSortField.recent,
+    this.sortAscending = false,
+    this.onSort,
   });
 
   /// 当前是「项目」态还是「工作区」态。
   final bool projectsMode;
   final ValueChanged<bool> onModeChanged;
 
-  /// 「项目」态的清单（接线方已按筛选条过滤、按最近排序）。
+  /// 「项目」态的清单（接线方已按筛选条过滤并按当前字段排序）。
   final List<Project> projects;
   final Map<String, LocalCopyStatus> statuses;
 
@@ -107,6 +110,11 @@ class DesktopHomeView extends StatelessWidget {
   /// 「备份或来源」列标签。当前无数据源，接线方传空表留空。
   final Map<String, String> backupLabels;
 
+  /// 项目表排序状态与表头回调。
+  final ProjectSortField sortField;
+  final bool sortAscending;
+  final ValueChanged<ProjectSortField>? onSort;
+
   static const ValueKey<String> viewKey = ValueKey<String>('desktop-home');
   static const ValueKey<String> projectsTabKey = ValueKey<String>(
     'desktop-home-tab-projects',
@@ -129,15 +137,17 @@ class DesktopHomeView extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _titleRow(context, tokens),
-        const SizedBox(height: 14),
+        const SizedBox(height: 12),
         // 「等你」卡片区：无等你会话不占位。只在「项目」态显示。
-        if (projectsMode)
+        if (projectsMode) ...[
           DesktopWaitingRow(
             hub: hub,
             projects: projects,
             onOpenSession: onOpenSession,
             onOpenDetails: onOpenSessionDetails,
           ),
+          const SizedBox(height: 12),
+        ],
         // 表格：主区宽 < 760 时项目表只留四列，项目/工作区切换淡入淡出。
         Expanded(
           child: LayoutBuilder(
@@ -164,6 +174,9 @@ class DesktopHomeView extends StatelessWidget {
                         onOpenSession: onOpenSession,
                         onDownload: onDownloadProject,
                         onPush: onPushProject,
+                        sortField: sortField,
+                        sortAscending: sortAscending,
+                        onSort: onSort,
                       )
                     : DesktopWorkspaceTable(
                         key: const ValueKey('desktop-home-workspaces-table'),
@@ -183,7 +196,7 @@ class DesktopHomeView extends StatelessWidget {
       return Container(
         key: viewKey,
         color: tokens.card,
-        padding: const EdgeInsets.fromLTRB(22, 20, 22, 0),
+        padding: const EdgeInsets.fromLTRB(22, 20, 22, 22),
         child: body,
       );
     }
@@ -197,7 +210,7 @@ class DesktopHomeView extends StatelessWidget {
           borderRadius: QfliTokens.radiusTop,
           border: Border.all(color: tokens.line, width: 0.75),
         ),
-        padding: const EdgeInsets.fromLTRB(22, 20, 22, 0),
+        padding: const EdgeInsets.fromLTRB(22, 20, 22, 22),
         child: body,
       ),
     );

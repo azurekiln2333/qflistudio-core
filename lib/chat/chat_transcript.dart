@@ -316,7 +316,8 @@ class _ChatTranscriptState extends State<ChatTranscript> {
   /// 运行中/空闲切换会改变菜单项的可点状态，缓存条目必须跟着重建，
   /// 否则会继续用旧的回调与旧的 enabled 状态。
   String _actionStamp() =>
-      '${widget.busy}|${widget.onEdit != null}|${widget.onResend != null}';
+      '${widget.busy}|${widget.onEdit != null}|${widget.onResend != null}'
+      '|${identityHashCode(widget.fileExists)}';
 
   /// 动作指纹变过就丢掉条目缓存。
   void _refreshActionsIfNeeded() {

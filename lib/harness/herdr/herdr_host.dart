@@ -142,8 +142,10 @@ class HerdrHost
   @override
   String get id => 'herdr';
 
+  // 与 Herdr App（herdr-core）并存时界面要能区分两套：这套是旧版命令行
+  // （herdr agent list / pane read），标注为 Herdr TUI。
   @override
-  String get label => 'Herdr';
+  String get label => 'Herdr TUI';
 
   @override
   HarnessHostKind get kind => HarnessHostKind.local;
@@ -197,6 +199,17 @@ class HerdrHost
       ),
     );
     if (_disposed) return const <HarnessProviderInfo>[];
+    // runner 缺席时逐个异步探测（默认探针放进后台 isolate，不卡 UI）。
+    final fallbackAvailable = runner == null
+        ? <String>{
+            for (final kind in HerdrCli.agentKinds)
+              if (await executableOnPathAsync(
+                HerdrProviderSpec.forKind(kind).executable,
+              ))
+                HerdrProviderSpec.forKind(kind).executable,
+          }
+        : const <String>{};
+    if (_disposed) return const <HarnessProviderInfo>[];
     // Only agent kinds: HerdrHost lists the panes Herdr reports as agents, so a
     // bare shell pane would be invisible in the list and a "new terminal" entry
     // would create a session nobody can see. `shell` is therefore not offered.
@@ -213,7 +226,7 @@ class HerdrHost
             available:
                 !spec.verified ||
                 (available?.contains(spec.executable) ??
-                    executableOnPath(spec.executable)),
+                    fallbackAvailable.contains(spec.executable)),
             executable: spec.executable,
             builtIn: true,
           );

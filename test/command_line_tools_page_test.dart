@@ -87,7 +87,7 @@ void main() {
     expect(page.controller.resolver, isA<LocalCliToolResolver>());
     expect(page.controller.store, isA<JsonCliToolStore>());
     expect(page.controller.isLoaded, isTrue);
-    expect(page.controller.results, hasLength(13));
+    expect(page.controller.results, hasLength(14));
     expect(page.controller.overrides, isEmpty);
 
     await tester.pageBack();
@@ -173,7 +173,7 @@ void main() {
       find.byKey(const ValueKey('settings-command-line-tools')),
       findsNothing,
     );
-    await tester.tap(find.widgetWithText(ListTile, '编辑器'));
+    await tester.tap(find.byKey(const ValueKey('settings-category-1')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('settings-command-line-tools')));
     await tester.pumpAndSettle();
@@ -182,7 +182,7 @@ void main() {
     expect(resolver.resolveInvocationCalls, 0);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ListTile, '数据与存储'));
+    await tester.tap(find.byKey(const ValueKey('settings-category-6')));
     await tester.pumpAndSettle();
     expect(find.text('历史备份目录'), findsOneWidget);
     expect(find.text('导出全部数据'), findsOneWidget);
@@ -191,7 +191,7 @@ void main() {
   });
 
   testWidgets(
-    'all 13 saved rows show path, version, source and status in order',
+    'all 14 saved rows show path, version, source and status in order',
     (tester) async {
       store.snapshot = CliToolSettingsSnapshot(
         overrides: const <CliToolId, String>{
@@ -213,6 +213,7 @@ void main() {
         CliToolId.pi,
         CliToolId.gemini,
         CliToolId.opencode,
+        CliToolId.agy,
         CliToolId.qwen,
         CliToolId.kimi,
         CliToolId.cursorAgent,
@@ -323,8 +324,8 @@ void main() {
     pending.complete(_savedResult(CliToolId.herdr));
     await tester.pumpAndSettle();
     expect(resolver.resolveCalls, orderedEquals(kCliToolOrder));
-    expect(controller.results, hasLength(13));
-    expect(store.savedResults, hasLength(13));
+    expect(controller.results, hasLength(14));
+    expect(store.savedResults, hasLength(14));
     expect(resolver.resolveInvocationCalls, 0);
     expect(tester.widget<FilledButton>(recheckAll).onPressed, isNotNull);
     expect(find.text('路径：C:\\saved\\herdr.exe'), findsOneWidget);
@@ -522,8 +523,8 @@ void main() {
 
     expect(resolver.resolveCalls, orderedEquals(kCliToolOrder));
     expect(resolver.resolveInvocationCalls, 0);
-    expect(controller.results, hasLength(13));
-    expect(store.savedResults, hasLength(13));
+    expect(controller.results, hasLength(14));
+    expect(store.savedResults, hasLength(14));
     expect(tester.takeException(), isNull);
   });
 
@@ -976,7 +977,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('cli-tools-recheck-all')));
       await tester.pumpAndSettle();
 
-      expect(unsupportedController.results, hasLength(13));
+      expect(unsupportedController.results, hasLength(14));
       for (final tool in kCliToolCatalog) {
         expect(
           unsupportedController.resultFor(tool.id)?.status,
