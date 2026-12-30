@@ -112,10 +112,15 @@ void main() {
       // Status dots pulse continuously, so settle with bounded frames.
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
+      // 进度卡只显示正在看的那件事（工作中的第一个）；其余会话在会话页，
+      // 不在右栏重复列。
       expect(find.text('Fix the build'), findsOneWidget);
-      expect(find.text('Deploy preview'), findsOneWidget);
-      // Finished/idle sessions remain listed (not counted as active).
-      expect(find.text('Old chat'), findsOneWidget);
+      expect(find.text('Deploy preview'), findsNothing);
+      expect(find.text('Old chat'), findsNothing);
+      // 「在哪跑」只列设备。
+      expect(find.text('Where it runs'), findsOneWidget);
+      expect(find.text('This PC'), findsOneWidget);
+      expect(find.text('My VPS'), findsOneWidget);
       _assertNoGradient(tester, SideStack.stackKey);
       expect(tester.takeException(), isNull);
       await _capture(tester, 'side-stack-${configuration.theme}-$stem.png');

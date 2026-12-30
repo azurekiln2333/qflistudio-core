@@ -6,6 +6,7 @@ import 'package:qfli_studio_core/harness/hub/harness_hub.dart';
 import 'package:qfli_studio_core/i18n/studio_localizations.dart';
 import 'package:qfli_studio_core/layout/app_form_factor.dart';
 import 'package:qfli_studio_core/shell/side_stack.dart';
+import 'package:qfli_studio_core/shell/side_stack_section_card.dart';
 import 'package:qfli_studio_core/shell/workbench_theme.dart';
 
 import 'support/fake_harness_host.dart';
@@ -50,9 +51,8 @@ void main() {
       expect(find.text('This computer'), findsNothing);
       expect(find.text('Not deployed'), findsNothing);
       expect(find.text('Live'), findsNothing);
-      expect(find.text('Running'), findsNothing);
       expect(find.text('Where it runs'), findsNothing);
-      // No Running/Where-it-runs cards: no card-region ListView either (the
+      // No Running/Where-it-runs cards: no card-region scrollable either (the
       // empty card's own scrolling ListView is the only one present).
       expect(find.byType(ListView), findsOneWidget);
     });
@@ -73,12 +73,11 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('No active task'), findsOneWidget);
-      expect(find.text('Running'), findsNothing);
       expect(find.text('Where it runs'), findsNothing);
       expect(find.byType(ListView), findsOneWidget);
     });
 
-    testWidgets('idle sessions stay listed but do not count as active', (
+    testWidgets('progress card shows the top session with its current stage', (
       tester,
     ) async {
       final host = FakeHarnessHost(
@@ -95,47 +94,9 @@ void main() {
           fakeSession(
             hostId: 'local',
             id: 's2',
-            title: 'Another idle chat',
-            status: HarnessSessionStatus.idle,
-          ),
-        ],
-      );
-      final hub = _hub([host]);
-      addTearDown(hub.dispose);
-      hub.listenAll();
-      await tester.pumpWidget(
-        _host(SideStack(visible: true, onToggle: () {}, hub: hub)),
-      );
-      // The status dots animate (idle dot included), so a bounded pump
-      // replaces pumpAndSettle.
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
-      // Idle sessions are no longer dropped: both stay in the Running card,
-      // they just do not count toward the active summary.
-      expect(find.text('Running'), findsOneWidget);
-      expect(find.text('Idle chat'), findsOneWidget);
-      expect(find.text('Another idle chat'), findsOneWidget);
-      expect(find.text('0 of 2 active'), findsOneWidget);
-      expect(find.text('No active task'), findsNothing);
-    });
-
-    testWidgets('idle sessions stay listed and tap opens them', (tester) async {
-      final host = FakeHarnessHost(
-        id: 'local',
-        label: 'This PC',
-        kind: HarnessHostKind.local,
-        initialSessions: [
-          fakeSession(
-            hostId: 'local',
-            id: 's1',
-            title: 'Idle chat',
-            status: HarnessSessionStatus.idle,
-          ),
-          fakeSession(
-            hostId: 'local',
-            id: 's2',
             title: 'Busy chat',
             status: HarnessSessionStatus.working,
+            cwd: '/work/list',
           ),
         ],
       );
@@ -153,19 +114,28 @@ void main() {
           ),
         ),
       );
+      // The status dot pulses, so a bounded pump replaces pumpAndSettle.
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
-      // The idle session is not dropped from the panel.
-      expect(find.text('Running'), findsOneWidget);
-      expect(find.text('Idle chat'), findsOneWidget);
+      // The progress card is the working session (sorts first), titled by the
+      // session itself; the old full Running list is gone.
       expect(find.text('Busy chat'), findsOneWidget);
-      // Idle sessions are clickable: tapping returns the session info.
-      await tester.tap(find.text('Idle chat'));
+      expect(find.text('Idle chat'), findsNothing);
+      expect(find.text('Running'), findsNothing);
+      // Current stage row with real data only: status label, project dir.
+      expect(find.text('Working'), findsOneWidget);
+      expect(find.text('list'), findsOneWidget);
+      expect(find.text('No active task'), findsNothing);
+      // Tapping the card body jumps to that session (the title row toggles
+      // collapse instead, so the tap lands on the stage line).
+      await tester.tap(find.text('Working'));
       await tester.pump();
-      expect(opened?.id, 's1');
+      expect(opened?.id, 's2');
     });
 
-    testWidgets('sessions sort working first, idle after', (tester) async {
+    testWidgets('progress card stage follows the session status', (
+      tester,
+    ) async {
       final host = FakeHarnessHost(
         id: 'local',
         label: 'This PC',
@@ -174,13 +144,7 @@ void main() {
           fakeSession(
             hostId: 'local',
             id: 's1',
-            title: 'Idle one',
-            status: HarnessSessionStatus.idle,
-          ),
-          fakeSession(
-            hostId: 'local',
-            id: 's2',
-            title: 'Working one',
+            title: 'Fix the build',
             status: HarnessSessionStatus.working,
           ),
         ],
@@ -193,16 +157,25 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
-      final idle = tester.getCenter(find.text('Idle one'));
-      final working = tester.getCenter(find.text('Working one'));
-      expect(working.dy, lessThan(idle.dy));
-      // Active/total summary: one working of two listed.
-      expect(find.text('1 of 2 active'), findsOneWidget);
+      expect(find.text('Working'), findsOneWidget);
+      host.emitSessions([
+        fakeSession(
+          hostId: 'local',
+          id: 's1',
+          title: 'Fix the build',
+          status: HarnessSessionStatus.done,
+        ),
+      ]);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      // The stage row updates with the real status instead of dropping the
+      // card; the done stage keeps the card out of the empty state.
+      expect(find.text('Done'), findsOneWidget);
+      expect(find.text('Fix the build'), findsOneWidget);
+      expect(find.text('No active task'), findsNothing);
     });
 
-    testWidgets('working sessions render the Running card with host names', (
-      tester,
-    ) async {
+    testWidgets('hosts card lists devices with their state', (tester) async {
       final local = FakeHarnessHost(
         id: 'local',
         label: 'This PC',
@@ -220,18 +193,13 @@ void main() {
         id: 'vps',
         label: 'My VPS',
         kind: HarnessHostKind.remote,
+        initialState: HarnessHostState.offline,
         initialSessions: [
           fakeSession(
             hostId: 'vps',
             id: 's2',
             title: 'Deploy preview',
             status: HarnessSessionStatus.working,
-          ),
-          fakeSession(
-            hostId: 'vps',
-            id: 's3',
-            title: 'Old chat',
-            status: HarnessSessionStatus.done,
           ),
         ],
       );
@@ -243,91 +211,12 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
-      expect(find.text('Running'), findsOneWidget);
-      expect(find.text('Fix the build'), findsOneWidget);
-      expect(find.text('Deploy preview'), findsOneWidget);
-      // The done session stays listed instead of disappearing.
-      expect(find.text('Old chat'), findsOneWidget);
-      // 2 working of 3 listed sessions across both hosts.
-      expect(find.text('2 of 3 active'), findsOneWidget);
-      // Both hosts appear under Where it runs: 「This PC」 has one working
-      // agent; 「My VPS」 has one working agent (the done session does not
-      // count as an agent). Host names also label each session row, so the
-      // text appears once per row plus once in the host card.
       expect(find.text('Where it runs'), findsOneWidget);
-      expect(find.text('This PC'), findsWidgets);
-      expect(find.text('My VPS'), findsWidgets);
-      expect(find.text('1 agent'), findsNWidgets(2));
-      // Real data present: the empty card is not rendered.
-      expect(find.text('No active task'), findsNothing);
-    });
-
-    testWidgets('offline host shows its state label in Where it runs', (
-      tester,
-    ) async {
-      final host = FakeHarnessHost(
-        id: 'vps',
-        label: 'My VPS',
-        kind: HarnessHostKind.remote,
-        initialState: HarnessHostState.offline,
-        initialSessions: [
-          fakeSession(
-            hostId: 'vps',
-            id: 's1',
-            title: 'Queued task',
-            status: HarnessSessionStatus.working,
-          ),
-        ],
-      );
-      final hub = _hub([host]);
-      addTearDown(hub.dispose);
-      hub.listenAll();
-      await tester.pumpWidget(
-        _host(SideStack(visible: true, onToggle: () {}, hub: hub)),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
-      expect(find.text('My VPS'), findsWidgets);
+      expect(find.text('This PC'), findsOneWidget);
+      expect(find.text('My VPS'), findsOneWidget);
       expect(find.text('Offline'), findsOneWidget);
-    });
-
-    testWidgets('list updates when a session stops working', (tester) async {
-      final host = FakeHarnessHost(
-        id: 'local',
-        label: 'This PC',
-        kind: HarnessHostKind.local,
-        initialSessions: [
-          fakeSession(
-            hostId: 'local',
-            id: 's1',
-            title: 'Fix the build',
-            status: HarnessSessionStatus.working,
-          ),
-        ],
-      );
-      final hub = _hub([host]);
-      addTearDown(hub.dispose);
-      hub.listenAll();
-      await tester.pumpWidget(
-        _host(SideStack(visible: true, onToggle: () {}, hub: hub)),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
-      expect(find.text('Fix the build'), findsOneWidget);
-      host.emitSessions([
-        fakeSession(
-          hostId: 'local',
-          id: 's1',
-          title: 'Fix the build',
-          status: HarnessSessionStatus.done,
-        ),
-      ]);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
-      // The finished session stays listed; the done dot keeps its color, so
-      // a bounded pump stands in for pumpAndSettle here as well.
-      expect(find.text('Fix the build'), findsOneWidget);
-      expect(find.text('No active task'), findsNothing);
+      // Online host shows the working agent count.
+      expect(find.text('1 agent'), findsOneWidget);
     });
 
     testWidgets('hidden shows toggle button only', (tester) async {
@@ -352,8 +241,8 @@ void main() {
     testWidgets('unbounded-height host falls back to natural height', (
       tester,
     ) async {
-      // 无界高度宿主（可滚动容器）：Expanded/Flexible 与卡内 ListView 不能
-      // 在 performLayout/paint 抛断言，退回自然高度（PR #33 run 52623453853
+      // 无界高度宿主（可滚动容器）：Flexible 与卡内列表不能在
+      // performLayout/paint 抛断言，退回自然高度（PR #33 run 52623453853
       // screenshots 红的回归）。
       final local = FakeHarnessHost(
         id: 'local',
@@ -368,20 +257,7 @@ void main() {
           ),
         ],
       );
-      final vps = FakeHarnessHost(
-        id: 'vps',
-        label: 'My VPS',
-        kind: HarnessHostKind.remote,
-        initialSessions: [
-          fakeSession(
-            hostId: 'vps',
-            id: 's2',
-            title: 'Deploy preview',
-            status: HarnessSessionStatus.working,
-          ),
-        ],
-      );
-      final hub = _hub([local, vps]);
+      final hub = _hub([local]);
       addTearDown(hub.dispose);
       hub.listenAll();
       await tester.pumpWidget(
@@ -407,32 +283,38 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
       expect(tester.takeException(), isNull);
-      expect(find.text('Running'), findsOneWidget);
       expect(find.text('Fix the build'), findsOneWidget);
       expect(find.text('Where it runs'), findsOneWidget);
     });
 
-    testWidgets('cards split the column height flexibly and scroll inside', (
+    testWidgets('expanded cards stay inside the column and scroll inside', (
       tester,
     ) async {
-      // Many sessions and hosts: neither list may stretch the column; each
-      // card region takes a flex share of the available height and scrolls
-      // its own overflow inside the region.
+      // Many hosts: the hosts card must not stretch the whole column; each
+      // expanded card is capped by the allocation and scrolls its own
+      // overflow inside the card.
       final sessions = <HarnessSessionInfo>[
-        for (var i = 0; i < 20; i++)
-          fakeSession(
-            hostId: 'local',
-            id: 's$i',
-            title: 'Task $i',
-            status: HarnessSessionStatus.working,
-          ),
+        fakeSession(
+          hostId: 'local',
+          id: 's1',
+          title: 'Fix the build',
+          status: HarnessSessionStatus.working,
+        ),
       ];
       final hosts = <HarnessHost>[
-        for (var i = 0; i < 6; i++)
+        for (var i = 0; i < 10; i++)
           FakeHarnessHost(
             id: 'h$i',
             label: 'Host $i',
             kind: HarnessHostKind.remote,
+            initialSessions: [
+              fakeSession(
+                hostId: 'h$i',
+                id: 'hs$i',
+                title: 'Remote task $i',
+                status: HarnessSessionStatus.working,
+              ),
+            ],
           ),
       ];
       final local = FakeHarnessHost(
@@ -455,20 +337,121 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
-      expect(find.text('Running'), findsOneWidget);
       expect(find.text('Where it runs'), findsOneWidget);
 
-      // The panel is 292 wide and 800 tall in this host; both card regions
-      // stay inside it instead of one list filling the whole column.
+      // The panel is 292 wide and 800 tall in this host; both cards stay
+      // inside it, the hosts card is capped below the full column height.
       final stackSize = tester.getSize(find.byKey(SideStack.stackKey));
       expect(stackSize.height, 800);
-      final runningBottom = tester.getBottomLeft(find.text('Running')).dy;
-      final hostsTop = tester.getTopLeft(find.text('Where it runs')).dy;
-      expect(runningBottom, lessThan(hostsTop));
-      expect(hostsTop, lessThan(800));
-      // Each card region holds its own scrollable list (regions scroll
-      // internally rather than the whole column scrolling).
-      expect(find.byType(ListView), findsNWidgets(2));
+      final progressBottom = tester.getBottomLeft(
+        find.byKey(SideStackSectionCard.cardKey('progress')),
+      ).dy;
+      final hostsTop = tester.getTopLeft(
+        find.byKey(SideStackSectionCard.cardKey('hosts')),
+      ).dy;
+      final hostsBottom = tester.getBottomLeft(
+        find.byKey(SideStackSectionCard.cardKey('hosts')),
+      ).dy;
+      expect(progressBottom, lessThan(hostsTop));
+      expect(hostsBottom, lessThanOrEqualTo(800));
+      // Hosts card is capped: 10 hosts at 44px each exceed its max, so the
+      // card stays shorter than the whole column and scrolls inside.
+      expect(hostsBottom - hostsTop, lessThan(700));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('an expanded card with short content shrinks below its max', (
+      tester,
+    ) async {
+      // 一个设备的「在哪跑」内容很短：卡按内容收缩到自己的 max 以下，
+      // 剩下的留白在卡下面，不被列表撑满。
+      final host = FakeHarnessHost(
+        id: 'local',
+        label: 'This PC',
+        kind: HarnessHostKind.local,
+        initialSessions: [
+          fakeSession(
+            hostId: 'local',
+            id: 's1',
+            title: 'Fix the build',
+            status: HarnessSessionStatus.working,
+          ),
+        ],
+      );
+      final hub = _hub([host]);
+      addTearDown(hub.dispose);
+      hub.listenAll();
+      tester.view.physicalSize = const Size(1400, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        _host(SideStack(visible: true, onToggle: () {}, hub: hub)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      final hostsTop = tester.getTopLeft(
+        find.byKey(SideStackSectionCard.cardKey('hosts')),
+      ).dy;
+      final hostsBottom = tester.getBottomLeft(
+        find.byKey(SideStackSectionCard.cardKey('hosts')),
+      ).dy;
+      // hosts max 300：一个设备的卡按内容收缩，远比 max 矮。
+      expect(hostsBottom - hostsTop, lessThan(300));
+      expect(hostsBottom, lessThan(800));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('card title row collapses and expands with animation', (
+      tester,
+    ) async {
+      final host = FakeHarnessHost(
+        id: 'local',
+        label: 'This PC',
+        kind: HarnessHostKind.local,
+        initialSessions: [
+          fakeSession(
+            hostId: 'local',
+            id: 's1',
+            title: 'Fix the build',
+            status: HarnessSessionStatus.working,
+          ),
+        ],
+      );
+      final hub = _hub([host]);
+      addTearDown(hub.dispose);
+      hub.listenAll();
+      tester.view.physicalSize = const Size(1400, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        _host(SideStack(visible: true, onToggle: () {}, hub: hub)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('Where it runs'), findsOneWidget);
+      expect(find.text('This PC'), findsOneWidget);
+
+      // 收起「在哪跑」：只剩标题行，设备行消失；高度明显变矮。
+      final before = tester.getSize(
+        find.byKey(SideStackSectionCard.cardKey('hosts')),
+      );
+      await tester.tap(find.byKey(SideStackSectionCard.toggleKey('hosts')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('Where it runs'), findsOneWidget);
+      expect(find.text('This PC'), findsNothing);
+      final after = tester.getSize(
+        find.byKey(SideStackSectionCard.cardKey('hosts')),
+      );
+      expect(after.height, lessThan(before.height));
+
+      // 再点一次展开：设备行回来。
+      await tester.tap(find.byKey(SideStackSectionCard.toggleKey('hosts')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('This PC'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -515,6 +498,66 @@ void main() {
           }
         }
       }
+    });
+  });
+
+  group('allocateSideCardHeights', () {
+    const progress = SideStackCardSpec(
+      id: 'progress',
+      minHeight: 120,
+      maxHeight: 320,
+      weight: 3,
+    );
+    const hosts = SideStackCardSpec(
+      id: 'hosts',
+      minHeight: 100,
+      maxHeight: 300,
+      weight: 2,
+    );
+
+    test('splits by weight when nothing clamps', () {
+      final heights = allocateSideCardHeights(500, [progress, hosts]);
+      expect(heights[0], closeTo(300, 0.01));
+      expect(heights[1], closeTo(200, 0.01));
+    });
+
+    test('clamps at max and redistributes the leftover', () {
+      const git = SideStackCardSpec(
+        id: 'git',
+        minHeight: 110,
+        maxHeight: 240,
+        weight: 1,
+      );
+      const files = SideStackCardSpec(
+        id: 'files',
+        minHeight: 160,
+        maxHeight: 460,
+        weight: 3,
+      );
+      // 700 按 1:3 分是 175/525；files 卡到 max 460，省下的 65 二次分给
+      // 还没到 max 的 git，git 长到自己的 max 240。
+      final heights = allocateSideCardHeights(700, [git, files]);
+      expect(heights[0], 240);
+      expect(heights[1], 460);
+    });
+
+    test('a single card never exceeds its own max', () {
+      final heights = allocateSideCardHeights(800, [hosts]);
+      expect(heights.single, 300);
+    });
+
+    test('shrinks below min only when the mins do not fit', () {
+      final heights = allocateSideCardHeights(150, [progress, hosts]);
+      // min 总和 220 放不下：按 min 等比缩，加起来刚好 150，不溢出。
+      expect(heights[0] + heights[1], closeTo(150, 0.01));
+      expect(heights[0], lessThan(120));
+      expect(heights[1], lessThan(100));
+    });
+
+    test('empty and non-positive inputs stay safe', () {
+      expect(allocateSideCardHeights(500, const []), isEmpty);
+      expect(allocateSideCardHeights(0, [hosts]), [0.0]);
+      expect(allocateSideCardHeights(-10, [hosts]), [0.0]);
     });
   });
 }
