@@ -103,7 +103,7 @@ void main() {
     expect(find.byKey(const ValueKey('loop-steps')), findsOneWidget);
   });
 
-  testWidgets('手机按下卡片缩 0.97、松开回 1，取消也回 1', (tester) async {
+  testWidgets('手机按下卡片缩 QfliMotion.pressScale、松开回 1，取消也回 1', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light.copyWith(platform: TargetPlatform.android),

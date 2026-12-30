@@ -157,8 +157,15 @@ abstract final class AppTheme {
       ),
       dialogTheme: DialogThemeData(
         shape: QfliTokens.shape,
-        backgroundColor: scheme.surfaceContainerLow,
+        // 弹出层统一表面（Step 2）：card 底色 + 柔和阴影。半透明只配
+        // 模糊（命令浮层 QfliPopupGlass），不模糊的层保持不透明。
+        backgroundColor: tokens.card,
         surfaceTintColor: Colors.transparent,
+        shadowColor: const Color(0x18000000),
+        // 对话框内边距按卡内边距（12）放大一档到 24（工单·间距表电脑列
+        // 20–24 档）；按钮区与内容之间留 16+（24 上间距 + 12 底）。
+        contentPadding: const EdgeInsets.all(24),
+        actionsPadding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         showDragHandle: true,
@@ -236,14 +243,16 @@ abstract final class AppTheme {
         textStyle: TextStyle(color: scheme.onInverseSurface, fontSize: 12),
       ),
       popupMenuTheme: PopupMenuThemeData(
-        color: scheme.surfaceContainer,
+        color: tokens.card,
         surfaceTintColor: Colors.transparent,
+        shadowColor: const Color(0x18000000),
         shape: QfliTokens.shape,
       ),
       menuTheme: MenuThemeData(
         style: MenuStyle(
-          backgroundColor: WidgetStatePropertyAll(scheme.surfaceContainer),
+          backgroundColor: WidgetStatePropertyAll(tokens.card),
           surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+          shadowColor: const WidgetStatePropertyAll(Color(0x18000000)),
           shape: const WidgetStatePropertyAll(QfliTokens.shape),
         ),
       ),

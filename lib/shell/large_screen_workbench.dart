@@ -678,6 +678,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
               widget.titleBarCenter ??
               CommandField(
                 focusNode: _commandFocus,
+                settings: widget.settings,
                 projects: widget.store.projects
                     .where((project) => !project.isCloud)
                     .toList(),

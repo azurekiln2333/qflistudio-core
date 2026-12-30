@@ -8,6 +8,8 @@ import 'package:qfli_studio_core/models/project.dart';
 import 'package:qfli_studio_core/shell/command_bar.dart';
 import 'package:qfli_studio_core/shell/command_field.dart';
 import 'package:qfli_studio_core/shell/workbench_theme.dart';
+import 'package:qfli_studio_core/theme/qfli_popup_glass.dart';
+import 'package:qfli_studio_core/theme/qfli_tokens.dart';
 
 Widget _host(Widget child, {Size size = const Size(1200, 800)}) => MaterialApp(
   localizationsDelegates: const [
@@ -162,12 +164,21 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(CommandField.fieldKey));
       await tester.pump();
-      final overlay = tester.widget<Container>(
-        find.byKey(CommandField.overlayKey),
+      // 桌面浮层的底色/描边/圆角由 QfliPopupGlass 统一给。
+      expect(find.byType(QfliPopupGlass), findsOneWidget);
+      final glass = tester.widget<QfliPopupGlass>(
+        find.byType(QfliPopupGlass),
       );
-      final decoration = overlay.decoration as BoxDecoration;
+      expect(glass.borderRadius, QfliTokens.radiusAll);
+      final box = tester.widget<DecoratedBox>(
+        find.descendant(
+          of: find.byType(QfliPopupGlass),
+          matching: find.byType(DecoratedBox),
+        ),
+      );
+      final decoration = box.decoration as BoxDecoration;
       expect(decoration.gradient, isNull);
-      expect(decoration.borderRadius, BorderRadius.circular(8));
+      expect(decoration.borderRadius, QfliTokens.radiusAll);
     });
   });
 }
