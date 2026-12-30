@@ -1122,8 +1122,10 @@ class _FileExplorerState extends State<FileExplorer> {
     if (name == null || !mounted) return;
     final path = p.join(dirPath, name);
     final external = ProjectFileAccess.isExternal(path);
+    // Await the existence probes: the sync forms block the UI isolate, and a
+    // slow disk or antivirus turns "new file" into a dropped frame.
     if (!external &&
-        (Directory(path).existsSync() || File(path).existsSync())) {
+        (await Directory(path).exists() || await File(path).exists())) {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text('“$name”已存在')));
