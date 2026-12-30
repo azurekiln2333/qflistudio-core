@@ -45,13 +45,6 @@ class LargeScreenController extends ChangeNotifier {
   VoidCallback? _cloneRepository;
   ValueChanged<Project>? _openRecent;
 
-  Project? _activeProject;
-  HarnessSessionInfo? _selectedProjectSession;
-  ProjectWorkspaceMode _projectWorkspaceMode =
-      ProjectWorkspaceMode.conversation;
-  Object? _projectFileOpenerOwner;
-  ValueChanged<String>? _projectFileOpener;
-
   // The retained project panel owns the existing dialog/clone lifetimes.
   // Binding callbacks during its build does not notify or rebuild editors.
   void bindProjectActions(
@@ -83,27 +76,63 @@ class LargeScreenController extends ChangeNotifier {
   void cloneRepository() => _cloneRepository?.call();
   void openRecent(Project project) => _openRecent?.call(project);
 
-  /// 当前工作区落在哪个项目上。只读状态由控制器持有，生命周期仍在原
-  /// 有 owner 手里。
-  Project? get activeProject => _activeProject;
+  Project? _activeProject;
+  Project? _workbenchProject;
+  HarnessSessionInfo? _selectedProjectSession;
+  ProjectWorkspaceMode _projectWorkspaceMode =
+      ProjectWorkspaceMode.conversation;
+  Object? _projectFileOpenerOwner;
+  ValueChanged<String>? _projectFileOpener;
 
-  void setActiveProject(Project? project) {
-    if (identical(project, _activeProject)) return;
-    _activeProject = project;
-    notifyListeners();
-  }
+  /// 当前工作区落在哪个项目上。只读状态由控制器持有，生命周期仍在原
+  /// 有 owner 手里。项目工作台默认落在「代码」页签，由 shell 恢复同一
+  /// 个保活编辑器；会话 Master-Detail 仍共享同一选中项目。
+  Project? get activeProject => _activeProject;
+  Project? get workbenchProject => _workbenchProject;
 
   /// 当前项目下选中的会话。右栏与主区共享这一个选中态。
   HarnessSessionInfo? get selectedProjectSession => _selectedProjectSession;
 
-  void selectProjectSession(HarnessSessionInfo? session) {
-    if (identical(session, _selectedProjectSession)) return;
-    _selectedProjectSession = session;
+  /// 项目工作区的呈现模式。会话 Master-Detail 默认纯对话；打开项目工作
+  /// 台时由 [openProjectWorkbench] 落到「代码」。
+  ProjectWorkspaceMode get projectWorkspaceMode => _projectWorkspaceMode;
+
+  void setActiveProject(Project? project) {
+    if (identical(project, _activeProject)) return;
+    _activeProject = project;
+    _workbenchProject = project;
+    if (project == null) _selectedProjectSession = null;
     notifyListeners();
   }
 
-  /// 项目工作区的呈现模式。默认纯对话。
-  ProjectWorkspaceMode get projectWorkspaceMode => _projectWorkspaceMode;
+  /// Opens the project workbench; its default 「代码」 tab lets the shell open
+  /// or resume the single retained editor for this project.
+  void openProjectWorkbench(Project project) {
+    _activity = WorkbenchActivity.explorer;
+    _explorerPage = ExplorerPage.projects;
+    _workbenchProject = project;
+    _activeProject = project;
+    _selectedProjectSession = null;
+    _projectWorkspaceMode = ProjectWorkspaceMode.code;
+    _sidebarVisible = true;
+    notifyListeners();
+  }
+
+  /// 右栏「⤢ 放大到中间」：把会话切进打开中的项目工作台中间主区。
+  void selectProjectSession(HarnessSessionInfo? session) {
+    if (identical(session, _selectedProjectSession)) return;
+    _selectedProjectSession = session;
+    if (session != null) {
+      _projectWorkspaceMode = ProjectWorkspaceMode.conversation;
+    }
+    notifyListeners();
+  }
+
+  void clearSelectedProjectSession() {
+    if (_selectedProjectSession == null) return;
+    _selectedProjectSession = null;
+    notifyListeners();
+  }
 
   void setProjectWorkspaceMode(ProjectWorkspaceMode mode) {
     if (mode == _projectWorkspaceMode) return;
@@ -188,6 +217,9 @@ class LargeScreenController extends ChangeNotifier {
   void showProjects() {
     _activity = WorkbenchActivity.explorer;
     _explorerPage = ExplorerPage.projects;
+    _workbenchProject = null;
+    _activeProject = null;
+    _selectedProjectSession = null;
     _sidebarVisible = true;
     notifyListeners();
   }

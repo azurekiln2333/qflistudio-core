@@ -3485,6 +3485,16 @@ class _HomeTabState extends State<HomeTab>
     final largeScreen = widget.embedded
         ? LargeScreenScope.maybeOf(context)
         : null;
+    if (largeScreen != null && initialOpenFile == null) {
+      // 项目工作台：默认落在「代码」页签，工作台首帧后由外壳打开/恢复
+      // 单一保活编辑器并解析首个真实文件；原来的 Agent-first 对话视图
+      // 完整保留在「事情」页签。
+      largeScreen.openProjectWorkbench(project);
+      largeScreen.closeCenterOverlay();
+      if (mounted) setState(() => _gitRefreshRevision++);
+      OpenPerformance.endOpen();
+      return;
+    }
     final editors = largeScreen == null
         ? null
         : RetainedEditorScope.maybeOf(context);
