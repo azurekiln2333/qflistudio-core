@@ -240,6 +240,13 @@ void main() {
     expect(details, findsNothing);
     expect(card, findsOneWidget);
     expect(card.hitTestable(), findsOneWidget, reason: '文件行无需展开详情');
+    for (var attempt = 0; attempt < 20; attempt++) {
+      if (tester.widget<TextButton>(card).onPressed != null) break;
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await _pumpFrames(tester);
+    }
     expect(tester.widget<TextButton>(card).onPressed, isNotNull);
     await tester.tap(toggle);
     await _pumpFrames(tester);
