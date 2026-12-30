@@ -144,12 +144,10 @@ void main() {
       Directory(p.join(projectDir.path, 'assets')).createSync();
       File(p.join(projectDir.path, 'README.md')).writeAsStringSync('# demo');
       File(p.join(projectDir.path, 'lib', 'main.dart')).writeAsStringSync('');
+      File(p.join(projectDir.path, 'lib', 'app.dart')).writeAsStringSync('');
       File(
-        p.join(projectDir.path, 'lib', 'app.dart'),
-      ).writeAsStringSync('');
-      File(p.join(projectDir.path, 'assets', 'logo.png')).writeAsBytesSync(
-        const [0],
-      );
+        p.join(projectDir.path, 'assets', 'logo.png'),
+      ).writeAsBytesSync(const [0]);
       final project = Project.create(name: 'demo-app', path: projectDir.path);
       final projectHub = _projectShotsHub(projectDir.path);
       addTearDown(projectHub.dispose);
@@ -171,7 +169,7 @@ void main() {
               onSelectProjectSession: (_) {},
               gitInspector: _FixedCopyInspector(
                 const LocalCopyStatus(
-                  phase: LocalCopyPhase.downloaded,
+                  phase: LocalCopyPhase.complete,
                   isRepository: true,
                   branch: 'main',
                   uncommitted: 2,
@@ -295,7 +293,8 @@ void main() {
       expect(
         timelineReady,
         isTrue,
-        reason: 'The fake transcript never rendered in the side session '
+        reason:
+            'The fake transcript never rendered in the side session '
             'pane after 20 frames x 16 ms; the conversation screenshot '
             'would show an empty timeline.',
       );
@@ -382,10 +381,7 @@ void main() {
         );
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 50));
-        expect(
-          find.text(online ? 'Synced' : 'Offline'),
-          findsOneWidget,
-        );
+        expect(find.text(online ? 'Synced' : 'Offline'), findsOneWidget);
         _assertNoGradient(tester, SideStack.stackKey);
         expect(tester.takeException(), isNull);
         await _capture(
@@ -483,6 +479,7 @@ class _FixedCopyInspector implements LocalCopyInspector {
   Future<Map<String, LocalCopyStatus>> inspectAll(
     Iterable<Project> projects, {
     int concurrency = 4,
+    bool Function()? isCancelled,
   }) async => {for (final project in projects) project.id: status};
 }
 

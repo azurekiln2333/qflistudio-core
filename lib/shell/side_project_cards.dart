@@ -399,34 +399,29 @@ class SideRemotesSyncCard extends StatelessWidget {
   // 状态图标统一走 Material Symbols：offline/notCached 在图标表里没有
   // 专用字形（原型 icons.js 未收录 cloud_off），用 cloud 兜底，区分靠
   // 旁边的状态文案。
-  static String _syncStateIcon(CloudSyncStateLabel state) =>
-      switch (state) {
-        CloudSyncStateLabel.offline => MaterialSymbols.cloud,
-        CloudSyncStateLabel.localChanges => MaterialSymbols.upload,
-        CloudSyncStateLabel.cloudHasUpdates => MaterialSymbols.download,
-        CloudSyncStateLabel.synced => MaterialSymbols.cloudDone,
-        CloudSyncStateLabel.caching => MaterialSymbols.sync,
-        CloudSyncStateLabel.failed => MaterialSymbols.error,
-        CloudSyncStateLabel.notCached => MaterialSymbols.cloud,
-      };
+  static String _syncStateIcon(CloudSyncStateLabel state) => switch (state) {
+    CloudSyncStateLabel.offline => MaterialSymbols.cloud,
+    CloudSyncStateLabel.localChanges => MaterialSymbols.upload,
+    CloudSyncStateLabel.cloudHasUpdates => MaterialSymbols.download,
+    CloudSyncStateLabel.synced => MaterialSymbols.cloudDone,
+    CloudSyncStateLabel.caching => MaterialSymbols.sync,
+    CloudSyncStateLabel.failed => MaterialSymbols.error,
+    CloudSyncStateLabel.notCached => MaterialSymbols.cloud,
+  };
 
   static String _syncStateLabel(
     CloudSyncStateLabel state,
     StudioLocalizations l,
   ) => switch (state) {
     CloudSyncStateLabel.offline => l.isEnglish ? 'Offline' : '离线',
-    CloudSyncStateLabel.localChanges => l.isEnglish
-        ? 'Local changes not uploaded'
-        : '有本地改动未上传',
-    CloudSyncStateLabel.cloudHasUpdates => l.isEnglish
-        ? 'Cloud has updates'
-        : '云端有更新',
+    CloudSyncStateLabel.localChanges =>
+      l.isEnglish ? 'Local changes not uploaded' : '有本地改动未上传',
+    CloudSyncStateLabel.cloudHasUpdates =>
+      l.isEnglish ? 'Cloud has updates' : '云端有更新',
     CloudSyncStateLabel.synced => l.isEnglish ? 'Synced' : '已同步',
     CloudSyncStateLabel.caching => l.isEnglish ? 'Syncing' : '正在同步',
     CloudSyncStateLabel.failed => l.isEnglish ? 'Sync failed' : '同步失败',
-    CloudSyncStateLabel.notCached => l.isEnglish
-        ? 'Not downloaded'
-        : '没下载',
+    CloudSyncStateLabel.notCached => l.isEnglish ? 'Not downloaded' : '没下载',
   };
 }
 

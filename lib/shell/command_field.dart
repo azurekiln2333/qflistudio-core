@@ -380,10 +380,7 @@ class _CommandFieldState extends State<CommandField> {
                         // 玻璃底色，这里不再着色。
                         color: Colors.transparent,
                         borderRadius: QfliTokens.radiusAll,
-                        border: Border.all(
-                          color: tokens.line,
-                          width: 0.75,
-                        ),
+                        border: Border.all(color: tokens.line, width: 0.75),
                         boxShadow: QfliPopupGlass.shadows,
                       ),
                       child: QfliGlass(

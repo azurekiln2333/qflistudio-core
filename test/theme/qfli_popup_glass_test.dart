@@ -6,7 +6,6 @@
 // 2. widget 表面：玻璃态是 card+alpha、1px line 描边、一层柔和阴影、一个
 //    sigma<=12 的 BackdropFilter 且带裁剪；实色态没有 BackdropFilter、
 //    底色是不透明 card。圆角只有 radiusAll，没有渐变。
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -66,9 +65,7 @@ void main() {
           child: MaterialApp(
             theme: AppTheme.light,
             home: const Scaffold(
-              body: Center(
-                child: QfliPopupGlass(child: Text('content')),
-              ),
+              body: Center(child: QfliPopupGlass(child: Text('content'))),
             ),
           ),
         ),
@@ -85,9 +82,11 @@ void main() {
           find.descendant(of: glass, matching: find.byType(type));
 
       final filter = tester.widget<BackdropFilter>(inside(BackdropFilter));
-      final blur = filter.filter as ui.ImageFilter;
-      expect(blur.sigmaX, lessThanOrEqualTo(12));
-      expect(blur.sigmaY, lessThanOrEqualTo(12));
+      // dart:ui 的 ImageFilter 不暴露 sigmaX/sigmaY getter：模糊上限由
+      // QfliPopupGlass.sigma 常量保证，这里断言它不超过 12，组件确实用
+      // 了它（toString 含 sigma 值）。
+      expect(QfliPopupGlass.sigma, lessThanOrEqualTo(12));
+      expect(filter.filter.toString(), contains('12.0'));
       expect(inside(ClipRRect), findsWidgets);
 
       final box = tester.widget<DecoratedBox>(inside(DecoratedBox));
@@ -99,9 +98,7 @@ void main() {
       expect(decoration.gradient, isNull);
     });
 
-    testWidgets('高对比度回落实色：无 BackdropFilter、底色不透明 card', (
-      tester,
-    ) async {
+    testWidgets('高对比度回落实色：无 BackdropFilter、底色不透明 card', (tester) async {
       await pump(tester, highContrast: true);
       final tokens = AppTheme.light.extension<QfliTokens>()!;
       final glass = find.byType(QfliPopupGlass);

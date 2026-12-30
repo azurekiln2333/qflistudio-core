@@ -1124,7 +1124,7 @@ class _SideStackOverlayState extends State<SideStackOverlay> {
             ),
           ),
         ],
-      ),
+      ],
     );
   }
 }

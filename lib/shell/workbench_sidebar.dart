@@ -89,6 +89,9 @@ class WorkbenchSidebar extends StatelessWidget {
   static const ValueKey<String> favoriteSectionKey = ValueKey<String>(
     'workbench-sidebar-favorites',
   );
+  static const ValueKey<String> switchSectionKey = ValueKey<String>(
+    'workbench-sidebar-switch',
+  );
   static const ValueKey<String> brandKey = ValueKey<String>(
     'workbench-sidebar-brand',
   );

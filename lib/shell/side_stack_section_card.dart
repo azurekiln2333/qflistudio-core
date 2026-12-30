@@ -205,10 +205,7 @@ List<double> allocateSideCardHeights(
         if (heights[i] < cards[i].maxHeight - 0.01) i,
     ];
     if (growable.isEmpty) break;
-    final growWeight = growable.fold<int>(
-      0,
-      (sum, i) => sum + cards[i].weight,
-    );
+    final growWeight = growable.fold<int>(0, (sum, i) => sum + cards[i].weight);
     for (final i in growable) {
       final share = leftover * cards[i].weight / growWeight;
       heights[i] = (heights[i] + share)

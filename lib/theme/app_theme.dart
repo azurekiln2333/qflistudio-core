@@ -162,9 +162,9 @@ abstract final class AppTheme {
         backgroundColor: tokens.card,
         surfaceTintColor: Colors.transparent,
         shadowColor: const Color(0x18000000),
-        // 对话框内边距按卡内边距（12）放大一档到 24（工单·间距表电脑列
-        // 20–24 档）；按钮区与内容之间留 16+（24 上间距 + 12 底）。
-        contentPadding: const EdgeInsets.all(24),
+        // 按钮区与内容之间留 16+（24 上间距 + 12 底）。CI 的 Flutter
+        // 3.41 SDK 里 DialogThemeData 还没有 contentPadding 字段：内容
+        // 内边距走 AlertDialog 默认（两侧 24、顶部 20），已在 20–24 档。
         actionsPadding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
       ),
       bottomSheetTheme: BottomSheetThemeData(

@@ -44,9 +44,7 @@ Widget _host(Widget child) => MaterialApp(
 );
 
 void main() {
-  testWidgets('主页态：左栏留空，不显示任何项目列表或收藏标题', (
-    tester,
-  ) async {
+  testWidgets('主页态：左栏留空，不显示任何项目列表或收藏标题', (tester) async {
     final favorites = [_project('a', '记账小本', favorite: true)];
     await tester.pumpWidget(
       _host(
@@ -68,9 +66,7 @@ void main() {
     expect(find.text('Sessions'), findsOneWidget);
   });
 
-  testWidgets('项目态：显示切换项目列表并高亮当前，不显示主页收藏列表', (
-    tester,
-  ) async {
+  testWidgets('项目态：显示切换项目列表并高亮当前，不显示主页收藏列表', (tester) async {
     final current = _project('cur', '天气墙');
     final fav = _project('fav', '记账小本', favorite: true);
     String? opened;
@@ -129,10 +125,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(
-      find.byKey(const ValueKey('sidebar-sessions-badge')),
-      findsNothing,
-    );
+    expect(find.byKey(const ValueKey('sidebar-sessions-badge')), findsNothing);
   });
 
   test('选中胶囊动效统一为 200ms easeOutCubic', () {

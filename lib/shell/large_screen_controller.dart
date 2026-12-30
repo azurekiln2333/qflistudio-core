@@ -140,8 +140,7 @@ class LargeScreenController extends ChangeNotifier {
   /// 切换后从新项目的记忆表读回右栏选中；没有则回到卡片态（t1h）。
   void _restoreSessionSelection() {
     final id = _activeProject?.id;
-    _selectedProjectSession =
-        id == null ? null : _projectSessionSelections[id];
+    _selectedProjectSession = id == null ? null : _projectSessionSelections[id];
   }
 
   /// 右栏「⤢ 放大到中间」：把会话切进打开中的项目工作台中间主区。

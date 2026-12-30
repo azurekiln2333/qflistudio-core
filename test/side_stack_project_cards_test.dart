@@ -49,6 +49,7 @@ class _FakeCopyInspector implements LocalCopyInspector {
   Future<Map<String, LocalCopyStatus>> inspectAll(
     Iterable<Project> projects, {
     int concurrency = 4,
+    bool Function()? isCancelled,
   }) async => {
     for (final project in projects)
       project.id: statuses[project.id] ?? LocalCopyStatus.notDownloaded,
@@ -147,9 +148,7 @@ void main() {
             hub: hub,
             project: project,
             gitInspector: _FakeCopyInspector({
-              project.id: const LocalCopyStatus(
-                phase: LocalCopyPhase.complete,
-              ),
+              project.id: const LocalCopyStatus(phase: LocalCopyPhase.complete),
             }),
             remotesInspector: stubRemotes(),
           ),
@@ -180,9 +179,7 @@ void main() {
             project: project,
             onOpenProjectFile: opened.add,
             gitInspector: _FakeCopyInspector({
-              project.id: const LocalCopyStatus(
-                phase: LocalCopyPhase.complete,
-              ),
+              project.id: const LocalCopyStatus(phase: LocalCopyPhase.complete),
             }),
             remotesInspector: stubRemotes(),
           ),
@@ -250,9 +247,7 @@ void main() {
             onToggle: () {},
             project: project,
             gitInspector: _FakeCopyInspector({
-              project.id: const LocalCopyStatus(
-                phase: LocalCopyPhase.complete,
-              ),
+              project.id: const LocalCopyStatus(phase: LocalCopyPhase.complete),
             }),
             remotesInspector: stubRemotes(),
           ),
@@ -292,9 +287,7 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 50));
         expect(
-          find.text(
-            'Cloud project. Download it to this PC to see the branch.',
-          ),
+          find.text('Cloud project. Download it to this PC to see the branch.'),
           findsOneWidget,
         );
         expect(find.text('Not a Git repository'), findsNothing);
@@ -384,14 +377,13 @@ void main() {
   });
 
   group('SideStack remotes & sync card', () {
-    _FakeCopyInspector mainBranchStatus(Project project) =>
-        _FakeCopyInspector({
-          project.id: const LocalCopyStatus(
-            phase: LocalCopyPhase.complete,
-            isRepository: true,
-            branch: 'main',
-          ),
-        });
+    _FakeCopyInspector mainBranchStatus(Project project) => _FakeCopyInspector({
+      project.id: const LocalCopyStatus(
+        phase: LocalCopyPhase.complete,
+        isRepository: true,
+        branch: 'main',
+      ),
+    });
 
     RemoteGitRunner scriptRemotes({
       Map<String, ({int code, String out, String err})>? extra,

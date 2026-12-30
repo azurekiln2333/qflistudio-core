@@ -44,17 +44,13 @@ class SideProjectAgentsCard extends StatelessWidget {
   final VoidCallback? onNewSession;
 
   /// 当前项目名下的会话，按统一规则排序。
-  static List<HarnessSessionInfo> sessionsOf(
-    HarnessHub? hub,
-    Project project,
-  ) {
+  static List<HarnessSessionInfo> sessionsOf(HarnessHub? hub, Project project) {
     final sessions = hub?.allSessions ?? const <HarnessSessionInfo>[];
     return orderSessionsByStatus(
       sessions.where((session) {
         final cwd = session.cwd;
         if (cwd == null || cwd.isEmpty) return false;
-        return p.equals(cwd, project.path) ||
-            p.isWithin(project.path, cwd);
+        return p.equals(cwd, project.path) || p.isWithin(project.path, cwd);
       }),
     );
   }

@@ -345,15 +345,15 @@ void main() {
       // inside it, the hosts card is capped below the full column height.
       final stackSize = tester.getSize(find.byKey(SideStack.stackKey));
       expect(stackSize.height, 800);
-      final progressBottom = tester.getBottomLeft(
-        find.byKey(SideStackSectionCard.cardKey('progress')),
-      ).dy;
-      final hostsTop = tester.getTopLeft(
-        find.byKey(SideStackSectionCard.cardKey('hosts')),
-      ).dy;
-      final hostsBottom = tester.getBottomLeft(
-        find.byKey(SideStackSectionCard.cardKey('hosts')),
-      ).dy;
+      final progressBottom = tester
+          .getBottomLeft(find.byKey(SideStackSectionCard.cardKey('progress')))
+          .dy;
+      final hostsTop = tester
+          .getTopLeft(find.byKey(SideStackSectionCard.cardKey('hosts')))
+          .dy;
+      final hostsBottom = tester
+          .getBottomLeft(find.byKey(SideStackSectionCard.cardKey('hosts')))
+          .dy;
       expect(progressBottom, lessThan(hostsTop));
       expect(hostsBottom, lessThanOrEqualTo(800));
       // Hosts card is capped: 10 hosts at 44px each exceed its max, so the
@@ -392,12 +392,12 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
-      final hostsTop = tester.getTopLeft(
-        find.byKey(SideStackSectionCard.cardKey('hosts')),
-      ).dy;
-      final hostsBottom = tester.getBottomLeft(
-        find.byKey(SideStackSectionCard.cardKey('hosts')),
-      ).dy;
+      final hostsTop = tester
+          .getTopLeft(find.byKey(SideStackSectionCard.cardKey('hosts')))
+          .dy;
+      final hostsBottom = tester
+          .getBottomLeft(find.byKey(SideStackSectionCard.cardKey('hosts')))
+          .dy;
       // hosts max 300：一个设备的卡按内容收缩，远比 max 矮。
       expect(hostsBottom - hostsTop, lessThan(300));
       expect(hostsBottom, lessThan(800));

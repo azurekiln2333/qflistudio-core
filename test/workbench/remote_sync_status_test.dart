@@ -35,9 +35,7 @@ void main() {
         'github.com/me/app.git',
       );
       expect(
-        RemoteSyncInspector.redactRemoteUrl(
-          'ssh://git@github.com/me/app.git',
-        ),
+        RemoteSyncInspector.redactRemoteUrl('ssh://git@github.com/me/app.git'),
         'github.com/me/app.git',
       );
       expect(

@@ -147,8 +147,7 @@ class _QfliPopupGlassState extends State<QfliPopupGlass>
       callerEnabled: widget.enabled ?? true,
       preference:
           settings?.effectiveGlassPreference ?? QfliGlassPreference.auto,
-      reduceMotion:
-          settings == null && MediaQuery.disableAnimationsOf(context),
+      reduceMotion: settings == null && MediaQuery.disableAnimationsOf(context),
       highContrast: MediaQuery.highContrastOf(context),
       reduceTransparency: _reduceTransparency ?? false,
       lowMemory: widget.lowMemory || _memoryPressured,

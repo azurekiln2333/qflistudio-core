@@ -1,7 +1,3 @@
-import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
-
 /// 「远端与同步」卡的最小异步 remotes 接口（用户 2026-12-30）。
 ///
 /// 背景的性能要求（导入后频繁卡死的根因是 build 里重建扫描器、git 探测
@@ -14,6 +10,10 @@ import 'dart:io';
 /// 只做本地查询（remote / remote get-url / rev-parse / rev-list），永不
 /// 触网：不 fetch、不 pull、不带凭据。
 library;
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 /// 一条远端：名称、脱敏后的 URL、当前分支对它的跟踪与领先/落后。
 class RemoteSyncEntry {

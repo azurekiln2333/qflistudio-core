@@ -167,9 +167,7 @@ void main() {
       await tester.pump();
       // 桌面浮层的底色/描边/圆角由 QfliPopupGlass 统一给。
       expect(find.byType(QfliPopupGlass), findsOneWidget);
-      final glass = tester.widget<QfliPopupGlass>(
-        find.byType(QfliPopupGlass),
-      );
+      final glass = tester.widget<QfliPopupGlass>(find.byType(QfliPopupGlass));
       expect(glass.borderRadius, QfliTokens.radiusAll);
       final box = tester.widget<DecoratedBox>(
         find.descendant(

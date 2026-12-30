@@ -1,5 +1,3 @@
-import 'harness_host.dart';
-
 /// 会话/Agent 状态的统一排序与计数。
 ///
 /// 工作台多处要按同一套规则给会话排序和计数：会话页（t1）、左侧栏徽标、
@@ -13,6 +11,8 @@ import 'harness_host.dart';
 ///
 /// 组内按最近活动排序：`updatedAt` 新的在前，缺时间戳的按 id 稳定次序。
 library;
+
+import 'harness_host.dart';
 
 /// 状态的分组序号，越小越靠前。
 ///
