@@ -16,6 +16,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import '../../services/process_supervisor.dart';
@@ -48,8 +49,6 @@ Future<String?> locateHerdrExecutable({
       environment ?? await (readEnvironment ?? _readCurrentEnvironment)();
   final windows = isWindows ?? Platform.isWindows;
   final macos = isMacOS ?? Platform.isMacOS;
-  final probe = isExecutable ?? _defaultIsExecutable;
-  const binary = 'herdr';
 
   final saved = readOverride != null
       ? await readOverride()
@@ -57,6 +56,59 @@ Future<String?> locateHerdrExecutable({
       ? await _readHerdrOverride()
       : null;
   final explicit = (saved ?? explicitPath)?.trim() ?? '';
+
+  // 未注入同步测试探针时，整段磁盘探测放进后台 isolate：默认探针会同步
+  // 扫 ProgramFiles / PATH，绝不能卡在 UI 主线程（Windows 高频卡死根因）。
+  if (isExecutable == null && listDirectory == null) {
+    return Isolate.run<String?>(
+      () => _locateHerdrExecutableSync(
+        env: env,
+        windows: windows,
+        macos: macos,
+        explicit: explicit,
+      ),
+    );
+  }
+
+  // 注入了自定义探针（测试或调用方自备文件系统）：保持原同步路径 100%
+  // 兼容，测试注入的闭包不能跨 isolate。
+  final probe = isExecutable ?? _defaultIsExecutable;
+  final lister = listDirectory ?? _defaultListDirectory;
+  return _locateHerdrExecutableWith(
+    env: env,
+    windows: windows,
+    macos: macos,
+    explicit: explicit,
+    probe: probe,
+    listDirectory: lister,
+  );
+}
+
+/// 用默认（真实磁盘）探针同步完成发现；只从后台 isolate 调用。
+String? _locateHerdrExecutableSync({
+  required Map<String, String> env,
+  required bool windows,
+  required bool macos,
+  required String explicit,
+}) => _locateHerdrExecutableWith(
+  env: env,
+  windows: windows,
+  macos: macos,
+  explicit: explicit,
+  probe: _defaultIsExecutable,
+  listDirectory: _defaultListDirectory,
+);
+
+/// 发现的公共实现：顺序固定，探针与目录列举都可注入。
+String? _locateHerdrExecutableWith({
+  required Map<String, String> env,
+  required bool windows,
+  required bool macos,
+  required String explicit,
+  required HerdrPathProbe probe,
+  required HerdrDirectoryLister listDirectory,
+}) {
+  const binary = 'herdr';
   if (explicit.isNotEmpty) {
     return probe(explicit) ? explicit : null;
   }
@@ -72,12 +124,11 @@ Future<String?> locateHerdrExecutable({
   );
   if (fromPath != null) return fromPath;
 
-  final lister = listDirectory ?? _defaultListDirectory;
   for (final candidate in _commonHerdrLocations(
     env: env,
     windows: windows,
     macos: macos,
-    listDirectory: lister,
+    listDirectory: listDirectory,
   )) {
     if (probe(candidate)) return candidate;
   }
