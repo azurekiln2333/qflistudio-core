@@ -92,8 +92,15 @@ class ProjectWorkbenchView extends StatefulWidget {
 
   /// 右栏「⤢ 放大到中间」的归属判断：会话 cwd 在项目根目录内才算这个项目
   /// 的会话（路径归一化后比较）。
-  static bool sessionInProject(String projectPath, String? cwd) =>
-      _isProjectPath(projectPath, cwd);
+  static bool sessionInProject(String projectPath, String? cwd) {
+    if (cwd == null || cwd.trim().isEmpty) return false;
+    final root = canonicalPathKey(projectPath).replaceAll('\\', '/');
+    final current = canonicalPathKey(cwd).replaceAll('\\', '/');
+    if (root.isEmpty || current.isEmpty) return false;
+    if (current == root) return true;
+    final prefix = root.endsWith('/') ? root : '$root/';
+    return current.startsWith(prefix);
+  }
 
   @override
   State<ProjectWorkbenchView> createState() => _ProjectWorkbenchViewState();
@@ -167,7 +174,11 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
   List<HarnessSessionInfo> _projectSessions() {
     final sessions = [
       for (final session in widget.hub.allSessions)
-        if (_isProjectPath(widget.project.path, session.cwd)) session,
+        if (ProjectWorkbenchView.sessionInProject(
+          widget.project.path,
+          session.cwd,
+        ))
+          session,
     ];
     sessions.sort((a, b) {
       final rank = _statusRank(a.status).compareTo(_statusRank(b.status));
@@ -190,16 +201,6 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
     HarnessSessionStatus.unknown => 4,
     HarnessSessionStatus.exited => 5,
   };
-
-  static bool _isProjectPath(String projectPath, String? cwd) {
-    if (cwd == null || cwd.trim().isEmpty) return false;
-    final root = canonicalPathKey(projectPath).replaceAll('\\', '/');
-    final current = canonicalPathKey(cwd).replaceAll('\\', '/');
-    if (root.isEmpty || current.isEmpty) return false;
-    if (current == root) return true;
-    final prefix = root.endsWith('/') ? root : '$root/';
-    return current.startsWith(prefix);
-  }
 
   HarnessSessionInfo? _selectedSession(List<HarnessSessionInfo> sessions) {
     if (sessions.isEmpty) return null;
@@ -359,9 +360,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         minimumSize: Size.zero,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        shape: const RoundedRectangleBorder(
-          borderRadius: QfliTokens.radiusAll,
-        ),
+        shape: const RoundedRectangleBorder(borderRadius: QfliTokens.radiusAll),
         textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
           fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
         ),
@@ -536,7 +535,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
                   IconButton.filled(
                     tooltip: '开始',
                     onPressed: () => unawaited(_submitSay()),
-                    icon: const Icon(Icons.north_east, size: 18),
+                    icon: const SymbolIcon(MaterialSymbols.openInNew, size: 18),
                   ),
                 ],
               ),
@@ -650,11 +649,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
 
 /// 最近文件行：design.md 电脑间距表行高 42、hover 离边 8、统一圆角 8。
 class _RecentFileRow extends StatefulWidget {
-  const _RecentFileRow({
-    super.key,
-    required this.label,
-    required this.onTap,
-  });
+  const _RecentFileRow({super.key, required this.label, required this.onTap});
 
   final String label;
   final VoidCallback onTap;
@@ -695,8 +690,8 @@ class _RecentFileRowState extends State<_RecentFileRow> {
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 child: Row(
                   children: [
-                    Icon(
-                      Icons.insert_drive_file_outlined,
+                    SymbolIcon(
+                      MaterialSymbols.folder,
                       size: 18,
                       color: tokens?.mute ?? scheme.onSurfaceVariant,
                     ),

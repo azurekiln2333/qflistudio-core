@@ -577,8 +577,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
         onBackProjects: _layout.showProjects,
         onOpenFile: _layout.openProjectFile,
         onModeChanged: (mode) => _projectWorkbenchModeChanged(mode),
-        onStartConversation: (text) =>
-            _startProjectWorkbenchConversation(text),
+        onStartConversation: (text) => _startProjectWorkbenchConversation(text),
       );
     },
   );

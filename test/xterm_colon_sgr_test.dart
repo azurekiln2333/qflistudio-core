@@ -19,14 +19,11 @@ int paletteCell(int index) => index | CellColor.palette;
 /// Writes [escape] then one visible character, and returns the foreground and
 /// background stored in that character's cell.
 ({int foreground, int background}) writeAndRead(String escape) {
-  final terminal = Terminal(maxLines: 10);
+  final terminal = Terminal(maxLines: 100);
   terminal.write(escape);
   terminal.write('X');
   final line = terminal.buffer.lines[0];
-  return (
-    foreground: line.getForeground(0),
-    background: line.getBackground(0),
-  );
+  return (foreground: line.getForeground(0), background: line.getBackground(0));
 }
 
 void main() {
@@ -112,7 +109,7 @@ void main() {
     }
 
     test('a truncated sequence followed by a valid one still recovers', () {
-      final terminal = Terminal(maxLines: 10);
+      final terminal = Terminal(maxLines: 100);
       terminal.write('\x1b[38m'); // malformed: ignored
       terminal.write('\x1b[38:2::9:8:7m'); // valid: applied
       terminal.write('X');
@@ -123,7 +120,7 @@ void main() {
 
   group('mixed attributes around colon truecolor', () {
     test('colon foreground followed by bold keeps both', () {
-      final terminal = Terminal(maxLines: 10);
+      final terminal = Terminal(maxLines: 100);
       terminal.write('\x1b[38:2::255:0:0m\x1b[1m');
       terminal.write('X');
       final line = terminal.buffer.lines[0];

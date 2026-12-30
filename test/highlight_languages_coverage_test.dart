@@ -51,7 +51,7 @@ const _sources = <String, String>{
   'ini': '[section]\nkey=value\n',
   'properties': 'key=value\nother=2\n',
   'dockerfile': 'FROM alpine:3\nRUN apk add --no-cache curl\nENTRYPOINT ["/bin/sh"]',
-  'makefile': 'CC=gcc\nall: main.o\n\t$(CC) -o main main.o\n',
+  'makefile': 'CC=gcc\nall: main.o\n\t\$(CC) -o main main.o\n',
   'cmake': 'cmake_minimum_required(VERSION 3.20)\nproject(demo C)\n',
   'nginx': 'server {\n  listen 80;\n  location / { proxy_pass http://up; }\n}',
   'diff': '--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new',

@@ -289,9 +289,9 @@ class _ScanProjectsDialogState extends State<_ScanProjectsDialog> {
   /// 收起弹窗，后台导入继续；轻提示告知进度入口。
   void _hideToBackground() {
     final total = _controller.total;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('正在后台导入 $total 个项目，可从右侧栏查看进度')),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('正在后台导入 $total 个项目，可从右侧栏查看进度')));
     Navigator.of(context).pop(0);
   }
 
@@ -406,12 +406,13 @@ class _ScanProjectsDialogState extends State<_ScanProjectsDialog> {
                   IconButton(
                     key: const ValueKey('scan-projects-copy-logs'),
                     tooltip: '复制日志',
-                    constraints: BoxConstraints.tightFor(
-                      width: 28,
-                      height: 28,
-                    ),
+                    constraints: BoxConstraints.tightFor(width: 28, height: 28),
                     padding: EdgeInsets.zero,
-                    icon: Icon(Icons.copy_outlined, size: 16, color: tokens.mute),
+                    icon: Icon(
+                      Icons.copy_outlined,
+                      size: 16,
+                      color: tokens.mute,
+                    ),
                     onPressed: controller.logs.isEmpty ? null : _copyLogs,
                   ),
                 ],
@@ -459,8 +460,7 @@ class _ScanProjectsDialogState extends State<_ScanProjectsDialog> {
             else
               FilledButton(
                 key: const ValueKey('scan-projects-progress-done'),
-                onPressed: () =>
-                    Navigator.of(context).pop(controller.imported),
+                onPressed: () => Navigator.of(context).pop(controller.imported),
                 style: FilledButton.styleFrom(
                   backgroundColor: tokens.brand,
                   foregroundColor: tokens.onBrand,
@@ -573,9 +573,7 @@ class _ScanProjectsDialogState extends State<_ScanProjectsDialog> {
                   contentPadding: EdgeInsets.zero,
                   dense: true,
                   title: const Text('跳过 Git worktree'),
-                  subtitle: const Text(
-                    'worktree 检出不是独立项目（.git 是指向主仓库的文件）',
-                  ),
+                  subtitle: const Text('worktree 检出不是独立项目（.git 是指向主仓库的文件）'),
                   onChanged: (value) {
                     setState(() => _skipGitWorktrees = value);
                     if (_pathController.text.trim().isNotEmpty) {

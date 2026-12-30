@@ -921,9 +921,7 @@ class LocalCliToolResolver implements CliToolResolver {
             (String dir) => _expand(dir, environment),
           ),
         ]) {
-          exists.add(
-            _path.normalize('$directory${_path.separator}$name$ext'),
-          );
+          exists.add(_path.normalize('$directory${_path.separator}$name$ext'));
         }
       }
     }

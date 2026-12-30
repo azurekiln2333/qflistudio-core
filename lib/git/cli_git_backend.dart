@@ -386,8 +386,7 @@ class CliGitBackend implements GitBackend, GitTrackingReader {
     final value = result.out.trim();
     if (value.isEmpty) return false;
     final path = p.isAbsolute(value) ? value : p.join(root, value);
-    return await FileSystemEntity.type(path) !=
-        FileSystemEntityType.notFound;
+    return await FileSystemEntity.type(path) != FileSystemEntityType.notFound;
   }
 
   /// Rejects a project directory that is not the worktree root.

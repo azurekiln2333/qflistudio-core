@@ -11,6 +11,8 @@
 // 下载、终端回调全部交给外层（p16 接 HomeTab 现有的打开、收藏、导出、分享、
 // 删除菜单与命令面板）。
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../harness/harness_host.dart';
@@ -167,34 +169,31 @@ List<Project> sortDesktopProjects(
 
   int compare(Project a, Project b) {
     return switch (field) {
-      ProjectSortField.recent => compareValues(
-          a.lastOpenedAt,
-          b.lastOpenedAt,
-        ),
+      ProjectSortField.recent => compareValues(a.lastOpenedAt, b.lastOpenedAt),
       ProjectSortField.name => () {
-          final value = a.name.toLowerCase().compareTo(b.name.toLowerCase());
-          if (value != 0) return ascending ? value : -value;
-          return compareValues(a.name, b.name);
-        }(),
+        final value = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        if (value != 0) return ascending ? value : -value;
+        return compareValues(a.name, b.name);
+      }(),
       ProjectSortField.path => compareValues(
-          canonicalPathKey(a.path),
-          canonicalPathKey(b.path),
-        ),
+        canonicalPathKey(a.path),
+        canonicalPathKey(b.path),
+      ),
       ProjectSortField.size => compareValues(sizes[a.id], sizes[b.id]),
       ProjectSortField.branch => compareValues(
-          statuses[a.id]?.branch?.toLowerCase(),
-          statuses[b.id]?.branch?.toLowerCase(),
-        ),
+        statuses[a.id]?.branch?.toLowerCase(),
+        statuses[b.id]?.branch?.toLowerCase(),
+      ),
     };
   }
 
   return [...projects]..sort((a, b) {
-      final value = compare(a, b);
-      if (value != 0) return value;
-      final recent = b.lastOpenedAt.compareTo(a.lastOpenedAt);
-      if (recent != 0) return recent;
-      return a.name.toLowerCase().compareTo(b.name.toLowerCase());
-    });
+    final value = compare(a, b);
+    if (value != 0) return value;
+    final recent = b.lastOpenedAt.compareTo(a.lastOpenedAt);
+    if (recent != 0) return recent;
+    return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+  });
 }
 
 /// 桌面主区项目表格。
@@ -453,10 +452,13 @@ class _DesktopProjectHeader extends StatelessWidget {
           ),
           if (active) ...[
             const SizedBox(width: 3),
-            Icon(
-              ascending ? Icons.arrow_upward : Icons.arrow_downward,
-              size: 13,
-              color: tokens.mute,
+            Transform.rotate(
+              angle: ascending ? -math.pi / 2 : math.pi / 2,
+              child: SymbolIcon(
+                MaterialSymbols.arrowBack,
+                size: 13,
+                color: tokens.mute,
+              ),
             ),
           ],
         ],

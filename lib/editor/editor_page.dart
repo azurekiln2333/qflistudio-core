@@ -3473,9 +3473,6 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
         pane.appendSystem('entry file is outside its project');
         return;
       }
-        pane.appendSystem('entry file is outside its project');
-        return;
-      }
       final ext = p.extension(entry).toLowerCase();
       // Without a language runner (SQLab has one), .sql goes to cloud MySQL.
       if (ext == '.sql' &&

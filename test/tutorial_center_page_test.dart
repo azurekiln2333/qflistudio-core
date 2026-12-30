@@ -481,14 +481,8 @@ void main() {
       );
       // The capsule replaces the full-width tab row on desktop.
       expect(find.byType(TabBar), findsNothing);
-      expect(
-        find.byKey(TutorialCenterPage.tutorialSectionKey),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(TutorialCenterPage.examplesSectionKey),
-        findsOneWidget,
-      );
+      expect(find.byKey(TutorialCenterPage.tutorialSectionKey), findsOneWidget);
+      expect(find.byKey(TutorialCenterPage.examplesSectionKey), findsOneWidget);
       // The page title and the capsule label both read 教程.
       expect(find.text(l10n.tutorial), findsWidgets);
       // Collapsed compact search sits in the header; the field stays hidden.
@@ -598,7 +592,10 @@ void main() {
       findsWidgets,
     );
     expect(
-      find.descendant(of: card.first, matching: find.byIcon(Icons.copy_outlined)),
+      find.descendant(
+        of: card.first,
+        matching: find.byIcon(Icons.copy_outlined),
+      ),
       findsOneWidget,
     );
     expect(

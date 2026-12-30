@@ -7,7 +7,6 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:qfli_studio_core/harness/harness_host.dart';
 import 'package:qfli_studio_core/models/project.dart';
 import 'package:qfli_studio_core/services/project_agent_matcher.dart';
 
@@ -47,27 +46,30 @@ void main() {
       expect(p.normalize(resolved!), p.normalize(mainRepo.path));
     });
 
-    test('traces a nested subdirectory of a worktree back to the main root', () {
-      final mainRepo = Directory(p.join(tempRoot.path, 'main_repo'))
-        ..createSync();
-      Directory(
-        p.join(mainRepo.path, '.git', 'worktrees', 'feat'),
-      ).createSync(recursive: true);
+    test(
+      'traces a nested subdirectory of a worktree back to the main root',
+      () {
+        final mainRepo = Directory(p.join(tempRoot.path, 'main_repo'))
+          ..createSync();
+        Directory(
+          p.join(mainRepo.path, '.git', 'worktrees', 'feat'),
+        ).createSync(recursive: true);
 
-      final worktree = Directory(p.join(tempRoot.path, 'repo-feat'))
-        ..createSync();
-      File(p.join(worktree.path, '.git')).writeAsStringSync(
-        'gitdir: ${p.join(mainRepo.path, '.git', 'worktrees', 'feat')}',
-      );
-      final nested = Directory(p.join(worktree.path, 'lib', 'src'))
-        ..createSync(recursive: true);
+        final worktree = Directory(p.join(tempRoot.path, 'repo-feat'))
+          ..createSync();
+        File(p.join(worktree.path, '.git')).writeAsStringSync(
+          'gitdir: ${p.join(mainRepo.path, '.git', 'worktrees', 'feat')}',
+        );
+        final nested = Directory(p.join(worktree.path, 'lib', 'src'))
+          ..createSync(recursive: true);
 
-      final resolved = ProjectAgentMatcher.resolveGitWorktreeMainRoot(
-        nested.path,
-      );
-      expect(resolved, isNotNull);
-      expect(p.normalize(resolved!), p.normalize(mainRepo.path));
-    });
+        final resolved = ProjectAgentMatcher.resolveGitWorktreeMainRoot(
+          nested.path,
+        );
+        expect(resolved, isNotNull);
+        expect(p.normalize(resolved!), p.normalize(mainRepo.path));
+      },
+    );
 
     test('returns null for a main repository (`.git` is a directory)', () {
       final mainRepo = Directory(p.join(tempRoot.path, 'plain_repo'))
@@ -146,13 +148,10 @@ void main() {
     });
 
     test('returns null for the user home directory root itself', () {
-      final home = Platform.environment['HOME'] ??
-          Platform.environment['USERPROFILE'];
+      final home =
+          Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'];
       if (home == null) return; // 环境缺省时跳过（CI 必有）。
-      expect(
-        ProjectAgentMatcher.resolveProjectRootForCwd(home),
-        isNull,
-      );
+      expect(ProjectAgentMatcher.resolveProjectRootForCwd(home), isNull);
     });
 
     test('a worktree cwd resolves to the main repository project root', () {
@@ -180,12 +179,12 @@ void main() {
 
   group('ProjectAgentMatcher.matchProjectForSession', () {
     Project makeProject(String path, {String id = 'p'}) => Project(
-          id: id,
-          name: p.basename(path),
-          path: path,
-          createdAt: DateTime(2026, 1, 1),
-          lastOpenedAt: DateTime(2026, 1, 1),
-        );
+      id: id,
+      name: p.basename(path),
+      path: path,
+      createdAt: DateTime(2026, 1, 1),
+      lastOpenedAt: DateTime(2026, 1, 1),
+    );
 
     test('matches an exact path', () {
       final project = makeProject(r'D:\code\app', id: 'a');
@@ -206,10 +205,9 @@ void main() {
     test('matches a subdirectory of a project', () {
       final project = makeProject(r'D:\code\app', id: 'a');
       expect(
-        ProjectAgentMatcher.matchProjectForSession(
-          r'D:\code\app\lib\src',
-          [project],
-        ),
+        ProjectAgentMatcher.matchProjectForSession(r'D:\code\app\lib\src', [
+          project,
+        ]),
         same(project),
       );
     });
@@ -275,7 +273,10 @@ void main() {
 
     test('returns null for an empty or null cwd', () {
       final project = makeProject(r'D:\code\app', id: 'a');
-      expect(ProjectAgentMatcher.matchProjectForSession(null, [project]), isNull);
+      expect(
+        ProjectAgentMatcher.matchProjectForSession(null, [project]),
+        isNull,
+      );
       expect(ProjectAgentMatcher.matchProjectForSession('', [project]), isNull);
       expect(
         ProjectAgentMatcher.matchProjectForSession('   ', [project]),
@@ -286,12 +287,12 @@ void main() {
 
   group('ProjectAgentMatcher.sessionsForProject', () {
     Project makeProject(String path, {String id = 'p'}) => Project(
-          id: id,
-          name: p.basename(path),
-          path: path,
-          createdAt: DateTime(2026, 1, 1),
-          lastOpenedAt: DateTime(2026, 1, 1),
-        );
+      id: id,
+      name: p.basename(path),
+      path: path,
+      createdAt: DateTime(2026, 1, 1),
+      lastOpenedAt: DateTime(2026, 1, 1),
+    );
 
     test('collects sessions whose cwd is the project or its subdirectory', () {
       final project = makeProject(r'D:\code\app');
@@ -304,10 +305,12 @@ void main() {
       final other = fakeSession(hostId: 'h', id: 's3', cwd: r'D:\code\other');
       final noCwd = fakeSession(hostId: 'h', id: 's4');
 
-      final matched = ProjectAgentMatcher.sessionsForProject(
-        project,
-        [exact, nested, other, noCwd],
-      );
+      final matched = ProjectAgentMatcher.sessionsForProject(project, [
+        exact,
+        nested,
+        other,
+        noCwd,
+      ]);
       expect(matched.map((s) => s.id), containsAll(['s1', 's2']));
       expect(matched.map((s) => s.id), isNot(contains('s3')));
       expect(matched.map((s) => s.id), isNot(contains('s4')));
@@ -334,10 +337,9 @@ void main() {
           id: 'wt',
           cwd: worktree.path,
         );
-        final matched = ProjectAgentMatcher.sessionsForProject(
-          project,
-          [inWorktree],
-        );
+        final matched = ProjectAgentMatcher.sessionsForProject(project, [
+          inWorktree,
+        ]);
         expect(matched.map((s) => s.id), ['wt']);
       } finally {
         if (tempRoot.existsSync()) tempRoot.deleteSync(recursive: true);

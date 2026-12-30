@@ -148,19 +148,22 @@ void main() {
       expect(available, isFalse);
     });
 
-    test('async twin probes off the UI isolate without an injected probe', () async {
-      // 未注入探针时 executableOnPathAsync 把默认磁盘探测放进 Isolate.run；
-      // 用一个不存在的 PATH 验证异步路径返回 false 而不抛错或卡死。
-      final available = await executableOnPathAsync(
-        'definitely-not-a-real-cli-xyz',
-        environment: const <String, String>{
-          'PATH': '/nonexistent-qfli-dir-xyz',
-          'HOME': '/nonexistent-qfli-home-xyz',
-        },
-        isWindows: false,
-        isMacOS: false,
-      );
-      expect(available, isFalse);
-    });
+    test(
+      'async twin probes off the UI isolate without an injected probe',
+      () async {
+        // 未注入探针时 executableOnPathAsync 把默认磁盘探测放进 Isolate.run；
+        // 用一个不存在的 PATH 验证异步路径返回 false 而不抛错或卡死。
+        final available = await executableOnPathAsync(
+          'definitely-not-a-real-cli-xyz',
+          environment: const <String, String>{
+            'PATH': '/nonexistent-qfli-dir-xyz',
+            'HOME': '/nonexistent-qfli-home-xyz',
+          },
+          isWindows: false,
+          isMacOS: false,
+        );
+        expect(available, isFalse);
+      },
+    );
   });
 }

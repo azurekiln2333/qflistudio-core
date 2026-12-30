@@ -63,25 +63,30 @@ void main() {
     expect(controller.activeProject, isNull);
   });
 
-  test('openProjectFile switches conversation to code and forwards the path',
-      () {
-    final opened = <String>[];
-    final owner = Object();
-    controller.bindProjectFileOpener(owner, opened.add);
+  test(
+    'openProjectFile switches conversation to code and forwards the path',
+    () {
+      final opened = <String>[];
+      final owner = Object();
+      controller.bindProjectFileOpener(owner, opened.add);
 
-    expect(controller.projectWorkspaceMode, ProjectWorkspaceMode.conversation);
-    controller.openProjectFile('/tmp/a/lib/main.dart');
-    expect(controller.projectWorkspaceMode, ProjectWorkspaceMode.code);
-    expect(opened, ['/tmp/a/lib/main.dart']);
+      expect(
+        controller.projectWorkspaceMode,
+        ProjectWorkspaceMode.conversation,
+      );
+      controller.openProjectFile('/tmp/a/lib/main.dart');
+      expect(controller.projectWorkspaceMode, ProjectWorkspaceMode.code);
+      expect(opened, ['/tmp/a/lib/main.dart']);
 
-    // 已经是 code：不再重复通知，只转发。
-    var notified = 0;
-    controller.addListener(() => notified++);
-    controller.openProjectFile('/tmp/a/lib/app.dart');
-    expect(controller.projectWorkspaceMode, ProjectWorkspaceMode.code);
-    expect(notified, 0);
-    expect(opened, ['/tmp/a/lib/main.dart', '/tmp/a/lib/app.dart']);
-  });
+      // 已经是 code：不再重复通知，只转发。
+      var notified = 0;
+      controller.addListener(() => notified++);
+      controller.openProjectFile('/tmp/a/lib/app.dart');
+      expect(controller.projectWorkspaceMode, ProjectWorkspaceMode.code);
+      expect(notified, 0);
+      expect(opened, ['/tmp/a/lib/main.dart', '/tmp/a/lib/app.dart']);
+    },
+  );
 
   test('openProjectFile keeps split mode untouched', () {
     final opened = <String>[];
@@ -121,11 +126,12 @@ void main() {
   });
 
   test('dispose releases a bound file opener', () {
+    final local = LargeScreenController();
     final owner = Object();
     final opened = <String>[];
-    controller.bindProjectFileOpener(owner, opened.add);
-    controller.dispose();
-    controller.openProjectFile('/tmp/a');
+    local.bindProjectFileOpener(owner, opened.add);
+    local.dispose();
+    local.openProjectFile('/tmp/a');
     expect(opened, isEmpty);
   });
 }

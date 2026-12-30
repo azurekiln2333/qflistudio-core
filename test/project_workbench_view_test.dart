@@ -127,9 +127,7 @@ void main() {
       // README.zh-CN.md 在同一优先级。
       final readmeZh = await scenario('readme_zh');
       await File(p.join(readmeZh.path, 'a.dart')).writeAsString('');
-      await File(
-        p.join(readmeZh.path, 'README.zh-CN.md'),
-      ).writeAsString('# 例');
+      await File(p.join(readmeZh.path, 'README.zh-CN.md')).writeAsString('# 例');
       expect(
         await resolveProjectEntryFile(readmeZh.path),
         p.join(readmeZh.path, 'README.zh-CN.md'),
@@ -248,11 +246,14 @@ void main() {
       find.byKey(ProjectWorkbenchView.modeKey(ProjectWorkbenchMode.split)),
     );
     await tester.pumpAndSettle();
-    expect(modes, containsAll(<ProjectWorkbenchMode>[
-      ProjectWorkbenchMode.code,
-      ProjectWorkbenchMode.conversation,
-      ProjectWorkbenchMode.split,
-    ]));
+    expect(
+      modes,
+      containsAll(<ProjectWorkbenchMode>[
+        ProjectWorkbenchMode.code,
+        ProjectWorkbenchMode.conversation,
+        ProjectWorkbenchMode.split,
+      ]),
+    );
     expect(find.byKey(ProjectWorkbenchView.sayInputKey), findsOneWidget);
     expect(find.byType(EditorPage), findsNothing);
     expect(tester.takeException(), isNull);

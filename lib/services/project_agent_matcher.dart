@@ -55,7 +55,10 @@ abstract final class ProjectAgentMatcher {
   /// 项目」的容器级目录：`Temp`（临时 worktree）与 `ARecyclerBin`
   /// （回收目录）。`node_modules`、`build` 这类子目录不会成为 cwd 的项目
   /// 根候选——它们向上查找时会命中父级工程根，不需要在这里排除。
-  static const Set<String> _excludedContainerDirNames = {'temp', 'arecyclerbin'};
+  static const Set<String> _excludedContainerDirNames = {
+    'temp',
+    'arecyclerbin',
+  };
 
   /// 解析 [dirPath] 所在 Git 仓库的主仓库根目录。
   ///

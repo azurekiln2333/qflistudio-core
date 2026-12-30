@@ -238,11 +238,7 @@ const List<HarnessProviderSpec> kBuiltInHarnessProviders =
           '~/.local/bin/agy',
         ],
       ),
-      HarnessProviderSpec(
-        id: 'kimi',
-        label: 'Kimi CLI',
-        executable: 'kimi',
-      ),
+      HarnessProviderSpec(id: 'kimi', label: 'Kimi CLI', executable: 'kimi'),
       HarnessProviderSpec(
         id: 'gemini',
         label: 'Gemini CLI',

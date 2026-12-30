@@ -29,6 +29,7 @@ import 'package:qfli_studio_core/services/app_paths.dart';
 import 'package:qfli_studio_core/services/example_code_store.dart';
 import 'package:qfli_studio_core/services/local_store_backend.dart';
 import 'package:qfli_studio_core/services/project_import_controller.dart';
+import 'package:qfli_studio_core/services/project_templates.dart';
 import 'package:qfli_studio_core/services/studio_profile.dart';
 import 'package:qfli_studio_core/services/task_activity_service.dart';
 import 'package:qfli_studio_core/shell/desktop_pane_layout.dart';
@@ -119,9 +120,9 @@ Future<void> _drain(WidgetTester tester, {int millis = 400}) async {
 
 /// 计数的本地副本探测器：跟踪 inspect 次数与峰值并发。
 class _CountingInspector extends LocalCopyInspector {
-  _CountingInspector({this.delay = const Duration(milliseconds: 2)});
+  _CountingInspector();
 
-  final Duration delay;
+  final Duration delay = const Duration(milliseconds: 2);
   final List<String> inspected = <String>[];
   int current = 0;
   int peak = 0;
@@ -258,9 +259,7 @@ void main() {
   // ---------------------------------------------------------------------
   // 1. 侧边栏高频狂切不卡死
   // ---------------------------------------------------------------------
-  testWidgets('侧边栏 6 个入口连续 5 轮高频切换不卡死、无 overflow', (
-    tester,
-  ) async {
+  testWidgets('侧边栏 6 个入口连续 5 轮高频切换不卡死、无 overflow', (tester) async {
     await mountWorkbench(tester, tag: 'rail');
 
     const order = [
@@ -315,9 +314,9 @@ void main() {
       ..createSync(recursive: true);
     for (var i = 0; i < 30; i++) {
       final dir = Directory(p.join(source.path, 'batch-$i'))..createSync();
-      File(p.join(dir.path, 'pubspec.yaml')).writeAsStringSync(
-        'name: batch_$i\n',
-      );
+      File(
+        p.join(dir.path, 'pubspec.yaml'),
+      ).writeAsStringSync('name: batch_$i\n');
     }
 
     late BuildContext context;
@@ -356,9 +355,7 @@ void main() {
 
     // 扫描出 30 项，点「导入已选」进入进度态。
     expect(find.text('batch_29'), findsOneWidget);
-    await tester.tap(
-      find.byKey(const ValueKey('scan-projects-import-button')),
-    );
+    await tester.tap(find.byKey(const ValueKey('scan-projects-import-button')));
     await tester.pump();
     expect(
       find.byKey(const ValueKey('scan-projects-import-progress')),
@@ -411,13 +408,8 @@ void main() {
     );
     // 日志：一条开始 + 每项一条，30 项全部有记录。
     expect(controller.logs.length, greaterThanOrEqualTo(30));
-    expect(
-      find.text('已完成：成功 30 · 跳过 0 · 失败 0'),
-      findsOneWidget,
-    );
-    await tester.tap(
-      find.byKey(const ValueKey('scan-projects-progress-done')),
-    );
+    expect(find.text('已完成：成功 30 · 跳过 0 · 失败 0'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('scan-projects-progress-done')));
     await _settle(tester, frames: 4);
     expect(result, 0); // 第一个弹窗被「隐藏到后台」提前结束，按 0 处理。
     expect(store.projects.length, 30);
@@ -427,9 +419,7 @@ void main() {
   // ---------------------------------------------------------------------
   // 2b. 筛选 + 五维排序 + 升降序狂切：常驻 Resolver 不重扫不翻倍、并发 <= 2
   // ---------------------------------------------------------------------
-  testWidgets('30 项目下五维排序与筛选狂切不触发 git 风暴、不卡死', (
-    tester,
-  ) async {
+  testWidgets('30 项目下五维排序与筛选狂切不触发 git 风暴、不卡死', (tester) async {
     await mountWorkbench(tester, projectCount: 30, tag: 'sort');
     // 等表格出现。
     await tester.runAsync(() async {
@@ -464,6 +454,7 @@ void main() {
       await tester.tap(target.first, warnIfMissed: false);
       await tester.pump();
     }
+
     await tapFilter('收藏', 'Favorites');
     await tapFilter('全部', 'All');
     await _drain(tester, millis: 800);
@@ -508,9 +499,7 @@ void main() {
   // ---------------------------------------------------------------------
   // 2c. 删除项目对话框：默认不动磁盘文件
   // ---------------------------------------------------------------------
-  testWidgets('删除项目对话框默认未勾选删文件，移除后磁盘目录仍在', (
-    tester,
-  ) async {
+  testWidgets('删除项目对话框默认未勾选删文件，移除后磁盘目录仍在', (tester) async {
     final store = await newStore('delete');
     addTearDown(store.dispose);
     final dir = Directory(p.join(root.path, 'delete-me'))..createSync();
@@ -519,9 +508,7 @@ void main() {
       final result = await store.addExisting(dir.path);
       expect(result.error, isNull);
     });
-    final project = store.projects.firstWhere(
-      (item) => item.path == dir.path,
-    );
+    final project = store.projects.firstWhere((item) => item.path == dir.path);
 
     DeleteProjectChoice? choice;
     await tester.pumpWidget(
@@ -564,9 +551,7 @@ void main() {
   // ---------------------------------------------------------------------
   // 3. 会话页 Master-Detail：分组切换 + 连选 4 个会话不叠盖
   // ---------------------------------------------------------------------
-  testWidgets('Herdr App + Herdr TUI + 本机会话：分组切换与连选不叠盖', (
-    tester,
-  ) async {
+  testWidgets('Herdr App + Herdr TUI + 本机会话：分组切换与连选不叠盖', (tester) async {
     final sessionRoot = Directory(p.join(root.path, 'agents-md'))
       ..createSync(recursive: true);
     Directory(p.join(sessionRoot.path, 'alpha')).createSync();
@@ -699,13 +684,9 @@ void main() {
 
     // 按项目 → 按状态 → 按项目，来回 3 轮。
     for (var round = 0; round < 3; round++) {
-      await tester.tap(
-        find.byKey(const ValueKey('agents-grouping-status')),
-      );
+      await tester.tap(find.byKey(const ValueKey('agents-grouping-status')));
       await tester.pump();
-      await tester.tap(
-        find.byKey(const ValueKey('agents-grouping-project')),
-      );
+      await tester.tap(find.byKey(const ValueKey('agents-grouping-project')));
       await tester.pump();
       expect(tester.takeException(), isNull);
     }
@@ -828,9 +809,7 @@ void main() {
           '把 README 翻译成英文',
         );
         await tester.pump();
-        await tester.tap(
-          find.byKey(const ValueKey('hub-composer-send')),
-        );
+        await tester.tap(find.byKey(const ValueKey('hub-composer-send')));
         await _settle(tester);
         expect(
           (handle as FakeSessionHandle).prompts,
@@ -844,9 +823,7 @@ void main() {
   // ---------------------------------------------------------------------
   // 5. 设置页 8 个分类狂切 + 桌面「存储与目录」卡片
   // ---------------------------------------------------------------------
-  testWidgets('设置页全部分类连切 3 轮：关键入口渲染、无 overflow', (
-    tester,
-  ) async {
+  testWidgets('设置页全部分类连切 3 轮：关键入口渲染、无 overflow', (tester) async {
     await mountWorkbench(tester, tag: 'settings');
     await tester.tap(
       find.byKey(WorkbenchSidebar.itemKey(WorkbenchActivity.settings)),
@@ -914,9 +891,7 @@ void main() {
   // ---------------------------------------------------------------------
   // 6. 教程与示例双段保活 + 筛选：仓库只加载一次、无多余帧
   // ---------------------------------------------------------------------
-  testWidgets('教程 | 示例与语言/难度筛选狂切：只加载一次、零溢出', (
-    tester,
-  ) async {
+  testWidgets('教程 | 示例与语言/难度筛选狂切：只加载一次、零溢出', (tester) async {
     tester.view.physicalSize = const Size(1000, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -948,13 +923,9 @@ void main() {
 
     // 双段来回 6 轮：示例段首次选中才加载，之后保活不重载。
     for (var round = 0; round < 6; round++) {
-      await tester.tap(
-        find.byKey(TutorialCenterPage.examplesSectionKey),
-      );
+      await tester.tap(find.byKey(TutorialCenterPage.examplesSectionKey));
       await _settle(tester, frames: 8);
-      await tester.tap(
-        find.byKey(TutorialCenterPage.tutorialSectionKey),
-      );
+      await tester.tap(find.byKey(TutorialCenterPage.tutorialSectionKey));
       await _settle(tester, frames: 8);
       expect(tester.takeException(), isNull);
     }

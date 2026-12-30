@@ -523,11 +523,10 @@ class HerdrAppHost
         ..clear()
         ..addEntries(
           list.terminals.map(
-            (terminal) =>
-                MapEntry<String, HerdrAppTerminalInfo>(
-                  terminal.address,
-                  terminal,
-                ),
+            (terminal) => MapEntry<String, HerdrAppTerminalInfo>(
+              terminal.address,
+              terminal,
+            ),
           ),
         );
       _lastError = null;
@@ -660,9 +659,8 @@ class HerdrAppSessionHandle implements HarnessSessionHandle {
   bool get isEnded => _stopped || _detached || _bindingChanged;
 
   @override
-  HarnessSessionInfo get info => _info ??= _terminalInfo.toSessionInfo(
-    hostId: hostId,
-  );
+  HarnessSessionInfo get info =>
+      _info ??= _terminalInfo.toSessionInfo(hostId: hostId);
 
   @override
   ValueListenable<HarnessSessionStatus> get status => _status;

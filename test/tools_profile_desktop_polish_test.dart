@@ -69,10 +69,7 @@ void main() {
     expect(card.description, '在本机沙盒中运行命令');
     final material = tester.widget<Material>(
       find
-          .descendant(
-            of: find.byWidget(card),
-            matching: find.byType(Material),
-          )
+          .descendant(of: find.byWidget(card), matching: find.byType(Material))
           .first,
     );
     final tokens = const QfliTokens.light();

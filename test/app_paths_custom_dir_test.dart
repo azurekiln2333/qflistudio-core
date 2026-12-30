@@ -34,8 +34,7 @@ void main() {
     if (root.existsSync()) root.deleteSync(recursive: true);
   });
 
-  File overrideFile() =>
-      File(p.join(root.path, 'storage_override.json'));
+  File overrideFile() => File(p.join(root.path, 'storage_override.json'));
 
   group('custom data directory', () {
     test('persists a writable dir and storageDirectory prefers it', () async {
@@ -43,13 +42,15 @@ void main() {
       expect(await AppPaths.setCustomDataDirectory(custom), isTrue);
 
       // 落盘到默认应用支持目录（测试注入的 root）。
-      final saved =
-          jsonDecode(await overrideFile().readAsString()) as Map;
+      final saved = jsonDecode(await overrideFile().readAsString()) as Map;
       expect(saved['dataDir'], p.normalize(p.absolute(custom)));
 
       // 清空缓存后重新探测：优先返回自定义目录。
       AppPaths.debugResetStorageCaches();
-      expect(await AppPaths.storageDirectory(), p.normalize(p.absolute(custom)));
+      expect(
+        await AppPaths.storageDirectory(),
+        p.normalize(p.absolute(custom)),
+      );
       expect(AppPaths.customDataDirectory, p.normalize(p.absolute(custom)));
     });
 
@@ -67,8 +68,7 @@ void main() {
       await AppPaths.setCustomDataDirectory(custom);
       expect(await AppPaths.setCustomDataDirectory(null), isTrue);
 
-      final saved =
-          jsonDecode(await overrideFile().readAsString()) as Map;
+      final saved = jsonDecode(await overrideFile().readAsString()) as Map;
       expect(saved.containsKey('dataDir'), isFalse);
 
       AppPaths.debugResetStorageCaches();
@@ -95,16 +95,13 @@ void main() {
     test('recycleBinRoot follows the data directory by default', () async {
       final root0 = await AppPaths.recycleBinRoot();
       final storage = await AppPaths.storageDirectory();
-      expect(root0, p.join(storage, 'recyclebin'));
+      expect(root0, p.join(storage!, 'recyclebin'));
       expect(AppPaths.customRecycleBinDirectory, isNull);
     });
 
     test('routes RecycleBin.directory() to the custom dir', () async {
       final customBin = p.join(root.path, 'myBin');
-      expect(
-        await AppPaths.setCustomRecycleBinDirectory(customBin),
-        isTrue,
-      );
+      expect(await AppPaths.setCustomRecycleBinDirectory(customBin), isTrue);
       AppPaths.debugResetStorageCaches();
 
       final bin = await RecycleBin.directory(RecycleBin.projectsBin);
@@ -114,20 +111,20 @@ void main() {
       );
     });
 
-    test('baseOverride test injection still wins over the custom dir', () async {
-      final customBin = p.join(root.path, 'myBin');
-      await AppPaths.setCustomRecycleBinDirectory(customBin);
-      final injected = p.join(root.path, 'injected');
-      final previous = RecycleBin.baseOverride;
-      RecycleBin.baseOverride = injected;
-      addTearDown(() => RecycleBin.baseOverride = previous);
+    test(
+      'baseOverride test injection still wins over the custom dir',
+      () async {
+        final customBin = p.join(root.path, 'myBin');
+        await AppPaths.setCustomRecycleBinDirectory(customBin);
+        final injected = p.join(root.path, 'injected');
+        final previous = RecycleBin.baseOverride;
+        RecycleBin.baseOverride = injected;
+        addTearDown(() => RecycleBin.baseOverride = previous);
 
-      final bin = await RecycleBin.directory(RecycleBin.filesBin);
-      expect(
-        bin.path,
-        p.join(injected, 'recyclebin', RecycleBin.filesBin),
-      );
-    });
+        final bin = await RecycleBin.directory(RecycleBin.filesBin);
+        expect(bin.path, p.join(injected, 'recyclebin', RecycleBin.filesBin));
+      },
+    );
 
     test('null restores following the data directory', () async {
       await AppPaths.setCustomRecycleBinDirectory(p.join(root.path, 'myBin'));
@@ -136,7 +133,7 @@ void main() {
 
       final root0 = await AppPaths.recycleBinRoot();
       final storage = await AppPaths.storageDirectory();
-      expect(root0, p.join(storage, 'recyclebin'));
+      expect(root0, p.join(storage!, 'recyclebin'));
     });
   });
 }

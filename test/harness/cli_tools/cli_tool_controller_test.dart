@@ -12,7 +12,7 @@ import 'package:qfli_studio_core/harness/cli_tools/cli_tool_spec.dart';
 import 'package:qfli_studio_core/harness/cli_tools/cli_tool_store.dart';
 
 void main() {
-  test('controller exposes the 13-entry catalog without probing', () async {
+  test('controller exposes the 14-entry catalog without probing', () async {
     final resolver = _RecordingResolver();
     final controller = CliToolController(
       resolver: resolver,
@@ -20,7 +20,7 @@ void main() {
     );
     addTearDown(controller.dispose);
 
-    expect(CliToolController.catalog, hasLength(13));
+    expect(CliToolController.catalog, hasLength(14));
     expect(CliToolController.catalog.map((s) => s.id), kCliToolOrder);
     expect(controller.resultFor(CliToolId.git), isNull);
     await Future<void>.delayed(Duration.zero);
@@ -119,7 +119,7 @@ void main() {
     expect(controller.resultFor(CliToolId.gh), same(result));
   });
 
-  test('redetectAll checks all 13 tools in catalog order', () async {
+  test('redetectAll checks all 14 tools in catalog order', () async {
     final resolver = _RecordingResolver();
     final controller = CliToolController(
       resolver: resolver,
@@ -133,7 +133,7 @@ void main() {
     expect(<CliToolId>[
       for (final call in resolver.resolveCalls) call.$1.id,
     ], kCliToolOrder);
-    expect(controller.results, hasLength(13));
+    expect(controller.results, hasLength(14));
   });
 
   test(

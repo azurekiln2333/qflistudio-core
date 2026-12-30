@@ -287,7 +287,8 @@ abstract final class AppPaths {
   static String? get customDataDirectory => _storageOverride?.dataDir;
 
   /// 当前配置的自定义回收站目录；未配置时为 null（跟随数据目录）。
-  static String? get customRecycleBinDirectory => _storageOverride?.recycleBinDir;
+  static String? get customRecycleBinDirectory =>
+      _storageOverride?.recycleBinDir;
 
   /// 显式加载覆盖配置，供设置页在读同步 getter 前调用。
   static Future<void> loadStorageOverrides() => _loadStorageOverride();

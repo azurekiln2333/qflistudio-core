@@ -94,7 +94,8 @@ Project? agentsProjectForCwd(String? cwd, List<Project> projects) {
     if (root.isEmpty) continue;
     final exact = key == root;
     // 归一化后 Windows 用反斜杠、POSIX 用正斜杠，两种分隔符都要认。
-    final inside = key.length > root.length &&
+    final inside =
+        key.length > root.length &&
         (key.startsWith('$root/') || key.startsWith('$root\\'));
     if (!exact && !inside) continue;
     if (root.length > bestLength) {

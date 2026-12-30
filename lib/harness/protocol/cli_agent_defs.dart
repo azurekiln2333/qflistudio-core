@@ -61,10 +61,7 @@ class BuiltInCliAgentDef {
 
 /// Every built-in CLI with a reviewed protocol binding, in catalog order.
 const List<BuiltInCliAgentDef> kBuiltInCliAgentDefs = <BuiltInCliAgentDef>[
-  BuiltInCliAgentDef(
-    id: 'claude',
-    protocolKind: BuiltInCliProtocolKind.claude,
-  ),
+  BuiltInCliAgentDef(id: 'claude', protocolKind: BuiltInCliProtocolKind.claude),
   BuiltInCliAgentDef(
     id: 'codex',
     protocolKind: BuiltInCliProtocolKind.codex,

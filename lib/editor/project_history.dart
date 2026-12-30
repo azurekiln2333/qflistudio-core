@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -126,6 +127,7 @@ class ProjectSession {
 
 abstract final class ProjectHistory {
   static final Map<String, Future<void>> _writes = {};
+  static Future<void> _admission = Future<void>.value();
 
   static File historyFile(String projectPath) =>
       File(p.join(projectPath, 'history.json'));
@@ -144,14 +146,25 @@ abstract final class ProjectHistory {
   }
 
   static Future<ProjectSession> load(String projectPath) async {
-    final key = await _queueKey(projectPath);
+    final ticket = _admission;
+    final gate = Completer<void>();
+    _admission = gate.future;
+    late final String key;
+    Future<void>? pending;
+    try {
+      await ticket;
+      key = await _queueKey(projectPath);
+      pending = _writes[key];
+    } finally {
+      gate.complete();
+    }
     // A reconstructed explorer can load before its predecessor's unawaited
     // expansion save finishes. Observe all writes already queued for this root.
-    while (true) {
-      final pending = _writes[key];
-      if (pending == null) break;
+    while (pending != null) {
       await pending;
-      if (identical(pending, _writes[key])) break;
+      final current = _writes[key];
+      if (identical(pending, current)) break;
+      pending = current;
     }
     final iosPaths = AppPaths.isIos ? await AppPaths.iosSandboxPaths() : null;
     return _read(projectPath, iosPaths);
@@ -172,7 +185,8 @@ abstract final class ProjectHistory {
           activeFile: null,
         );
       }
-      final data = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+      final data =
+          jsonDecode(await file.readAsString()) as Map<String, dynamic>;
       final files = data['files'] is Map
           ? Map<String, dynamic>.from(data['files'] as Map)
           : <String, dynamic>{};
@@ -297,19 +311,34 @@ abstract final class ProjectHistory {
     String projectPath,
     Future<void> Function() write,
   ) async {
-    // Await the lane key, then read-and-set the queue synchronously: Dart runs
-    // the statements between two await points uninterrupted, so a same-root
-    // write still serializes behind the one already queued for that lane.
-    final key = await _queueKey(projectPath);
-    final previous = _writes[key];
-    final next = () async {
-      if (previous != null) await previous;
-      await write();
-    }();
-    _writes[key] = next;
-    return next.whenComplete(() {
-      if (identical(_writes[key], next)) _writes.remove(key);
-    });
+    // Admission is the only serialized section. It resolves the physical lane
+    // and registers this write in FIFO order; the actual disk work for
+    // different projects still runs in parallel.
+    final ticket = _admission;
+    final gate = Completer<void>();
+    _admission = gate.future;
+    final writeDone = Completer<void>();
+    final next = writeDone.future;
+    late final String key;
+    Future<void>? previous;
+    try {
+      await ticket;
+      key = await _queueKey(projectPath);
+      previous = _writes[key];
+      _writes[key] = next;
+    } finally {
+      gate.complete();
+    }
+    unawaited(() async {
+      try {
+        if (previous != null) await previous;
+        await write();
+      } finally {
+        if (identical(_writes[key], next)) _writes.remove(key);
+        writeDone.complete();
+      }
+    }());
+    return next;
   }
 
   static Future<void> _write(

@@ -636,7 +636,7 @@ class EscapeParser {
   /// sequence such as `ESC[38m` or `ESC[38:2m`), so the caller simply skips
   /// the `38`/`48` instead of throwing a [RangeError].
   ({int consumed, int? r, int? g, int? b, int? paletteIndex})?
-  _sgrExtendedColor(int i) {
+      _sgrExtendedColor(int i) {
     final params = _csi.params;
     final subParams = _csi.subParams;
     if (i + 1 >= params.length) return null;
@@ -646,7 +646,13 @@ class EscapeParser {
 
     if (mode == 5) {
       if (i + 2 >= params.length) return null;
-      return (consumed: 2, r: null, g: null, b: null, paletteIndex: params[i + 2]);
+      return (
+        consumed: 2,
+        r: null,
+        g: null,
+        b: null,
+        paletteIndex: params[i + 2]
+      );
     }
     if (mode != 2) return null;
 

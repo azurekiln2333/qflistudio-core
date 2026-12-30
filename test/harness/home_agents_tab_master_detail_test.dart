@@ -115,9 +115,7 @@ void main() {
     return layout;
   }
 
-  testWidgets('桌面宽屏是 Master-Detail：选中进右列，不叠盖 centerOverlay', (
-    tester,
-  ) async {
+  testWidgets('桌面宽屏是 Master-Detail：选中进右列，不叠盖 centerOverlay', (tester) async {
     final root = Directory.systemTemp.createTempSync('agents-md-');
     addTearDown(() {
       if (root.existsSync()) root.deleteSync(recursive: true);
@@ -138,7 +136,10 @@ void main() {
 
     // 左列与右列占位都在；按项目分组，「其他」组排最后。
     expect(find.byKey(const ValueKey('agents-detail-empty')), findsOneWidget);
-    expect(find.byKey(const ValueKey('agents-grouping-toggle')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('agents-grouping-toggle')),
+      findsOneWidget,
+    );
     expect(find.text('alpha'), findsWidgets);
     expect(find.text('beta'), findsWidgets);
     expect(find.text('其他'), findsOneWidget);
@@ -149,13 +150,19 @@ void main() {
     expect(opened, isNull);
     expect(layout.centerOverlay, isNull);
     expect(find.byKey(const ValueKey('agents-detail-empty')), findsNothing);
-    expect(find.byKey(const ValueKey('workbench-session-view')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('workbench-session-view')),
+      findsOneWidget,
+    );
 
     // 换选另一行：详情跟随，仍不叠盖。
     await tester.tap(find.text('等你的会话'));
     await tester.pump();
     expect(layout.centerOverlay, isNull);
-    expect(find.byKey(const ValueKey('workbench-session-view')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('workbench-session-view')),
+      findsOneWidget,
+    );
 
     // 关闭右列回到占位。
     await tester.tap(find.byKey(const ValueKey('workbench-session-close')));

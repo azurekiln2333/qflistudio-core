@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 
@@ -234,7 +235,6 @@ class LocalCopyResolver extends ChangeNotifier {
 
   /// 已经探测过的项目 id：列表换序、筛选切换都不重新探测。
   final Set<String> _inspectedIds = <String>{};
-  int _inspectedRevision = -1;
   int _runToken = 0;
   bool _disposed = false;
   bool _notifyQueued = false;
@@ -295,15 +295,10 @@ class LocalCopyResolver extends ChangeNotifier {
     ];
     if (pending.isEmpty) return;
     final token = _runToken;
-    final captured = _revision;
     _inspector
-        .inspectAll(
-          pending,
-          isCancelled: () => _disposed || token != _runToken,
-        )
+        .inspectAll(pending, isCancelled: () => _disposed || token != _runToken)
         .then((result) {
           if (_disposed || token != _runToken) return;
-          _inspectedRevision = captured;
           _inspectedIds.addAll(result.keys);
           final next = Map<String, LocalCopyStatus>.of(_statuses)
             ..addAll(result);
@@ -353,7 +348,6 @@ class LocalCopyResolver extends ChangeNotifier {
     // 让正在跑的 inspectAll 立刻经过 isCancelled 中止，不再派生新进程。
     _runToken++;
     cloudActions?.removeListener(_onCloudChanged);
-    _inspectedRevision = _revision;
     super.dispose();
   }
 }
