@@ -169,9 +169,11 @@ void main() {
       final runs = <String, int>{};
       await tester.pumpWidget(_host(CommandField(actions: actions(runs))));
       await tester.pumpAndSettle();
-      // enterText 先聚焦再输入，输入触发 onChanged → setState → 浮层打开。
-      await tester.enterText(find.byKey(CommandField.fieldKey), 'z');
+      // 点字段聚焦打开浮层（与「focusing lists the actions」同路径；
+      // 结果列表为空时浮层不展示，所以必须靠聚焦而不是输入字符）。
+      await tester.tap(find.byKey(CommandField.fieldKey));
       await tester.pump();
+      expect(find.byKey(CommandField.overlayKey), findsOneWidget);
       // 桌面浮层的底色/描边/圆角由 QfliPopupGlass 统一给。
       expect(find.byType(QfliPopupGlass), findsOneWidget);
       final glass = tester.widget<QfliPopupGlass>(find.byType(QfliPopupGlass));

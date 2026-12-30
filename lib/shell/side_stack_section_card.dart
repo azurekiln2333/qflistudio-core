@@ -57,6 +57,15 @@ class SideStackSectionCard extends StatelessWidget {
   /// 标题与正文之间的间距。
   static const double _bodyGap = 8;
 
+  /// 卡片纵向内边距（上下各 14）。
+  static const double _verticalPadding = 28;
+
+  /// 标题行基准高度：1 号文字缩放下图标 18 + 行内边距 4，文字 14 号
+  /// 行高约 20；取 24。随 textScaler 线性放大，用来判断「连标题都放
+  /// 不下」的兜底路径（真正排版时标题行仍按自然高度，不写死）。
+  static double _titleHeightEstimate(BuildContext context) =>
+      24 * MediaQuery.textScalerOf(context).scale(1.0);
+
   /// 整张卡的 key（几何断言用）。
   static ValueKey<String> cardKey(String cardId) =>
       ValueKey<String>('side-stack-card-$cardId');
@@ -81,14 +90,16 @@ class SideStackSectionCard extends StatelessWidget {
         color: tokens?.card ?? scheme.surfaceContainerLow,
         borderRadius: QfliTokens.radiusAll,
       ),
-      // 有界宿主：Column 拉高到约束上限（mainAxisSize: max），标题按
-      // 自然排版（文字放大时它跟着变高，不能写死预留），正文 Flexible
-      // 只拿剩下的高度，内部 shrinkWrap 列表自己滚动；这样总高恒等于
-      // 上限，不会溢出。不用 AnimatedSize：它按子内容自然高度量高，
-      // 动画中间态会把正文顶出上限。真放不下标题时（分配高度小于标题
-      // 行高），用 ClipRect 包 NeverScrollable 的 SingleChildScrollView
-      // 只裁切、不报溢出。
-      // 无界宿主没有上限问题，保留 AnimatedSize 的收高动画。
+      // 三条路径（t1h 2026-12-30）：
+      // ① 有界且放得下标题：Column 拉高到约束上限（mainAxisSize: max），
+      //    标题自然排版，正文 Flexible 只拿剩下的高度（内部 shrinkWrap
+      //    列表自己滚动），总高恒等于上限。不用 AnimatedSize：它按子内容
+      //    自然高度量高，动画中间态会把正文顶出上限。
+      // ② 有界但连标题都放不下：ClipRect 包 OverflowBox，只排标题行的
+      //    min Column，超出裁掉。这条路没有任何 Flexible/Expanded（滚动
+      //    视图同理不能包 Flexible，所以不用滚动视图兜底）。
+      // ③ 无界宿主：Column(min) 自然高，保留 AnimatedSize 收高动画。
+      // 标题是否放得下用 textScaler 估算的标题行高 + 纵向内边距判断。
       child: LayoutBuilder(
         builder: (context, constraints) {
           if (!constraints.hasBoundedHeight) {
@@ -115,31 +126,31 @@ class SideStackSectionCard extends StatelessWidget {
               ],
             );
           }
-          return SizedBox(
-            height: constraints.maxHeight,
-            child: ClipRect(
-              child: SingleChildScrollView(
-                // 卡自己的滚动兜底禁用：正文列表内部滚动。这里只要
-                // 「超高裁掉不报错」，不要可滚。
-                physics: const NeverScrollableScrollPhysics(),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    minHeight: constraints.maxHeight,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.max,
-                    children: [
-                      _buildTitle(canToggle),
-                      if (collapsed)
-                        const SizedBox(width: double.infinity)
-                      else ...[
-                        const SizedBox(height: _bodyGap),
-                        Flexible(child: child),
-                      ],
-                    ],
-                  ),
-                ),
+          if (collapsed ||
+              constraints.maxHeight >= _titleHeightEstimate(context)) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.max,
+              children: [
+                _buildTitle(canToggle),
+                if (collapsed)
+                  const SizedBox(width: double.infinity)
+                else ...[
+                  const SizedBox(height: _bodyGap),
+                  Flexible(child: child),
+                ],
+              ],
+            );
+          }
+          return ClipRect(
+            child: OverflowBox(
+              alignment: Alignment.topCenter,
+              minHeight: 0,
+              maxHeight: double.infinity,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [_buildTitle(canToggle)],
               ),
             ),
           );
