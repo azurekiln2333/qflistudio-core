@@ -492,6 +492,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
   /// isolate on Windows). The synchronous callback reads this cache and kicks
   /// an async probe for unknown paths; the card repaints once the probe lands.
   final Map<String, bool> _agentFileExistsCache = <String, bool>{};
+  late bool Function(String) _agentFileExistsCallback = _agentFileExists;
 
   /// Paths whose existence probe is already in flight.
   final Set<String> _agentFileExistsProbing = <String>{};
@@ -2376,7 +2377,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
       onRetry: host.activate,
       composerDefaults: _composerDefaults,
       onOpenFile: _openAgentFile,
-      fileExists: _agentFileExists,
+      fileExists: _agentFileExistsCallback,
       active: active,
       draft: widget.composerPrefill ?? ComposerDraft.empty,
     );
@@ -2525,6 +2526,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
         }
         // Repaint only when the answer changes the default a card already drew.
         if (!exists) return;
+        _agentFileExistsCallback = (path) => _agentFileExists(path);
         if (mounted) setState(() {});
       },
       onError: (_) {
@@ -2536,8 +2538,12 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
 
   /// Drops cached existence answers after the files on disk may have changed.
   void _invalidateAgentFileExistsCache() {
+    final hadAnswers = _agentFileExistsCache.isNotEmpty;
     _agentFileExistsCache.clear();
     _agentFileExistsProbing.clear();
+    if (hadAnswers) {
+      _agentFileExistsCallback = (path) => _agentFileExists(path);
+    }
   }
 
   // ---- 编辑动作 ----

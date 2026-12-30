@@ -572,21 +572,33 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     return TutorialsTab(auth: widget.auth);
   }
 
-  /// Explorer main area: the project table, or the project workbench once a
-  /// project is opened. The retained editor remains a sibling above it.
+  /// Explorer main area: the project table stays mounted offstage while the
+  /// project workbench is open, so returning keeps its scroll and resolvers.
   Widget _explorerMain() => ListenableBuilder(
     listenable: _layout,
     builder: (context, _) {
       final project = _layout.workbenchProject;
-      if (project == null) return _page(WorkbenchActivity.explorer);
-      return ProjectWorkbenchView(
-        project: project,
-        hub: _agentsHub(),
-        expandSession: _layout.selectedProjectSession,
-        onBackProjects: _layout.showProjects,
-        onOpenFile: _layout.openProjectFile,
-        onModeChanged: (mode) => _projectWorkbenchModeChanged(mode),
-        onStartConversation: (text) => _startProjectWorkbenchConversation(text),
+      final home = _page(WorkbenchActivity.explorer);
+      if (project == null) return home;
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          _retain(
+            key: const ValueKey('workbench-project-home'),
+            visible: false,
+            child: home,
+          ),
+          ProjectWorkbenchView(
+            project: project,
+            hub: _agentsHub(),
+            expandSession: _layout.selectedProjectSession,
+            onBackProjects: _layout.showProjects,
+            onOpenFile: _layout.openProjectFile,
+            onModeChanged: (mode) => _projectWorkbenchModeChanged(mode),
+            onStartConversation: (text) =>
+                _startProjectWorkbenchConversation(text),
+          ),
+        ],
       );
     },
   );

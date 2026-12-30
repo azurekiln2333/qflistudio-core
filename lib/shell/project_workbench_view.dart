@@ -110,12 +110,13 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
   final _sayController = TextEditingController();
   ProjectWorkbenchMode _mode = ProjectWorkbenchMode.code;
   Future<ProjectSession>? _history;
+  ProjectSession? _session;
   String? _selectedSessionId;
 
   @override
   void initState() {
     super.initState();
-    _history = _loadHistory();
+    _startHistoryLoad();
     final expand = widget.expandSession;
     if (expand != null) {
       // 右栏「⤢ 放大到中间」带着会话进来：直接落在「事情」页签。
@@ -135,7 +136,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
     var modeChanged = false;
     if (oldWidget.project.id != widget.project.id ||
         oldWidget.project.path != widget.project.path) {
-      _history = _loadHistory();
+      _startHistoryLoad();
       _selectedSessionId = null;
       _mode = ProjectWorkbenchMode.code;
       modeChanged = true;
@@ -169,6 +170,18 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
     } on Object {
       return const ProjectSession(cursors: {}, openFiles: [], activeFile: null);
     }
+  }
+
+  void _startHistoryLoad() {
+    _session = null;
+    final future = _loadHistory();
+    _history = future;
+    unawaited(
+      future.then((session) {
+        if (!mounted || !identical(_history, future)) return;
+        setState(() => _session = session);
+      }),
+    );
   }
 
   List<HarnessSessionInfo> _projectSessions() {
@@ -584,6 +597,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
     final scheme = Theme.of(context).colorScheme;
     return FutureBuilder<ProjectSession>(
       future: _history,
+      initialData: _session,
       builder: (context, snapshot) {
         final session = snapshot.data;
         final files = _recentFiles(session);

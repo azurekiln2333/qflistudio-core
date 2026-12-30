@@ -650,6 +650,9 @@ class _ControlledDirectory implements Directory {
   }
 
   @override
+  Future<String> resolveSymbolicLinks() => delegate.resolveSymbolicLinks();
+
+  @override
   String resolveSymbolicLinksSync() => delegate.resolveSymbolicLinksSync();
 
   @override

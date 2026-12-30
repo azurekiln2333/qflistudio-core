@@ -8,6 +8,7 @@
 //
 // 本地不跑测试（brief 规定），这些用例交给云端 CI。
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 

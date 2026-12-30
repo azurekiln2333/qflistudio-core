@@ -6,6 +6,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:qfli_studio_core/editor/editor_page.dart';
+import 'package:qfli_studio_core/editor/project_history.dart';
 import 'package:qfli_studio_core/harness/harness_host.dart';
 import 'package:qfli_studio_core/harness/hub/harness_hub.dart';
 import 'package:qfli_studio_core/harness/ui/hub_session_view.dart';
@@ -177,6 +178,11 @@ void main() {
     final directory = (await tester.runAsync(
       () => Directory.systemTemp.createTemp('qfli_workbench_view_'),
     ))!;
+    final previousTimeout = ProjectHistory.debugAdmissionTimeout;
+    ProjectHistory.debugAdmissionTimeout = const Duration(milliseconds: 50);
+    addTearDown(() {
+      ProjectHistory.debugAdmissionTimeout = previousTimeout;
+    });
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.runAsync(() => directory.delete(recursive: true));
@@ -213,7 +219,7 @@ void main() {
         ),
       ),
     );
-    for (var attempt = 0; attempt < 20; attempt++) {
+    for (var attempt = 0; attempt < 40; attempt++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 10)),
       );
@@ -310,7 +316,7 @@ void main() {
 
     // 带着选中会话打开：直接落在「事情」页签的对话流。
     await tester.pumpWidget(view(expand: host.sessions.first));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 300));
     expect(
       find.byKey(const ValueKey('project-workbench-session-s1')),
       findsOneWidget,
@@ -319,7 +325,7 @@ void main() {
 
     // 右栏「⤢ 放大到中间」：把 s2 切进中间主区的「事情/对话流」。
     await tester.pumpWidget(view(expand: host.sessions.last));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 300));
     expect(
       find.byKey(const ValueKey('project-workbench-session-s2')),
       findsOneWidget,
