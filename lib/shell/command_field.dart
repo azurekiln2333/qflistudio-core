@@ -1,7 +1,5 @@
-import 'dart:io' show Platform;
-
 import 'package:flutter/foundation.dart'
-    show debugDefaultTargetPlatformOverride, kIsWeb, TargetPlatform;
+    show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -234,21 +232,16 @@ class _CommandFieldState extends State<CommandField> {
     final tokens = Theme.of(context).extension<QfliTokens>();
     // 桌面端用弹出层局部玻璃（Step 2：只有弹出层挂 BackdropFilter，
     // 常驻区不模糊），移动端保留 QfliGlass 磨砂。
-    // 桌面浮层走 QfliPopupGlass（真机按平台判断；widget 测试跑在
-    // flutter_tester 上 Platform.is* 全 false，测试用
-    // debugDefaultTargetPlatformOverride 指定桌面平台）。
-    final desktop = {
-      if (debugDefaultTargetPlatformOverride != null)
-        debugDefaultTargetPlatformOverride!,
-      if (Platform.isWindows) TargetPlatform.windows,
-      if (Platform.isMacOS) TargetPlatform.macOS,
-      if (Platform.isLinux) TargetPlatform.linux,
-    };
+    // 桌面浮层走 QfliPopupGlass。平台用 defaultTargetPlatform：debug
+    // 下它自动读 debugDefaultTargetPlatformOverride（widget 测试跑在
+    // flutter_tester 上 Platform.is* 全 false，测试靠 override 指定
+    // 桌面平台），生产环境就是真实平台。
+    final platform = defaultTargetPlatform;
     final desktopPopup =
         !kIsWeb &&
-        (desktop.contains(TargetPlatform.windows) ||
-            desktop.contains(TargetPlatform.macOS) ||
-            desktop.contains(TargetPlatform.linux));
+        (platform == TargetPlatform.windows ||
+            platform == TargetPlatform.macOS ||
+            platform == TargetPlatform.linux);
     if (_highlighted >= entries.length) {
       _highlighted = entries.length - 1;
     }

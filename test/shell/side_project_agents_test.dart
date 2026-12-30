@@ -25,6 +25,8 @@ import 'package:qfli_studio_core/shell/workbench_theme.dart';
 import '../support/fake_harness_host.dart';
 
 Widget _host(Widget child) => MaterialApp(
+  // 断言都是中文文案：锁 zh，不跟 flutter_tester 的默认 en 走。
+  locale: const Locale('zh'),
   localizationsDelegates: const [
     StudioLocalizations.delegate,
     GlobalMaterialLocalizations.delegate,

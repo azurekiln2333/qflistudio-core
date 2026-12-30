@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../theme/qfli_motion.dart';
@@ -45,14 +47,22 @@ class SideStackSectionCard extends StatelessWidget {
   /// 标题 Text 的测试 key。
   final Key? titleKey;
 
-  /// 卡片区主体。有界高度时外层已给上限，主体在 [Flexible]（松配）里：
-  /// 内容短就收缩，超过上限由主体内部的 shrinkWrap 列表滚动。[expand]
-  /// 为 false（无界宿主）时主体直接排在标题下，随内容自然高。
+  /// 卡片区主体。有界高度时外层已给上限，主体按剩余高度夹在
+  /// [ConstrainedBox] 里：内容短就收缩，超过上限由主体内部的
+  /// shrinkWrap 列表滚动。[expand] 为 false（无界宿主）时主体直接排在
+  /// 标题下，随内容自然高。
   final Widget child;
   final bool expand;
 
   /// 空状态这类卡不允许折叠。
   final bool collapsible;
+
+  /// 标题行自然高度的上界（图标 18 + 行内边距 4，文字 14 号行高约 20）。
+  /// 只用来给正文夹出剩余高度，标题行本身仍按自然高度排。
+  static const double _titleRowExtent = 24;
+
+  /// 标题与正文之间的间距（与下方 SizedBox 一致）。
+  static const double _bodyGap = 8;
 
   /// 整张卡的 key（几何断言用）。
   static ValueKey<String> cardKey(String cardId) =>
@@ -110,54 +120,71 @@ class SideStackSectionCard extends StatelessWidget {
         color: tokens?.card ?? scheme.surfaceContainerLow,
         borderRadius: QfliTokens.radiusAll,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        // 内容短就收缩：外层 Column 恒为 min，高度由约束上限与内容共同
-        // 决定；无界宿主下内部不出现 Flexible（否则 performLayout 炸）。
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          InkWell(
-            key: canToggle ? toggleKey(cardId) : null,
-            borderRadius: QfliTokens.radiusAll,
-            mouseCursor: canToggle
-                ? SystemMouseCursors.click
-                : SystemMouseCursors.basic,
-            onTap: canToggle ? onToggleCollapsed : null,
-            child: Padding(padding: const EdgeInsets.all(2), child: titleRow),
-          ),
-          AnimatedSize(
-            duration: QfliMotion.duration(context, QfliMotion.swap),
-            curve: QfliMotion.move,
-            alignment: Alignment.topCenter,
-            child: collapsed
-                ? const SizedBox(width: double.infinity)
-                // 卡被父级压了高度上限（分配器）时，AnimatedSize 会把
-                // 内容自然高度直接顶到上限之外（它按子内容量高）：
-                // 这里按实际约束把正文压进剩余高度，超出交给外层
-                // Container 的 clipBehavior 裁掉。
-                : LayoutBuilder(
-                    builder: (context, bodyConstraints) {
-                      final capped = bodyConstraints.hasBoundedHeight;
-                      final body = Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const SizedBox(height: 8),
-                          capped
-                              ? ConstrainedBox(
+      // 卡被分配器压了高度上限时，AnimatedSize 按子内容自然高度量高，
+      // 会把正文顶到上限之外（折叠动画中同样如此）。这里在读得到真实
+      // 约束的位置（AnimatedSize 之外）给标题和正文一起夹出上限：标题
+      // 预留 [_titleRowExtent]，正文只拿剩下的，不够 1px 就直接不建。
+      // 超出部分由外层 Container 的 clipBehavior 兜住视觉。
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final bounded = constraints.hasBoundedHeight;
+          final bodyMax = bounded
+              ? math.max(
+                  0.0,
+                  constraints.maxHeight - _titleRowExtent - _bodyGap,
+                )
+              : double.infinity;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            // 内容短就收缩：外层 Column 恒为 min，高度由约束上限与内容
+            // 共同决定；无界宿主下内部不出现 Flexible（否则炸）。
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              InkWell(
+                key: canToggle ? toggleKey(cardId) : null,
+                borderRadius: QfliTokens.radiusAll,
+                mouseCursor: canToggle
+                    ? SystemMouseCursors.click
+                    : SystemMouseCursors.basic,
+                onTap: canToggle ? onToggleCollapsed : null,
+                child: Padding(
+                  padding: const EdgeInsets.all(2),
+                  child: titleRow,
+                ),
+              ),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: bounded ? bodyMax + _bodyGap : double.infinity,
+                ),
+                child: ClipRect(
+                  child: AnimatedSize(
+                    duration: QfliMotion.duration(context, QfliMotion.swap),
+                    curve: QfliMotion.move,
+                    alignment: Alignment.topCenter,
+                    child: collapsed || (bounded && bodyMax < 1)
+                        ? const SizedBox(width: double.infinity)
+                        : Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const SizedBox(height: _bodyGap),
+                              if (bounded)
+                                ConstrainedBox(
                                   constraints: BoxConstraints(
-                                    maxHeight: bodyConstraints.maxHeight,
+                                    maxHeight: bodyMax,
                                   ),
                                   child: child,
                                 )
-                              : child,
-                        ],
-                      );
-                      return body;
-                    },
+                              else
+                                child,
+                            ],
+                          ),
                   ),
-          ),
-        ],
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
