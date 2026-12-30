@@ -52,11 +52,17 @@ void main() {
     return buttonContext;
   }
 
-  Future<void> waitForImport() async {
+  /// 等批量导入完成。startBatch 的完成回调是 FakeAsync 区的微任务，
+  /// 只在离开 runAsync 时推进：必须 runAsync 与 pump 交替，光等真实
+  /// 时间 isRunning 永远不变。
+  Future<void> waitForImport(WidgetTester tester) async {
     final watch = Stopwatch()..start();
-    while (controller.isRunning &&
-        watch.elapsed < const Duration(seconds: 10)) {
-      await Future<void>.delayed(const Duration(milliseconds: 10));
+    while ((controller.isRunning || !controller.isCompleted) &&
+        watch.elapsed < const Duration(seconds: 15)) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
     }
   }
 
@@ -111,9 +117,17 @@ void main() {
     );
 
     // 后台跑完：按钮换成「完成」，摘要给出统计。
-    await tester.runAsync(waitForImport);
+    await waitForImport(tester);
     await tester.pump();
-    expect(find.text('已完成：成功 2 · 跳过 0 · 失败 0'), findsOneWidget);
+    expect(
+      controller.summaryLine,
+      '已完成：成功 2 · 跳过 0 · 失败 0',
+      reason: '导入日志：${controller.logs.join(' | ')}',
+    );
+    expect(
+      find.text('已完成：成功 2 · 跳过 0 · 失败 0'),
+      findsOneWidget,
+    );
     expect(
       find.byKey(const ValueKey('scan-projects-progress-done')),
       findsOneWidget,
@@ -162,7 +176,7 @@ void main() {
       expect(find.byKey(const ValueKey('scan-projects-dialog')), findsNothing);
       // 后台任务仍在跑，完成后卡片仍在。
       expect(controller.hasCard, isTrue);
-      await tester.runAsync(waitForImport);
+      await waitForImport(tester);
       expect(controller.isCompleted, isTrue);
       expect(controller.hasCard, isTrue);
     } else {

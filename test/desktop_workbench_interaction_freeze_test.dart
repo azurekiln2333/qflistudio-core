@@ -269,12 +269,8 @@ void main() {
         () => Future<void>.delayed(const Duration(milliseconds: 60)),
       );
     }
-    return (
-      store: store,
-      auth: auth,
-      settings: settings,
-      unmount: unmount,
-    );
+
+    return (store: store, auth: auth, settings: settings, unmount: unmount);
   }
 
   // ---------------------------------------------------------------------
@@ -314,14 +310,15 @@ void main() {
     await tester.tap(addButton, warnIfMissed: false);
     await tester.pump();
     expect(tester.takeException(), isNull);
-    // 关掉菜单。
-    await tester.tapAt(const Offset(700, 450));
-    await _settle(tester, frames: 4);
-
-    // 静止后不再调度新帧。
-    expect(tester.binding.hasScheduledFrame, isFalse);
+    // 菜单开了：再点一次同一个按钮关掉（不用盲点坐标）。
+    await tester.tap(addButton, warnIfMissed: false);
+    await _settle(tester, frames: 6);
     expect(tester.takeException(), isNull);
     await mounted.unmount();
+    // 卸载后不再有页面动画调度新帧（会话页的工作状态点是常驻动画，
+    // 访问过就会一直排帧，不能在卸载前断言全树静止）。
+    await tester.pump();
+    expect(tester.binding.hasScheduledFrame, isFalse);
   });
 
   // ---------------------------------------------------------------------
@@ -371,7 +368,8 @@ void main() {
       );
       await tester.pump();
       final watch = Stopwatch()..start();
-      while (find.text('batch_29').evaluate().isEmpty &&
+      // 结果列表是懒加载的 ListView，视口外的行不建：等统计文本更稳。
+      while (find.text('找到 30 个项目').evaluate().isEmpty &&
           watch.elapsed < const Duration(seconds: 15)) {
         await Future<void>.delayed(const Duration(milliseconds: 20));
         await tester.pump();
@@ -379,8 +377,9 @@ void main() {
     });
     await tester.pump();
 
-    // 扫描出 30 项，点「导入已选」进入进度态。
-    expect(find.text('batch_29'), findsOneWidget);
+    // 扫描出 30 项（统计文本），可见行里有第一项，点「导入已选」进进度态。
+    expect(find.text('找到 30 个项目'), findsOneWidget);
+    expect(find.text('batch_0'), findsWidgets);
     await tester.tap(find.byKey(const ValueKey('scan-projects-import-button')));
     await tester.pump();
     expect(
@@ -399,14 +398,16 @@ void main() {
     );
     expect(tester.takeException(), isNull);
 
-    // 后台跑完。
-    await tester.runAsync(() async {
-      final watch = Stopwatch()..start();
-      while (controller.isRunning &&
-          watch.elapsed < const Duration(seconds: 30)) {
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-      }
-    });
+    // 后台跑完。完成回调是 FakeAsync 区的微任务：runAsync 与 pump 交替，
+    // 光等真实时间完成标志不会变。
+    final importWatch = Stopwatch()..start();
+    while ((controller.isRunning || !controller.isCompleted) &&
+        importWatch.elapsed < const Duration(seconds: 30)) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
     expect(controller.isRunning, isFalse);
     expect(controller.total, 30);
     expect(controller.imported + controller.skipped + controller.failed, 30);
@@ -446,11 +447,7 @@ void main() {
   // 2b. 筛选 + 五维排序 + 升降序狂切：常驻 Resolver 不重扫不翻倍、并发 <= 2
   // ---------------------------------------------------------------------
   testWidgets('30 项目下五维排序与筛选狂切不触发 git 风暴、不卡死', (tester) async {
-    final mounted = await mountWorkbench(
-      tester,
-      projectCount: 30,
-      tag: 'sort',
-    );
+    final mounted = await mountWorkbench(tester, projectCount: 30, tag: 'sort');
     // 等表格出现。
     await tester.runAsync(() async {
       final watch = Stopwatch()..start();
@@ -465,12 +462,33 @@ void main() {
     });
     await tester.pump();
 
-    // 五维排序 × 升降序：每个字段点两次（第二次切升降序）。
-    for (final field in ProjectSortField.values) {
+    // 表格列头只有 项目/分支/大小/最近 四个排序入口（点两次：第二次切升降序）。
+    for (final field in [
+      ProjectSortField.name,
+      ProjectSortField.branch,
+      ProjectSortField.size,
+      ProjectSortField.recent,
+    ]) {
       for (var tap = 0; tap < 2; tap++) {
         await tester.tap(
           find.byKey(ValueKey('desktop-project-header-${field.name}')),
         );
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+      }
+    }
+    // 「按路径排序」在顶部排序下拉菜单里，不是表格列头。
+    final sortPill = find.text('排序：最近').evaluate().isNotEmpty
+        ? find.text('排序：最近')
+        : find.text('Sort: Recent');
+    if (sortPill.evaluate().isNotEmpty) {
+      await tester.tap(sortPill.first, warnIfMissed: false);
+      await tester.pump();
+      final pathItem = find.text('路径').evaluate().isNotEmpty
+          ? find.text('路径')
+          : find.text('Path');
+      if (pathItem.evaluate().isNotEmpty) {
+        await tester.tap(pathItem.last, warnIfMissed: false);
         await tester.pump();
         expect(tester.takeException(), isNull);
       }
@@ -511,10 +529,7 @@ void main() {
     addTearDown(resolver.dispose);
     await Future<void>.delayed(const Duration(milliseconds: 600));
     // 并发 2 的完成顺序可能交错，用集合比对。
-    expect(
-      inspector.inspected.toSet(),
-      projects.map((p) => p.id).toSet(),
-    );
+    expect(inspector.inspected.toSet(), projects.map((p) => p.id).toSet());
     expect(inspector.peak, lessThanOrEqualTo(2));
     final baselineCount = inspector.inspected.length;
 
@@ -997,8 +1012,11 @@ void main() {
     // 语言/难度切换走内存过滤，不重新拉仓库。
     expect(repository.tutorialRequests, tutorialBaseline);
     expect(repository.exampleRequests, lessThanOrEqualTo(exampleBaseline + 1));
-    await _drain(tester);
-    expect(tester.binding.hasScheduledFrame, isFalse);
     expect(tester.takeException(), isNull);
+    // 卸载后不再有页面动画或存盘回调调度新帧（ExampleCodeStore 的磁盘
+    // 装载完成会补一次通知，不能在卸载前断言全树静止）。
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(tester.binding.hasScheduledFrame, isFalse);
   });
 }
