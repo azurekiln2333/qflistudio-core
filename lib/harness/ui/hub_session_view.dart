@@ -24,6 +24,7 @@ class HubSessionView extends StatefulWidget {
     required this.hub,
     required this.session,
     this.compact = false,
+    this.embedded = false,
     this.onClose,
     this.independent = false,
     this.active = true,
@@ -40,6 +41,11 @@ class HubSessionView extends StatefulWidget {
 
   /// 手机端：顶部显示返回、终端底部显示按键栏。
   final bool compact;
+
+  /// 嵌进窄右栏：隐藏返回与关闭按钮、大标题与目录行，只保留紧凑的一行
+  /// 状态与「对话 | 终端」切换 + 停止入口（外层提供项目标题与关闭）。
+  /// 默认 false，不影响任何现有调用方。
+  final bool embedded;
 
   /// 关闭视图后通知外层（例如把面板切回列表）。
   final VoidCallback? onClose;
@@ -390,6 +396,9 @@ class _HubSessionViewState extends State<HubSessionView> {
         ),
     ];
     final index = pages.isEmpty ? 0 : _tab.clamp(0, pages.length - 1);
+    final tabs = [
+      for (var i = 0; i < pages.length; i++) _tabButton(pages[i].label, i),
+    ];
     return TickerMode(
       enabled: active,
       child: ValueListenableBuilder<HarnessSessionStatus>(
@@ -398,12 +407,8 @@ class _HubSessionViewState extends State<HubSessionView> {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _header(context, handle, status),
-              if (pages.length > 1)
-                _tabBar([
-                  for (var i = 0; i < pages.length; i++)
-                    _tabButton(pages[i].label, i),
-                ]),
+              _header(context, handle, status, tabs),
+              if (!widget.embedded && pages.length > 1) _tabBar(tabs),
               Expanded(
                 child: pages.isEmpty
                     ? Center(
@@ -431,76 +436,154 @@ class _HubSessionViewState extends State<HubSessionView> {
     );
   }
 
+  /// 紧凑头部的一行：embedded 时是「状态 | 对话 | 终端 + 停止」；普通模式
+  /// 在窄于 360px 时收紧内边距与按钮，标题安全省略，绝不溢出。
   Widget _header(
     BuildContext context,
     HarnessSessionHandle handle,
     HarnessSessionStatus status,
+    List<Widget> tabs,
   ) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final cwd = handle.info.cwd?.trim();
     final canStop = handle.info.capabilities.contains(HarnessCapability.stop);
-    return Material(
-      color: scheme.surfaceContainerLow,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
-        child: Row(
-          children: [
-            if (widget.compact)
-              IconButton(
-                key: const ValueKey('hub-session-back'),
-                tooltip: '返回会话列表',
-                onPressed: _close,
-                icon: const Icon(Icons.arrow_back),
+    if (widget.embedded) {
+      return Material(
+        color: scheme.surfaceContainerLow,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: Row(
+            children: [
+              HarnessStatusChip(status: status, dense: true),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(children: tabs),
+                  ),
+                ),
               ),
-            const SizedBox(width: 4),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
+              if (canStop)
+                _compactIcon(
+                  key: const ValueKey('hub-session-stop'),
+                  tooltip: '结束会话',
+                  icon: Icons.stop_circle_outlined,
+                  onPressed: _busy ? null : _confirmStop,
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+    final cwd = handle.info.cwd?.trim();
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final narrow = constraints.maxWidth < 360;
+        final horizontal = narrow ? 8.0 : 4.0;
+        return Material(
+          color: scheme.surfaceContainerLow,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(horizontal, 4, horizontal, 4),
+            child: Row(
+              children: [
+                if (widget.compact)
+                  narrow
+                      ? _compactIcon(
+                          key: const ValueKey('hub-session-back'),
+                          tooltip: '返回会话列表',
+                          icon: Icons.arrow_back,
+                          onPressed: _close,
+                        )
+                      : IconButton(
+                          key: const ValueKey('hub-session-back'),
+                          tooltip: '返回会话列表',
+                          onPressed: _close,
+                          icon: const Icon(Icons.arrow_back),
+                        ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Flexible(
-                        child: Text(
-                          handle.info.title,
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              handle.info.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleSmall,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          HarnessStatusChip(status: status, dense: narrow),
+                        ],
+                      ),
+                      if (!narrow && cwd != null && cwd.isNotEmpty)
+                        Text(
+                          cwd,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleSmall,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      HarnessStatusChip(status: status),
                     ],
                   ),
-                  if (cwd != null && cwd.isNotEmpty)
-                    Text(
-                      cwd,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
+                ),
+                if (canStop)
+                  narrow
+                      ? _compactIcon(
+                          key: const ValueKey('hub-session-stop'),
+                          tooltip: '结束会话',
+                          icon: Icons.stop_circle_outlined,
+                          onPressed: _busy ? null : _confirmStop,
+                        )
+                      : IconButton(
+                          key: const ValueKey('hub-session-stop'),
+                          tooltip: '结束会话',
+                          onPressed: _busy ? null : _confirmStop,
+                          icon: const Icon(Icons.stop_circle_outlined),
+                        ),
+                narrow
+                    ? _compactIcon(
+                        key: const ValueKey('hub-session-close'),
+                        tooltip: '关闭视图（会话继续运行）',
+                        icon: Icons.close,
+                        onPressed: _close,
+                      )
+                    : IconButton(
+                        key: const ValueKey('hub-session-close'),
+                        tooltip: '关闭视图（会话继续运行）',
+                        onPressed: _close,
+                        icon: const Icon(Icons.close),
                       ),
-                    ),
-                ],
-              ),
+              ],
             ),
-            if (canStop)
-              IconButton(
-                key: const ValueKey('hub-session-stop'),
-                tooltip: '结束会话',
-                onPressed: _busy ? null : _confirmStop,
-                icon: const Icon(Icons.stop_circle_outlined),
-              ),
-            IconButton(
-              key: const ValueKey('hub-session-close'),
-              tooltip: '关闭视图（会话继续运行）',
-              onPressed: _close,
-              icon: const Icon(Icons.close),
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// 窄栏用的 32px 紧凑图标按钮。
+  Widget _compactIcon({
+    required Key key,
+    required String tooltip,
+    required IconData icon,
+    required VoidCallback? onPressed,
+  }) {
+    return IconButton(
+      key: key,
+      tooltip: tooltip,
+      onPressed: onPressed,
+      constraints: BoxConstraints.tightFor(width: 32, height: 32),
+      padding: EdgeInsets.zero,
+      iconSize: 18,
+      icon: Icon(icon),
     );
   }
 
