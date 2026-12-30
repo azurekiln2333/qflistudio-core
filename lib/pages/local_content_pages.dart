@@ -640,7 +640,9 @@ class _TutorialListState extends State<_TutorialList> {
         for (final lesson in lessons)
           _contentLanguage(lesson.type, lesson.language),
       ]),
-      levels: _dedupeContentLevels([for (final lesson in lessons) lesson.level]),
+      levels: _dedupeContentLevels([
+        for (final lesson in lessons) lesson.level,
+      ]),
       count: rows.where((row) => row.lesson != null).length,
     );
     _presentationTutorial = widget.tutorial;
