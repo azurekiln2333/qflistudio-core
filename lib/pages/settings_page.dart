@@ -1092,46 +1092,53 @@ class _CategoryRailItemState extends State<_CategoryRailItem> {
     final tokens = widget.tokens;
     final selected = widget.selected;
     final fg = selected ? tokens.ink : tokens.mute;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 100),
-          height: 36,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: BoxDecoration(
-            color: selected
-                ? tokens.card
-                : _hover
-                ? tokens.ink.withValues(alpha: 0.05)
-                : Colors.transparent,
-            borderRadius: QfliTokens.radiusAll,
-            border: selected
-                ? Border.all(color: tokens.line, width: 0.75)
-                : null,
-          ),
-          child: Row(
-            children: [
-              Icon(widget.icon, size: 17, color: fg),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  widget.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    height: 20 / 13.5,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                    color: selected ? tokens.ink : tokens.mute,
+    return Semantics(
+      selected: selected,
+      button: true,
+      label: widget.label,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 100),
+            height: 36,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              color: selected
+                  ? tokens.card
+                  : _hover
+                  ? tokens.ink.withValues(alpha: 0.05)
+                  : Colors.transparent,
+              borderRadius: QfliTokens.radiusAll,
+              border: selected
+                  ? Border.all(color: tokens.line, width: 0.75)
+                  : null,
+            ),
+            child: Row(
+              children: [
+                Icon(widget.icon, size: 17, color: fg),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    widget.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      height: 20 / 13.5,
+                      fontWeight: selected
+                          ? FontWeight.w600
+                          : FontWeight.w500,
+                      color: selected ? tokens.ink : tokens.mute,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
