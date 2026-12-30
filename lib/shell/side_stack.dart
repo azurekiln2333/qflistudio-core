@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
+import '../harness/agent_status_order.dart';
 import '../harness/harness_host.dart';
 import '../harness/hub/harness_hub.dart';
 import '../i18n/studio_localizations.dart';
@@ -59,29 +60,21 @@ class SideStack extends StatefulWidget {
   /// 不新增网络请求。
   final LocalCopyInspector? gitInspector;
 
-  /// 一个会话在进度卡排序里排第几。工作中最前，待处理其次，空闲再后，
-  /// 已完成与未知更后，已结束垫底。
-  static int statusSortRank(HarnessSessionStatus status) => switch (status) {
-    HarnessSessionStatus.working => 0,
-    HarnessSessionStatus.blocked => 1,
-    HarnessSessionStatus.idle => 2,
-    HarnessSessionStatus.done => 3,
-    HarnessSessionStatus.unknown => 4,
-    HarnessSessionStatus.exited => 5,
-  };
+  /// 一个会话在进度卡排序里排第几。转发统一的
+  /// [agentStatusRank]：工作中最前，待处理其次，空闲再后，已完成、未知与
+  /// 已结束垫底。
+  static int statusSortRank(HarnessSessionStatus status) =>
+      agentStatusRank(status);
 
   /// 「活跃」会话：工作中或待处理。
   static bool isActiveStatus(HarnessSessionStatus status) =>
       status == HarnessSessionStatus.working ||
       status == HarnessSessionStatus.blocked;
 
-  /// 进度卡候选：全部在线会话按状态排序，第一个就是「正在看的那件事」。
+  /// 进度卡候选：全部在线会话按统一规则排序，第一个就是「正在看的那件事」。
   static List<HarnessSessionInfo> visibleSessions(
     Iterable<HarnessSessionInfo> sessions,
-  ) => [...sessions]
-    ..sort(
-      (a, b) => statusSortRank(a.status).compareTo(statusSortRank(b.status)),
-    );
+  ) => orderSessionsByStatus(sessions);
 
   /// 右栏常驻宽度。数值由 design.md 定死（292）；断点集中管理后由接线方
   /// 从 Breakpoints 传入同名值覆盖。
