@@ -158,7 +158,9 @@ class _QfliPopupGlassState extends State<QfliPopupGlass>
 
   Widget _surface(QfliTokens tokens, bool glass) {
     final decoration = BoxDecoration(
-      color: glass ? tokens.card.withValues(alpha: widget.opacity) : tokens.card,
+      color: glass
+          ? tokens.card.withValues(alpha: widget.opacity)
+          : tokens.card,
       borderRadius: widget.borderRadius,
       border: Border.all(color: tokens.line),
       boxShadow: QfliPopupGlass.shadows,

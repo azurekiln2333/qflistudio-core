@@ -49,7 +49,8 @@ class LargeScreenController extends ChangeNotifier {
   // 每个项目各自记住右栏停在哪（t1h）：卡片态（缺省）还是某个会话的
   // 对话态。按 projectId 存在内存里，切项目各自恢复。
   final Map<String, HarnessSessionInfo> _projectSessionSelections = {};
-  ProjectWorkspaceMode _projectWorkspaceMode = ProjectWorkspaceMode.conversation;
+  ProjectWorkspaceMode _projectWorkspaceMode =
+      ProjectWorkspaceMode.conversation;
   Object? _projectFileOpenerOwner;
   ValueChanged<String>? _projectFileOpener;
 
