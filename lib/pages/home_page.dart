@@ -75,6 +75,7 @@ import '../workspace/saved_workspace.dart';
 import '../workspace/saved_workspaces_tab.dart';
 import '../workspace/workspace_store.dart';
 import '../shell/desktop_home_view.dart';
+import '../shell/desktop_project_table.dart';
 import '../services/file_service.dart';
 import '../shell/side_stack.dart';
 import '../shell/large_screen_controller.dart';
@@ -537,6 +538,8 @@ class _HomeTabState extends State<HomeTab>
   bool _desktopProjectsMode = true;
   bool _desktopModeChosen = false;
   _DesktopQuickFilter _desktopFilter = _DesktopQuickFilter.none;
+  ProjectSortField _desktopSortField = ProjectSortField.recent;
+  bool _desktopSortAscending = false;
   final ProjectSelectionController _selection = ProjectSelectionController();
   bool get _workspaceOffered =>
       !widget.embedded &&
@@ -1280,9 +1283,6 @@ class _HomeTabState extends State<HomeTab>
               .where((project) => project.language == _languageFilter)
               .toList();
         }
-        // 电脑首页按最近使用排序（screens.md §1：历史就是默认的最近排序）。
-        projects = [...projects]
-          ..sort((a, b) => b.lastOpenedAt.compareTo(a.lastOpenedAt));
         // Resolve real on-this-computer state for the 「这台电脑」 column once
         // per project set + refresh revision. The resolver owns the background
         // LocalCopyInspector pass and the cloud cache listen; the table only
@@ -1315,14 +1315,20 @@ class _HomeTabState extends State<HomeTab>
             // matching an unresolved (missing-id) status.
             final statuses =
                 _localCopies?.statuses ?? const <String, LocalCopyStatus>{};
+            const sizes = <String, int>{};
+            final sortedProjects = _sortDesktopProjects(
+              projects,
+              statuses: statuses,
+              sizes: sizes,
+            );
             final visibleProjects = switch (_desktopFilter) {
-              _DesktopQuickFilter.none => projects,
+              _DesktopQuickFilter.none => sortedProjects,
               _DesktopQuickFilter.unpushed => [
-                for (final project in projects)
+                for (final project in sortedProjects)
                   if ((statuses[project.id]?.unpushed ?? 0) > 0) project,
               ],
               _DesktopQuickFilter.notDownloaded => [
-                for (final project in projects)
+                for (final project in sortedProjects)
                   if (statuses[project.id]?.phase ==
                       LocalCopyPhase.notDownloaded)
                     project,
@@ -1362,12 +1368,38 @@ class _HomeTabState extends State<HomeTab>
               onPushProject: (project) =>
                   unawaited(_openProject(context, project)),
               filterChips: _desktopFilterChips(l10n),
+              sortField: _desktopSortField,
+              sortAscending: _desktopSortAscending,
+              onSort: _onDesktopSort,
             );
           },
         );
       },
     );
   }
+
+  void _onDesktopSort(ProjectSortField field) {
+    setState(() {
+      if (_desktopSortField == field) {
+        _desktopSortAscending = !_desktopSortAscending;
+      } else {
+        _desktopSortField = field;
+        _desktopSortAscending = field != ProjectSortField.recent;
+      }
+    });
+  }
+
+  List<Project> _sortDesktopProjects(
+    List<Project> projects, {
+    required Map<String, LocalCopyStatus> statuses,
+    required Map<String, int> sizes,
+  }) => sortDesktopProjects(
+    projects,
+    field: _desktopSortField,
+    ascending: _desktopSortAscending,
+    statuses: statuses,
+    sizes: sizes,
+  );
 
   /// 电脑首页「项目」态的项目菜单：打开、收藏、在文件管理器显示、导出、
   /// 分享、云端缓存、删除，与 HomeTab 现有的菜单同一套动作。
@@ -1446,7 +1478,7 @@ class _HomeTabState extends State<HomeTab>
       IconData? trailingIcon,
     }) {
       return Padding(
-        padding: const EdgeInsets.only(right: 2),
+        padding: const EdgeInsets.only(right: 8),
         child: AnimatedContainer(
           duration: swapDuration,
           curve: swapCurve,
@@ -1493,6 +1525,14 @@ class _HomeTabState extends State<HomeTab>
         ),
       );
     }
+
+    String sortLabel(ProjectSortField field) => switch (field) {
+      ProjectSortField.recent => l.isEnglish ? 'Recent' : '最近',
+      ProjectSortField.name => l.isEnglish ? 'Name' : '名称',
+      ProjectSortField.path => l.isEnglish ? 'Path' : '路径',
+      ProjectSortField.size => l.isEnglish ? 'Size' : '大小',
+      ProjectSortField.branch => l.isEnglish ? 'Branch' : '分支',
+    };
 
     void selectScope(
       ProjectScope target, {
@@ -1542,7 +1582,7 @@ class _HomeTabState extends State<HomeTab>
       ),
       // 按语言筛选下拉。
       Padding(
-        padding: const EdgeInsets.only(right: 4),
+        padding: const EdgeInsets.only(right: 8),
         child: MenuAnchor(
           menuChildren: [
             MenuItemButton(
@@ -1573,6 +1613,45 @@ class _HomeTabState extends State<HomeTab>
                 controller.isOpen ? controller.close() : controller.open(),
           ),
         ),
+      ),
+      // 排序字段与方向。
+      Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: MenuAnchor(
+          menuChildren: [
+            for (final field in ProjectSortField.values)
+              MenuItemButton(
+                leadingIcon: Icon(
+                  _desktopSortField == field ? Icons.check : null,
+                  size: 16,
+                ),
+                onPressed: () {
+                  if (_desktopSortField != field) _onDesktopSort(field);
+                },
+                child: Text(sortLabel(field)),
+              ),
+          ],
+          builder: (context, controller, _) => pill(
+            label: l.isEnglish
+                ? 'Sort: ${sortLabel(_desktopSortField)}'
+                : '排序：${sortLabel(_desktopSortField)}',
+            selected: _desktopSortField != ProjectSortField.recent ||
+                _desktopSortAscending,
+            trailingIcon: Icons.keyboard_arrow_down,
+            onTap: () =>
+                controller.isOpen ? controller.close() : controller.open(),
+          ),
+        ),
+      ),
+      pill(
+        label: _desktopSortAscending
+            ? (l.isEnglish ? 'Asc' : '升序')
+            : (l.isEnglish ? 'Desc' : '降序'),
+        selected: true,
+        trailingIcon: _desktopSortAscending
+            ? Icons.arrow_upward
+            : Icons.arrow_downward,
+        onTap: () => _onDesktopSort(_desktopSortField),
       ),
     ];
   }
@@ -3505,26 +3584,31 @@ class _HomeTabState extends State<HomeTab>
       await _deleteCloudProject(project);
       return;
     }
-    final confirmed = await showDeleteProjectConfirm(context, project);
-    if (!confirmed || !context.mounted) return;
-    // 压缩备份可能耗时，显示进度提示。
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) {
-        final l10n = StudioLocalizations.of(context);
-        return AlertDialog(
-          content: Row(
-            children: [
-              const CircularProgressIndicator(),
-              const SizedBox(width: 20),
-              Expanded(child: Text(l10n.backupAndDelete)),
-            ],
-          ),
-        );
-      },
+    final choice = await showDeleteProjectDialog(context, project);
+    if (!choice.confirmed || !context.mounted) return;
+    if (choice.deleteFiles) {
+      // 压缩备份可能耗时，显示进度提示。
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) {
+          final l10n = StudioLocalizations.of(context);
+          return AlertDialog(
+            content: Row(
+              children: [
+                const CircularProgressIndicator(),
+                const SizedBox(width: 20),
+                Expanded(child: Text(l10n.backupAndDelete)),
+              ],
+            ),
+          );
+        },
+      );
+    }
+    final error = await widget.store.deleteProject(
+      project,
+      deleteFiles: choice.deleteFiles,
     );
-    final error = await widget.store.deleteProject(project);
     if (error == null) {
       unawaited(
         LocalStatsService.instance.recordFileDeleted(
@@ -3542,11 +3626,17 @@ class _HomeTabState extends State<HomeTab>
       );
     }
     if (!context.mounted) return;
-    Navigator.of(context, rootNavigator: true).pop();
+    if (choice.deleteFiles) {
+      Navigator.of(context, rootNavigator: true).pop();
+    }
+    final l10n = StudioLocalizations.of(context);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          error ?? StudioLocalizations.of(context).deletedProject(project.name),
+          error ??
+              (choice.deleteFiles
+                  ? l10n.deletedProject(project.name)
+                  : '已从列表移除 ${project.name}（本地文件已保留）'),
         ),
       ),
     );

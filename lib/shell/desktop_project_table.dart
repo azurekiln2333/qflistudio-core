@@ -28,6 +28,9 @@ const double desktopProjectTableWideMinWidth = 760;
 /// 项目表行高（design.md 间距表：电脑列表行高 42）。
 const double desktopProjectTableRowHeight = 42;
 
+/// 项目列表可排序字段。
+enum ProjectSortField { recent, name, path, size, branch }
+
 /// 表头行高（preview .th{height:32px}）。
 const double desktopProjectTableHeaderHeight = 32;
 
@@ -145,6 +148,54 @@ String formatDesktopProjectSize(int bytes) {
   return '${(bytes + mb - 1) ~/ mb} MB';
 }
 
+/// 项目列表排序。大小与分支的未知项始终放末尾，不随升降序翻到最前。
+List<Project> sortDesktopProjects(
+  List<Project> projects, {
+  required ProjectSortField field,
+  required bool ascending,
+  Map<String, LocalCopyStatus> statuses = const {},
+  Map<String, int> sizes = const {},
+}) {
+  int compareValues<T extends Comparable<Object?>>(T? a, T? b) {
+    if (a == null && b == null) return 0;
+    if (a == null) return 1;
+    if (b == null) return -1;
+    final value = a.compareTo(b);
+    return ascending ? value : -value;
+  }
+
+  int compare(Project a, Project b) {
+    return switch (field) {
+      ProjectSortField.recent => compareValues(
+          a.lastOpenedAt,
+          b.lastOpenedAt,
+        ),
+      ProjectSortField.name => () {
+          final value = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+          if (value != 0) return ascending ? value : -value;
+          return compareValues(a.name, b.name);
+        }(),
+      ProjectSortField.path => compareValues(
+          canonicalPathKey(a.path),
+          canonicalPathKey(b.path),
+        ),
+      ProjectSortField.size => compareValues(sizes[a.id], sizes[b.id]),
+      ProjectSortField.branch => compareValues(
+          statuses[a.id]?.branch?.toLowerCase(),
+          statuses[b.id]?.branch?.toLowerCase(),
+        ),
+    };
+  }
+
+  return [...projects]..sort((a, b) {
+      final value = compare(a, b);
+      if (value != 0) return value;
+      final recent = b.lastOpenedAt.compareTo(a.lastOpenedAt);
+      if (recent != 0) return recent;
+      return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    });
+}
+
 /// 桌面主区项目表格。
 ///
 /// 所有行共用同一套 [DesktopProjectTableColumns] 比例，随主区伸缩。
@@ -167,6 +218,9 @@ class DesktopProjectTable extends StatefulWidget {
     this.onDownload,
     this.onPush,
     this.hoverIndex,
+    this.sortField = ProjectSortField.recent,
+    this.sortAscending = false,
+    this.onSort,
   });
 
   /// 当前清单里的项目，顺序即行序。
@@ -214,6 +268,11 @@ class DesktopProjectTable extends StatefulWidget {
 
   /// 测试用：强制哪一行显示悬停效果。生产中传 null（用指针悬停）。
   final int? hoverIndex;
+
+  /// 当前排序字段与方向；表头点击经 [onSort] 回调给外层切换。
+  final ProjectSortField sortField;
+  final bool sortAscending;
+  final ValueChanged<ProjectSortField>? onSort;
 
   static const ValueKey<String> tableKey = ValueKey<String>(
     'desktop-project-table',
@@ -290,7 +349,12 @@ class _DesktopProjectTableState extends State<DesktopProjectTable>
       key: DesktopProjectTable.tableKey,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _DesktopProjectHeader(compact: widget.compact),
+        _DesktopProjectHeader(
+          compact: widget.compact,
+          sortField: widget.sortField,
+          ascending: widget.sortAscending,
+          onSort: widget.onSort,
+        ),
         Expanded(
           child: ListView.builder(
             padding: const EdgeInsets.only(bottom: 16),
@@ -344,9 +408,17 @@ class _DesktopProjectTableState extends State<DesktopProjectTable>
 
 /// 项目表表头。与行共用同一套比例列宽。
 class _DesktopProjectHeader extends StatelessWidget {
-  const _DesktopProjectHeader({required this.compact});
+  const _DesktopProjectHeader({
+    required this.compact,
+    required this.sortField,
+    required this.ascending,
+    this.onSort,
+  });
 
   final bool compact;
+  final ProjectSortField sortField;
+  final bool ascending;
+  final ValueChanged<ProjectSortField>? onSort;
 
   @override
   Widget build(BuildContext context) {
@@ -356,16 +428,47 @@ class _DesktopProjectHeader extends StatelessWidget {
       color: tokens.mute,
       fontSize: 12,
     );
-    Widget cell(String label, int flex, {bool end = false}) => Expanded(
-      flex: flex,
-      child: Text(
-        label,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        textAlign: end ? TextAlign.end : TextAlign.start,
-        style: style,
-      ),
-    );
+    Widget cell(String label, int flex, {bool end = false, ProjectSortField? field}) {
+      final active = field != null && field == sortField;
+      final child = Row(
+        mainAxisAlignment: end ? MainAxisAlignment.end : MainAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: end ? TextAlign.end : TextAlign.start,
+              style: style,
+            ),
+          ),
+          if (active) ...[
+            const SizedBox(width: 3),
+            Icon(
+              ascending ? Icons.arrow_upward : Icons.arrow_downward,
+              size: 13,
+              color: tokens.mute,
+            ),
+          ],
+        ],
+      );
+      return Expanded(
+        flex: flex,
+        child: field == null || onSort == null
+            ? child
+            : InkWell(
+                key: ValueKey('desktop-project-header-${field.name}'),
+                borderRadius: QfliTokens.radiusAll,
+                onTap: () => onSort!(field),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: child,
+                ),
+              ),
+      );
+    }
+
     return Container(
       key: DesktopProjectTable.headerKey,
       height: desktopProjectTableHeaderHeight,
@@ -377,21 +480,34 @@ class _DesktopProjectHeader extends StatelessWidget {
       ),
       child: Row(
         children: [
-          cell('项目', DesktopProjectTableColumns.name),
+          cell('项目', DesktopProjectTableColumns.name, field: ProjectSortField.name),
           const SizedBox(width: desktopProjectTableColumnGap),
           cell('在做的事', DesktopProjectTableColumns.doing),
           const SizedBox(width: desktopProjectTableColumnGap),
           cell('这台电脑', DesktopProjectTableColumns.device),
           if (!compact) ...[
             const SizedBox(width: desktopProjectTableColumnGap),
-            cell('分支', DesktopProjectTableColumns.branch),
+            cell(
+              '分支',
+              DesktopProjectTableColumns.branch,
+              field: ProjectSortField.branch,
+            ),
             const SizedBox(width: desktopProjectTableColumnGap),
-            cell('大小', DesktopProjectTableColumns.size, end: true),
+            cell(
+              '大小',
+              DesktopProjectTableColumns.size,
+              end: true,
+              field: ProjectSortField.size,
+            ),
             const SizedBox(width: 24),
             cell('备份或来源', DesktopProjectTableColumns.backup),
           ],
           const SizedBox(width: desktopProjectTableColumnGap),
-          cell('最近', DesktopProjectTableColumns.recent),
+          cell(
+            '最近',
+            DesktopProjectTableColumns.recent,
+            field: ProjectSortField.recent,
+          ),
         ],
       ),
     );
