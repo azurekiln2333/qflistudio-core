@@ -42,6 +42,15 @@ void main() {
     await tester.pumpWidget(
       _app(shell, TutorialCenterPage(language: 'java', repository: repository)),
     );
+    // The 2180-chapter fixture crosses the isolate threshold in
+    // LocalContentAdapter, so pump real time outside FakeAsync until the
+    // background build lands.
+    for (var i = 0; i < 80 && find.text('Chapter 0').evaluate().isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 25)),
+      );
+      await tester.pump();
+    }
     await tester.pumpAndSettle();
 
     // One CustomScrollView for the visible section; inside it only the
@@ -144,7 +153,7 @@ ContentCatalog _hugeCatalog() {
         'lessons': [
           for (var extra = 0; extra < (chapter < 235 ? 2 : 1); extra++)
             {
-              'id': 'java-lesson-${lessonIndex}',
+              'id': 'java-lesson-$lessonIndex',
               'title': 'Lesson ${lessonIndex++}',
               'summary': 'Summary',
               'concepts': ['output'],

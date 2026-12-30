@@ -1856,12 +1856,8 @@ const _codePreviewStyle = TextStyle(
   height: 1.45,
 );
 
-/// 教程卡片的等宽高度行：等宽的卡片 1（左）与卡片 2（右，可缺省）。
 /// 教程卡片行：等宽的卡片 1（左）与卡片 2（右，单列或本章收尾时缺省）。
-typedef _TutorialCardRow = ({
-  TutorialLesson first,
-  TutorialLesson? second,
-});
+typedef _TutorialCardRow = ({TutorialLesson first, TutorialLesson? second});
 
 /// 教程段的虚拟行：章节标题行，或一排一到两张课程卡片。
 sealed class _TutorialVirtualRow {
@@ -1896,13 +1892,11 @@ class _TutorialGridGeometry {
     required this.crossAxisCount,
     required this.cardWidth,
     required this.cardHeight,
-    required this.titleLineHeight,
   });
 
   final int crossAxisCount;
   final double cardWidth;
   final double cardHeight;
-  final double titleLineHeight;
 }
 
 /// 把章节列表预计算成虚拟行。每章一行标题，卡片按列数并排成行。
@@ -1922,7 +1916,7 @@ List<_TutorialVirtualRow> _buildTutorialVirtualRows(
         _TutorialCardsRow(
           (
             first: entry.lessons[firstIndex],
-            second: secondIndex < entry.lessons.length
+            second: crossAxisCount == 2 && secondIndex < entry.lessons.length
                 ? entry.lessons[secondIndex]
                 : null,
           ),
@@ -1962,8 +1956,12 @@ class _VirtualizedTutorialSliver extends StatelessWidget {
     const spacing = 12.0;
     return SliverLayoutBuilder(
       builder: (context, constraints) {
+        final paintWidth = (constraints.crossAxisExtent - 44).clamp(
+          0.0,
+          double.infinity,
+        );
         final crossAxisCount =
-            ((constraints.crossAxisExtent + spacing) / (minCardWidth + spacing))
+            ((paintWidth + spacing) / (minCardWidth + spacing))
                 .floor()
                 .clamp(1, 2)
                 .toInt();
@@ -1984,13 +1982,13 @@ class _VirtualizedTutorialSliver extends StatelessWidget {
             2 * extraLineHeight(textTheme.bodySmall, 12.5) +
             3 * extraLineHeight(_codePreviewStyle, 11.5) +
             extraLineHeight(textTheme.labelLarge, 13.5);
-        final paintWidth = constraints.crossAxisExtent - 44;
+        final cardWidth =
+            ((paintWidth - spacing * (crossAxisCount - 1)) / crossAxisCount)
+                .clamp(0.0, double.infinity);
         final geometry = _TutorialGridGeometry(
           crossAxisCount: crossAxisCount,
-          cardWidth:
-              (paintWidth - spacing * (crossAxisCount - 1)) / crossAxisCount,
+          cardWidth: cardWidth,
           cardHeight: 280 + extraTextHeight,
-          titleLineHeight: textTheme.titleSmall?.lineHeight ?? 20,
         );
         return SliverList.builder(
           itemCount: rows.length,
@@ -1999,17 +1997,9 @@ class _VirtualizedTutorialSliver extends StatelessWidget {
             return switch (row) {
               _TutorialChapterRow(:final chapter) => Padding(
                 padding: const EdgeInsets.fromLTRB(22, 12, 22, 8),
-                child: SizedBox(
-                  height: geometry.titleLineHeight,
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      chapter.title,
-                      style: textTheme.titleSmall?.copyWith(
-                        color: primaryColor,
-                      ),
-                    ),
-                  ),
+                child: Text(
+                  chapter.title,
+                  style: textTheme.titleSmall?.copyWith(color: primaryColor),
                 ),
               ),
               _TutorialCardsRow() => _cardsRow(context, row, geometry),
