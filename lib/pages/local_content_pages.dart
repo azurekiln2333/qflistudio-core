@@ -1918,6 +1918,7 @@ class _SectionCapsule extends StatelessWidget {
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _segment(
             context,
