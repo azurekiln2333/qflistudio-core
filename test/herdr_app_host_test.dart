@@ -293,19 +293,24 @@ void main() {
 
       await handle.stop();
 
+      // Dart 的 List == 是引用相等：contains 里的期望值必须再包 equals 做
+      // 逐元素深比较。
       expect(
         fake.argv,
-        contains(<String>['send', 'qflistudio-next/2', '继续修复冻结']),
+        contains(equals(<String>['send', 'qflistudio-next/2', '继续修复冻结'])),
       );
       expect(
         fake.argv,
-        contains(<String>['keys', 'qflistudio-next/2', 'enter']),
+        contains(equals(<String>['keys', 'qflistudio-next/2', 'enter'])),
       );
       expect(
         fake.argv.where((command) => command.first == 'read').first,
         <String>['read', 'qflistudio-next/2', '--lines', '200'],
       );
-      expect(fake.argv, contains(<String>['kill', 'qflistudio-next/2']));
+      expect(
+        fake.argv,
+        contains(equals(<String>['kill', 'qflistudio-next/2'])),
+      );
       expect(handle.status.value, HarnessSessionStatus.exited);
     });
 

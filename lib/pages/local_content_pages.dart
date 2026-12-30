@@ -2115,8 +2115,17 @@ class _LargeScreenContentGridCard extends StatelessWidget {
               const SizedBox(height: 10),
               Row(
                 children: [
-                  ?action,
-                  const Spacer(),
+                  if (action != null)
+                    Expanded(
+                      // 主操作按钮过宽时横向滑动，2x 字号下也不顶破卡片。
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: action,
+                      ),
+                    )
+                  else
+                    const Spacer(),
+                  const SizedBox(width: 8),
                   Icon(
                     Icons.chevron_right,
                     size: 18,
