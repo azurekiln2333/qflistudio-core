@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
@@ -217,20 +218,14 @@ class CloudCacheService extends ChangeNotifier {
           throw const CloudOperationException('response', '云端文件内容无效');
         }
         final content = base64Decode(encoded);
-        final target = CloudCachePaths.resolve(payload, entry.path);
-        CloudCachePaths.directory(p.dirname(target));
-        CloudCachePaths.noLinks(target);
-        // The owned stage is never shared with an editor.
-        File(target).createSync(exclusive: true);
-        File(target).writeAsBytesSync(content, flush: true);
-        files.add(
-          _CacheFile(
-            entry.path,
-            content.length,
-            sha256.convert(content).toString(),
-          ),
+        // Write + hash the payload off the UI isolate: a tree with many or
+        // large files must never freeze the editor. The stage is owned by
+        // this operation and never shared with an editor.
+        final staged = await Isolate.run(
+          () => _stagePayloadFile(payload, entry.path, content),
         );
-        bytes += content.length;
+        files.add(_CacheFile(entry.path, staged.$1, staged.$2));
+        bytes += staged.$1;
         _set(
           id,
           CloudCacheStatus(
@@ -261,12 +256,11 @@ class CloudCacheService extends ChangeNotifier {
       stage.renameSync(committed);
       stage = null;
       session.ensureCurrent();
-      final expected = Directory(
-        p.join(committed, 'files'),
-      ).listSync(recursive: true, followLinks: false);
-      for (final entity in expected) {
-        CloudCachePaths.noLinks(entity.path);
-      }
+      // Reject any link that slipped into the committed tree. Listing the
+      // whole payload is heavy IO, so it runs off the UI isolate.
+      await Isolate.run(
+        () => _assertNoLinksRecursive(p.join(committed, 'files')),
+      );
       final manifest = _CacheManifest(
         root: root,
         generation: generation,
@@ -345,26 +339,17 @@ class CloudCacheService extends ChangeNotifier {
         }
         _verifyOwner(root, project, session.scope);
         final workspace = p.join(root, 'workspace');
-        if (!workspaceIsClean(root, workspace)) {
+        final clean = await Isolate.run(
+          () => workspaceIsClean(root, workspace),
+        );
+        if (!clean) {
           throw const CloudOperationException('dirty', '缓存有未同步修改，请先保存副本');
         }
         // Refuse unexpected entries instead of deleting user-managed files.
-        for (final entity in Directory(
-          root,
-        ).listSync(recursive: true, followLinks: false)) {
-          CloudCachePaths.noLinks(entity.path);
-          final relative = p.relative(entity.path, from: root);
-          final first = p.split(relative).first;
-          if (!const [
-            'owner.json',
-            'manifest.json',
-            'workspace.json',
-            'status.json',
-            'workspace',
-            'snapshots',
-          ].contains(first)) {
-            throw const CloudOperationException('ownership', '缓存目录包含未知文件');
-          }
+        // The recursive scan is heavy IO, so it runs off the UI isolate.
+        final unexpected = await Isolate.run(() => _firstUnexpectedEntry(root));
+        if (unexpected != null) {
+          throw const CloudOperationException('ownership', '缓存目录包含未知文件');
         }
         session.ensureCurrent();
         if (CloudWorkspaceActivity.active(id) ||
@@ -550,14 +535,10 @@ class CloudCacheService extends ChangeNotifier {
       total += entry.bytes;
     }
     // An extra file would otherwise leak into ZIP even though not in manifest.
-    for (final entity in Directory(
-      payload,
-    ).listSync(recursive: true, followLinks: false)) {
-      CloudCachePaths.noLinks(entity.path);
-      if (entity is! Directory &&
-          !seen.contains(
-            p.relative(entity.path, from: payload).replaceAll(r'\', '/'),
-          )) {
+    // Listing the payload is heavy IO, so it runs off the UI isolate.
+    final present = await Isolate.run(() => _listPayloadFiles(payload));
+    for (final relative in present) {
+      if (!seen.contains(relative)) {
         throw const CloudOperationException('manifest', '缓存含有清单外文件');
       }
     }
@@ -691,52 +672,37 @@ class CloudCacheService extends ChangeNotifier {
     CloudCachePaths.directory(workspace);
     final baseline =
         _readJson(p.join(root, 'workspace.json')) ?? <String, dynamic>{};
-    final sources = Directory(
-      snapshot.path,
-    ).listSync(recursive: true, followLinks: false).whereType<File>().toList();
+    // Listing the snapshot and hashing/copying every file is heavy IO and
+    // CPU, so the per-file work runs off the UI isolate. Session, activity
+    // and ownership checks stay on the main isolate.
+    final relatives = await Isolate.run(() => _listSourceFiles(snapshot.path));
     if (!onlyIfMissing) {
       // Preflight *all* existing paths before the first write.
-      for (final source in sources) {
-        final relative = p
-            .relative(source.path, from: snapshot.path)
-            .replaceAll(r'\', '/');
-        final target = CloudCachePaths.resolve(workspace, relative);
-        CloudCachePaths.noLinks(target);
-        if (!File(target).existsSync()) {
-          if (baseline.containsKey(relative)) {
-            throw const CloudOperationException('dirty', '镜像有未同步删除，已保留本地文件');
-          }
-          continue;
-        }
-        final hash = sha256.convert(File(target).readAsBytesSync()).toString();
-        final remoteHash = sha256.convert(source.readAsBytesSync()).toString();
-        if (hash != remoteHash && CloudWorkspaceActivity.active(id)) {
-          throw const CloudOperationException('busy', '编辑器正在使用镜像，缓存已更新但未覆盖文件');
-        }
-        if (hash != baseline[relative] && hash != remoteHash) {
-          throw const CloudOperationException('dirty', '镜像有未同步修改，已保留本地文件');
-        }
-      }
+      final active = CloudWorkspaceActivity.active(id);
+      await Isolate.run(
+        () => _populatePreflight(
+          snapshot.path,
+          workspace,
+          baseline,
+          active,
+          relatives,
+        ),
+      );
     }
-    var copied = 0;
     snapshot.ensureCurrent();
-    for (final source in sources) {
-      final relative = p
-          .relative(source.path, from: snapshot.path)
-          .replaceAll(r'\', '/');
-      final target = CloudCachePaths.resolve(workspace, relative);
-      CloudCachePaths.noLinks(target);
-      if (onlyIfMissing &&
-          (File(target).existsSync() || baseline.containsKey(relative))) {
-        continue;
-      }
-      CloudCachePaths.regularFile(source.path);
-      final bytes = source.readAsBytesSync();
-      CloudCachePaths.directory(p.dirname(target));
-      File(target).writeAsBytesSync(bytes, flush: true);
-      baseline[relative] = sha256.convert(bytes).toString();
-      copied++;
+    final copiedEntries = await Isolate.run(
+      () => _populateCopy(
+        snapshot.path,
+        workspace,
+        baseline,
+        onlyIfMissing,
+        relatives,
+      ),
+    );
+    for (final entry in copiedEntries) {
+      baseline[entry.$1] = entry.$2;
     }
+    final copied = copiedEntries.length;
     // Deliberately no prune: remote deletion cannot destroy unsent local files.
     _writeJson(root, 'workspace.json', baseline);
     return copied;
@@ -803,4 +769,144 @@ class _CacheManifest {
     'bytes': bytes,
     'files': files.map((f) => f.json).toList(),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Background-isolate workers
+//
+// The heavy recursive listing, whole-file SHA256 hashing and batch writes run
+// off the UI isolate so a large cloud tree never freezes the editor. Each
+// worker is a self-contained top-level function that only uses pure path and
+// crypto helpers plus `CloudCachePaths` security checks; session, activity and
+// ownership guards stay on the main isolate. `CloudOperationException` is a
+// plain value object, so it crosses the isolate boundary unchanged.
+// ---------------------------------------------------------------------------
+
+/// Write one staged payload file and return `(byteCount, sha256Hex)`.
+///
+/// Preserves the original semantics: resolve inside the stage, create the
+/// parent, reject links, exclusive-create then flush-write.
+(int, String) _stagePayloadFile(String payload, String path, List<int> content) {
+  final target = CloudCachePaths.resolve(payload, path);
+  CloudCachePaths.directory(p.dirname(target));
+  CloudCachePaths.noLinks(target);
+  File(target).createSync(exclusive: true);
+  final bytes = content is Uint8List ? content : Uint8List.fromList(content);
+  File(target).writeAsBytesSync(bytes, flush: true);
+  return (bytes.length, sha256.convert(bytes).toString());
+}
+
+/// Throw if any entity under [root] is a link.
+void _assertNoLinksRecursive(String root) {
+  for (final entity in Directory(
+    root,
+  ).listSync(recursive: true, followLinks: false)) {
+    CloudCachePaths.noLinks(entity.path);
+  }
+}
+
+/// Return the first top-level name under [root] that is not a known cache
+/// entry, or null when everything is expected. Rejects links on the way.
+String? _firstUnexpectedEntry(String root) {
+  const allowed = {
+    'owner.json',
+    'manifest.json',
+    'workspace.json',
+    'status.json',
+    'workspace',
+    'snapshots',
+  };
+  for (final entity in Directory(
+    root,
+  ).listSync(recursive: true, followLinks: false)) {
+    CloudCachePaths.noLinks(entity.path);
+    final relative = p.relative(entity.path, from: root);
+    final first = p.split(relative).first;
+    if (!allowed.contains(first)) return first;
+  }
+  return null;
+}
+
+/// List the relative (posix) paths of every non-directory entity under
+/// [payload], rejecting links. Used for manifest extra-file detection.
+List<String> _listPayloadFiles(String payload) {
+  final result = <String>[];
+  for (final entity in Directory(
+    payload,
+  ).listSync(recursive: true, followLinks: false)) {
+    CloudCachePaths.noLinks(entity.path);
+    if (entity is! Directory) {
+      result.add(p.relative(entity.path, from: payload).replaceAll(r'\', '/'));
+    }
+  }
+  return result;
+}
+
+/// List the relative (posix) paths of every regular file under [root].
+List<String> _listSourceFiles(String root) {
+  final result = <String>[];
+  for (final entity in Directory(
+    root,
+  ).listSync(recursive: true, followLinks: false).whereType<File>()) {
+    result.add(p.relative(entity.path, from: root).replaceAll(r'\', '/'));
+  }
+  return result;
+}
+
+/// Preflight every existing target before the first write, throwing the same
+/// `CloudOperationException` codes as the inline loop. [active] is the editor
+/// activity flag captured on the main isolate.
+void _populatePreflight(
+  String snapshotPath,
+  String workspace,
+  Map<String, dynamic> baseline,
+  bool active,
+  List<String> relatives,
+) {
+  for (final relative in relatives) {
+    final source = File(p.join(snapshotPath, relative));
+    final target = CloudCachePaths.resolve(workspace, relative);
+    CloudCachePaths.noLinks(target);
+    if (!File(target).existsSync()) {
+      if (baseline.containsKey(relative)) {
+        throw const CloudOperationException('dirty', '镜像有未同步删除，已保留本地文件');
+      }
+      continue;
+    }
+    final hash = sha256.convert(File(target).readAsBytesSync()).toString();
+    final remoteHash = sha256.convert(source.readAsBytesSync()).toString();
+    if (hash != remoteHash && active) {
+      throw const CloudOperationException('busy', '编辑器正在使用镜像，缓存已更新但未覆盖文件');
+    }
+    if (hash != baseline[relative] && hash != remoteHash) {
+      throw const CloudOperationException('dirty', '镜像有未同步修改，已保留本地文件');
+    }
+  }
+}
+
+/// Copy every required source into [workspace], returning the
+/// `(relative, sha256Hex)` pairs written. Honours `onlyIfMissing` skipping.
+List<(String, String)> _populateCopy(
+  String snapshotPath,
+  String workspace,
+  Map<String, dynamic> baseline,
+  bool onlyIfMissing,
+  List<String> relatives,
+) {
+  final copied = <(String, String)>[];
+  for (final relative in relatives) {
+    final source = File(p.join(snapshotPath, relative));
+    final target = CloudCachePaths.resolve(workspace, relative);
+    CloudCachePaths.noLinks(target);
+    if (onlyIfMissing &&
+        (File(target).existsSync() || baseline.containsKey(relative))) {
+      continue;
+    }
+    CloudCachePaths.regularFile(source.path);
+    final bytes = source.readAsBytesSync();
+    CloudCachePaths.directory(p.dirname(target));
+    File(target).writeAsBytesSync(bytes, flush: true);
+    copied.add((relative, sha256.convert(bytes).toString()));
+  }
+  return copied;
 }
