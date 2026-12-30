@@ -1213,33 +1213,34 @@ class _ContentFilterBar extends StatelessWidget {
                 ),
             ],
           );
+    final levelChips = [
+      _filterChip(
+        context,
+        key: const ValueKey('content-level-all'),
+        label: labels.allLevels,
+        selected: selection.level == null,
+        onSelected: (_) {
+          selection.level = null;
+          onChanged();
+        },
+      ),
+      for (final level in levelChoices)
+        _filterChip(
+          context,
+          key: ValueKey('content-level-$level'),
+          label: labels.level(level),
+          selected: selection.level == level,
+          onSelected: (_) {
+            selection.level = level;
+            onChanged();
+          },
+        ),
+    ];
     final levelRow = levelChoices.isEmpty
         ? null
         : _SingleLineChipRow(
             key: const ValueKey('content-level-row'),
-            children: [
-              _filterChip(
-                context,
-                key: const ValueKey('content-level-all'),
-                label: labels.allLevels,
-                selected: selection.level == null,
-                onSelected: (_) {
-                  selection.level = null;
-                  onChanged();
-                },
-              ),
-              for (final level in levelChoices)
-                _filterChip(
-                  context,
-                  key: ValueKey('content-level-$level'),
-                  label: labels.level(level),
-                  selected: selection.level == level,
-                  onSelected: (_) {
-                    selection.level = level;
-                    onChanged();
-                  },
-                ),
-            ],
+            children: levelChips,
           );
     // 桌面合并条里难度芯片不换行也不滚动：直接取固有宽度，避免横向滚动视口
     // 在 Row 里拿到无界宽度。
@@ -1249,28 +1250,9 @@ class _ContentFilterBar extends StatelessWidget {
             key: const ValueKey('content-level-row'),
             mainAxisSize: MainAxisSize.min,
             children: [
-              _filterChip(
-                context,
-                key: const ValueKey('content-level-all'),
-                label: labels.allLevels,
-                selected: selection.level == null,
-                onSelected: (_) {
-                  selection.level = null;
-                  onChanged();
-                },
-              ),
-              for (final level in levelChoices) ...[
-                const SizedBox(width: 8),
-                _filterChip(
-                  context,
-                  key: ValueKey('content-level-$level'),
-                  label: labels.level(level),
-                  selected: selection.level == level,
-                  onSelected: (_) {
-                    selection.level = level;
-                    onChanged();
-                  },
-                ),
+              for (final (index, chip) in levelChips.indexed) ...[
+                if (index > 0) const SizedBox(width: 8),
+                chip,
               ],
             ],
           );
