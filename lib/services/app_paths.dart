@@ -292,6 +292,16 @@ abstract final class AppPaths {
   /// 显式加载覆盖配置，供设置页在读同步 getter 前调用。
   static Future<void> loadStorageOverrides() => _loadStorageOverride();
 
+  /// 测试专用：清掉存储路径与覆盖配置的缓存，让下一次解析重读磁盘。
+  /// 不删任何文件，只清内存缓存。
+  @visibleForTesting
+  static void debugResetStorageCaches() {
+    _storageFuture = null;
+    _defaultStorageFuture = null;
+    _storagePathCache = null;
+    _storageOverride = null;
+  }
+
   /// 设定自定义数据目录。[path] 为 null 时恢复默认目录。
   ///
   /// 非桌面平台直接拒绝。目录必须真实可写（必要时先递归创建），校验通过
