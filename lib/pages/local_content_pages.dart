@@ -2125,11 +2125,7 @@ class _LargeScreenContentGridCard extends StatelessWidget {
               ),
               if (preview != null && preview.trim().isNotEmpty) ...[
                 const SizedBox(height: 10),
-                _CardCodePreview(
-                  code: preview,
-                  language: language,
-                  onOpen: onTap,
-                ),
+                _CardCodePreview(code: preview, onOpen: onTap),
               ],
               const Spacer(),
               const SizedBox(height: 10),
@@ -2183,22 +2179,16 @@ class _LevelTag extends StatelessWidget {
   }
 }
 
-/// 卡片内的代码预览块：sunk 底色、1px 细边框、等宽字体，头部是语言名与
-/// 复制/运行入口（运行入口打开详情页的内联运行）。
+/// 卡片内的代码预览块：sunk 底色、1px 细边框、等宽字体，头部是复制/运行
+/// 入口（运行入口打开详情页的内联运行）。语言身份已在卡片头部徽标里。
 class _CardCodePreview extends StatelessWidget {
-  const _CardCodePreview({
-    required this.code,
-    required this.language,
-    required this.onOpen,
-  });
+  const _CardCodePreview({required this.code, required this.onOpen});
 
   final String code;
-  final String language;
   final VoidCallback onOpen;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final tokens = qfliTokens(context);
     final l10n = StudioLocalizations.of(context);
     return Container(
@@ -2213,17 +2203,7 @@ class _CardCodePreview extends StatelessWidget {
         children: [
           Row(
             children: [
-              Expanded(
-                child: Text(
-                  languageLabel(language),
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: tokens.mute,
-                  ),
-                ),
-              ),
+              const Spacer(),
               _previewAction(
                 context,
                 icon: Icons.copy_outlined,
