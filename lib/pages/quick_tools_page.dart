@@ -92,7 +92,7 @@ class FunctionsTab extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 20, 24, 8),
+                  padding: const EdgeInsets.fromLTRB(22, 20, 22, 4),
                   child: Text(
                     l10n.tools,
                     style: Theme.of(context).textTheme.headlineSmall,

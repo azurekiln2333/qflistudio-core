@@ -213,7 +213,7 @@ class _ToolsBrowserState extends State<ToolsBrowser> {
     ];
     final workbench = LargeScreenScope.maybeOf(context) != null;
     final horizontal = workbench
-        ? 24.0
+        ? ToolsTheme.desktopPagePadding
         : ToolsTheme.horizontalPadding(MediaQuery.sizeOf(context).width);
 
     return CustomScrollView(
@@ -342,16 +342,21 @@ class _ToolsBrowserState extends State<ToolsBrowser> {
       return SliverLayoutBuilder(
         builder: (context, constraints) {
           // V10: layout only. Never overwrite the phone's saved preferences.
-          final columns = ((constraints.crossAxisExtent + 16) / (280 + 16))
-              .floor()
-              .clamp(1, 1000);
+          // design.md 电脑间距表：卡片间距 12，卡宽 ≥ 280，2–4 列自适应。
+          const gap = ToolsTheme.desktopCardSpacing;
+          final columns =
+              ((constraints.crossAxisExtent + gap) /
+                      (ToolsTheme.desktopCardMinWidth + gap))
+                  .floor()
+                  .clamp(1, ToolsTheme.desktopMaxColumns)
+                  .toInt();
           return SliverGrid(
             delegate: delegate,
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: columns,
               mainAxisExtent: ToolsTheme.cardHeight + extraTextHeight,
-              crossAxisSpacing: 16,
-              mainAxisSpacing: 16,
+              crossAxisSpacing: gap,
+              mainAxisSpacing: gap,
             ),
           );
         },
@@ -451,16 +456,26 @@ class _ToolsBrowserHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final search = TextField(
+      controller: searchController,
+      decoration: InputDecoration(
+        prefixIcon: const Icon(Icons.search),
+        hintText: strings.searchTools,
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        TextField(
-          controller: searchController,
-          decoration: InputDecoration(
-            prefixIcon: const Icon(Icons.search),
-            hintText: strings.searchTools,
-          ),
-        ),
+        // 桌面网格通宽铺开，搜索框限宽保持紧凑标题栏比例。
+        automaticGrid
+            ? Align(
+                alignment: Alignment.centerLeft,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 480),
+                  child: search,
+                ),
+              )
+            : search,
         if (categories.isNotEmpty) ...<Widget>[
           const SizedBox(height: 14),
           SingleChildScrollView(

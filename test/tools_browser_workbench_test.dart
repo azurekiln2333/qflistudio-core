@@ -24,9 +24,9 @@ void main() {
     timeout: const Timeout(Duration(minutes: 2)),
   );
 
-  for (final width in [1200.0, 950.0, 620.0]) {
+  for (final (width, columns) in [(1200.0, 4), (950.0, 3), (620.0, 2)]) {
     testWidgets(
-      'R22/V10 workbench at $width reflows cards without changing phone preferences',
+      'R22/V10 workbench at $width reflows to $columns columns without changing phone preferences',
       (tester) async {
         final fixture = _ToolsBrowserFixture();
         try {
@@ -40,12 +40,14 @@ void main() {
             find.widgetWithText(ToolCard, 'Tool 1'),
           );
           expect(first.width, greaterThanOrEqualTo(280));
-          if (width >= 640) {
-            expect(second.top, closeTo(first.top, 0.1));
-            expect(second.left - first.right, closeTo(16, 0.1));
-          } else {
-            expect(second.left, closeTo(first.left, 0.1));
-            expect(second.top - first.bottom, closeTo(16, 0.1));
+          // design.md 电脑间距表：卡片间距 12，桌面网格 2–4 列自适应。
+          expect(second.top, closeTo(first.top, 0.1));
+          expect(second.left - first.right, closeTo(12, 0.1));
+          if (columns == 4) {
+            final fourth = tester.getRect(
+              find.widgetWithText(ToolCard, 'Tool 3'),
+            );
+            expect(fourth.top, closeTo(first.top, 0.1));
           }
           expect(find.byType(SegmentedButton<ToolCardDensity>), findsNothing);
           expect(fixture.store.density, ToolCardDensity.compact);
