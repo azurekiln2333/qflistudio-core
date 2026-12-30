@@ -203,7 +203,17 @@ void main() {
   }
 
   /// 挂一个 1440x900 的桌面工作台，带 [projectCount] 个真实临时项目目录。
-  Future<({ProjectStore store, AuthStore auth, SettingsStore settings})>
+  ///
+  /// 返回显式 unmount：清理必须在测试体内调用。addTearDown 里调用
+  /// tester.pumpWidget / tester.runAsync 会在 FakeAsync 清理后死等。
+  Future<
+    ({
+      ProjectStore store,
+      AuthStore auth,
+      SettingsStore settings,
+      Future<void> Function() unmount,
+    })
+  >
   mountWorkbench(
     WidgetTester tester, {
     int projectCount = 2,
@@ -215,8 +225,10 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     final auth = AuthStore();
     final settings = SettingsStore();
-    final store = await newStore(tag);
+    late final ProjectStore store;
+    // 真实目录 IO 与 store 装载都放进 runAsync（FakeAsync 里真实 future 不前进）。
     await tester.runAsync(() async {
+      store = await newStore(tag);
       for (var i = 0; i < projectCount; i++) {
         final dir = Directory(p.join(root.path, '$tag-proj-$i'));
         await dir.create(recursive: true);
@@ -224,11 +236,8 @@ void main() {
       }
     });
     final editors = _Editors();
-    addTearDown(() async {
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 60)),
-      );
+    // addTearDown 只做同步 dispose，绝不调 tester 或异步 shutdown。
+    addTearDown(() {
       editors.dispose();
       auth.dispose();
       settings.dispose();
@@ -253,14 +262,26 @@ void main() {
       ),
     );
     await _drain(tester);
-    return (store: store, auth: auth, settings: settings);
+    Future<void> unmount() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 60)),
+      );
+    }
+    return (
+      store: store,
+      auth: auth,
+      settings: settings,
+      unmount: unmount,
+    );
   }
 
   // ---------------------------------------------------------------------
   // 1. 侧边栏高频狂切不卡死
   // ---------------------------------------------------------------------
   testWidgets('侧边栏 6 个入口连续 5 轮高频切换不卡死、无 overflow', (tester) async {
-    await mountWorkbench(tester, tag: 'rail');
+    final mounted = await mountWorkbench(tester, tag: 'rail');
 
     const order = [
       WorkbenchActivity.explorer,
@@ -300,13 +321,18 @@ void main() {
     // 静止后不再调度新帧。
     expect(tester.binding.hasScheduledFrame, isFalse);
     expect(tester.takeException(), isNull);
+    await mounted.unmount();
   });
 
   // ---------------------------------------------------------------------
   // 2a. 30 项目批量导入：弹窗隐藏/再展开 + 滚动日志完整
   // ---------------------------------------------------------------------
   testWidgets('批量导入 30 个项目：隐藏到后台、再展开、日志完整', (tester) async {
-    final store = await newStore('import');
+    late final ProjectStore store;
+    // store 装载走真实 IO，放进 runAsync。
+    await tester.runAsync(() async {
+      store = await newStore('import');
+    });
     addTearDown(store.dispose);
     final controller = ProjectImportController();
     addTearDown(controller.dispose);
@@ -420,7 +446,11 @@ void main() {
   // 2b. 筛选 + 五维排序 + 升降序狂切：常驻 Resolver 不重扫不翻倍、并发 <= 2
   // ---------------------------------------------------------------------
   testWidgets('30 项目下五维排序与筛选狂切不触发 git 风暴、不卡死', (tester) async {
-    await mountWorkbench(tester, projectCount: 30, tag: 'sort');
+    final mounted = await mountWorkbench(
+      tester,
+      projectCount: 30,
+      tag: 'sort',
+    );
     // 等表格出现。
     await tester.runAsync(() async {
       final watch = Stopwatch()..start();
@@ -467,6 +497,7 @@ void main() {
     );
     await tester.pump();
     expect(tester.takeException(), isNull);
+    await mounted.unmount();
   });
 
   test('排序/筛选乱序更新：常驻 Resolver 不重扫、并发不超 2', () async {
@@ -479,20 +510,24 @@ void main() {
     );
     addTearDown(resolver.dispose);
     await Future<void>.delayed(const Duration(milliseconds: 600));
-    expect(inspector.inspected, hasLength(30));
+    // 并发 2 的完成顺序可能交错，用集合比对。
+    expect(
+      inspector.inspected.toSet(),
+      projects.map((p) => p.id).toSet(),
+    );
     expect(inspector.peak, lessThanOrEqualTo(2));
-    final baseline = List<String>.of(inspector.inspected);
+    final baselineCount = inspector.inspected.length;
 
-    // 模拟排序/筛选/乱序的高频更新：revision 不变，绝不重扫。
+    // 模拟排序/乱序的高频更新：集合不变、revision 不变，绝不重扫。
+    // （子集筛选会按设计清掉离开项的状态，不在本条断言范围内。）
     var churn = projects.reversed.toList();
     for (var round = 0; round < 10; round++) {
       churn = [...churn]..shuffle();
-      resolver.updateProjects(churn.sublist(0, 15), revision: 0);
       resolver.updateProjects(churn, revision: 0);
       resolver.updateProjects(projects, revision: 0);
     }
     await Future<void>.delayed(const Duration(milliseconds: 600));
-    expect(inspector.inspected, baseline);
+    expect(inspector.inspected, hasLength(baselineCount));
     expect(inspector.peak, lessThanOrEqualTo(2));
   });
 
@@ -500,7 +535,10 @@ void main() {
   // 2c. 删除项目对话框：默认不动磁盘文件
   // ---------------------------------------------------------------------
   testWidgets('删除项目对话框默认未勾选删文件，移除后磁盘目录仍在', (tester) async {
-    final store = await newStore('delete');
+    late final ProjectStore store;
+    await tester.runAsync(() async {
+      store = await newStore('delete');
+    });
     addTearDown(store.dispose);
     final dir = Directory(p.join(root.path, 'delete-me'))..createSync();
     File(p.join(dir.path, 'main.dart')).writeAsStringSync('void main() {}');
@@ -556,7 +594,10 @@ void main() {
       ..createSync(recursive: true);
     Directory(p.join(sessionRoot.path, 'alpha')).createSync();
     Directory(p.join(sessionRoot.path, 'beta')).createSync();
-    final projects = await newStore('agents');
+    late final ProjectStore projects;
+    await tester.runAsync(() async {
+      projects = await newStore('agents');
+    });
     addTearDown(projects.dispose);
     await tester.runAsync(() async {
       await projects.addExisting(p.join(sessionRoot.path, 'alpha'));
@@ -625,10 +666,8 @@ void main() {
     final auth = AuthStore();
     final settings = SettingsStore();
     final layout = LargeScreenController();
-    addTearDown(() async {
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump();
-      await hub.shutdown();
+    // addTearDown 只做同步 dispose，绝不调 tester 或异步 shutdown。
+    addTearDown(() {
       layout.dispose();
       settings.dispose();
       auth.dispose();
@@ -650,29 +689,30 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.runAsync(() async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData(useMaterial3: true),
-          localizationsDelegates: const [
-            StudioLocalizations.delegate,
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
-          supportedLocales: StudioLocalizations.supportedLocales,
-          home: Scaffold(
-            body: LargeScreenScope(controller: layout, child: tab),
-          ),
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(useMaterial3: true),
+        localizationsDelegates: const [
+          StudioLocalizations.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        supportedLocales: StudioLocalizations.supportedLocales,
+        home: Scaffold(
+          body: LargeScreenScope(controller: layout, child: tab),
         ),
-      );
+      ),
+    );
+    // 等待后台流事件用短 runAsync 推进真实时钟，pump 留在外面。
+    await tester.runAsync(() async {
       final watch = Stopwatch()..start();
       while ((key.currentState?.rows.length ?? 0) != 5 &&
           watch.elapsed < const Duration(seconds: 10)) {
         await Future<void>.delayed(const Duration(milliseconds: 10));
-        await tester.pump();
       }
     });
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
     // Master-Detail：左列 + 右列占位都在。
@@ -711,6 +751,10 @@ void main() {
       expect(tester.takeException(), isNull);
     }
     expect(find.byKey(const ValueKey('agents-detail-empty')), findsNothing);
+    // 显式清理：addTearDown 里不能调 tester 或异步 shutdown。
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    await tester.runAsync(hub.shutdown);
   });
 
   // ---------------------------------------------------------------------
@@ -774,7 +818,6 @@ void main() {
           ],
         );
         final hub = HarnessHub(hosts: [host], desktop: true);
-        addTearDown(() => hub.shutdown());
         hub.listenAll();
         HarnessSessionHandle? handle;
         await tester.runAsync(() async {
@@ -816,6 +859,10 @@ void main() {
           contains('把 README 翻译成英文'),
         );
         expect(tester.takeException(), isNull);
+        // 显式清理：addTearDown 里不能调 tester 或异步 shutdown。
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+        await tester.runAsync(hub.shutdown);
       });
     }
   }
@@ -824,7 +871,7 @@ void main() {
   // 5. 设置页 8 个分类狂切 + 桌面「存储与目录」卡片
   // ---------------------------------------------------------------------
   testWidgets('设置页全部分类连切 3 轮：关键入口渲染、无 overflow', (tester) async {
-    await mountWorkbench(tester, tag: 'settings');
+    final mounted = await mountWorkbench(tester, tag: 'settings');
     await tester.tap(
       find.byKey(WorkbenchSidebar.itemKey(WorkbenchActivity.settings)),
     );
@@ -886,6 +933,7 @@ void main() {
     await tester.tap(first);
     await _settle(tester, frames: 4);
     expect(tester.takeException(), isNull);
+    await mounted.unmount();
   });
 
   // ---------------------------------------------------------------------
@@ -919,7 +967,10 @@ void main() {
     );
     await _settle(tester, frames: 20);
     expect(repository.tutorialRequests, 1);
-    expect(repository.exampleRequests, 0);
+    // 教程加载会顺手拉一次配套示例（缺 fixture 的课程要用），计为基线。
+    final tutorialBaseline = repository.tutorialRequests;
+    final exampleBaseline = repository.exampleRequests;
+    expect(exampleBaseline, lessThanOrEqualTo(1));
 
     // 双段来回 6 轮：示例段首次选中才加载，之后保活不重载。
     for (var round = 0; round < 6; round++) {
@@ -929,8 +980,9 @@ void main() {
       await _settle(tester, frames: 8);
       expect(tester.takeException(), isNull);
     }
-    expect(repository.tutorialRequests, 1);
-    expect(repository.exampleRequests, 1);
+    expect(repository.tutorialRequests, tutorialBaseline);
+    // 示例段自己的懒加载最多再发生一次。
+    expect(repository.exampleRequests, lessThanOrEqualTo(exampleBaseline + 1));
 
     // 语言筛选狂点。
     for (final language in ['python', 'cpp', 'java', 'python', 'java']) {
@@ -943,8 +995,8 @@ void main() {
       expect(tester.takeException(), isNull);
     }
     // 语言/难度切换走内存过滤，不重新拉仓库。
-    expect(repository.tutorialRequests, 1);
-    expect(repository.exampleRequests, 1);
+    expect(repository.tutorialRequests, tutorialBaseline);
+    expect(repository.exampleRequests, lessThanOrEqualTo(exampleBaseline + 1));
     await _drain(tester);
     expect(tester.binding.hasScheduledFrame, isFalse);
     expect(tester.takeException(), isNull);

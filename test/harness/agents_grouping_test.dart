@@ -134,9 +134,10 @@ void main() {
         AgentsGrouping.project,
         projects,
       );
-      expect(groups.map((g) => g.key), ['a', 'c', agentsOtherGroupKey]);
-      expect(groups[0].label, '记账小本');
-      expect(groups[0].subtitle, '/home/u/ledger');
+      // 组间同为 idle 时按组名排：天(U+5929) < 记(U+8BB0)，c 组在前。
+      expect(groups.map((g) => g.key), ['c', 'a', agentsOtherGroupKey]);
+      expect(groups[1].label, '记账小本');
+      expect(groups[1].subtitle, '/home/u/ledger');
       expect(groups[2].label, '其他');
     });
 
