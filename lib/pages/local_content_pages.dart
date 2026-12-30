@@ -1,10 +1,12 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../content/asset_content_repository.dart';
 import '../content/content_repository.dart';
 import '../content/local_content_adapter.dart';
+import '../editor/editor_fonts.dart';
 import '../i18n/studio_localizations.dart';
 import '../models/tutorial.dart';
 import '../services/studio_profile.dart';
@@ -16,6 +18,7 @@ import '../services/example_code_store.dart';
 import '../widgets/code_snippet.dart';
 import '../widgets/collapsed_search_field.dart';
 import '../widgets/language_badge.dart';
+import '../widgets/workbench_tokens.dart';
 import '../theme/qfli_tokens.dart';
 
 /// 离线语言 App 的第二页：从随包 JSON 加载入门教程。
@@ -258,6 +261,22 @@ class _TutorialCenterPageState extends State<TutorialCenterPage>
     final largeScreen = LargeScreenScope.maybeOf(context) != null;
     final l10n = StudioLocalizations.of(context);
     final labels = _ContentLabels(context);
+    final sections = Expanded(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          _keepSection(
+            visible: _sections.index == TutorialCenterSection.tutorial.index,
+            child: _buildTutorialSection(),
+          ),
+          if (_examplesMounted)
+            _keepSection(
+              visible: _sections.index == TutorialCenterSection.examples.index,
+              child: _buildExamplesSection(),
+            ),
+        ],
+      ),
+    );
     final content = Column(
       children: [
         TabBar(
@@ -281,24 +300,7 @@ class _TutorialCenterPageState extends State<TutorialCenterPage>
             ),
           ],
         ),
-        Expanded(
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              _keepSection(
-                visible:
-                    _sections.index == TutorialCenterSection.tutorial.index,
-                child: _buildTutorialSection(),
-              ),
-              if (_examplesMounted)
-                _keepSection(
-                  visible:
-                      _sections.index == TutorialCenterSection.examples.index,
-                  child: _buildExamplesSection(),
-                ),
-            ],
-          ),
-        ),
+        sections,
       ],
     );
     final searchControl = _searchOpen
@@ -370,11 +372,15 @@ class _TutorialCenterPageState extends State<TutorialCenterPage>
       body: largeScreen
           ? Column(
               children: [
-                _LargeScreenPageHeader(
+                _LargeScreenTutorialHeader(
                   title: l10n.tutorial,
-                  actions: [searchControl],
+                  tutorialLabel: l10n.tutorial,
+                  examplesLabel: l10n.examples,
+                  selectedIndex: _sections.index,
+                  onSelectSection: _selectSection,
+                  searchControl: searchControl,
                 ),
-                Expanded(child: content),
+                sections,
               ],
             )
           : content,
@@ -1663,6 +1669,133 @@ Widget _largeScreenPageBody(BuildContext context, String title, Widget child) {
   );
 }
 
+/// The tutorial center's one-piece desktop header: page title on the left,
+/// the section capsule next to it and a compact search control on the right.
+/// Replaces the stacked title bar plus full-width tab row on wide windows.
+class _LargeScreenTutorialHeader extends StatelessWidget {
+  const _LargeScreenTutorialHeader({
+    required this.title,
+    required this.tutorialLabel,
+    required this.examplesLabel,
+    required this.selectedIndex,
+    required this.onSelectSection,
+    required this.searchControl,
+  });
+
+  final String title;
+  final String tutorialLabel;
+  final String examplesLabel;
+  final int selectedIndex;
+  final ValueChanged<int> onSelectSection;
+  final Widget searchControl;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(22, 16, 22, 12),
+    child: Row(
+      children: [
+        Text(title, style: Theme.of(context).textTheme.headlineSmall),
+        const SizedBox(width: 16),
+        _SectionCapsule(
+          tutorialLabel: tutorialLabel,
+          examplesLabel: examplesLabel,
+          selectedIndex: selectedIndex,
+          onSelected: onSelectSection,
+        ),
+        const Spacer(),
+        searchControl,
+      ],
+    ),
+  );
+}
+
+/// The two-section capsule switcher of the merged tutorial page.
+///
+/// A sunk track with two segments; the selected segment reads from the soft
+/// tonal container. It drives the same selection callback as the phone tab
+/// row, so both keep-alive sections stay untouched.
+class _SectionCapsule extends StatelessWidget {
+  const _SectionCapsule({
+    required this.tutorialLabel,
+    required this.examplesLabel,
+    required this.selectedIndex,
+    required this.onSelected,
+  });
+
+  final String tutorialLabel;
+  final String examplesLabel;
+  final int selectedIndex;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = qfliTokens(context);
+    return Container(
+      height: 32,
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: tokens.sunk,
+        border: Border.all(color: tokens.line),
+        borderRadius: QfliTokens.radiusAll,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _segment(
+            context,
+            key: TutorialCenterPage.tutorialSectionKey,
+            label: tutorialLabel,
+            selected:
+                selectedIndex == TutorialCenterSection.tutorial.index,
+            onTap: () => onSelected(TutorialCenterSection.tutorial.index),
+          ),
+          _segment(
+            context,
+            key: TutorialCenterPage.examplesSectionKey,
+            label: examplesLabel,
+            selected:
+                selectedIndex == TutorialCenterSection.examples.index,
+            onTap: () => onSelected(TutorialCenterSection.examples.index),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _segment(
+    BuildContext context, {
+    required Key key,
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    final tokens = qfliTokens(context);
+    final theme = Theme.of(context);
+    return InkWell(
+      key: key,
+      borderRadius: QfliTokens.radiusAll,
+      hoverColor: workbenchColors(context).hoverOverlay,
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? tokens.tonal : Colors.transparent,
+          borderRadius: QfliTokens.radiusAll,
+        ),
+        child: Text(
+          label,
+          maxLines: 1,
+          softWrap: false,
+          style: theme.textTheme.labelLarge?.copyWith(
+            color: selected ? tokens.onTonal : tokens.mute,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _LargeScreenPageHeader extends StatelessWidget {
   const _LargeScreenPageHeader({required this.title, this.actions = const []});
 
@@ -1671,7 +1804,7 @@ class _LargeScreenPageHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(24, 20, 24, 8),
+    padding: const EdgeInsets.fromLTRB(22, 16, 22, 12),
     child: Row(
       children: [
         Expanded(
