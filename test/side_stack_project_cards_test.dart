@@ -71,6 +71,16 @@ class _PathCopyInspector implements LocalCopyInspector {
       statusesByPath[project.path] ?? LocalCopyStatus.notDownloaded;
 
   @override
+  Future<Map<String, LocalCopyStatus>> inspectAll(
+    Iterable<Project> projects, {
+    int concurrency = 4,
+    bool Function()? isCancelled,
+  }) async => {
+    for (final project in projects)
+      project.id: statusesByPath[project.path] ?? LocalCopyStatus.notDownloaded,
+  };
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
