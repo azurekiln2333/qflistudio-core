@@ -6,6 +6,8 @@ import 'package:qfli_studio_core/models/project.dart';
 import 'package:qfli_studio_core/shell/large_screen_controller.dart';
 import 'package:qfli_studio_core/shell/workbench_chrome.dart';
 import 'package:qfli_studio_core/widgets/material_symbols.dart';
+
+import 'support/symbol_finder.dart';
 import 'package:qfli_studio_core/shell/workbench_explorer.dart';
 import 'package:qfli_studio_core/shell/workbench_theme.dart';
 
@@ -313,15 +315,18 @@ void main() {
       find.descendant(of: row, matching: find.byType(Material)).first,
     );
     expect(material.color, theme.colorScheme.secondaryContainer);
-    expect(find.byType(SymbolIcon), findsOneWidget);
+    // 当前行（current && opened）的选中标记 radioButtonChecked。
+    expect(findSymbol(MaterialSymbols.radioButtonChecked), findsOneWidget);
     await tester.enterText(
       find.byKey(const ValueKey('workbench-project-search')),
       'alpha',
     );
     expect(query, 'alpha');
-    await tester.tap(find.byType(SymbolIcon).first);
+    // 头部「新建」按钮（createNewFolder）。
+    await tester.tap(findSymbol(MaterialSymbols.createNewFolder));
     expect(creates, 1);
-    await tester.tap(find.byType(SymbolIcon).last);
+    // 头部「更多」菜单（moreVert）。
+    await tester.tap(findSymbol(MaterialSymbols.moreVert));
     await tester.pumpAndSettle();
     expect(find.text('New project command'), findsOneWidget);
     final menu = tester.widget<MenuItemButton>(
