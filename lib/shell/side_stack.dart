@@ -10,6 +10,7 @@ import '../i18n/studio_localizations.dart';
 import '../models/project.dart';
 import '../theme/qfli_motion.dart';
 import '../theme/qfli_tokens.dart';
+import '../workbench/cloud_sync_snapshot.dart';
 import '../workbench/local_copy.dart';
 import '../workbench/remote_sync_status.dart';
 import 'desktop_project_table.dart' show formatDesktopDoingElapsed;
@@ -44,6 +45,8 @@ class SideStack extends StatefulWidget {
     this.onOpenProjectFile,
     this.gitInspector,
     this.remotesInspector,
+    this.cloudSyncStatusOf,
+    this.cloudSyncListenable,
   });
 
   final bool visible;
@@ -68,6 +71,14 @@ class SideStack extends StatefulWidget {
   /// 「远端与同步」卡的 remotes 查询器（测试注入）；默认最小实现，带
   /// 超时与取消，只跑本地 git 查询、不触网。
   final RemoteSyncInspector? remotesInspector;
+
+  /// 云项目同步状态的只读数据源：外层（工作台壳）从 CloudCacheService
+  /// 等本地缓存拼好快照传进来；右栏不拿 CloudProjectActions 本身，也不
+  /// 发任何网络请求。null 时云项目只写「云项目」。
+  final CloudSyncSnapshot? Function(Project project)? cloudSyncStatusOf;
+
+  /// 云同步缓存的变更通知（可选）：变了就重建右栏重取快照。
+  final Listenable? cloudSyncListenable;
 
   /// 一个会话在进度卡排序里排第几。工作中最前，待处理其次，空闲再后，
   /// 已完成与未知更后，已结束垫底。
@@ -267,23 +278,33 @@ class _SideStackState extends State<SideStack> {
       );
     }
     final hub = widget.hub;
+    final syncListenable = widget.cloudSyncListenable;
     return Container(
       key: SideStack.stackKey,
       width: SideStack.width,
       color: tokens?.bgDesktop ?? scheme.surface,
-      child: hub == null
-          ? LayoutBuilder(
-              builder: (context, constraints) =>
-                  _body(context, l, null, constraints),
-            )
+      child: syncListenable == null
+          ? _hubBoundBody(l, hub)
           : ListenableBuilder(
-              listenable: hub,
-              builder: (context, _) => LayoutBuilder(
-                builder: (context, constraints) =>
-                    _body(context, l, hub, constraints),
-              ),
+              listenable: syncListenable,
+              builder: (context, _) => _hubBoundBody(l, hub),
             ),
     );
+  }
+
+  Widget _hubBoundBody(StudioLocalizations l, HarnessHub? hub) {
+    return hub == null
+        ? LayoutBuilder(
+            builder: (context, constraints) =>
+                _body(context, l, null, constraints),
+          )
+        : ListenableBuilder(
+            listenable: hub,
+            builder: (context, _) => LayoutBuilder(
+              builder: (context, constraints) =>
+                  _body(context, l, hub, constraints),
+            ),
+          );
   }
 
   Widget _collapseButton(StudioLocalizations l, BuildContext context) {
@@ -479,6 +500,7 @@ class _SideStackState extends State<SideStack> {
           bounded: expand,
           status: _statusCache[project.id],
           report: _remotesCache[project.id],
+          cloudSync: widget.cloudSyncStatusOf?.call(project),
         ),
       ),
     );
@@ -949,6 +971,8 @@ class SideStackOverlay extends StatefulWidget {
     this.onOpenSession,
     this.project,
     this.onOpenProjectFile,
+    this.cloudSyncStatusOf,
+    this.cloudSyncListenable,
   });
 
   /// 会话数据来源。null 时按钮只显示图标，浮层只留一张空进度卡。
@@ -962,6 +986,12 @@ class SideStackOverlay extends StatefulWidget {
 
   /// 「项目文件」卡点文件（收到后浮层由外层决定是否收起）。
   final ValueChanged<String>? onOpenProjectFile;
+
+  /// 云项目同步状态只读数据源（同 [SideStack.cloudSyncStatusOf]）。
+  final CloudSyncSnapshot? Function(Project project)? cloudSyncStatusOf;
+
+  /// 云同步缓存的变更通知（同 [SideStack.cloudSyncListenable]）。
+  final Listenable? cloudSyncListenable;
 
   static const ValueKey<String> buttonKey = ValueKey<String>(
     'side-stack-overlay-button',
@@ -1026,6 +1056,8 @@ class _SideStackOverlayState extends State<SideStackOverlay> {
                       _close();
                       widget.onOpenProjectFile!(path);
                     },
+              cloudSyncStatusOf: widget.cloudSyncStatusOf,
+              cloudSyncListenable: widget.cloudSyncListenable,
             ),
           ),
         ],
