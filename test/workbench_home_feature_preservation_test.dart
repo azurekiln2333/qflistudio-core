@@ -19,12 +19,12 @@
 // - 八个 ProjectCardAction 的忙时禁用与云缓存/清理文案：
 //   project_card_cloud_actions_test.dart。
 // - 编辑器路由本身（openEditorPage 落在 Agents 面板、保活宿主）：
-//   retained_editor_* 系列。这里只钉「首页 → 编辑器」的接线契约。
+//   retained_editor_* 系列。这里只钉「首页 → 项目页 → 编辑器」的接线契约。
 //
-// 本文件不 import project_workbench_page：项目卡 tap 的正式落点经
-// ProjectCard.onOpen → HomeTab._openProject → openEditorPage 直达编辑器，
-// 不先开中间项目页（hosting ProjectWorkbenchPage 是别的分工树的待并项，
-// 不在这里断言）。
+// 手机上项目卡 tap 的正式落点经 ProjectCard.onOpen → HomeTab._openProject
+// 先到项目页（ProjectOpenPage，screens.md §4），点「代码」再经
+// openEditorPage 进同一个编辑器。项目页自己的行为在
+// phone_project_page_test.dart。
 //
 // 已知缺口（不假装覆盖，正式代码尚未实现，列为真实缺口，不在本文件钉）：
 // - 「等你 / 在跑 / 其他」三段清单：数据模型未定（audit.md 第二节）。
@@ -62,6 +62,7 @@ import 'package:qfli_studio_core/services/local_store_backend.dart';
 import 'package:qfli_studio_core/services/project_templates.dart';
 import 'package:qfli_studio_core/services/studio_profile.dart';
 import 'package:qfli_studio_core/services/task_activity_service.dart';
+import 'package:qfli_studio_core/shell/project_workbench_view.dart';
 import 'package:qfli_studio_core/store/auth_store.dart';
 import 'package:qfli_studio_core/store/project_store.dart';
 import 'package:qfli_studio_core/store/settings_store.dart';
@@ -602,21 +603,28 @@ void main() {
   });
 
   group('编辑器导航', () {
-    testWidgets('点项目卡片真的调 RetainedEditorController.open', (tester) async {
+    testWidgets('点项目卡片进项目页，点「代码」真的调 RetainedEditorController.open', (
+      tester,
+    ) async {
       final fixture = await _mount(tester, root, withProjects: true);
       await _openAllProjects(fixture, tester);
       expect(fixture.editorController.sessionInfos, isEmpty);
 
       await tester.tap(_rowText('Alpha'));
       // _openProject 的 exists 检查走真实 IO，假时钟的 _settle 带不动；
-      // 用 runAsync 驱动到 controller 记录会话为止。
+      // 用 runAsync 驱动到项目页出来为止。
+      final codeTab = find.byKey(ProjectWorkbenchView.codeTabKey);
       for (var attempt = 0; attempt < 80; attempt++) {
-        if (fixture.editorController.sessionInfos.isNotEmpty) break;
+        if (codeTab.evaluate().isNotEmpty) break;
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 10)),
         );
         await tester.pump(const Duration(milliseconds: 20));
       }
+      await _settle(tester);
+      expect(fixture.editorController.sessionInfos, isEmpty);
+      await tester.tap(codeTab);
+      await _settle(tester);
       // 首页 → 编辑器走真实 RetainedEditorScope：controller 记录了一个
       // 该项目的会话，编辑器路由本身由 retained_editor_* 覆盖。
       expect(fixture.editorController.sessionInfos, isNotEmpty);
@@ -886,16 +894,16 @@ Widget _buildHome(
     GlobalWidgetsLocalizations.delegate,
     GlobalCupertinoLocalizations.delegate,
   ],
-  home: RetainedEditorScope(
-    controller: controller,
-    child: HomeTab(
-      store: store,
-      auth: auth,
-      settings: settings,
-      harnessHub: harnessHub,
-      workspaceStore: workspaceStore,
-      tabOrderStore: HomeTabOrderStore(backend: LocalMemoryBackend()),
-    ),
+  // Above the Navigator, as in the app: pushed pages reach the editor too.
+  builder: (context, child) =>
+      RetainedEditorScope(controller: controller, child: child!),
+  home: HomeTab(
+    store: store,
+    auth: auth,
+    settings: settings,
+    harnessHub: harnessHub,
+    workspaceStore: workspaceStore,
+    tabOrderStore: HomeTabOrderStore(backend: LocalMemoryBackend()),
   ),
 );
 
