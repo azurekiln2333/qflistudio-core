@@ -163,8 +163,17 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
   void _editorsChanged() {
     if (!mounted) return;
     final session = widget.editors.activeSessionKey;
+    final activeProject = widget.editors.activeProject;
     // 项目态判断：activeProject != null（右侧栏换分支/文件卡）。
-    _layout.setActiveProject(widget.editors.activeProject);
+    // While staying inside the Explorer project workbench, minimizing the
+    // embedded editor for 「事情」「备份」「在哪跑」 must keep the workbench
+    // mounted instead of clearing workbenchProject; explicit closes clear it
+    // below via _layout.showProjects().
+    if (activeProject != null ||
+        !_layout.showsWorkspace ||
+        _layout.workbenchProject == null) {
+      _layout.setActiveProject(activeProject);
+    }
     // Popup notifications are not project opens. Keep a conversation overlay
     // until a session actually changes or an explicit open clears it.
     if (session == _visibleSession) return;
@@ -629,7 +638,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
 
   void _projectWorkbenchModeChanged(ProjectWorkbenchMode mode) {
     _workbenchMode = mode;
-    if (mode != ProjectWorkbenchMode.code) {
+    if (mode != ProjectWorkbenchMode.code && widget.editors.isVisible) {
       // 「事情」「备份」「在哪跑」 keep the single retained editor minimized so
       // the project workbench remains visible; opening the editor or a file
       // later resumes the same retained host.

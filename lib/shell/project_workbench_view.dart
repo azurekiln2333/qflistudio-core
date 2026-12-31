@@ -256,7 +256,11 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
   @override
   void initState() {
     super.initState();
-    _tab = widget.initialTab;
+    final startInEmbeddedEditor =
+        widget.editorActive &&
+        widget.embeddedEditorHost != null &&
+        _isDownloaded;
+    _tab = startInEmbeddedEditor ? ProjectWorkbenchTab.code : widget.initialTab;
     _mode = _tab == ProjectWorkbenchTab.code
         ? ProjectWorkbenchMode.code
         : ProjectWorkbenchMode.conversation;
@@ -273,7 +277,8 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
       widget.onModeChanged(_mode);
       if (_tab == ProjectWorkbenchTab.code &&
           widget.embeddedEditorHost != null &&
-          _isDownloaded) {
+          _isDownloaded &&
+          !widget.editorActive) {
         widget.onOpenEditor?.call();
       }
     });
@@ -291,12 +296,21 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
       _selectedSessionId = null;
       _composeNew = false;
       _mobileShowingConversation = false;
-      _tab = ProjectWorkbenchTab.things;
+      final startInEmbeddedEditor =
+          widget.editorActive &&
+          widget.embeddedEditorHost != null &&
+          _isDownloaded;
+      _tab = startInEmbeddedEditor
+          ? ProjectWorkbenchTab.code
+          : ProjectWorkbenchTab.things;
       _splitEnabled = false;
       _completedExpanded = false;
       _codeShowingGit = false;
-      if (_mode != ProjectWorkbenchMode.conversation) {
-        _mode = ProjectWorkbenchMode.conversation;
+      final nextMode = startInEmbeddedEditor
+          ? ProjectWorkbenchMode.code
+          : ProjectWorkbenchMode.conversation;
+      if (_mode != nextMode) {
+        _mode = nextMode;
         modeChanged = true;
       }
     } else if (oldWidget.trellisProject != widget.trellisProject) {

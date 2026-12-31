@@ -807,6 +807,73 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets(
+      'mounting with editorActive: true opens directly on 代码 tab with embedded editor visible',
+      (tester) async {
+        tester.view.physicalSize = const Size(1200, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        final rootA = p.normalize(p.absolute('work/resume-editor-a'));
+        final rootB = p.normalize(p.absolute('work/resume-editor-b'));
+        final host = FakeHarnessHost(
+          id: 'local',
+          label: '本机',
+          kind: HarnessHostKind.local,
+        );
+        final hub = HarnessHub(hosts: [host], desktop: true);
+        addTearDown(() async => hub.dispose());
+
+        final reportedModes = <ProjectWorkbenchMode>[];
+        var openEditorCalls = 0;
+
+        await tester.pumpWidget(
+          _wrap(
+            ProjectWorkbenchView(
+              project: makeProject(path: rootA, name: 'RepoA'),
+              hub: hub,
+              embeddedEditorHost: const _KeepAliveEditorProbe(),
+              editorActive: true,
+              onBackProjects: () {},
+              onOpenFile: (_) {},
+              onOpenEditor: () => openEditorCalls++,
+              onModeChanged: reportedModes.add,
+              onStartConversation: (_) {},
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Embedded editor must be on-stage immediately when editorActive is true.
+        expect(find.byType(_KeepAliveEditorProbe), findsOneWidget);
+        // Must report code mode rather than conversation (which would minimize the editor).
+        expect(reportedModes, [ProjectWorkbenchMode.code]);
+        expect(openEditorCalls, 0);
+
+        // Switching to another project while editorActive stays true keeps 代码 active.
+        await tester.pumpWidget(
+          _wrap(
+            ProjectWorkbenchView(
+              project: makeProject(path: rootB, name: 'RepoB'),
+              hub: hub,
+              embeddedEditorHost: const _KeepAliveEditorProbe(),
+              editorActive: true,
+              onBackProjects: () {},
+              onOpenFile: (_) {},
+              onOpenEditor: () => openEditorCalls++,
+              onModeChanged: reportedModes.add,
+              onStartConversation: (_) {},
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(_KeepAliveEditorProbe), findsOneWidget);
+        expect(reportedModes, [ProjectWorkbenchMode.code]);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }
 
