@@ -10,8 +10,9 @@
 // - 圆角方形：边长 >= 36 取统一圆角 8；边长 < 36 按比例缩圆角（side * 2 / 9）。
 // - 带环：五段进度环沿内嵌图标的「同心圆角方形」轮廓绘制，与内框保持等距留白，
 //   转角同心。只在项目运行中、等待、失败或下载时显示；安静项目不画环。
-// - 语言吉祥物贴纸：传了 [language] 且该语言有对应贴纸时，贴在图标右下角，
-//   四周留细缝，不盖住五段环；没有独立吉祥物的语言（如 Lua）不显示；侧栏不传。
+// - 语言吉祥物贴纸：传了 [language] 且该语言有对应贴纸时，透明贴纸直接贴在
+//   图标右下角，沿透明轮廓勾细边分隔，不画方形底板，不盖住五段环；没有独立
+//   吉祥物的语言（如 Lua）不显示；侧栏不传。
 // - 侧栏与桌面项目表不把环套在图标外，而是在项目名右侧放紧凑的圆形五段进度
 //   指示器 [MiniProgressRing]。
 
@@ -156,7 +157,7 @@ class ProjectAvatar extends StatelessWidget {
   /// 侧栏不传。
   final String? language;
 
-  /// 右下角语言吉祥物贴纸四周的细缝颜色；默认取当前主题的卡片底色。
+  /// 右下角语言吉祥物贴纸的透明轮廓细边颜色；默认取当前主题的卡片底色。
   final Color? badgeGapColor;
 
   /// 小尺寸阈值。
@@ -201,11 +202,11 @@ class ProjectAvatar extends StatelessWidget {
     );
 
     if (mascotAsset != null) {
-      final badgeSize = (faceSize * 0.44).clamp(11.0, 24.0);
-      final seam = faceSize < 30 ? 1.25 : 1.75;
-      final gapColor = badgeGapColor ?? tokens.card;
-      // 贴纸放在内嵌图标右下角，四周留细缝，确保不盖住外侧五段环。
-      final offset = showRing ? 1.0 : 2.0;
+      final badgeSize = (faceSize * 0.48).clamp(12.0, 26.0);
+      final haloWidth = faceSize < 30 ? 1.0 : 1.35;
+      final haloColor = badgeGapColor ?? tokens.card;
+      // 透明贴纸直接贴在内嵌图标右下角，沿自身透明轮廓勾细边，不盖住五段环。
+      final offset = showRing ? 1.5 : 3.0;
       face = SizedBox.square(
         dimension: faceSize,
         child: Stack(
@@ -218,8 +219,8 @@ class ProjectAvatar extends StatelessWidget {
               child: _LanguageMascotBadge(
                 assetPath: mascotAsset,
                 size: badgeSize,
-                seam: seam,
-                seamColor: gapColor,
+                haloWidth: haloWidth,
+                haloColor: haloColor,
               ),
             ),
           ],
@@ -335,34 +336,62 @@ class _LanguageMascotBadge extends StatelessWidget {
   const _LanguageMascotBadge({
     required this.assetPath,
     required this.size,
-    required this.seam,
-    required this.seamColor,
+    required this.haloWidth,
+    required this.haloColor,
   });
 
   final String assetPath;
   final double size;
-  final double seam;
-  final Color seamColor;
+  final double haloWidth;
+  final Color haloColor;
+
+  static const _haloDirs = [
+    Offset(1, 0),
+    Offset(-1, 0),
+    Offset(0, 1),
+    Offset(0, -1),
+    Offset(0.707, 0.707),
+    Offset(-0.707, 0.707),
+    Offset(0.707, -0.707),
+    Offset(-0.707, -0.707),
+  ];
 
   @override
   Widget build(BuildContext context) {
-    final boxSide = size + seam * 2;
-    return Container(
+    return SizedBox.square(
       key: const ValueKey('project-avatar-mascot'),
-      width: boxSide,
-      height: boxSide,
-      padding: EdgeInsets.all(seam),
-      decoration: BoxDecoration(
-        color: seamColor,
-        borderRadius: QfliTokens.avatarBorderRadius(boxSide),
-      ),
-      child: Image.asset(
-        assetPath,
-        width: size,
-        height: size,
-        fit: BoxFit.contain,
-        filterQuality: FilterQuality.medium,
-        errorBuilder: (context, error, stackTrace) => const SizedBox.shrink(),
+      dimension: size,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          for (final dir in _haloDirs)
+            Positioned(
+              left: dir.dx * haloWidth,
+              top: dir.dy * haloWidth,
+              width: size,
+              height: size,
+              child: Image.asset(
+                assetPath,
+                width: size,
+                height: size,
+                fit: BoxFit.contain,
+                filterQuality: FilterQuality.medium,
+                color: haloColor,
+                colorBlendMode: BlendMode.srcIn,
+                errorBuilder: (context, error, stackTrace) =>
+                    const SizedBox.shrink(),
+              ),
+            ),
+          Image.asset(
+            assetPath,
+            width: size,
+            height: size,
+            fit: BoxFit.contain,
+            filterQuality: FilterQuality.medium,
+            errorBuilder: (context, error, stackTrace) =>
+                const SizedBox.shrink(),
+          ),
+        ],
       ),
     );
   }

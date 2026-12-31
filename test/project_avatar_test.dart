@@ -411,6 +411,14 @@ void main() {
       ),
     );
     expect(find.byKey(const ValueKey('project-avatar-mascot')), findsOneWidget);
+    // 吉祥物贴纸直接贴透明图并沿透明轮廓勾边，不套方形底板 Container / DecoratedBox。
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('project-avatar-mascot')),
+        matching: find.byType(DecoratedBox),
+      ),
+      findsNothing,
+    );
     expect(tester.takeException(), isNull);
 
     await pump(
