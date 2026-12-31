@@ -19,6 +19,7 @@ import '../services/project_config.dart';
 import '../services/project_templates.dart';
 import '../services/project_zip_service.dart';
 import '../services/recycle_bin.dart';
+import '../widgets/project_icon_resolver.dart';
 
 /// 批量导入的一项：扫描结果的路径、名字与语言。
 typedef BatchImportItem = ({String path, String? name, String? language});
@@ -1182,6 +1183,17 @@ class ProjectStore extends ChangeNotifier {
   /// 切换收藏状态。
   Future<void> setFavorite(Project project, bool value) async {
     project.favorite = value;
+    await _persist();
+    notifyListeners();
+  }
+
+  /// 设置或清除项目的自定义图标路径（传 null 或空白恢复默认图标）。
+  Future<void> setIconPath(Project project, String? iconPath) async {
+    final normalized = iconPath?.trim();
+    project.iconPath = (normalized == null || normalized.isEmpty)
+        ? null
+        : normalized;
+    clearProjectIconCache();
     await _persist();
     notifyListeners();
   }

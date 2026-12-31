@@ -551,15 +551,14 @@ void main() {
           expect(ScaffoldMessenger.of(tester.element(notice)), same(messenger));
           final centralRect = tester.getRect(center);
           // The formal desktop shell renders one 208-wide sidebar above
-          // 1100px (64 below it) plus a 6px pane divider; the right side
-          // stack docks at 292px once the window passes 1280px. The legacy
+          // 1100px (64 below it), with the pane divider laid over the seam;
+          // the right side stack docks at 292px past 1280px. The legacy
           // controller's sidebarVisible flag no longer shifts the center.
           final centerLeft = width < 720
               ? 0.0
               : width < 1100
               ? WorkbenchActivityRail.collapsedWidth
-              : WorkbenchActivityRail.expandedWidth +
-                    Breakpoints.paneDividerHitWidth;
+              : WorkbenchActivityRail.expandedWidth;
           final centerRight = width >= 1280
               ? width - Breakpoints.sideStackWidth
               : width;

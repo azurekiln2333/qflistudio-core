@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../i18n/herdr_lookup_localizations.dart';
+import '../../theme/brand_fill.dart';
+import '../../theme/qfli_tokens.dart';
 import '../models/protocol.dart';
 import '../state/herdr_controller.dart';
 import '../state/remote_controller.dart';
@@ -759,6 +761,7 @@ class _Composer extends StatelessWidget {
               ValueListenableBuilder<TextEditingValue>(
                 valueListenable: controller,
                 builder: (context, value, _) => IconButton.filled(
+                  style: brandIconButtonStyle(context),
                   tooltip: '发送',
                   onPressed: enabled && !sending && value.text.trim().isNotEmpty
                       ? onSend
@@ -769,7 +772,7 @@ class _Composer extends StatelessWidget {
                           height: 20,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: scheme.onPrimary,
+                            color: qfliTokens(context).onBrand,
                           ),
                         )
                       : const Icon(Icons.arrow_upward_rounded),

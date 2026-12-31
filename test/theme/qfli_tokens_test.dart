@@ -67,44 +67,41 @@ void main() {
     });
   }
 
-  test(
-    'desktop chrome is one opaque colour; main card is pure white/black',
-    () {
-      // t15：桌面取消透明磨砂。顶栏、侧边栏、右侧栏、画布外底色统一为同一
-      // 纯色不透明，主卡片日间纯白、夜间纯黑，层次靠描边和留白。
-      const light = QfliTokens.lightDesktop();
-      const dark = QfliTokens.darkDesktop();
+  test('desktop surfaces follow the colour table in design.md', () {
+    const light = QfliTokens.lightDesktop();
+    const dark = QfliTokens.darkDesktop();
 
-      expect(light.bgDesktop, const Color(0xFFF4F5F7));
-      expect(dark.bgDesktop, const Color(0xFF111317));
-      expect(light.bgDesktop.a, 1.0);
-      expect(dark.bgDesktop.a, 1.0);
-      expect(light.panel, light.bgDesktop);
-      expect(dark.panel, dark.bgDesktop);
-      expect(light.card, const Color(0xFFFFFFFF));
-      expect(dark.card, const Color(0xFF000000));
-      expect(light.card.a, 1.0);
-      expect(dark.card.a, 1.0);
-    },
-  );
+    expect(light.bgDesktop, const Color(0xFFE0EFEA));
+    expect(light.panel, const Color(0xFFF3FAF8));
+    expect(light.card, const Color(0xFFFFFFFF));
+    expect(light.sunk, const Color(0xFFEEF3F2));
+    expect(light.mute, const Color(0xFF55636F));
+    expect(dark.bgDesktop, const Color(0xFF0A1216));
+    expect(dark.panel, const Color(0xFF141F24));
+    expect(dark.card, const Color(0xFF141B24));
+    expect(dark.sunk, const Color(0xFF1C2530));
+    expect(dark.mute, const Color(0xFFA0ADBA));
+    // The desktop window stays opaque: a translucent root caused freezes.
+    for (final t in [light, dark]) {
+      for (final surface in [t.bgDesktop, t.panel, t.card, t.sunk]) {
+        expect(surface.a, 1.0);
+      }
+    }
+  });
 
-  test('both application themes use the emerald palette and one corner', () {
+  test('both application themes use the mint palette and one corner', () {
     expect(QfliTokens.radius, 8);
     for (final theme in [AppTheme.light, AppTheme.dark]) {
       final t = theme.extension<QfliTokens>()!;
-      // 主品牌绿：现代翠绿配纯白字，WCAG AA（浅色 ≈5.0、深色 ≈4.9）。
-      final expectedBrand = theme.brightness == Brightness.light
-          ? const Color(0xFF0F7E60)
-          : const Color(0xFF128068);
-      expect(t.brand, expectedBrand);
-      expect(t.onBrand, const Color(0xFFFFFFFF));
+      expect(t.brandGraphic, const Color(0xFF1FCBA1));
       expect(t.glassSigma, 24);
-      expect(t.glassSheetOpacity, 0.90);
+      expect(t.glassSheetOpacity, 0.93);
       expect(theme.cardTheme.shape, QfliTokens.shape);
       expect(theme.dialogTheme.shape, QfliTokens.shape);
       expect(theme.bottomSheetTheme.shape, QfliTokens.shapeTop);
       expect(theme.bottomSheetTheme.backgroundColor, t.bg);
-      expect(theme.navigationBarTheme.indicatorShape, QfliTokens.shape);
+      // The phone bottom bar is the one exception: Material's own shape.
+      expect(theme.navigationBarTheme.indicatorShape, isNull);
       expect(theme.snackBarTheme.shape, QfliTokens.shape);
       _check(theme.colorScheme.onError, theme.colorScheme.error, 'onError');
       for (final style in [
@@ -112,6 +109,35 @@ void main() {
         theme.textButtonTheme.style!,
       ]) {
         _check(style.foregroundColor!.resolve({})!, t.bg, 'button');
+      }
+    }
+  });
+
+  testWidgets('the phone bottom bar draws the default indicator', (
+    tester,
+  ) async {
+    for (final theme in [AppTheme.light, AppTheme.dark]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Scaffold(
+            bottomNavigationBar: NavigationBar(
+              destinations: const [
+                NavigationDestination(icon: Icon(Icons.folder), label: 'a'),
+                NavigationDestination(icon: Icon(Icons.person), label: 'b'),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final indicators = tester.widgetList<NavigationIndicator>(
+        find.byType(NavigationIndicator),
+      );
+      expect(indicators, isNotEmpty);
+      for (final indicator in indicators) {
+        expect(indicator.shape, isA<StadiumBorder>());
+        expect(indicator.color, theme.extension<QfliTokens>()!.indicator);
       }
     }
   });
@@ -126,7 +152,7 @@ void main() {
     final mid = start.lerp(end, 0.5);
     expect(mid.card, Color.lerp(start.card, end.card, 0.5));
     expect(mid.mute, Color.lerp(start.mute, end.mute, 0.5));
-    expect(mid.glassNavOpacity, closeTo(0.835, 0.0001));
+    expect(mid.glassNavOpacity, closeTo(0.905, 0.0001));
     for (var i = 0; i < start.avatarHues.length; i++) {
       final a = start.avatarHues[i];
       final b = end.avatarHues[i];

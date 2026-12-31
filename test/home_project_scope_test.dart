@@ -17,6 +17,7 @@ import 'package:qfli_studio_core/store/auth_store.dart';
 import 'package:qfli_studio_core/store/project_store.dart';
 import 'package:qfli_studio_core/store/settings_store.dart';
 import 'package:qfli_studio_core/theme/app_theme.dart';
+import 'package:qfli_studio_core/widgets/home_scope_bar.dart';
 import 'package:qfli_studio_core/widgets/project_card.dart';
 
 void main() {
@@ -54,8 +55,8 @@ void main() {
       StudioProfile.current = _profile(offlineOnly: true, showHomeTabs: false);
       final fixture = await _mount(tester, root);
 
-      _expectScopeLabels(tester, ['历史项目', '全部项目', '收藏项目', 'Agents']);
-      expect(find.text('云端项目'), findsNothing);
+      _expectScopeLabels(tester, ['全部', '收藏', '按名称', 'Agents']);
+      expect(find.text('云项目'), findsNothing);
       // Launch opens the first tab of the default order. The registry is
       // deliberately not in name or recency order, and history must keep
       // ProjectStore's newest-first order rather than reuse All.
@@ -63,14 +64,14 @@ void main() {
       // Language chips belong to the all-projects scope, which is not shown.
       expect(find.byType(FilterChip), findsNothing);
 
-      await _selectScope(tester, '全部项目');
+      await _selectScope(tester, '按名称');
       expect(_visibleProjectNames(tester), ['Alpha', 'Middle', 'Zulu']);
       expect(find.byType(FilterChip), findsNothing);
 
-      await _selectScope(tester, '历史项目');
+      await _selectScope(tester, '全部');
       expect(_visibleProjectNames(tester), ['Zulu', 'Middle', 'Alpha']);
 
-      await _selectScope(tester, '收藏项目');
+      await _selectScope(tester, '收藏');
       // CloudOnly is also starred, but cannot leak into an offline scope.
       expect(_visibleProjectNames(tester), ['Middle']);
 
@@ -82,7 +83,7 @@ void main() {
       await _settle(tester);
       expect(_visibleProjectNames(tester), ['Middle', 'Alpha']);
 
-      await _selectScope(tester, '全部项目');
+      await _selectScope(tester, '按名称');
       expect(_visibleProjectNames(tester), ['Alpha', 'Middle', 'Zulu']);
       expect(find.byType(FilterChip), findsNothing);
     },
@@ -98,20 +99,21 @@ void main() {
         );
         await _mount(tester, root);
 
-        _expectScopeLabels(tester, ['历史项目', '全部项目', '收藏项目', '云端项目', 'Agents']);
+        final byName = showHomeTabs ? '按语言' : '按名称';
+        _expectScopeLabels(tester, ['全部', '收藏', byName, '云项目', 'Agents']);
         // R3/R7: legacy unscoped cloud rows remain registered but are not
         // attributed to a signed-out user or a different account.
         expect(_visibleProjectNames(tester), ['Zulu', 'Middle', 'Alpha']);
         expect(find.byType(FilterChip), findsNothing);
 
-        await _selectScope(tester, '全部项目');
+        await _selectScope(tester, byName);
         expect(
           find.byType(FilterChip),
           showHomeTabs ? findsWidgets : findsNothing,
         );
         expect(_visibleProjectNames(tester), ['Alpha', 'Middle', 'Zulu']);
 
-        await _selectScope(tester, '云端项目');
+        await _selectScope(tester, '云项目');
         expect(_visibleProjectNames(tester), isEmpty);
       },
     );
@@ -129,16 +131,16 @@ void main() {
         await _mount(tester, root);
 
         _expectScopeLabels(tester, [
-          '历史项目',
-          '全部项目',
-          '收藏项目',
-          if (!offlineOnly) '云端项目',
+          '全部',
+          '收藏',
+          '按名称',
+          if (!offlineOnly) '云项目',
           'Agents',
         ]);
         expect(find.text('工作区'), findsNothing);
         expect(find.byType(FilterChip), findsNothing);
         if (!offlineOnly) {
-          await _selectScope(tester, '云端项目');
+          await _selectScope(tester, '云项目');
           expect(_visibleProjectNames(tester), isEmpty);
         }
       },
@@ -209,8 +211,12 @@ Future<_Fixture> _mount(WidgetTester tester, Directory root) async {
 /// The order is part of the contract: it is the order the tabs were asked to
 /// have, and the first one is the page launch opens.
 List<String> _scopeLabels(WidgetTester tester) {
-  final bar = find.byType(TabBar);
-  expect(bar, findsOneWidget);
+  expect(find.byType(HomeScopeBar), findsOneWidget);
+  // Only the scopes are `Tab`s; the status filters share the strip.
+  final bar = find.descendant(
+    of: find.byType(HomeScopeBar),
+    matching: find.byType(Tab),
+  );
   final entries = [
     for (final element
         in find.descendant(of: bar, matching: find.byType(Text)).evaluate())
@@ -225,14 +231,14 @@ List<String> _scopeLabels(WidgetTester tester) {
 void _expectScopeLabels(WidgetTester tester, List<String> labels) {
   expect(_scopeLabels(tester), labels);
   expect(
-    find.descendant(of: find.byType(TabBar), matching: find.byType(Tab)),
+    find.descendant(of: find.byType(HomeScopeBar), matching: find.byType(Tab)),
     findsNWidgets(labels.length),
   );
 }
 
 Future<void> _selectScope(WidgetTester tester, String label) async {
   final tab = find.descendant(
-    of: find.byType(TabBar),
+    of: find.byType(HomeScopeBar),
     matching: find.text(label),
   );
   await tester.ensureVisible(tab);

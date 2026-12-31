@@ -3,8 +3,9 @@
 // reference/desktop-home.png。
 //
 // 只用真实数据：项目来自 ProjectStore，「这台电脑」列来自 LocalCopyResolver，
-// 「在做的事」列来自 HarnessHub 会话，工作区来自 WorkspaceStore。大小、
-// 备份或来源两列没有数据源，留空不编（feature-preservation-audit 禁编造）。
+// 「在做的事」列来自 HarnessHub 会话，工作区来自 WorkspaceStore，大小来自
+// 后台量的目录占用，备份或来源来自账号清单和本机 git。不知道的格子留空，
+// 不编（feature-preservation-audit 禁编造）。
 
 import 'package:flutter/material.dart';
 
@@ -52,6 +53,7 @@ class DesktopHomeView extends StatelessWidget {
     required this.onDownloadProject,
     required this.onPushProject,
     this.filterChips = const [],
+    this.titleActions = const [],
     this.sizes = const {},
     this.backupLabels = const {},
     this.sortField = ProjectSortField.recent,
@@ -104,10 +106,14 @@ class DesktopHomeView extends StatelessWidget {
   /// HomeTab 筛选状态构建；只在「项目」态渲染。
   final List<Widget> filterChips;
 
-  /// 「大小」列字节数。当前无数据源，接线方传空表留空。
+  /// 标题行右侧、「新建或打开」左边的动作（筛选与排序菜单）。只在「项目」
+  /// 态渲染。
+  final List<Widget> titleActions;
+
+  /// 「大小」列字节数，按项目 id。没量到的留空。
   final Map<String, int> sizes;
 
-  /// 「备份或来源」列标签。当前无数据源，接线方传空表留空。
+  /// 「备份或来源」列标签，按项目 id。不知道的留空。
   final Map<String, String> backupLabels;
 
   /// 项目表排序状态与表头回调。
@@ -133,70 +139,93 @@ class DesktopHomeView extends StatelessWidget {
     final swapDuration = QfliMotion.duration(context, QfliMotion.swap);
     final swapCurve = QfliMotion.curve(context, QfliMotion.move);
 
-    final body = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _titleRow(context, tokens),
-        const SizedBox(height: 12),
-        // 「等你」卡片区：无等你会话不占位。只在「项目」态显示。
-        if (projectsMode) ...[
-          DesktopWaitingRow(
-            hub: hub,
-            projects: projects,
-            onOpenSession: onOpenSession,
-            onOpenDetails: onOpenSessionDetails,
+    // 标题和「等你」卡离主区边 22；表格离边 4，它自己的行内容再缩 18，
+    // 所以表格里的字跟标题左对齐，悬停底色往外多出 10（preview .sheet
+    // 与 .tr）。
+    const contentInset = EdgeInsets.symmetric(horizontal: 22);
+    const tableInset = EdgeInsets.symmetric(
+      horizontal: 22 - desktopProjectTableHeaderPadding,
+    );
+    final body = LayoutBuilder(
+      builder: (context, viewport) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(padding: contentInset, child: _titleRow(context, tokens)),
+          const SizedBox(height: 16),
+          // 「等你」卡片区：无等你会话不占位。只在「项目」态显示。等你的事
+          // 很多时最多占一半高，区内自己滚，不把下面的表格挤没。
+          if (projectsMode)
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: viewport.maxHeight / 2),
+              child: SingleChildScrollView(
+                primary: false,
+                padding: contentInset,
+                child: DesktopWaitingRow(
+                  hub: hub,
+                  projects: projects,
+                  onOpenSession: onOpenSession,
+                  onOpenDetails: onOpenSessionDetails,
+                ),
+              ),
+            ),
+          // 表格：主区宽 < 760 时项目表只留四列，项目/工作区切换淡入淡出。
+          Expanded(
+            child: Padding(
+              padding: tableInset,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  // 按行内容的宽算，两边的内缩不算。
+                  final compact =
+                      constraints.maxWidth -
+                          2 * desktopProjectTableHeaderPadding <
+                      desktopProjectTableWideMinWidth;
+                  return AnimatedSwitcher(
+                    duration: swapDuration,
+                    switchInCurve: swapCurve,
+                    switchOutCurve: swapCurve,
+                    child: projectsMode
+                        ? DesktopProjectTable(
+                            key: const ValueKey('desktop-home-projects-table'),
+                            projects: projects,
+                            currentId: currentId,
+                            openedIds: openedIds,
+                            onOpen: onOpenProject,
+                            menuBuilder: projectMenuBuilder,
+                            statuses: statuses,
+                            sessions: _sessions(),
+                            sizes: sizes,
+                            backupLabels: backupLabels,
+                            compact: compact,
+                            onOpenSession: onOpenSession,
+                            onDownload: onDownloadProject,
+                            onPush: onPushProject,
+                            sortField: sortField,
+                            sortAscending: sortAscending,
+                            onSort: onSort,
+                          )
+                        : DesktopWorkspaceTable(
+                            key: const ValueKey(
+                              'desktop-home-workspaces-table',
+                            ),
+                            workspaces: workspaces,
+                            onOpen: onOpenWorkspace,
+                            menuBuilder: workspaceMenuBuilder,
+                            sessions: _sessionsByPath(),
+                          ),
+                  );
+                },
+              ),
+            ),
           ),
-          const SizedBox(height: 12),
         ],
-        // 表格：主区宽 < 760 时项目表只留四列，项目/工作区切换淡入淡出。
-        Expanded(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final compact =
-                  constraints.maxWidth < desktopProjectTableWideMinWidth;
-              return AnimatedSwitcher(
-                duration: swapDuration,
-                switchInCurve: swapCurve,
-                switchOutCurve: swapCurve,
-                child: projectsMode
-                    ? DesktopProjectTable(
-                        key: const ValueKey('desktop-home-projects-table'),
-                        projects: projects,
-                        currentId: currentId,
-                        openedIds: openedIds,
-                        onOpen: onOpenProject,
-                        menuBuilder: projectMenuBuilder,
-                        statuses: statuses,
-                        sessions: _sessions(),
-                        sizes: sizes,
-                        backupLabels: backupLabels,
-                        compact: compact,
-                        onOpenSession: onOpenSession,
-                        onDownload: onDownloadProject,
-                        onPush: onPushProject,
-                        sortField: sortField,
-                        sortAscending: sortAscending,
-                        onSort: onSort,
-                      )
-                    : DesktopWorkspaceTable(
-                        key: const ValueKey('desktop-home-workspaces-table'),
-                        workspaces: workspaces,
-                        onOpen: onOpenWorkspace,
-                        menuBuilder: workspaceMenuBuilder,
-                        sessions: _sessionsByPath(),
-                      ),
-              );
-            },
-          ),
-        ),
-      ],
+      ),
     );
 
     if (insideSheet) {
       return Container(
         key: viewKey,
         color: tokens.card,
-        padding: const EdgeInsets.fromLTRB(22, 20, 22, 22),
+        padding: const EdgeInsets.only(top: 20),
         child: body,
       );
     }
@@ -210,7 +239,7 @@ class DesktopHomeView extends StatelessWidget {
           borderRadius: QfliTokens.radiusTop,
           border: Border.all(color: tokens.line, width: 0.75),
         ),
-        padding: const EdgeInsets.fromLTRB(22, 20, 22, 22),
+        padding: const EdgeInsets.only(top: 20),
         child: body,
       ),
     );
@@ -227,7 +256,7 @@ class DesktopHomeView extends StatelessWidget {
           projectsTabKey: projectsTabKey,
           workspacesTabKey: workspacesTabKey,
         ),
-        const SizedBox(width: 16),
+        const SizedBox(width: 18),
         if (projectsMode && filterChips.isNotEmpty) ...[
           Expanded(
             child: SingleChildScrollView(
@@ -238,6 +267,10 @@ class DesktopHomeView extends StatelessWidget {
         ] else
           const Spacer(),
         if (projectsMode) ...[
+          for (final action in titleActions) ...[
+            action,
+            const SizedBox(width: 2),
+          ],
           MenuAnchor(
             key: const ValueKey('desktop-home-add-menu'),
             menuChildren: [
@@ -283,11 +316,11 @@ class DesktopHomeView extends StatelessWidget {
                 width: 32,
                 height: 32,
                 child: Material(
-                  color: tokens.sunk,
-                  borderRadius: QfliTokens.radiusAll,
+                  type: MaterialType.transparency,
                   child: InkWell(
                     key: const ValueKey('desktop-home-add-button'),
                     borderRadius: QfliTokens.radiusAll,
+                    hoverColor: tokens.sunk,
                     onTap: () => controller.isOpen
                         ? controller.close()
                         : controller.open(),
@@ -315,12 +348,13 @@ class DesktopHomeView extends StatelessWidget {
           child: FilledButton.icon(
             key: sayButtonKey,
             onPressed: onSay,
-            icon: const SymbolIcon(MaterialSymbols.addBox, size: 16),
+            icon: const SymbolIcon(MaterialSymbols.addComment, size: 17),
             label: const Text('说件事'),
             style: FilledButton.styleFrom(
               backgroundColor: tokens.brand,
               foregroundColor: tokens.onBrand,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
+              // 图标往左探 4（preview .bt.pri svg{margin-left:-4px}）。
+              padding: const EdgeInsets.fromLTRB(10, 0, 14, 0),
               textStyle: theme.textTheme.labelLarge?.copyWith(
                 fontWeight: FontWeight.w600,
                 fontSize: 13.5,
@@ -421,7 +455,7 @@ class _ModeSwitch extends StatelessWidget {
         borderRadius: QfliTokens.radiusAll,
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+          padding: const EdgeInsets.fromLTRB(0, 2, 4, 2),
           child: AnimatedDefaultTextStyle(
             duration: duration,
             curve: curve,

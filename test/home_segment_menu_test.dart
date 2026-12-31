@@ -19,6 +19,7 @@ import 'package:qfli_studio_core/store/auth_store.dart';
 import 'package:qfli_studio_core/store/project_store.dart';
 import 'package:qfli_studio_core/store/settings_store.dart';
 import 'package:qfli_studio_core/theme/app_theme.dart';
+import 'package:qfli_studio_core/widgets/home_scope_bar.dart';
 
 /// The phone Home is split into 「项目 / 工作区」 segments (screens.md §1).
 /// Picking 「项目」 keeps the old filter strip; picking 「工作区」 mounts the
@@ -67,7 +68,7 @@ void main() {
 
     // 默认停在项目段：筛选子条在，工作区页没挂。
     expect(find.byKey(const ValueKey('home-segment-switcher')), findsOneWidget);
-    expect(find.byType(TabBar), findsOneWidget);
+    expect(find.byType(HomeScopeBar), findsOneWidget);
 
     // 切到工作区：筛选子条隐藏，工作区页挂载（分段驱动 _projectTabs 到
     // workspace scope）。点分段按钮里的「工作区」，不是子条里的同名页签。
@@ -78,7 +79,7 @@ void main() {
       ),
     );
     await _settle(tester);
-    expect(find.byType(TabBar), findsNothing);
+    expect(find.byType(HomeScopeBar), findsNothing);
     expect(tester.takeException(), isNull);
 
     // 切回项目：筛选子条回来。分段按钮里「项目」段的 label 就是「项目」
@@ -90,7 +91,7 @@ void main() {
       ),
     );
     await _settle(tester);
-    expect(find.byType(TabBar), findsOneWidget);
+    expect(find.byType(HomeScopeBar), findsOneWidget);
     expect(tester.takeException(), isNull);
     fixture.dispose();
   });
@@ -120,7 +121,7 @@ void main() {
   ) async {
     final fixture = await _mount(tester, root, loggedIn: true);
     // 确保停在项目段。
-    expect(find.byType(TabBar), findsOneWidget);
+    expect(find.byType(HomeScopeBar), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('home-actions-menu')));
     await _settle(tester);
@@ -202,7 +203,7 @@ void main() {
 
     // 恢复后停在工作区段：筛选子条不挂。
     expect(find.byKey(const ValueKey('home-segment-switcher')), findsOneWidget);
-    expect(find.byType(TabBar), findsNothing);
+    expect(find.byType(HomeScopeBar), findsNothing);
     expect(tester.takeException(), isNull);
     fixture.dispose();
   });

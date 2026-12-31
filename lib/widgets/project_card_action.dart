@@ -9,6 +9,8 @@ enum ProjectCardAction {
   reveal,
   remove,
   favorite,
+  changeIcon,
+  resetIcon,
   export,
   share,
   cache,

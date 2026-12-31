@@ -14,11 +14,13 @@ Project _project(
   String id,
   String name, {
   String? path,
+  String language = '',
   DateTime? lastOpenedAt,
 }) => Project(
   id: id,
   name: name,
   path: path ?? '/tmp/$id',
+  language: language,
   createdAt: DateTime(2026, 12, 1),
   lastOpenedAt: lastOpenedAt ?? DateTime(2026, 12, 20, 10, 30),
 );
@@ -304,9 +306,8 @@ void main() {
     );
     await tester.pump();
 
-    // 1) 项目名左侧是方形彩色头像（原型 .av b 用 border-radius:8 的圆角
-    // 方块，不是圆形），淡色底 + 深色字，按项目 id 稳定配色。两行头像共用
-    // 同一个静态 key，取 a 行那一个。
+    // 1) 项目名左侧是无文字的圆角方形彩色头像（边长 < 36 时按比例缩圆角），
+    // 按项目 id 稳定配色。两行头像共用同一个静态 key，取 a 行那一个。
     final face = tester.widget<Container>(
       find.descendant(
         of: find.byKey(const ValueKey('desktop-project-row-a')),
@@ -315,13 +316,16 @@ void main() {
     );
     final faceDecoration = face.decoration! as BoxDecoration;
     expect(faceDecoration.shape, BoxShape.rectangle);
-    expect(faceDecoration.borderRadius, BorderRadius.circular(8));
+    expect(
+      faceDecoration.borderRadius,
+      QfliTokens.avatarBorderRadius(28 * 0.9),
+    );
     expect(faceDecoration.color, avatarHueFor(tokens, 'a').bg);
 
-    // 2) 「项目」主文 13.5px、字重 550（原型 design.md 行标题）。
+    // 2) 「项目」主文 13.5px、字重 550 取上一档 600（原型行标题）。
     final name = tester.widget<Text>(find.text('旅行清单'));
     expect(name.style?.fontSize, 13.5);
-    expect(name.style?.fontWeight, FontWeight.w500);
+    expect(name.style?.fontWeight, FontWeight.w600);
 
     // 3) 「推送 2 个提交」是薄荷浅底小圆角标签（原型 .pc .mini：tonal 底
     // + onTonal 字、12.5px、高 28）。
@@ -480,5 +484,118 @@ void main() {
     // 已下载。
     expect(find.text('已下载'), findsOneWidget);
     expect(pushed, isFalse);
+  });
+
+  testWidgets('项目表图标不套外环、右下角显示语言吉祥物、活跃项目在名字右侧显示小圆环', (tester) async {
+    final running = _project(
+      'run',
+      'Rust 引擎',
+      path: '/work/run',
+      language: 'rust',
+    );
+    final luaQuiet = _project(
+      'lua',
+      'Lua 脚本',
+      path: '/work/lua',
+      language: 'lua',
+    );
+    await tester.pumpWidget(
+      _wrap(
+        DesktopProjectTable(
+          projects: [running, luaQuiet],
+          currentId: null,
+          openedIds: const {},
+          onOpen: (_) {},
+          menuBuilder: (_) => const [],
+          sessions: [
+            _session(
+              id: 's-run',
+              cwd: '/work/run',
+              status: HarnessSessionStatus.working,
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final runRow = find.byKey(const ValueKey('desktop-project-row-run'));
+    final luaRow = find.byKey(const ValueKey('desktop-project-row-lua'));
+
+    // 图标自身不套外环，且无文字。
+    final runAvatar = find.descendant(
+      of: runRow,
+      matching: find.byType(ProjectAvatar),
+    );
+    expect(
+      find.descendant(
+        of: runAvatar,
+        matching: find.byKey(const ValueKey('project-avatar-ring')),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: runAvatar, matching: find.byType(Text)),
+      findsNothing,
+    );
+
+    // Rust 显示右下角吉祥物贴纸，Lua 不显示。
+    expect(
+      find.descendant(
+        of: runRow,
+        matching: find.byKey(const ValueKey('project-avatar-mascot')),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: luaRow,
+        matching: find.byKey(const ValueKey('project-avatar-mascot')),
+      ),
+      findsNothing,
+    );
+
+    // 在跑项目在项目名右侧显示 MiniProgressRing；安静项目不显示。
+    final runRing = find.byKey(const ValueKey('desktop-project-ring-run'));
+    final luaRing = find.byKey(const ValueKey('desktop-project-ring-lua'));
+    expect(runRing, findsOneWidget);
+    expect(luaRing, findsNothing);
+    expect(
+      tester.getTopLeft(runRing).dx,
+      greaterThan(tester.getTopLeft(find.text('Rust 引擎')).dx),
+    );
+  });
+
+  testWidgets('已结束会话（exited）不在项目表显示进度环', (tester) async {
+    final ended = _project(
+      'ended',
+      '已停服务',
+      path: '/work/ended',
+      language: 'go',
+    );
+    await tester.pumpWidget(
+      _wrap(
+        DesktopProjectTable(
+          projects: [ended],
+          currentId: null,
+          openedIds: const {},
+          onOpen: (_) {},
+          menuBuilder: (_) => const [],
+          sessions: [
+            _session(
+              id: 's-ended',
+              cwd: '/work/ended',
+              status: HarnessSessionStatus.exited,
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(
+      find.byKey(const ValueKey('desktop-project-ring-ended')),
+      findsNothing,
+    );
   });
 }

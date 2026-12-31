@@ -18,6 +18,7 @@ import 'package:qfli_studio_core/splash_screen.dart';
 import 'package:qfli_studio_core/store/auth_store.dart';
 import 'package:qfli_studio_core/store/project_store.dart';
 import 'package:qfli_studio_core/store/settings_store.dart';
+import 'package:qfli_studio_core/widgets/material_symbols.dart';
 
 class _RefreshStore extends ProjectStore {
   int refreshes = 0;
@@ -246,7 +247,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.person_outline));
+    await tester.tap(_symbol(MaterialSymbols.person));
     await tester.pumpAndSettle();
     expect(find.text('未登录'), findsOneWidget);
     expect(find.text('签到与积分'), findsOneWidget);
@@ -265,3 +266,8 @@ void main() {
     auth.dispose();
   });
 }
+
+/// 底部导航的图标是自绘的 [SymbolIcon]。
+Finder _symbol(String name) => find.byWidgetPredicate(
+  (widget) => widget is SymbolIcon && widget.symbol == name,
+);

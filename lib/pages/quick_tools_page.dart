@@ -4,6 +4,7 @@ import '../i18n/studio_localizations.dart';
 import '../services/studio_profile.dart';
 import '../shell/large_screen_controller.dart';
 import '../store/project_store.dart';
+import '../widgets/page_styles.dart';
 import 'content_tools_pages.dart';
 import 'terminax_terminal_page.dart';
 import 'tools_grid.dart';
@@ -93,10 +94,7 @@ class FunctionsTab extends StatelessWidget {
               children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(22, 20, 22, 4),
-                  child: Text(
-                    l10n.tools,
-                    style: Theme.of(context).textTheme.headlineSmall,
-                  ),
+                  child: Text(l10n.tools, style: PageText.title(context)),
                 ),
                 Expanded(child: body),
               ],

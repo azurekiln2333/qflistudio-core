@@ -56,12 +56,12 @@ void main() {
           tester.widget<Container>(find.byKey(ValueKey('loop-step-bar-$name')));
       BoxDecoration deco(String name) => bar(name).decoration! as BoxDecoration;
 
-      expect(deco('需求').color, tokens.brand);
+      expect(deco('需求').color, tokens.brandGraphic);
       expect(deco('改代码').color, tokens.wait);
       expect(deco('构建').color, tokens.error);
       expect(deco('试用').color, tokens.track);
       // running 无 phase 时恒为实色。
-      expect(deco('合并').color, tokens.brand);
+      expect(deco('合并').color, tokens.brandGraphic);
     },
   );
 
@@ -112,7 +112,7 @@ void main() {
     );
     final midColor = (mid.decoration! as BoxDecoration).color!;
     const tokens = QfliTokens.light();
-    expect(midColor.a, lessThan(tokens.brand.a));
+    expect(midColor.a, lessThan(tokens.brandGraphic.a));
   });
 
   testWidgets('减弱动态效果时 running 段实色不闪', (tester) async {
@@ -149,7 +149,7 @@ void main() {
     // 减弱动态效果时忽略 phase，恒为实色。
     expect(
       (bar.decoration! as BoxDecoration).color,
-      const QfliTokens.light().brand,
+      const QfliTokens.light().brandGraphic,
     );
   });
 
@@ -250,13 +250,13 @@ void main() {
     BoxDecoration deco(String name) => bar(name).decoration! as BoxDecoration;
 
     // 静态进度颜色全对：每种状态一段，含 running 段实色（不呼吸）。
-    expect(deco('需求').color, tokens.brand);
-    expect(deco('改代码').color, tokens.brand); // running 实色
+    expect(deco('需求').color, tokens.brandGraphic);
+    expect(deco('改代码').color, tokens.brandGraphic); // running 实色
     expect(deco('构建').color, tokens.wait);
     expect(deco('试用').color, tokens.error);
     expect(deco('合并').color, tokens.track);
     // running 段实为不透明（未被呼吸调低透明度）。
-    expect(deco('改代码').color!.a, tokens.brand.a);
+    expect(deco('改代码').color!.a, tokens.brandGraphic.a);
 
     // 动画停止：多帧推进 + 相位变化，颜色仍不变。
     final runningColorBefore = deco('改代码').color;

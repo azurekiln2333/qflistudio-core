@@ -64,6 +64,7 @@ flutter:
     - assets/content/
     - assets/skills/
     - assets/product_icons/
+    - assets/language_mascots/
     - assets/fonts/roboto_mono/OFL.txt
     - assets/fonts/google_sans_flex/OFL.txt
 

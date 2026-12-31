@@ -23,8 +23,14 @@ abstract final class BrandFonts {
       base.copyWith(fontFamily: family, fontFamilyFallback: fallback);
 
   /// Applies the brand family and CJK fallback to every style in [theme].
+  ///
+  /// Material's default type scale adds tracking to the small roles, which
+  /// spreads CJK text and figures apart. The design sets none, so every role
+  /// without its own tracking gets zero.
   static TextTheme applyToTextTheme(TextTheme theme) {
-    TextStyle? style(TextStyle? value) => value == null ? null : apply(value);
+    TextStyle? style(TextStyle? value) => value == null
+        ? null
+        : apply(value).copyWith(letterSpacing: value.letterSpacing ?? 0);
     return TextTheme(
       displayLarge: style(theme.displayLarge),
       displayMedium: style(theme.displayMedium),
@@ -63,16 +69,23 @@ abstract final class AppTheme {
 
     final scheme = ColorScheme(
       brightness: brightness,
-      primary: tokens.brand,
-      onPrimary: tokens.onBrand,
+      // design.md maps primary to the brand fill, but nearly every reader of
+      // this role in lib/ paints text or an icon with it, and mint on a white
+      // card has a contrast of 2.1. The role therefore carries the readable
+      // green (「在跑」的字色). Secondary and tertiary are the mint graphics.
+      // None of the three is a fill: solid green takes tokens.brand with
+      // tokens.onBrand (white) on it, here in the component themes and in
+      // every widget.
+      primary: tokens.runningText,
+      onPrimary: brightness == Brightness.light ? tokens.card : tokens.bg,
       primaryContainer: tokens.tonal,
       onPrimaryContainer: tokens.onTonal,
-      secondary: tokens.brand,
-      onSecondary: tokens.onBrand,
+      secondary: tokens.brandGraphic,
+      onSecondary: brightness == Brightness.light ? tokens.onTonal : tokens.bg,
       secondaryContainer: tokens.tonal,
       onSecondaryContainer: tokens.onTonal,
       tertiary: tokens.running,
-      onTertiary: tokens.onBrand,
+      onTertiary: brightness == Brightness.light ? tokens.onTonal : tokens.bg,
       tertiaryContainer: tokens.tonal,
       onTertiaryContainer: tokens.onTonal,
       error: tokens.errorText,
@@ -137,14 +150,21 @@ abstract final class AppTheme {
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: tokens.container,
-        indicatorShape: QfliTokens.shape,
+        // The phone bottom bar keeps Material's own indicator shape: the one
+        // exception to the shared corner (user decision, 2026-12-31).
         indicatorColor: tokens.indicator,
-        labelTextStyle: WidgetStatePropertyAll(
-          TextStyle(
-            fontSize: 12,
-            height: 16 / 12,
-            fontWeight: FontWeight.w600,
-            color: scheme.onSurfaceVariant,
+        height: 68,
+        labelTextStyle: WidgetStateProperty.resolveWith(
+          (states) => BrandFonts.apply(
+            TextStyle(
+              fontSize: 12,
+              height: 16 / 12,
+              letterSpacing: 0,
+              fontWeight: FontWeight.w600,
+              color: states.contains(WidgetState.selected)
+                  ? tokens.ink
+                  : tokens.mute,
+            ),
           ),
         ),
       ),
@@ -157,8 +177,15 @@ abstract final class AppTheme {
       ),
       dialogTheme: DialogThemeData(
         shape: QfliTokens.shape,
-        backgroundColor: scheme.surfaceContainerLow,
+        // 弹出层统一表面（Step 2）：card 底色 + 柔和阴影。半透明只配
+        // 模糊（命令浮层 QfliPopupGlass），不模糊的层保持不透明。
+        backgroundColor: tokens.card,
         surfaceTintColor: Colors.transparent,
+        shadowColor: const Color(0x18000000),
+        // 按钮区与内容之间留 16+（24 上间距 + 12 底）。CI 的 Flutter
+        // 3.41 SDK 里 DialogThemeData 还没有 contentPadding 字段：内容
+        // 内边距走 AlertDialog 默认（两侧 24、顶部 20），已在 20–24 档。
+        actionsPadding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         showDragHandle: true,
@@ -210,7 +237,7 @@ abstract final class AppTheme {
       ),
       switchTheme: SwitchThemeData(
         // iOS / 现代桌面质感：选中翠绿轨 + 纯白圆球；未选中中性灰轨。
-        thumbColor: const WidgetStatePropertyAll(Color(0xFFFFFFFF)),
+        thumbColor: WidgetStatePropertyAll(tokens.onBrand),
         trackColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) return tokens.brand;
           return brightness == Brightness.light
@@ -219,8 +246,34 @@ abstract final class AppTheme {
         }),
         trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
       ),
+      checkboxTheme: CheckboxThemeData(
+        fillColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled) ||
+              states.contains(WidgetState.error)) {
+            return null;
+          }
+          return states.contains(WidgetState.selected) ? tokens.brand : null;
+        }),
+        checkColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled) ||
+              states.contains(WidgetState.error)) {
+            return null;
+          }
+          return tokens.onBrand;
+        }),
+      ),
+      sliderTheme: SliderThemeData(
+        valueIndicatorColor: tokens.brand,
+        valueIndicatorTextStyle: BrandFonts.apply(
+          TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+            color: tokens.onBrand,
+          ),
+        ),
+      ),
       progressIndicatorTheme: ProgressIndicatorThemeData(
-        color: tokens.brand,
+        color: tokens.brandGraphic,
         linearTrackColor: tokens.track,
         circularTrackColor: tokens.track,
       ),
@@ -237,14 +290,16 @@ abstract final class AppTheme {
         textStyle: TextStyle(color: scheme.onInverseSurface, fontSize: 12),
       ),
       popupMenuTheme: PopupMenuThemeData(
-        color: scheme.surfaceContainer,
+        color: tokens.card,
         surfaceTintColor: Colors.transparent,
+        shadowColor: const Color(0x18000000),
         shape: QfliTokens.shape,
       ),
       menuTheme: MenuThemeData(
         style: MenuStyle(
-          backgroundColor: WidgetStatePropertyAll(scheme.surfaceContainer),
+          backgroundColor: WidgetStatePropertyAll(tokens.card),
           surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+          shadowColor: const WidgetStatePropertyAll(Color(0x18000000)),
           shape: const WidgetStatePropertyAll(QfliTokens.shape),
         ),
       ),
@@ -270,7 +325,7 @@ abstract final class AppTheme {
       ),
       tabBarTheme: TabBarThemeData(
         indicator: UnderlineTabIndicator(
-          borderSide: BorderSide(color: tokens.brand, width: 2),
+          borderSide: BorderSide(color: tokens.brandGraphic, width: 2),
         ),
         labelColor: tokens.ink,
         unselectedLabelColor: tokens.mute,

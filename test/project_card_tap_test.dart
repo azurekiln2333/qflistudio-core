@@ -25,6 +25,7 @@ void main() {
     bool selectionMode = false,
     bool selected = false,
     bool selectable = true,
+    bool home = false,
   }) {
     final log = _TapLog();
     return tester
@@ -37,6 +38,7 @@ void main() {
                   width: 360,
                   child: ProjectCard(
                     project: project,
+                    home: home,
                     onOpen: () => log.opens++,
                     onRemove: () => log.removes++,
                     selectionMode: selectionMode,
@@ -116,6 +118,21 @@ void main() {
     expect(log.longPresses, 1);
     expect(log.opens, 0);
     expect(log.toggles, 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('holding the second line of a home row enters selection', (
+    tester,
+  ) async {
+    // The line carries a hover hint, which must not take the long press.
+    final log = await mount(tester, local(), home: true);
+    await tester.pump();
+
+    await tester.longPress(find.byKey(const ValueKey('project-card-summary')));
+    await tester.pump();
+
+    expect(log.longPresses, 1);
+    expect(log.opens, 0);
     expect(tester.takeException(), isNull);
   });
 }

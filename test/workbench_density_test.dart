@@ -63,7 +63,7 @@ void main() {
         final overlay = actual!.menuButtonTheme.style!.overlayColor!;
         expect(
           overlay.resolve({WidgetState.hovered}),
-          base.colorScheme.onSurface.withValues(alpha: 0.08),
+          base.colorScheme.onSurface.withValues(alpha: 0.06),
         );
         expect(
           overlay.resolve({WidgetState.pressed}),

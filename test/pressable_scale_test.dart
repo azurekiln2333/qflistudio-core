@@ -1,4 +1,4 @@
-// 统一按压反馈（design.md「按下」：手机缩到 0.97，松开 / 取消回 1；
+// 统一按压反馈（design.md「按下」（数值统一走 QfliMotion.pressScale）：手机缩到 QfliMotion.pressScale，松开 / 取消回 1；
 // 桌面只保留 pressed overlay 不缩）。
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -30,7 +30,7 @@ void main() {
     return transition.scale.value;
   }
 
-  testWidgets('手机：按下缩到 0.97，松开回 1', (tester) async {
+  testWidgets('手机：按下缩到 QfliMotion.pressScale，松开回 1', (tester) async {
     await pump(
       tester,
       const PressableScale(child: SizedBox(width: 100, height: 100)),
@@ -42,7 +42,7 @@ void main() {
     );
     await tester.pump();
     await tester.pump(PressableScale.duration);
-    // 按下动画完成后缩到 0.97。
+    // 按下动画完成后缩到 QfliMotion.pressScale。
     expect(scaleOf(tester), closeTo(PressableScale.pressedScale, 0.001));
 
     await gesture.up();
