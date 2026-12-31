@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import '../../theme/qfli_tokens.dart';
 import '../models/agent_conversation_event.dart';
 import 'agent_conversation_text.dart';
 
@@ -157,7 +156,8 @@ class _AgentConversationEventTileState
       child: userMessage
           ? Material(
               color: Theme.of(context).colorScheme.primaryContainer,
-              borderRadius: QfliTokens.radiusAll,
+              // 圆角跟着宿主的卡片主题走，这个目录不引用应用自己的样式。
+              shape: Theme.of(context).cardTheme.shape,
               clipBehavior: Clip.antiAlias,
               child: Padding(padding: const EdgeInsets.all(12), child: content),
             )
