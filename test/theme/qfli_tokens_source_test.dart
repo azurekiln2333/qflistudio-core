@@ -56,7 +56,6 @@ const _legacy = {
   'vibe_coding/vibe_coding_widgets': '12 12',
   'widgets/code_snippet': '8 8',
   'widgets/language_badge': 'size/2',
-  'widgets/tool_widgets': 'cardRadius ToolsTheme.cardRadius',
 };
 
 final _styles = RegExp(

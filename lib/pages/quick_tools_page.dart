@@ -95,7 +95,7 @@ class FunctionsTab extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(22, 20, 22, 4),
                   child: Text(
                     l10n.tools,
-                    style: Theme.of(context).textTheme.headlineSmall,
+                    style: Theme.of(context).textTheme.titleLarge,
                   ),
                 ),
                 Expanded(child: body),

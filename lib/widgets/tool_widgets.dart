@@ -3,13 +3,13 @@ import 'package:flutter/services.dart';
 
 import '../shell/large_screen_controller.dart';
 import '../theme/qfli_tokens.dart';
+import 'page_styles.dart';
 
 /// Design tokens shared by offline tool cards and detail pages.
 ///
-/// Mirrors the visual language of the sibling `netrix` tool app: Material 3
-/// `ColorScheme`, flat cards with a hairline outline, 12 px radii, and a
-/// section heading built from a primary-coloured icon plus a title/subtitle
-/// pair. Kept in one place so the grid and the details cannot drift apart.
+/// Card heights follow the sibling `netrix` tool app; colours, type, spacing
+/// and the single corner follow the workbench design. Kept in one place so the
+/// grid and the details cannot drift apart.
 abstract final class ToolsTheme {
   /// Horizontal page padding: tight on phones, wider on tablets.
   static double horizontalPadding(double width) =>
@@ -22,24 +22,27 @@ abstract final class ToolsTheme {
   static const double contentMaxWidth = 1000;
 
   /// Maximum card width for standalone inline grids. The tools browser uses
-  /// the user's saved column count instead. Height and spacing match netrix.
+  /// the user's saved column count instead. The height matches netrix; the
+  /// phone gap and padding are the design's 8 and 16.
   static const double cardMaxWidth = 360;
   static const double cardHeight = 176;
-  static const double cardSpacing = 14;
+  static const double cardSpacing = 8;
 
   /// 桌面卡片间距与最小卡宽（design.md 间距表：卡片间距 12；网格 2–4 列自适应）。
   static const double desktopCardSpacing = 12;
   static const double desktopCardMinWidth = 280;
   static const int desktopMaxColumns = 4;
 
-  static const double cardRadius = 12;
-  static const double cardPadding = 14;
+  static const double cardPadding = 16;
+
+  /// Height of one row in the compact list.
+  static const double rowHeight = 72;
 
   /// The card surface: flat, outlined, and tinted from the scheme so it works
   /// in light and dark without hard-coded colours.
   static BoxDecoration cardDecoration(ColorScheme scheme) => BoxDecoration(
     color: scheme.surfaceContainerLow,
-    borderRadius: BorderRadius.circular(cardRadius),
+    borderRadius: QfliTokens.radiusAll,
     border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.7)),
   );
 }
@@ -62,28 +65,27 @@ class ToolsSectionHeading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final desktop = LargeScreenScope.maybeOf(context) != null;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.only(top: 2),
-          child: Icon(icon, size: 20, color: theme.colorScheme.primary),
+          padding: EdgeInsets.only(top: desktop ? 0 : 4),
+          child: Icon(
+            icon,
+            size: desktop ? 16 : 20,
+            color: qfliTokens(context).mute,
+          ),
         ),
         const SizedBox(width: 8),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: theme.textTheme.titleMedium),
+              Text(title, style: PageText.group(context)),
               if (subtitle != null) ...[
                 const SizedBox(height: 2),
-                Text(
-                  subtitle!,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
+                Text(subtitle!, style: PageText.caption(context)),
               ],
             ],
           ),
@@ -95,9 +97,9 @@ class ToolsSectionHeading extends StatelessWidget {
 
 /// One tool tile: icon, name and a one-line description.
 ///
-/// Layout copied from netrix's `_ToolCard`: a 14 px padded `Card`, a header row
-/// with the category icon, the favourite toggle and the open button, then the
-/// title (`titleMedium`) and a two-line description (`bodySmall`).
+/// Layout copied from netrix's `_ToolCard`: a padded `Card`, a header row with
+/// the category icon, the favourite toggle and the open button, then the title
+/// and a two-line description.
 ///
 /// The whole tile is the tap target, and it is deliberately flat rather than
 /// Material-elevated so a grid of them reads as a single surface.
@@ -189,9 +191,7 @@ class ToolCard extends StatelessWidget {
                   description,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
+                  style: PageText.caption(context),
                 ),
               ],
             ),
@@ -287,16 +287,14 @@ class _DesktopToolCard extends StatelessWidget {
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleMedium,
+                  style: theme.textTheme.titleSmall,
                 ),
                 const SizedBox(height: 4),
                 Text(
                   description,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
+                  style: PageText.caption(context),
                 ),
               ],
             ),
@@ -310,8 +308,8 @@ class _DesktopToolCard extends StatelessWidget {
 /// 紧密显示（compact）下的一行工具。
 ///
 /// 布局与 netrix 的 `_ToolRow` 一致：左侧 40 宽的图标列、标题一行、
-/// `英文名 · 分类` 副标题一行、收藏按钮和打开按钮。整行高 68，外面再留
-/// 10 的间距（由调用方给出），与 netrix 的 78 槽位相同。
+/// `英文名 · 分类` 副标题一行、收藏按钮和打开按钮。整行高 72，一组行连成
+/// 一整块：[first] 和 [last] 决定哪几个角是圆的，行间的缝由调用方留。
 class ToolRow extends StatelessWidget {
   const ToolRow({
     super.key,
@@ -323,7 +321,8 @@ class ToolRow extends StatelessWidget {
     this.onToggleFavorite,
     this.favoriteTooltip,
     this.openTooltip,
-    this.margin = EdgeInsets.zero,
+    this.first = true,
+    this.last = true,
   });
 
   final IconData icon;
@@ -336,16 +335,22 @@ class ToolRow extends StatelessWidget {
   final VoidCallback? onToggleFavorite;
   final String? favoriteTooltip;
   final String? openTooltip;
-  final EdgeInsetsGeometry margin;
+
+  /// 是不是这一组的第一行和最后一行。
+  final bool first;
+  final bool last;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return SizedBox(
-      height: 68,
+      height: ToolsTheme.rowHeight,
       child: Card(
         clipBehavior: Clip.antiAlias,
-        margin: margin,
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: PageListBlock.radius(first: first, last: last),
+        ),
         child: InkWell(
           onTap: onTap,
           child: Padding(
@@ -366,14 +371,14 @@ class ToolRow extends StatelessWidget {
                         title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleSmall,
+                        style: theme.textTheme.titleMedium,
                       ),
                       const SizedBox(height: 2),
                       Text(
                         subtitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall,
+                        style: PageText.caption(context),
                       ),
                     ],
                   ),
@@ -619,7 +624,7 @@ class ToolResultCard extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(ToolsTheme.cardRadius),
+        borderRadius: QfliTokens.radiusAll,
         border: Border.all(
           color: theme.colorScheme.outlineVariant.withValues(alpha: 0.7),
         ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../shell/large_screen_controller.dart';
+import '../theme/qfli_tokens.dart';
 import '../tools/ported/models.dart' as netrix;
 import '../tools/ported/netrix_localizations.dart';
 import '../tools/ported/netrix_tool_page.dart';
@@ -8,6 +9,7 @@ import '../tools/ported_tool.dart';
 import '../tools/ported_tools.dart';
 import '../tools/tool_audience.dart';
 import '../tools/tool_state_store.dart';
+import 'page_styles.dart';
 import 'tool_widgets.dart';
 
 /// 工具页的一行内容，既有工具和移植工具共用。
@@ -320,7 +322,7 @@ class _ToolsBrowserState extends State<ToolsBrowser> {
     final scaler = MediaQuery.textScalerOf(context);
     final extraTextHeight =
         _extraLineHeight(scaler, textTheme.titleMedium, 16) +
-        2 * _extraLineHeight(scaler, textTheme.bodySmall, 12);
+        2 * _extraLineHeight(scaler, PageText.caption(context), 14);
     final workbench = LargeScreenScope.maybeOf(context) != null;
     final delegate = SliverChildBuilderDelegate((context, index) {
       final entry = entries[index];
@@ -373,23 +375,25 @@ class _ToolsBrowserState extends State<ToolsBrowser> {
     );
   }
 
-  /// 紧密显示：每行一个工具，与 netrix 的紧凑行一致。
+  /// 紧密显示：每行一个工具，一组连成一整块。
   Widget _rowsSliver(List<ToolsBrowserEntry> entries) {
     final strings = NetrixLocalizations.of(context);
     final textTheme = Theme.of(context).textTheme;
     final scaler = MediaQuery.textScalerOf(context);
     final extraTextHeight =
-        _extraLineHeight(scaler, textTheme.titleSmall, 14) +
-        _extraLineHeight(scaler, textTheme.bodySmall, 12);
+        _extraLineHeight(scaler, textTheme.titleMedium, 16) +
+        _extraLineHeight(scaler, PageText.caption(context), 14);
     return SliverList(
       delegate: SliverChildBuilderDelegate((context, index) {
         final entry = entries[index];
         final isFavorite = _state.favorites.contains(entry.id);
         return SizedBox(
-          height: 78 + extraTextHeight,
+          height: ToolsTheme.rowHeight + PageListBlock.gap + extraTextHeight,
           child: Padding(
-            padding: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.only(bottom: PageListBlock.gap),
             child: ToolRow(
+              first: index == 0,
+              last: index == entries.length - 1,
               icon: entry.icon,
               title: entry.title,
               subtitle: entry.subtitle,
@@ -456,13 +460,66 @@ class _ToolsBrowserHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tokens = qfliTokens(context);
+    // 搜索框是一块 container 底色，手机高 48，电脑高 34。
+    final height = automaticGrid ? 34.0 : 48.0;
     final search = TextField(
       controller: searchController,
+      style: theme.textTheme.bodyLarge,
       decoration: InputDecoration(
-        prefixIcon: const Icon(Icons.search),
+        filled: true,
+        fillColor: tokens.container,
+        isDense: true,
+        contentPadding: EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: automaticGrid ? 7 : 12,
+        ),
+        prefixIcon: Icon(
+          Icons.search,
+          size: automaticGrid ? 18 : 24,
+          color: tokens.mute,
+        ),
+        prefixIconConstraints: BoxConstraints(
+          minWidth: automaticGrid ? 38 : 48,
+          minHeight: height,
+        ),
         hintText: strings.searchTools,
+        hintStyle: theme.textTheme.bodyLarge?.copyWith(color: tokens.mute),
+        enabledBorder: const OutlineInputBorder(
+          borderRadius: QfliTokens.radiusAll,
+          borderSide: BorderSide.none,
+        ),
       ),
     );
+    Widget chip({
+      required String label,
+      required bool selected,
+      required VoidCallback onSelected,
+      IconData? icon,
+    }) {
+      final style = PageChipStyle.of(context, selected: selected);
+      return FilterChip(
+        // 选中的勾占图标的位置，两个不叠在一起。
+        avatar: icon == null || style.showCheckmark
+            ? null
+            : Icon(icon, size: 17, color: style.label?.color),
+        label: Text(label),
+        selected: selected,
+        onSelected: (_) => onSelected(),
+        showCheckmark: style.showCheckmark,
+        checkmarkColor: style.checkmarkColor,
+        labelStyle: style.label,
+        labelPadding: const EdgeInsets.symmetric(horizontal: 7),
+        padding: style.padding,
+        selectedColor: style.selectedColor,
+        backgroundColor: Colors.transparent,
+        side: style.side,
+        shape: QfliTokens.shape,
+        visualDensity: VisualDensity.compact,
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -482,20 +539,20 @@ class _ToolsBrowserHeader extends StatelessWidget {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: <Widget>[
-                FilterChip(
-                  label: Text(strings.all),
+                chip(
+                  label: strings.all,
                   selected: category == null,
-                  onSelected: (_) => onCategoryChanged(null),
+                  onSelected: () => onCategoryChanged(null),
                 ),
-                const SizedBox(width: 8),
+                SizedBox(width: PageChipStyle.gap(context)),
                 for (final item in categories) ...<Widget>[
-                  FilterChip(
-                    avatar: Icon(item.icon, size: 17),
-                    label: Text(strings.category(item.key)),
+                  chip(
+                    icon: item.icon,
+                    label: strings.category(item.key),
                     selected: category == item,
-                    onSelected: (_) => onCategoryChanged(item),
+                    onSelected: () => onCategoryChanged(item),
                   ),
-                  const SizedBox(width: 8),
+                  SizedBox(width: PageChipStyle.gap(context)),
                 ],
               ],
             ),
@@ -612,9 +669,7 @@ class _OfflineNote extends StatelessWidget {
         Expanded(
           child: Text(
             '通用工具均在本机离线计算，不会上传任何内容。',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
+            style: PageText.caption(context),
           ),
         ),
       ],
