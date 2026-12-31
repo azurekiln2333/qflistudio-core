@@ -371,5 +371,45 @@ void main() {
         hub.dispose();
       },
     );
+
+    test('a folder that becomes a project later is still added', () async {
+      final folder = Directory(p.join(tempRoot.path, 'fresh', 'work'))
+        ..createSync(recursive: true);
+      final hub = makeHub();
+      final bridge = HerdrProjectSyncBridge(
+        hub: hub,
+        store: store,
+        settleDelay: const Duration(milliseconds: 20),
+        unresolvedRetryDelay: const Duration(milliseconds: 100),
+      )..start();
+      herdr.emitSessions([
+        fakeSession(
+          hostId: 'herdr',
+          id: 'fresh',
+          cwd: folder.path,
+          status: HarnessSessionStatus.working,
+        ),
+      ]);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(store.projects, isEmpty);
+
+      // agent 在空目录里建好了工程文件，下一次通知要认出来。
+      File(p.join(folder.path, 'pubspec.yaml')).writeAsStringSync('name: a');
+      herdr.emitSessions([
+        fakeSession(
+          hostId: 'herdr',
+          id: 'fresh',
+          cwd: folder.path,
+          status: HarnessSessionStatus.done,
+        ),
+      ]);
+      for (var i = 0; i < 100 && store.projects.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+
+      expect(store.projects.single.name, 'work');
+      bridge.dispose();
+      hub.dispose();
+    });
   });
 }

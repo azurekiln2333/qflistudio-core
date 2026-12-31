@@ -32,13 +32,18 @@ class HerdrProjectSyncBridge {
     required HarnessHub hub,
     required ProjectStore store,
     Duration settleDelay = const Duration(milliseconds: 300),
+    Duration unresolvedRetryDelay = const Duration(minutes: 1),
   }) : _hub = hub,
        _store = store,
-       _settleDelay = settleDelay;
+       _settleDelay = settleDelay,
+       _unresolvedRetryDelay = unresolvedRetryDelay;
 
   final HarnessHub _hub;
   final ProjectStore _store;
   final Duration _settleDelay;
+
+  /// 解析不出项目根的目录隔多久再看一次。
+  final Duration _unresolvedRetryDelay;
 
   bool _started = false;
   bool _disposed = false;
@@ -55,8 +60,12 @@ class HerdrProjectSyncBridge {
   /// [ProjectAgentMatcher.resolveProjectRootForCwd] 对每个 cwd 要做约 25 次
   /// 同步磁盘 existsSync/listSync，而被排除的路径（如家目录）返回 null、永远
   /// 进不了 [_seenRoots]，会被每次会话通知无限重扫。这里把已解析结果（含
-  /// null）缓存起来，同一 cwd 只解析一次。
+  /// null）缓存起来。null 只记 [_unresolvedRetryDelay] 这么久：agent 常在
+  /// 空目录里开工，过一会儿那里就有了工程文件。
   final Map<String, String?> _resolvedCwds = <String, String?>{};
+
+  /// 解析不出项目根的 cwd 上次是什么时候看的。
+  final Map<String, DateTime> _unresolvedAt = <String, DateTime>{};
 
   /// 正在后台 isolate 里解析的 cwd（canonicalPathKey 集合），防重复入队。
   final Set<String> _pendingCwds = <String>{};
@@ -85,7 +94,16 @@ class HerdrProjectSyncBridge {
     _listener = null;
     _queuedRoots.clear();
     _resolvedCwds.clear();
+    _unresolvedAt.clear();
     _pendingCwds.clear();
+  }
+
+  /// 这个 cwd 已有还算数的解析结果。
+  bool _isResolved(String cwdKey) {
+    if (_resolvedCwds[cwdKey] != null) return true;
+    final checkedAt = _unresolvedAt[cwdKey];
+    return checkedAt != null &&
+        DateTime.now().difference(checkedAt) < _unresolvedRetryDelay;
   }
 
   void _scanSessions() {
@@ -98,9 +116,7 @@ class HerdrProjectSyncBridge {
       if (cwdKey.isEmpty) continue;
       // 已解析过（含解析不出项目根的 null）或正在解析的不重复触发，避免
       // 被排除路径在每次会话通知时反复扫盘。
-      if (_resolvedCwds.containsKey(cwdKey) || _pendingCwds.contains(cwdKey)) {
-        continue;
-      }
+      if (_isResolved(cwdKey) || _pendingCwds.contains(cwdKey)) continue;
       toResolve[cwdKey] = cwd;
     }
     if (toResolve.isEmpty) return;
@@ -127,7 +143,10 @@ class HerdrProjectSyncBridge {
       final cwdKey = canonicalPathKey(cwd);
       _pendingCwds.remove(cwdKey);
       _resolvedCwds[cwdKey] = root;
-      if (root == null) return;
+      if (root == null) {
+        _unresolvedAt[cwdKey] = DateTime.now();
+        return;
+      }
       final key = canonicalPathKey(root);
       if (key.isEmpty) return;
       if (_seenRoots.contains(key) || _queuedRoots.contains(key)) return;
