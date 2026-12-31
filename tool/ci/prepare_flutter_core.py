@@ -15,7 +15,7 @@ import subprocess
 
 
 VIEW = Path("lib/pages/auth/huawei_quick_login_view.dart")
-ORIGINAL_SHA256 = "8af40cfa6efac753a59f1a41c295a73e7823684c020669584357c0789ab58d1e"
+ORIGINAL_SHA256 = "b36196189912cbff521dccf8740cb253cff8ff2432778c1f2bfe6dff1ee0020e"
 SOURCE_ROOTS = ("lib", "vendor/re_editor/lib", "vendor/xterm/lib")
 FORK_NAMES = ("TargetPlatform.ohos", "OhosView")
 # API-compatible upstream shim previously owned by qflistudio-next at
