@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../theme/qfli_tokens.dart';
 import '../vibe_coding/vibe_agent_facade.dart';
 import '../vibe_coding/vibe_coding_widgets.dart';
 
@@ -158,7 +159,7 @@ class _ThinkingBubbleState extends State<ThinkingBubble> {
           children: [
             Material(
               color: scheme.surfaceContainerHighest.withValues(alpha: 0.28),
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: QfliTokens.radiusAll,
               clipBehavior: Clip.antiAlias,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

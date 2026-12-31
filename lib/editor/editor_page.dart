@@ -6767,7 +6767,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
               children: [
                 // 编码 chip：点击弹出编码选择，重新解码文件（保存时应用）。
                 InkWell(
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: QfliTokens.radiusAll,
                   onTap: () => _showEncodingDialog(open),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(

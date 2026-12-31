@@ -1,14 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfli_studio_core/theme/app_theme.dart';
+import 'package:qfli_studio_core/theme/qfli_tokens.dart';
 import 'package:qfli_studio_core/widgets/language_badge.dart';
 
 /// The language marker next to a project name (R11).
 ///
 /// The badge used to be a fixed-diameter circle with an 11pt label shrunk by a
 /// `FittedBox`, so long names became unreadable and short ones sat in a big
-/// circle. It is now a capsule whose height is fixed and whose width follows the
-/// label, with a smaller font.
+/// circle. It is now a rounded box whose height is fixed and whose width follows
+/// the label, with a smaller font.
 void main() {
   Future<void> pump(WidgetTester tester, Widget child, {double textScale = 1}) {
     return tester.pumpWidget(
@@ -31,21 +32,20 @@ void main() {
   Rect badgeRect(WidgetTester tester) =>
       tester.getRect(find.byKey(const ValueKey('language-badge')));
 
-  testWidgets('the badge is a capsule, not a circle', (tester) async {
+  testWidgets('the badge takes the shared corner, not a circle', (
+    tester,
+  ) async {
     await pump(tester, const LanguageBadge(language: 'JavaScript'));
     final rect = badgeRect(tester);
 
-    // Wider than tall, with rounded ends: the radius is half the height.
+    // Wider than tall, with the one radius the whole app shares.
     expect(rect.width, greaterThan(rect.height));
     final container = tester.widget<Container>(
       find.byKey(const ValueKey('language-badge')),
     );
     final decoration = container.decoration! as BoxDecoration;
     expect(decoration.shape, BoxShape.rectangle);
-    expect(
-      decoration.borderRadius,
-      BorderRadius.circular(rect.height / 2),
-    );
+    expect(decoration.borderRadius, QfliTokens.radiusAll);
   });
 
   testWidgets('the label is smaller than the old 11pt marker', (tester) async {

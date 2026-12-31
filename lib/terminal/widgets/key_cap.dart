@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../theme/qfli_tokens.dart';
+
 /// A focus node that never takes focus, so tapping a key cap does not dismiss
 /// the software keyboard.
 final FocusNode _passiveFocusNode = FocusNode(
@@ -46,12 +48,14 @@ class KeyCap extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final background = flat
-        ? (selected ? scheme.primary.withValues(alpha: 0.14) : Colors.transparent)
+        ? (selected
+              ? scheme.primary.withValues(alpha: 0.14)
+              : Colors.transparent)
         : (selected ? scheme.secondaryContainer : scheme.surfaceContainerHigh);
     final foreground = flat
         ? (selected ? scheme.primary : scheme.onSurfaceVariant)
         : (selected ? scheme.onSecondaryContainer : scheme.onSurfaceVariant);
-    final radius = BorderRadius.circular(flat ? 0 : (dense ? 8 : 9));
+    final radius = flat ? BorderRadius.zero : QfliTokens.radiusAll;
 
     Widget cap = Material(
       color: background,

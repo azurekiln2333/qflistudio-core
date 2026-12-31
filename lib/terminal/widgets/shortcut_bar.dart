@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../services/studio_profile.dart';
+import '../../theme/qfli_tokens.dart';
 import '../theme/app_theme.dart';
 import 'key_cap.dart';
 
@@ -205,9 +206,6 @@ class ShortcutBar extends StatelessWidget {
 
   Widget _buildPrimaryRow(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final fade = flat
-        ? AppTheme.palette(context).background
-        : scheme.surfaceContainer;
 
     return SizedBox(
       height: _rowHeight,
@@ -366,17 +364,9 @@ class ShortcutBar extends StatelessWidget {
                   top: 0,
                   bottom: 0,
                   right: 0,
-                  width: 24,
+                  width: 1,
                   child: IgnorePointer(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.centerLeft,
-                          end: Alignment.centerRight,
-                          colors: <Color>[fade.withValues(alpha: 0), fade],
-                        ),
-                      ),
-                    ),
+                    child: ColoredBox(color: scheme.outlineVariant),
                   ),
                 ),
               ],
@@ -500,7 +490,7 @@ class ShortcutBar extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
       decoration: BoxDecoration(
         color: scheme.primaryContainer,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: QfliTokens.radiusAll,
       ),
       child: Text(
         text,

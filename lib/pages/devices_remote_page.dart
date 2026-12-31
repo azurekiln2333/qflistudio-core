@@ -17,6 +17,7 @@ import '../remote_control/remote_computer_page.dart';
 import '../remote_control/state/remote_controller.dart';
 import '../remote_control/state/remote_store.dart';
 import '../store/auth_store.dart';
+import '../theme/qfli_tokens.dart';
 import '../widgets/settings_section.dart';
 
 /// 打开「设备与远程」。
@@ -355,7 +356,7 @@ class _OnlineDot extends StatelessWidget {
           height: 10,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: online ? const Color(0xFF2E7D32) : scheme.outline,
+            color: online ? qfliTokens(context).runningText : scheme.outline,
           ),
         ),
       ),

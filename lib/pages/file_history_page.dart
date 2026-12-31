@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
 import '../services/file_backup.dart';
+import '../theme/qfli_tokens.dart';
 
 /// 文件历史版本时间线：列出自动保存产生的同名备份，
 /// 点击直接以只读方式打开进编辑器（标签带时间），可一键恢复到当前文件。
@@ -194,7 +195,7 @@ class _FileInfoCard extends StatelessWidget {
               height: 42,
               decoration: BoxDecoration(
                 color: scheme.primaryContainer,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: QfliTokens.radiusAll,
               ),
               child: Icon(
                 Icons.history,
@@ -228,20 +229,12 @@ class _FileInfoCard extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: exists
-                    ? scheme.primaryContainer.withValues(alpha: 0.7)
-                    : scheme.errorContainer,
-                borderRadius: BorderRadius.circular(8),
-              ),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
               child: Text(
                 exists ? '当前文件存在' : '文件已删除',
                 style: theme.textTheme.labelSmall?.copyWith(
-                  color: exists
-                      ? scheme.onPrimaryContainer
-                      : scheme.onErrorContainer,
+                  color: exists ? scheme.primary : scheme.error,
                 ),
               ),
             ),
@@ -337,19 +330,12 @@ class _TimelineTile extends StatelessWidget {
                           ),
                           if (badge != null) ...[
                             const SizedBox(width: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 1,
-                              ),
-                              decoration: BoxDecoration(
-                                color: scheme.primaryContainer,
-                                borderRadius: BorderRadius.circular(6),
-                              ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 1),
                               child: Text(
                                 badge!,
                                 style: theme.textTheme.labelSmall?.copyWith(
-                                  color: scheme.onPrimaryContainer,
+                                  color: scheme.primary,
                                 ),
                               ),
                             ),

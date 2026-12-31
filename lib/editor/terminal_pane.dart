@@ -24,6 +24,7 @@ import '../services/studio_profile.dart';
 import '../terminal/shell/shell_backend.dart' as shell;
 import '../terminal/shell/local_shell.dart' as shell_io;
 import '../terminal/widgets/terminal_input.dart';
+import '../theme/qfli_tokens.dart';
 
 /// Shared terminal panel height constants, used by both the pane and the editor
 /// so they cannot drift apart.
@@ -2043,7 +2044,7 @@ class TerminalPaneState extends State<TerminalPane> {
           ? scheme.secondaryContainer
           : scheme.surfaceContainerHighest.withValues(alpha: 0.35),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: QfliTokens.radiusAll,
         side: BorderSide(
           color: selected ? scheme.primary : scheme.outlineVariant,
           width: selected ? 1.4 : 1,

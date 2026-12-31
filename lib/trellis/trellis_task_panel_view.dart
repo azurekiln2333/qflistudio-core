@@ -266,16 +266,13 @@ class _Chip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.secondaryContainer,
-        borderRadius: BorderRadius.circular(4),
-      ),
+    return Padding(
+      // 没有底色隔开，字与字之间靠右边这 6 加行距分开。
+      padding: const EdgeInsets.fromLTRB(0, 2, 6, 2),
       child: Text(
         label,
         style: theme.textTheme.labelSmall?.copyWith(
-          color: theme.colorScheme.onSecondaryContainer,
+          color: theme.colorScheme.primary,
         ),
       ),
     );

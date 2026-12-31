@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../theme/qfli_tokens.dart';
+
 /// Presentation modes of the floating restore control.
 enum RestoreControlMode {
   /// Full label: `返回编辑器 · <project name>`, plus the session selector.
@@ -476,7 +478,7 @@ class _ExpandedBar extends StatelessWidget {
       onPanCancel: onDragEnd,
       child: Material(
         elevation: 4,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: QfliTokens.radiusAll,
         color: scheme.secondaryContainer,
         child: Row(
           mainAxisSize: MainAxisSize.min,

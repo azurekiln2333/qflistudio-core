@@ -7,6 +7,7 @@ import '../../services/api_client.dart';
 import '../../services/share_service.dart';
 import '../../store/auth_store.dart';
 import '../../theme/brand_fill.dart';
+import '../../theme/qfli_tokens.dart';
 
 /// 帖子详情：内容 + 点赞 + 分享 + 树形评论与回复。
 class PostDetailPage extends StatefulWidget {
@@ -453,7 +454,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
                               vertical: 10,
                             ),
                             border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(20),
+                              borderRadius: QfliTokens.radiusAll,
                               borderSide: BorderSide.none,
                             ),
                             filled: true,

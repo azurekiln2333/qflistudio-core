@@ -4,6 +4,8 @@
 
 import 'package:flutter/material.dart';
 
+import '../../theme/qfli_tokens.dart';
+
 import '../harness_host.dart';
 import '../hub/harness_hub.dart';
 
@@ -112,9 +114,10 @@ class HubHostOnlineDot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final tokens = qfliTokens(context);
     final color = switch (state) {
-      HarnessHostState.online => const Color(0xFF2E7D32),
-      HarnessHostState.connecting => scheme.tertiary,
+      HarnessHostState.online => tokens.runningText,
+      HarnessHostState.connecting => tokens.waitText,
       HarnessHostState.offline => scheme.outline,
       HarnessHostState.unsupported => scheme.error,
     };
@@ -159,7 +162,7 @@ class _HostChip extends StatelessWidget {
     final scheme = theme.colorScheme;
     final content = InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(999),
+      borderRadius: QfliTokens.radiusAll,
       child: Container(
         padding: EdgeInsets.symmetric(
           horizontal: dense ? 8 : 10,
@@ -169,7 +172,7 @@ class _HostChip extends StatelessWidget {
           color: selected
               ? scheme.secondaryContainer
               : scheme.surfaceContainerHighest.withValues(alpha: 0.5),
-          borderRadius: BorderRadius.circular(999),
+          borderRadius: QfliTokens.radiusAll,
           border: Border.all(
             color: selected ? scheme.primary : scheme.outlineVariant,
           ),
@@ -237,14 +240,14 @@ class _RemotePendingChip extends StatelessWidget {
     final content = InkWell(
       key: const ValueKey('hub-host-pending-remote'),
       onTap: connecting ? null : onTap,
-      borderRadius: BorderRadius.circular(999),
+      borderRadius: QfliTokens.radiusAll,
       child: Container(
         padding: EdgeInsets.symmetric(
           horizontal: dense ? 8 : 10,
           vertical: dense ? 4 : 6,
         ),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(999),
+          borderRadius: QfliTokens.radiusAll,
           border: Border.all(
             color: unavailable ? scheme.outline : scheme.outlineVariant,
           ),
@@ -290,14 +293,14 @@ class _AddComputerChip extends StatelessWidget {
     return InkWell(
       key: const ValueKey('hub-add-computer'),
       onTap: onTap,
-      borderRadius: BorderRadius.circular(999),
+      borderRadius: QfliTokens.radiusAll,
       child: Container(
         padding: EdgeInsets.symmetric(
           horizontal: dense ? 8 : 10,
           vertical: dense ? 4 : 6,
         ),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(999),
+          borderRadius: QfliTokens.radiusAll,
           border: Border.all(color: scheme.outlineVariant),
         ),
         child: Row(
