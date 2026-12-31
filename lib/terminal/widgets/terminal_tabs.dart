@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../theme/qfli_tokens.dart';
 import '../models/terminal_session.dart';
 import '../shell/ansi.dart';
 import '../theme/app_theme.dart';
@@ -305,7 +306,7 @@ class _TerminalTabStripState extends State<TerminalTabStrip>
                   ),
                   const SizedBox(width: 2),
                   InkWell(
-                    borderRadius: BorderRadius.circular(20),
+                    borderRadius: QfliTokens.radiusAll,
                     onTap: () => widget.onClose(session.id),
                     child: Padding(
                       padding: const EdgeInsets.all(4),

@@ -26,6 +26,7 @@ import '../workspace/saved_workspace.dart';
 import '../workspace/workspace_dialogs.dart';
 import '../workspace/workspace_store.dart';
 import '../shell/workbench_state.dart';
+import '../theme/qfli_tokens.dart';
 import 'editor_controller.dart';
 
 class FileNode {
@@ -1532,7 +1533,7 @@ class _FileExplorerState extends State<FileExplorer> {
       color: scheme.surfaceContainerLow,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: QfliTokens.radiusAll,
         side: BorderSide(color: scheme.outlineVariant, width: 1),
       ),
       child: body,

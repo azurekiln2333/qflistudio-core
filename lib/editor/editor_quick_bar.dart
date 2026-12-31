@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../theme/qfli_tokens.dart';
+
 /// The editor quick function bar.
 ///
 /// It sits directly under the top bar and above the file tab bar. The old app
@@ -120,7 +122,7 @@ class _QuickBarSlot extends StatelessWidget {
           decoration: action.active
               ? BoxDecoration(
                   color: scheme.secondaryContainer,
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: QfliTokens.radiusAll,
                 )
               : null,
           child: Semantics(
@@ -133,7 +135,7 @@ class _QuickBarSlot extends StatelessWidget {
               splashFactory: InkRipple.splashFactory,
               splashColor: foreground.withValues(alpha: 0.16),
               highlightColor: foreground.withValues(alpha: 0.12),
-              customBorder: const StadiumBorder(),
+              customBorder: QfliTokens.shape,
               child: Center(
                 child: action.badge > 0
                     ? EditorQuickBadge(

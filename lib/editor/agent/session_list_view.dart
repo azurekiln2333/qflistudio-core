@@ -4,6 +4,7 @@ import '../../session/agent_session.dart';
 import '../../shell/workbench_state.dart';
 import '../../store/project_store.dart';
 import '../../sync/placeholder_project.dart';
+import '../../theme/qfli_tokens.dart';
 import '../../vibe_coding/vibe_agent_facade.dart';
 
 /// 会话被删后清掉它的占位项目。
@@ -327,7 +328,7 @@ class _SessionRow extends StatelessWidget {
                             : muted?.copyWith(
                                 color: switch (status) {
                                   AgentLiveStatus.awaitingApproval =>
-                                    scheme.tertiary,
+                                    qfliTokens(context).waitText,
                                   AgentLiveStatus.failed => scheme.error,
                                   AgentLiveStatus.finishedUnread =>
                                     scheme.primary,
@@ -460,11 +461,11 @@ class SessionStatusMarker extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return SizedBox.square(
       dimension: size,
-      child: Center(child: _build(scheme)),
+      child: Center(child: _build(scheme, qfliTokens(context))),
     );
   }
 
-  Widget _build(ColorScheme scheme) => switch (status) {
+  Widget _build(ColorScheme scheme, QfliTokens tokens) => switch (status) {
     AgentLiveStatus.running => SizedBox.square(
       dimension: size * 0.7,
       child: CircularProgressIndicator(strokeWidth: 2, color: scheme.primary),
@@ -474,7 +475,7 @@ class SessionStatusMarker extends StatelessWidget {
       size: size * 0.8,
       color: scheme.onSurfaceVariant,
     ),
-    AgentLiveStatus.awaitingApproval => _dot(scheme.tertiary),
+    AgentLiveStatus.awaitingApproval => _dot(tokens.wait),
     AgentLiveStatus.failed => _dot(scheme.error),
     AgentLiveStatus.finishedUnread => _dot(scheme.primary),
     AgentLiveStatus.idle => Icon(

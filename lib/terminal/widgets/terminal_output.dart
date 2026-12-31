@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../theme/qfli_tokens.dart';
 import '../models/terminal_session.dart';
 import '../shell/ansi.dart';
 import '../theme/app_theme.dart';
@@ -480,7 +481,7 @@ class _InterruptChip extends StatelessWidget {
       message: '中断当前命令 (Ctrl+C)',
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: QfliTokens.radiusAll,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
           child: Row(

@@ -11,6 +11,7 @@ import '../services/studio_profile.dart';
 import '../store/auth_store.dart';
 import '../store/settings_store.dart';
 import '../theme/brand_fill.dart';
+import '../theme/qfli_tokens.dart';
 import 'editor_fonts.dart';
 
 /// 打开 AI 设置对话框并在确认后保存到 [SettingsStore]。
@@ -600,7 +601,7 @@ class AiPanelState extends State<AiPanel> {
                           vertical: 10,
                         ),
                         border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(20),
+                          borderRadius: QfliTokens.radiusAll,
                           borderSide: BorderSide.none,
                         ),
                         filled: true,
@@ -642,7 +643,7 @@ class AiPanelState extends State<AiPanel> {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(
             color: scheme.primaryContainer,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: QfliTokens.radiusAll,
           ),
           child: SelectableText(
             message.content,
@@ -661,7 +662,7 @@ class AiPanelState extends State<AiPanel> {
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
           color: scheme.surfaceContainerHighest.withValues(alpha: 0.45),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: QfliTokens.radiusAll,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
