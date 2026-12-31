@@ -18,6 +18,7 @@ import '../services/example_code_store.dart';
 import '../widgets/code_snippet.dart';
 import '../widgets/collapsed_search_field.dart';
 import '../widgets/language_badge.dart';
+import '../widgets/page_styles.dart';
 import '../widgets/workbench_tokens.dart';
 import '../theme/qfli_tokens.dart';
 
@@ -651,7 +652,6 @@ class _TutorialListState extends State<_TutorialList> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final presentation = _resolvePresentation();
     final rows = presentation.rows;
     final labels = _ContentLabels(context);
@@ -685,9 +685,7 @@ class _TutorialListState extends State<_TutorialList> {
                   padding: const EdgeInsets.fromLTRB(22, 12, 22, 8),
                   child: Text(
                     entry.chapter.title,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      color: theme.colorScheme.primary,
-                    ),
+                    style: PageText.group(context),
                   ),
                 ),
               ),
@@ -737,15 +735,18 @@ class _TutorialListState extends State<_TutorialList> {
         if (lesson == null) {
           return Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            // 章名和课名常常一样，用说明的字号，不抢下面那行的标题。
             child: Text(
               row.chapter.title,
-              style: theme.textTheme.titleSmall?.copyWith(
-                color: theme.colorScheme.primary,
-              ),
+              style: PageText.caption(
+                context,
+              )?.copyWith(fontWeight: FontWeight.w600),
             ),
           );
         }
         return _ContentRowTile(
+          first: rows[index - 2].lesson == null,
+          last: index == rows.length || rows[index].lesson == null,
           leading: const Icon(Icons.menu_book_outlined),
           title: _ContentTitle(
             title: lesson.title,
@@ -992,6 +993,8 @@ class _ExampleCodeListState extends State<_ExampleCodeList> {
         if (items.isEmpty) return _emptyResults(context);
         final example = items[index - 1];
         return _ContentRowTile(
+          first: index == 1,
+          last: index == items.length,
           leading: const Icon(Icons.code_outlined),
           title: _ContentTitle(
             title: example.title,
@@ -1251,7 +1254,7 @@ class _ContentFilterBar extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               for (final (index, chip) in levelChips.indexed) ...[
-                if (index > 0) const SizedBox(width: 8),
+                if (index > 0) SizedBox(width: PageChipStyle.gap(context)),
                 chip,
               ],
             ],
@@ -1365,7 +1368,7 @@ class _ContentFilterBar extends StatelessWidget {
             spacing: 8,
             overflowSpacing: 4,
             children: [
-              Text(resultLabel, style: Theme.of(context).textTheme.bodyMedium),
+              Text(resultLabel, style: PageText.caption(context)),
               if (selection.active)
                 TextButton.icon(
                   key: const ValueKey('content-reset'),
@@ -1384,8 +1387,7 @@ class _ContentFilterBar extends StatelessWidget {
   }
 }
 
-/// 低噪过滤芯片：选中态用柔和 tonal 底与 onTonal 字，未选中透明底加 1px
-/// 细边框，不显示选中勾，圆角统一 8。
+/// 语言和难度的筛选条，样子跟首页一致（[PageChipStyle]）。
 ChoiceChip _filterChip(
   BuildContext context, {
   required Key key,
@@ -1393,25 +1395,23 @@ ChoiceChip _filterChip(
   required bool selected,
   required ValueChanged<bool> onSelected,
 }) {
-  final tokens = qfliTokens(context);
-  final theme = Theme.of(context);
+  final style = PageChipStyle.of(context, selected: selected);
   return ChoiceChip(
     key: key,
     label: Text(label),
     selected: selected,
     onSelected: onSelected,
-    showCheckmark: false,
+    showCheckmark: style.showCheckmark,
+    checkmarkColor: style.checkmarkColor,
     elevation: 0,
     pressElevation: 0,
-    labelStyle: theme.textTheme.labelLarge?.copyWith(
-      color: selected ? tokens.onTonal : tokens.mute,
-    ),
-    selectedColor: tokens.tonal,
+    labelStyle: style.label,
+    labelPadding: const EdgeInsets.symmetric(horizontal: 7),
+    padding: style.padding,
+    selectedColor: style.selectedColor,
     backgroundColor: Colors.transparent,
     surfaceTintColor: Colors.transparent,
-    side: selected
-        ? const BorderSide(color: Colors.transparent)
-        : BorderSide(color: tokens.outline),
+    side: style.side,
     shape: QfliTokens.shape,
     visualDensity: VisualDensity.compact,
   );
@@ -1434,7 +1434,7 @@ class _SingleLineChipRow extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         for (final (index, child) in children.indexed) ...[
-          if (index > 0) const SizedBox(width: 8),
+          if (index > 0) SizedBox(width: PageChipStyle.gap(context)),
           child,
         ],
       ],
@@ -1448,10 +1448,12 @@ Widget _emptyResults(BuildContext context) => Padding(
   child: Text(_ContentLabels(context).noResults, textAlign: TextAlign.center),
 );
 
-/// One row of the mint list block: rounded 8 surface with a 2px gap between
-/// rows, replacing bare ListTiles on a plain background.
+/// One row of the list block: only the block's outer corners are rounded, with
+/// a 2px gap between rows.
 class _ContentRowTile extends StatelessWidget {
   const _ContentRowTile({
+    required this.first,
+    required this.last,
     required this.leading,
     required this.title,
     required this.subtitle,
@@ -1459,6 +1461,8 @@ class _ContentRowTile extends StatelessWidget {
     required this.onTap,
   });
 
+  final bool first;
+  final bool last;
   final Widget leading;
   final Widget title;
   final Widget subtitle;
@@ -1467,14 +1471,22 @@ class _ContentRowTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 1),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 16,
+        vertical: PageListBlock.gap / 2,
+      ),
       child: Material(
-        color: Theme.of(context).colorScheme.surfaceContainerLow,
-        borderRadius: QfliTokens.radiusAll,
+        color: theme.colorScheme.surfaceContainerLow,
+        borderRadius: PageListBlock.radius(first: first, last: last),
         clipBehavior: Clip.antiAlias,
         child: ListTile(
           contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+          titleTextStyle: theme.textTheme.titleMedium?.copyWith(
+            color: theme.colorScheme.onSurface,
+          ),
+          subtitleTextStyle: PageText.caption(context),
           leading: leading,
           title: title,
           subtitle: subtitle,
@@ -1881,7 +1893,7 @@ class _LargeScreenTutorialHeader extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(22, 16, 22, 12),
     child: Row(
       children: [
-        Text(title, style: Theme.of(context).textTheme.headlineSmall),
+        Text(title, style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(width: 16),
         _SectionCapsule(
           tutorialLabel: tutorialLabel,
@@ -1898,8 +1910,8 @@ class _LargeScreenTutorialHeader extends StatelessWidget {
 
 /// The two-section capsule switcher of the merged tutorial page.
 ///
-/// A sunk track with two segments; the selected segment reads from the soft
-/// tonal container. It drives the same selection callback as the phone tab
+/// An outlined track with two segments; the selected one is sunk with ink text,
+/// like the home filters. It drives the same selection callback as the phone tab
 /// row, so both keep-alive sections stay untouched.
 class _SectionCapsule extends StatelessWidget {
   const _SectionCapsule({
@@ -1921,7 +1933,6 @@ class _SectionCapsule extends StatelessWidget {
       height: 32,
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: tokens.sunk,
         border: Border.all(color: tokens.line),
         borderRadius: QfliTokens.radiusAll,
       ),
@@ -1956,7 +1967,6 @@ class _SectionCapsule extends StatelessWidget {
     required VoidCallback onTap,
   }) {
     final tokens = qfliTokens(context);
-    final theme = Theme.of(context);
     return InkWell(
       key: key,
       borderRadius: QfliTokens.radiusAll,
@@ -1966,16 +1976,14 @@ class _SectionCapsule extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: selected ? tokens.tonal : Colors.transparent,
+          color: selected ? tokens.sunk : Colors.transparent,
           borderRadius: QfliTokens.radiusAll,
         ),
         child: Text(
           label,
           maxLines: 1,
           softWrap: false,
-          style: theme.textTheme.labelLarge?.copyWith(
-            color: selected ? tokens.onTonal : tokens.mute,
-          ),
+          style: PageChipStyle.of(context, selected: selected).label,
         ),
       ),
     );
@@ -1990,7 +1998,7 @@ class _LargeScreenPageHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(22, 16, 22, 12),
-    child: Text(title, style: Theme.of(context).textTheme.headlineSmall),
+    child: Text(title, style: Theme.of(context).textTheme.titleLarge),
   );
 }
 
@@ -2072,7 +2080,11 @@ class _LargeScreenContentGridCard extends StatelessWidget {
                       child: Row(
                         children: [
                           if (language.isNotEmpty)
-                            LanguageBadge(language: language, size: 20),
+                            LanguageBadge(
+                              language: language,
+                              size: 20,
+                              filled: false,
+                            ),
                           if (levelLabel.isNotEmpty) ...[
                             const SizedBox(width: 8),
                             _LevelTag(label: levelLabel),
@@ -2141,7 +2153,7 @@ class _LargeScreenContentGridCard extends StatelessWidget {
   }
 }
 
-/// 难度标签：1px 细边框小标签，与语言徽标并排，不抢视觉。
+/// 难度标签：高度不到 24 的小标签不画底和边框，只用字的颜色。
 class _LevelTag extends StatelessWidget {
   const _LevelTag({required this.label});
 
@@ -2150,22 +2162,19 @@ class _LevelTag extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = qfliTokens(context);
-    return Container(
+    return SizedBox(
       height: 20,
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-      decoration: BoxDecoration(
-        border: Border.all(color: tokens.outline),
-        borderRadius: QfliTokens.radiusAll,
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        label,
-        maxLines: 1,
-        softWrap: false,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          fontSize: LanguageBadge.labelFontSize,
-          height: 1.1,
-          color: tokens.mute,
+      child: Center(
+        widthFactor: 1,
+        child: Text(
+          label,
+          maxLines: 1,
+          softWrap: false,
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            fontSize: LanguageBadge.labelFontSize,
+            height: 1.1,
+            color: tokens.mute,
+          ),
         ),
       ),
     );
@@ -2266,8 +2275,9 @@ class _LessonTryButton extends StatelessWidget {
   }
 }
 
-/// 示例卡片的「导入新建项目」按钮：品牌色主 CTA，直接复用详情页的
-/// 导入流程（与 [CodeSnippet] 同一条验证过的路径）。
+/// 示例卡片的「导入新建项目」按钮：一屏里有很多个，所以用次按钮的薄荷
+/// 底，不用实心绿。直接复用详情页的导入流程（与 [CodeSnippet] 同一条
+/// 验证过的路径）。
 class _ImportExampleButton extends StatefulWidget {
   const _ImportExampleButton({
     required this.example,
@@ -2317,8 +2327,8 @@ class _ImportExampleButtonState extends State<_ImportExampleButton> {
           : const Icon(Icons.drive_file_move_outlined, size: 16),
       label: Text(StudioLocalizations.of(context).importExampleProject),
       style: FilledButton.styleFrom(
-        backgroundColor: tokens.brand,
-        foregroundColor: tokens.onBrand,
+        backgroundColor: tokens.tonal,
+        foregroundColor: tokens.onTonal,
         minimumSize: const Size(0, 30),
         padding: const EdgeInsets.symmetric(horizontal: 12),
         textStyle: Theme.of(context).textTheme.labelLarge,
