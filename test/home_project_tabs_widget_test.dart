@@ -327,14 +327,14 @@ void main() {
     await _dragTab(tester, from: '按语言', to: '收藏');
     expect(_tabLabels(tester), ['全部', '按语言', '收藏', '云项目', 'Agents']);
 
-    // The persisted order keeps the workspace scope in its old slot (after
-    // history): it is no longer a tab, but its place in the saved order is
-    // preserved so the merge does not drop it.
+    // The moved scope is saved right after the one it now follows. The
+    // workspace scope is no longer a tab, but it stays in the saved order so
+    // the merge does not drop it.
     final payload = jsonDecode(backend.payload!) as Map<String, dynamic>;
     expect(payload['order'], [
       'history',
-      'workspace',
       'all',
+      'workspace',
       'favorite',
       'cloud',
       'agents',
