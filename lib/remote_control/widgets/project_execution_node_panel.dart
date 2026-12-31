@@ -47,7 +47,7 @@ Future<NodeSwitchResult?> showProjectExecutionNodeSheet(
                     height: 4,
                     decoration: BoxDecoration(
                       color: tokens.outline,
-                      borderRadius: BorderRadius.circular(2),
+                      borderRadius: QfliTokens.radiusAll,
                     ),
                   ),
                 ),
