@@ -6,6 +6,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:path/path.dart' as p;
 
@@ -822,6 +823,44 @@ abstract final class VibeProjectSnapshot {
 
   static bool _isExcluded(String name) =>
       excludedDirs.contains(name.toLowerCase());
+
+  /// 项目里每个文件的相对路径 → 字节数，用于先读后改判定。
+  ///
+  /// 整个走目录都在后台 isolate，每次发消息都要跑，不能占界面线程。
+  /// [excludedDirs] 直接不进去。符号链接和根目录下的点开头项不参与。
+  static Future<Map<String, int>> sizes(String projectRoot) =>
+      Isolate.run(() => _sizes(projectRoot));
+
+  static Map<String, int> _sizes(String projectRoot) {
+    final sizes = <String, int>{};
+    final root = Directory(projectRoot);
+    if (!root.existsSync()) return sizes;
+    void walk(Directory directory, String prefix) {
+      final List<FileSystemEntity> children;
+      try {
+        children = directory.listSync(followLinks: false);
+      } on FileSystemException {
+        return; // 读不了的目录跳过，不阻塞本轮任务。
+      }
+      for (final entity in children) {
+        final name = p.basename(entity.path);
+        if (excludedDirs.contains(name)) continue;
+        if (prefix.isEmpty && name.startsWith('.')) continue;
+        if (entity is Directory) {
+          walk(entity, '$prefix$name/');
+        } else if (entity is File) {
+          try {
+            sizes['$prefix$name'] = entity.lengthSync();
+          } on FileSystemException {
+            // 刚被删掉或读不了的文件跳过。
+          }
+        }
+      }
+    }
+
+    walk(root, '');
+    return sizes;
+  }
 
   static Future<List<Map<String, String>>> collect(String projectRoot) async {
     final files = <Map<String, String>>[];
