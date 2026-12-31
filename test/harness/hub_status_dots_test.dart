@@ -24,14 +24,8 @@ void main() {
     const dark = QfliTokens.dark();
     expect(light.wait, dark.wait);
     expect(light.error, dark.error);
-    expect(
-      harnessStatusDotColor(HarnessSessionStatus.blocked),
-      light.wait,
-    );
-    expect(
-      harnessStatusDotColor(HarnessSessionStatus.working),
-      light.running,
-    );
+    expect(harnessStatusDotColor(HarnessSessionStatus.blocked), light.wait);
+    expect(harnessStatusDotColor(HarnessSessionStatus.working), light.running);
     expect(
       harnessStatusDotColor(HarnessSessionStatus.idle),
       const Color(0xFF9CA3AF),
@@ -40,10 +34,7 @@ void main() {
       harnessStatusDotColor(HarnessSessionStatus.done),
       const Color(0xFF3B82F6),
     );
-    expect(
-      harnessStatusDotColor(HarnessSessionStatus.exited),
-      light.error,
-    );
+    expect(harnessStatusDotColor(HarnessSessionStatus.exited), light.error);
   });
 
   test('未知状态没有实心色', () {

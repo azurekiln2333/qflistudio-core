@@ -48,7 +48,9 @@ class KeyCap extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final background = flat
-        ? (selected ? scheme.primary.withValues(alpha: 0.14) : Colors.transparent)
+        ? (selected
+              ? scheme.primary.withValues(alpha: 0.14)
+              : Colors.transparent)
         : (selected ? scheme.secondaryContainer : scheme.surfaceContainerHigh);
     final foreground = flat
         ? (selected ? scheme.primary : scheme.onSurfaceVariant)

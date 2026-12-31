@@ -74,8 +74,7 @@ class TimestampToolPage extends StatefulWidget {
   const TimestampToolPage({super.key});
 
   static const String title = '时间戳';
-  static const String description =
-      '毫秒/秒时间戳与本地日期时间互转，并给出 UTC ISO-8601 时间。';
+  static const String description = '毫秒/秒时间戳与本地日期时间互转，并给出 UTC ISO-8601 时间。';
 
   @override
   State<TimestampToolPage> createState() => _TimestampToolPageState();
@@ -169,7 +168,8 @@ class _TimestampToolPageState extends State<TimestampToolPage> {
             if (localText != null) ResultRow(label: '本地时间', value: localText),
             if (epochText != null) ResultRow(label: '时间戳', value: epochText),
             if (unitText != null) ResultRow(label: '识别单位', value: unitText),
-            if (utcText != null) ResultRow(label: 'UTC ISO-8601', value: utcText),
+            if (utcText != null)
+              ResultRow(label: 'UTC ISO-8601', value: utcText),
             if (secondsText != null)
               ResultRow(label: 'Unix 秒', value: secondsText),
             if (millisecondsText != null)

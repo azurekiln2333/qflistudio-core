@@ -89,9 +89,7 @@ class AppTheme {
         ),
       ),
       textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(
-          shape: QfliTokens.shape,
-        ),
+        style: TextButton.styleFrom(shape: QfliTokens.shape),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,

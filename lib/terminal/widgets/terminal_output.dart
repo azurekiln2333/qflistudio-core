@@ -28,9 +28,8 @@ class TerminalScrollController extends ChangeNotifier {
     _stick = position.pixels >= position.maxScrollExtent - _slack;
   }
 
-  double get _pageExtent => scroll.hasClients
-      ? scroll.position.viewportDimension * 0.85
-      : 320;
+  double get _pageExtent =>
+      scroll.hasClients ? scroll.position.viewportDimension * 0.85 : 320;
 
   void pageUp() => _animateBy(-_pageExtent);
 
@@ -59,8 +58,10 @@ class TerminalScrollController extends ChangeNotifier {
   void _animateBy(double delta) {
     if (!scroll.hasClients) return;
     final position = scroll.position;
-    final target =
-        (position.pixels + delta).clamp(0.0, position.maxScrollExtent);
+    final target = (position.pixels + delta).clamp(
+      0.0,
+      position.maxScrollExtent,
+    );
     scroll.animateTo(
       target,
       duration: const Duration(milliseconds: 180),
@@ -251,8 +252,9 @@ class _TerminalOutputViewState extends State<TerminalOutputView> {
                   ],
                 ),
                 softWrap: widget.wrap,
-                overflow:
-                    widget.wrap ? TextOverflow.clip : TextOverflow.visible,
+                overflow: widget.wrap
+                    ? TextOverflow.clip
+                    : TextOverflow.visible,
               );
             },
           ),
@@ -342,10 +344,7 @@ class _TerminalOutputViewState extends State<TerminalOutputView> {
             child: TextField(
               controller: widget.inputController,
               focusNode: widget.focusNode,
-              style: AppTheme.mono(
-                widget.fontSize,
-                color: palette.foreground,
-              ),
+              style: AppTheme.mono(widget.fontSize, color: palette.foreground),
               cursorColor: scheme.primary,
               cursorWidth: 2,
               cursorRadius: const Radius.circular(1),
