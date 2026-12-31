@@ -150,7 +150,8 @@ abstract final class AppTheme {
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: tokens.container,
-        indicatorShape: QfliTokens.shape,
+        // The phone bottom bar keeps Material's own indicator shape: the one
+        // exception to the shared corner (user decision, 2026-12-31).
         indicatorColor: tokens.indicator,
         height: 68,
         labelTextStyle: WidgetStateProperty.resolveWith(

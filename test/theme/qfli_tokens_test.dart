@@ -100,7 +100,8 @@ void main() {
       expect(theme.dialogTheme.shape, QfliTokens.shape);
       expect(theme.bottomSheetTheme.shape, QfliTokens.shapeTop);
       expect(theme.bottomSheetTheme.backgroundColor, t.bg);
-      expect(theme.navigationBarTheme.indicatorShape, QfliTokens.shape);
+      // The phone bottom bar is the one exception: Material's own shape.
+      expect(theme.navigationBarTheme.indicatorShape, isNull);
       expect(theme.snackBarTheme.shape, QfliTokens.shape);
       _check(theme.colorScheme.onError, theme.colorScheme.error, 'onError');
       for (final style in [
@@ -108,6 +109,35 @@ void main() {
         theme.textButtonTheme.style!,
       ]) {
         _check(style.foregroundColor!.resolve({})!, t.bg, 'button');
+      }
+    }
+  });
+
+  testWidgets('the phone bottom bar draws the default indicator', (
+    tester,
+  ) async {
+    for (final theme in [AppTheme.light, AppTheme.dark]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Scaffold(
+            bottomNavigationBar: NavigationBar(
+              destinations: const [
+                NavigationDestination(icon: Icon(Icons.folder), label: 'a'),
+                NavigationDestination(icon: Icon(Icons.person), label: 'b'),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final indicators = tester.widgetList<NavigationIndicator>(
+        find.byType(NavigationIndicator),
+      );
+      expect(indicators, isNotEmpty);
+      for (final indicator in indicators) {
+        expect(indicator.shape, isA<StadiumBorder>());
+        expect(indicator.color, theme.extension<QfliTokens>()!.indicator);
       }
     }
   });
