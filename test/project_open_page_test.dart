@@ -83,7 +83,7 @@ void main() {
 
   group('Project Open Page tab structure and responsive layout', () {
     testWidgets(
-      'desktop shows vertical tabs under title, hides 构建/上线, defaults to 事情 with split toggle',
+      'desktop shows its tabs in a row under the title, hides 构建/上线, defaults to 事情 with split toggle',
       (tester) async {
         tester.view.physicalSize = const Size(1200, 800);
         tester.view.devicePixelRatio = 1.0;
@@ -140,7 +140,7 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 300));
 
-        // Desktop vertical tab list under title; mobile horizontal strip absent.
+        // The desktop tab row is there; the mobile strip is absent.
         expect(
           find.byKey(ProjectWorkbenchView.desktopTabListKey),
           findsOneWidget,
@@ -206,6 +206,164 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+
+    // The main card of a 1360, a 900 (minimum) and a 768 (upright tablet)
+    // wide window.
+    for (final width in [860.0, 836.0, 690.0]) {
+      testWidgets(
+        'the tabs run from left to right above full-width content at $width',
+        (tester) async {
+          tester.view.physicalSize = Size(width, 500);
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(tester.view.reset);
+
+          final root = p.normalize(p.absolute('work/mint-tabs'));
+          const longTitle = '把清单导出成能发给朋友的一张长图，顺便把每一天的行李都分好组再排个先后';
+          final host = FakeHarnessHost(
+            id: 'local',
+            label: '本机',
+            kind: HarnessHostKind.local,
+            initialSessions: [
+              for (final id in ['s1', 's2'])
+                fakeSession(
+                  hostId: 'local',
+                  id: id,
+                  title: '$longTitle $id',
+                  status: HarnessSessionStatus.working,
+                  cwd: root,
+                ),
+            ],
+          );
+          final hub = HarnessHub(hosts: [host], desktop: true);
+          addTearDown(() async => hub.dispose());
+          final editorKey = GlobalKey<_KeepAliveEditorProbeState>();
+
+          await tester.pumpWidget(
+            _wrap(
+              ProjectWorkbenchView(
+                project: makeProject(
+                  path: root,
+                  name: 'a-project-with-a-rather-long-name-for-one-row',
+                ),
+                hub: hub,
+                branch: 'feature/a-branch-with-a-rather-long-name-for-one-row',
+                gitBackend: _FakeGitBackend(
+                  root: root,
+                  snapshotValue: const GitSnapshot(
+                    isRepository: true,
+                    branch: 'main',
+                    oid: 'abc1234',
+                  ),
+                ),
+                embeddedEditorHost: _KeepAliveEditorProbe(key: editorKey),
+                onBackProjects: () {},
+                onOpenFile: (_) {},
+                onModeChanged: (_) {},
+                onStartConversation: (_) {},
+              ),
+            ),
+          );
+          await tester.pump(const Duration(milliseconds: 300));
+
+          const tabs = [
+            ProjectWorkbenchView.thingsTabKey,
+            ProjectWorkbenchView.codeTabKey,
+            ProjectWorkbenchView.backupTabKey,
+            ProjectWorkbenchView.runtimeTabKey,
+          ];
+          expect(
+            find.byKey(ProjectWorkbenchView.mobileTabBarKey),
+            findsNothing,
+          );
+          expect(
+            find.byKey(ProjectWorkbenchView.sessionSwitcherKey),
+            findsOneWidget,
+          );
+          final places = [
+            for (final tab in tabs) tester.getRect(find.byKey(tab)),
+          ];
+          for (var i = 1; i < places.length; i++) {
+            expect(places[i].top, places.first.top);
+            expect(places[i].left, greaterThan(places[i - 1].right));
+          }
+          expect(
+            tester.getRect(find.byKey(ProjectWorkbenchView.backKey)).bottom,
+            lessThan(places.first.top),
+          );
+          // The tab says it already, so no title repeats it.
+          expect(find.text('事情'), findsOneWidget);
+
+          final editor = editorKey.currentState;
+          expect(editor, isNotNull);
+          for (final tab in [
+            ...tabs.reversed,
+            ProjectWorkbenchView.codeTabKey,
+          ]) {
+            await tester.tap(find.byKey(tab));
+            await tester.pump(const Duration(milliseconds: 300));
+            expect(tester.takeException(), isNull);
+            // Switching never moves the row and never reopens the editor.
+            expect([
+              for (final tab in tabs) tester.getRect(find.byKey(tab)),
+            ], places);
+            expect(editorKey.currentState, same(editor));
+          }
+          expect(find.text('代码'), findsOneWidget);
+          expect(
+            find.byKey(ProjectWorkbenchView.codeViewGitButtonKey),
+            findsOneWidget,
+          );
+          final content = tester.getRect(find.byType(_KeepAliveEditorProbe));
+          expect(content.left, 0);
+          expect(content.right, width);
+        },
+      );
+    }
+
+    testWidgets('reads the branch itself when the shell passes none', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1000, 700);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final dir = (await tester.runAsync(() async {
+        final dir = await Directory.systemTemp.createTemp('qfli_open_branch_');
+        await Directory(p.join(dir.path, '.git')).create();
+        await File(
+          p.join(dir.path, '.git', 'HEAD'),
+        ).writeAsString('ref: refs/heads/trip-export\n');
+        return dir;
+      }))!;
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.runAsync(() => dir.delete(recursive: true));
+      });
+      final hub = HarnessHub(hosts: const [], desktop: true);
+      addTearDown(() async => hub.dispose());
+
+      await tester.pumpWidget(
+        _wrap(
+          ProjectWorkbenchView(
+            project: makeProject(path: dir.path),
+            hub: hub,
+            onBackProjects: () {},
+            onOpenFile: (_) {},
+            onModeChanged: (_) {},
+            onStartConversation: (_) {},
+          ),
+        ),
+      );
+      final branch = find.text('trip-export');
+      for (var i = 0; i < 50 && branch.evaluate().isEmpty; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
+      }
+      expect(branch, findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
 
     testWidgets(
       'mobile shows horizontal scrollable tabs and tapping 代码 enters editor',
