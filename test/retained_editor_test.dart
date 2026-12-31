@@ -905,8 +905,8 @@ Future<void> _workbenchClose(WidgetTester tester) async {
 /// 点一个页签切到某页（工具/教程）。
 ///
 /// 图标都是 Material Symbols 自绘 [SymbolIcon]，不能按内置 [Icons] 找：
-/// 桌面工作台用 [WorkbenchSidebar.itemKey] 定位，手机布局按 NavigationBar
-/// 里的符号找。
+/// 桌面工作台用 [WorkbenchSidebar.itemKey] 定位；手机布局按导航里的符号找，
+/// 窗口窄时是 [NavigationBar]，宽时是 [NavigationRail]。
 Future<void> _tab(WidgetTester tester, WorkbenchActivity activity) async {
   if (find.byType(LargeScreenWorkbench).evaluate().isNotEmpty) {
     await tester.tap(find.byKey(WorkbenchSidebar.itemKey(activity)).first);
@@ -920,7 +920,9 @@ Future<void> _tab(WidgetTester tester, WorkbenchActivity activity) async {
   };
   await tester.tap(
     find.descendant(
-      of: find.byType(NavigationBar),
+      of: find.byWidgetPredicate(
+        (widget) => widget is NavigationBar || widget is NavigationRail,
+      ),
       matching: find.byWidgetPredicate(
         (widget) => widget is SymbolIcon && widget.symbol == symbol,
       ),

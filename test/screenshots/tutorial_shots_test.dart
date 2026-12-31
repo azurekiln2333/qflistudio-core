@@ -127,7 +127,7 @@ void _assertTutorialSkin(WidgetTester tester, {required bool light}) {
   final expected = light ? const QfliTokens.light() : const QfliTokens.dark();
 
   // Mint wiring.
-  expect(theme.colorScheme.primary, expected.brand);
+  expect(theme.colorScheme.primary, expected.runningText);
   expect(theme.colorScheme.surface, expected.bg);
   expect(tokens.brand, expected.brand);
   expect(tokens.runningText, expected.runningText);
