@@ -1532,9 +1532,8 @@ class _PiHeader {
 }
 
 /// 按 [paths] 的顺序读每个会话的头。读盘和解析都在后台 isolate。
-Future<List<_PiHeader?>> _headers(List<String> paths) => Isolate.run(
-  () async => [for (final path in paths) await _header(path)],
-);
+Future<List<_PiHeader?>> _headers(List<String> paths) =>
+    Isolate.run(() async => [for (final path in paths) await _header(path)]);
 
 Future<_PiHeader?> _header(String path) async {
   try {

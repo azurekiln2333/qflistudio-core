@@ -23,19 +23,20 @@ void main() {
     test(
       'honours QFLI_HERDR_APP_PATH before PATH with an injected probe',
       () async {
-      final path = await locateHerdrAppExecutable(
-        environment: const <String, String>{
-          'QFLI_HERDR_APP_PATH': r'D:\custom\herdr-core.exe',
-          'PATH': r'D:\bin',
-        },
-        isExecutable: (candidate) =>
-            candidate == r'D:\custom\herdr-core.exe' ||
-            candidate == r'D:\bin\herdr-core.exe',
-        isWindows: true,
-        isMacOS: false,
-      );
-      expect(path, r'D:\custom\herdr-core.exe');
-    });
+        final path = await locateHerdrAppExecutable(
+          environment: const <String, String>{
+            'QFLI_HERDR_APP_PATH': r'D:\custom\herdr-core.exe',
+            'PATH': r'D:\bin',
+          },
+          isExecutable: (candidate) =>
+              candidate == r'D:\custom\herdr-core.exe' ||
+              candidate == r'D:\bin\herdr-core.exe',
+          isWindows: true,
+          isMacOS: false,
+        );
+        expect(path, r'D:\custom\herdr-core.exe');
+      },
+    );
 
     test(
       'empty PATH with default probes returns null off the UI isolate',
@@ -58,15 +59,14 @@ void main() {
     );
 
     test('reports missing when injected probe matches nothing', () async {
-        final path = await locateHerdrAppExecutable(
-          environment: const <String, String>{'PATH': '', 'HOME': '/home/dev'},
-          isExecutable: (_) => false,
-          listDirectory: (_) => const <String>[],
-          isWindows: false,
-          isMacOS: false,
-        );
-        expect(path, isNull);
-      },
-    );
+      final path = await locateHerdrAppExecutable(
+        environment: const <String, String>{'PATH': '', 'HOME': '/home/dev'},
+        isExecutable: (_) => false,
+        listDirectory: (_) => const <String>[],
+        isWindows: false,
+        isMacOS: false,
+      );
+      expect(path, isNull);
+    });
   });
 }
