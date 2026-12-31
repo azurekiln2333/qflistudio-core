@@ -78,13 +78,14 @@ class DesktopWaitingRow extends StatelessWidget {
               spacing: kDesktopWaitingCardGap,
               runSpacing: kDesktopWaitingCardGap,
               children: [
-                for (final session in waiting)
+                for (final (index, session) in waiting.indexed)
                   SizedBox(
                     key: ValueKey('desktop-waiting-${session.id}'),
                     width: cardWidth,
                     child: _WaitingCardTile(
                       session: session,
                       projects: projects,
+                      emphasized: index == 0,
                       onOpen: onOpenSession,
                       onDetails: onOpenDetails,
                     ),
@@ -121,12 +122,16 @@ class _WaitingCardTile extends StatelessWidget {
   const _WaitingCardTile({
     required this.session,
     required this.projects,
+    required this.emphasized,
     this.onOpen,
     this.onDetails,
   });
 
   final HarnessSessionInfo session;
   final List<Project> projects;
+
+  /// 只有第一张卡的「去处理」用主按钮色。
+  final bool emphasized;
   final void Function(HarnessSessionInfo session)? onOpen;
   final void Function(HarnessSessionInfo session)? onDetails;
 
@@ -144,24 +149,26 @@ class _WaitingCardTile extends StatelessWidget {
       HarnessSessionStatus.exited => colors.errorText,
       _ => theme.colorScheme.onSurfaceVariant,
     };
-    final statusLabel = harnessStatusLabel(session.status);
     final updatedAt = session.updatedAt;
-
-    final subtitle = <String>[
-      if (projectLabel != null) projectLabel,
-      statusLabel,
-    ].join('，');
+    final cwd = session.cwd?.trim();
+    final project = cwd == null || cwd.isEmpty
+        ? null
+        : projectForCwd(cwd, projects);
 
     return WaitingCard(
       title: title,
       kind: WaitingCardContentKind.options,
+      density: WaitingCardDensity.desktop,
+      emphasized: emphasized,
+      // 命中项目就用项目的头像，跟下面表格里那一行是同一个。
       leading: ProjectAvatar(
-        projectId: session.id,
-        name: title,
+        projectId: project?.id ?? session.id,
+        name: project?.name ?? projectLabel ?? title,
         size: 36,
-        steps: _waitingSteps(session.status),
+        steps: loopStepsForSession(session.status),
       ),
-      body: subtitle,
+      body: projectLabel,
+      status: harnessStatusLabel(session.status),
       trailing: updatedAt == null ? null : harnessRelativeTime(updatedAt),
       statusColor: statusColor,
       options: [
@@ -177,20 +184,5 @@ class _WaitingCardTile extends StatelessWidget {
           ),
       ],
     );
-  }
-
-  /// 等你卡的环：停在「试用」槽位等待。其余槽位未到达。
-  static List<StepStatus> _waitingSteps(HarnessSessionStatus status) {
-    final steps = List<StepStatus>.filled(
-      RingGeometry.count,
-      StepStatus.pending,
-    );
-    steps[LoopStep.tryout.index] = switch (status) {
-      HarnessSessionStatus.blocked => StepStatus.waiting,
-      HarnessSessionStatus.working => StepStatus.running,
-      HarnessSessionStatus.exited => StepStatus.failed,
-      _ => StepStatus.pending,
-    };
-    return steps;
   }
 }

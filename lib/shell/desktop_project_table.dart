@@ -21,6 +21,7 @@ import '../services/path_key.dart';
 import '../theme/qfli_motion.dart';
 import '../theme/qfli_tokens.dart';
 import '../widgets/material_symbols.dart';
+import '../widgets/project_activity_sections.dart';
 import '../widgets/project_avatar.dart';
 import '../workbench/local_copy.dart';
 import '../workspace/saved_workspace.dart';
@@ -43,8 +44,9 @@ const double desktopProjectTableColumnGap = 14;
 /// 行内左右内边距（preview .tr{padding:0 10px}）。
 const double desktopProjectTableRowPadding = 10;
 
-/// 悬停/选中高亮带的左右留白（用户 2026-12-30 原话：hover/选中要有边距，
-/// 这条盖过原型的贴边全宽）。高亮带左右各内缩约 8px、圆角 8。
+/// 悬停/选中高亮带的左右留白（用户 2026-12-30 原话：hover/选中要有边距）。
+/// 高亮带左右各内缩 8px、圆角 8。首页把表格放在离主区边 4 的位置，高亮带
+/// 离边 12，行内容离边 22，正好跟标题对齐（preview .tr{margin:0 -10px}）。
 const double desktopProjectTableRowHighlightInset = 8;
 
 /// 表头左右内边距：行的高亮带内缩 [desktopProjectTableRowHighlightInset]，
@@ -52,6 +54,11 @@ const double desktopProjectTableRowHighlightInset = 8;
 /// 列名与行的比例列内容上下严格对齐。
 const double desktopProjectTableHeaderPadding =
     desktopProjectTableRowHighlightInset + desktopProjectTableRowPadding;
+
+/// 行间分隔线的左端：从项目名那里开始，头像下面不画（preview
+/// .tr+.tr::before{left:46px}，再加高亮带的内缩）。
+const double desktopProjectTableDividerIndent =
+    desktopProjectTableRowHighlightInset + 46;
 
 /// 比例列宽（preview .tr grid-template-columns: 1.25fr 1.55fr 1.05fr .6fr
 /// .68fr 1.1fr .62fr）。表头与每一行都从这同一套比例取，上下严格对齐。
@@ -479,10 +486,11 @@ class _DesktopProjectHeader extends StatelessWidget {
       );
     }
 
+    // 表头下面那条线跟内容两端对齐，不通到表格边。
     return Container(
       key: DesktopProjectTable.headerKey,
       height: desktopProjectTableHeaderHeight,
-      padding: const EdgeInsets.symmetric(
+      margin: const EdgeInsets.symmetric(
         horizontal: desktopProjectTableHeaderPadding,
       ),
       decoration: BoxDecoration(
@@ -513,7 +521,7 @@ class _DesktopProjectHeader extends StatelessWidget {
               end: true,
               field: ProjectSortField.size,
             ),
-            const SizedBox(width: 24),
+            const SizedBox(width: desktopProjectTableColumnGap),
             cell('备份或来源', DesktopProjectTableColumns.backup),
           ],
           const SizedBox(width: desktopProjectTableColumnGap),
@@ -606,14 +614,16 @@ class _DesktopProjectTableRowState extends State<DesktopProjectTableRow> {
     final session = widget.session;
     final doing = session == null ? null : desktopDoingFromSession(session);
 
+    // preview .nm b 是 550：中文系统字体没有这一档，取上一档，看着才一样重。
     final nameStyle = theme.textTheme.bodySmall?.copyWith(
       color: tokens.ink,
       fontSize: 13.5,
-      fontWeight: FontWeight.w500,
+      fontWeight: FontWeight.w600,
     );
     final bodyStyle = theme.textTheme.bodySmall?.copyWith(
       color: tokens.ink,
       fontSize: 13.5,
+      height: 1.3,
     );
     final mutedStyle = theme.textTheme.bodySmall?.copyWith(
       color: tokens.mute,
@@ -622,12 +632,13 @@ class _DesktopProjectTableRowState extends State<DesktopProjectTableRow> {
     final liveStyle = theme.textTheme.bodySmall?.copyWith(
       color: tokens.runningText,
       fontSize: 12,
+      height: 1.3,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
     final monoStyle = theme.textTheme.bodySmall?.copyWith(
       color: tokens.mute,
       fontSize: 12,
-      fontFamily: 'RobotoMono',
+      fontFamily: 'packages/qfli_studio_core/RobotoMono',
       fontFamilyFallback: const ['monospace'],
     );
     final numericStyle = mutedStyle?.copyWith(
@@ -684,8 +695,8 @@ class _DesktopProjectTableRowState extends State<DesktopProjectTableRow> {
                               ProjectAvatar(
                                 projectId: project.id,
                                 name: project.name,
-                                size: 28,
-                                steps: _avatarSteps(session),
+                                size: 26,
+                                steps: loopStepsForSession(session?.status),
                                 repaint: widget.ringPulse,
                                 downloadProgress:
                                     status?.phase == LocalCopyPhase.downloading
@@ -746,6 +757,7 @@ class _DesktopProjectTableRowState extends State<DesktopProjectTableRow> {
                             project: project,
                             status: status,
                             mutedStyle: mutedStyle,
+                            inkStyle: mutedStyle?.copyWith(color: tokens.ink),
                             tokens: tokens,
                             onPush: widget.onPush,
                           ),
@@ -776,7 +788,7 @@ class _DesktopProjectTableRowState extends State<DesktopProjectTableRow> {
                               style: numericStyle,
                             ),
                           ),
-                          const SizedBox(width: 24),
+                          const SizedBox(width: desktopProjectTableColumnGap),
                           // 备份或来源：没数据留空。
                           Expanded(
                             flex: DesktopProjectTableColumns.backup,
@@ -784,7 +796,10 @@ class _DesktopProjectTableRowState extends State<DesktopProjectTableRow> {
                               widget.backupLabel ?? '',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: mutedStyle,
+                              // 「没备份」要人留意，用正文色。
+                              style: widget.backupLabel == '没备份'
+                                  ? mutedStyle?.copyWith(color: tokens.ink)
+                                  : mutedStyle,
                             ),
                           ),
                         ],
@@ -826,8 +841,8 @@ class _DesktopProjectTableRowState extends State<DesktopProjectTableRow> {
           ),
           Positioned(
             top: 0,
-            left: 46,
-            right: 10,
+            left: desktopProjectTableDividerIndent,
+            right: desktopProjectTableHeaderPadding,
             child: IgnorePointer(
               child: AnimatedOpacity(
                 opacity: widget.showTopDivider ? 1 : 0,
@@ -842,37 +857,13 @@ class _DesktopProjectTableRowState extends State<DesktopProjectTableRow> {
   }
 }
 
-/// 会话状态折算成五段环的「改代码」槽：在跑画 running，等你画 waiting，
-/// 其他状态不画环（安静的项目没有环）。
-List<StepStatus>? _avatarSteps(HarnessSessionInfo? session) {
-  final status = session?.status;
-  if (status == HarnessSessionStatus.working) {
-    return [
-      StepStatus.pending,
-      StepStatus.running,
-      StepStatus.pending,
-      StepStatus.pending,
-      StepStatus.pending,
-    ];
-  }
-  if (status == HarnessSessionStatus.blocked) {
-    return [
-      StepStatus.pending,
-      StepStatus.waiting,
-      StepStatus.pending,
-      StepStatus.pending,
-      StepStatus.pending,
-    ];
-  }
-  return null;
-}
-
 /// 「这台电脑」列。
 class _DesktopDeviceCell extends StatelessWidget {
   const _DesktopDeviceCell({
     required this.project,
     required this.status,
     required this.mutedStyle,
+    required this.inkStyle,
     required this.tokens,
     this.onPush,
   });
@@ -880,6 +871,10 @@ class _DesktopDeviceCell extends StatelessWidget {
   final Project project;
   final LocalCopyStatus? status;
   final TextStyle? mutedStyle;
+
+  /// 要人留意的状态（落后、只在这台设备）用正文色，其余用次要色
+  /// （preview 里 .el 不带 .mu 的那几格）。
+  final TextStyle? inkStyle;
   final QfliTokens tokens;
   final VoidCallback? onPush;
 
@@ -927,7 +922,7 @@ class _DesktopDeviceCell extends StatelessWidget {
                 Text(
                   '$percent%',
                   maxLines: 1,
-                  style: mutedStyle?.copyWith(
+                  style: inkStyle?.copyWith(
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
@@ -939,11 +934,19 @@ class _DesktopDeviceCell extends StatelessWidget {
     }
     final behind = status.behind;
     String label;
+    var attention = true;
     if (behind != null && behind > 0) {
       label = '落后 $behind 个提交';
     } else if (unpushed != null && unpushed > 0) {
       label = '$unpushed 个提交没推送';
+    } else if (status.phase == LocalCopyPhase.complete &&
+        status.isRepository &&
+        status.origin == null &&
+        unpushed == null) {
+      // 本地仓库没有远端：别的设备上没有这一份。
+      label = '只在这台设备';
     } else {
+      attention = status.phase == LocalCopyPhase.failed;
       label = switch (status.phase) {
         LocalCopyPhase.notDownloaded => project.isCloud ? '没下载' : '只在这台设备',
         LocalCopyPhase.downloading => '下载中',
@@ -956,7 +959,7 @@ class _DesktopDeviceCell extends StatelessWidget {
       label,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: mutedStyle,
+      style: attention ? inkStyle : mutedStyle,
     );
   }
 }
@@ -982,7 +985,10 @@ class _DesktopPushChip extends StatelessWidget {
           backgroundColor: tokens.tonal,
           foregroundColor: tokens.onTonal,
           padding: const EdgeInsets.symmetric(horizontal: 10),
-          textStyle: theme.textTheme.labelMedium?.copyWith(fontSize: 12.5),
+          textStyle: theme.textTheme.labelMedium?.copyWith(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+          ),
           shape: const RoundedRectangleBorder(
             borderRadius: QfliTokens.radiusAll,
           ),
@@ -1175,6 +1181,7 @@ class DesktopWorkspaceTable extends StatelessWidget {
                 recent: recentOf?.call(workspace) ?? workspace.updatedAt,
                 onOpen: () => onOpen(workspace),
                 menuItems: menuBuilder(workspace),
+                showTopDivider: index > 0,
               );
             },
           ),
@@ -1207,8 +1214,8 @@ class _DesktopWorkspaceHeader extends StatelessWidget {
     return Container(
       key: DesktopWorkspaceTable.headerKey,
       height: desktopProjectTableHeaderHeight,
-      padding: const EdgeInsets.symmetric(
-        horizontal: desktopProjectTableRowPadding,
+      margin: const EdgeInsets.symmetric(
+        horizontal: desktopProjectTableHeaderPadding,
       ),
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: tokens.line)),
@@ -1240,6 +1247,7 @@ class DesktopWorkspaceTableRow extends StatelessWidget {
     required this.recent,
     required this.onOpen,
     required this.menuItems,
+    this.showTopDivider = false,
   });
 
   final SavedWorkspace workspace;
@@ -1249,6 +1257,9 @@ class DesktopWorkspaceTableRow extends StatelessWidget {
   final VoidCallback onOpen;
   final List<Widget> menuItems;
 
+  /// 是否在行顶画分隔线（第一行不画，表头自己有线）。
+  final bool showTopDivider;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -1256,7 +1267,7 @@ class DesktopWorkspaceTableRow extends StatelessWidget {
     final nameStyle = theme.textTheme.bodySmall?.copyWith(
       color: tokens.ink,
       fontSize: 13.5,
-      fontWeight: FontWeight.w500,
+      fontWeight: FontWeight.w600,
     );
     final bodyStyle = theme.textTheme.bodySmall?.copyWith(
       color: tokens.ink,
@@ -1310,19 +1321,17 @@ class DesktopWorkspaceTableRow extends StatelessWidget {
       deviceLabel = '$downloaded/${members.length} 已下载';
     }
 
-    return Material(
+    final row = Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: onOpen,
         mouseCursor: SystemMouseCursors.click,
         borderRadius: QfliTokens.radiusAll,
+        hoverColor: tokens.sunk,
         child: Container(
           height: desktopProjectTableRowHeight,
           padding: const EdgeInsets.symmetric(
             horizontal: desktopProjectTableRowPadding,
-          ),
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: tokens.line)),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
@@ -1405,6 +1414,25 @@ class DesktopWorkspaceTableRow extends StatelessWidget {
           ),
         ),
       ),
+    );
+    return Stack(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: desktopProjectTableRowHighlightInset,
+          ),
+          child: row,
+        ),
+        if (showTopDivider)
+          Positioned(
+            top: 0,
+            left: desktopProjectTableHeaderPadding,
+            right: desktopProjectTableHeaderPadding,
+            child: IgnorePointer(
+              child: Container(height: 1, color: tokens.line),
+            ),
+          ),
+      ],
     );
   }
 }

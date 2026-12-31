@@ -45,8 +45,11 @@ import '../theme/qfli_tokens.dart';
 import '../theme/qfli_motion.dart';
 import '../workbench/account_project_store.dart';
 import '../workbench/local_copy.dart';
+import '../workbench/local_copy_sizes.dart';
+import '../workbench/project_origin_labels.dart';
 import '../widgets/home_project_filters.dart';
 import '../widgets/home_project_swipe.dart';
+import '../widgets/material_symbols.dart';
 import '../widgets/project_activity_sections.dart';
 import '../theme/qfli_glass.dart';
 import '../theme/qfli_glass_enabled_builder.dart';
@@ -408,7 +411,7 @@ class _HomeCloneTaskState {
 /// 手机端首页的两段：项目 / 工作区。screens.md 第 1 节。
 enum _HomeSegment { projects, workspaces }
 
-enum _DesktopQuickFilter { none, unpushed, notDownloaded }
+enum _DesktopQuickFilter { none, unpushed, notBackedUp, notDownloaded, fork }
 
 /// 主页 Tab 的状态：项目列表 + 搜索 + 更多操作 + 可拖动的项目页签。
 class _HomeTabState extends State<HomeTab>
@@ -441,6 +444,14 @@ class _HomeTabState extends State<HomeTab>
   RetainedEditorController? _retainedEditor;
   LargeScreenController? _workbenchLayout;
   LocalCopyResolver? _localCopies;
+  final LocalCopySizes _localCopySizes = LocalCopySizes();
+
+  /// 把本机状态交给外壳：左栏收藏行尾的「没推送」数用同一份数据。
+  void _shareLocalCopies() {
+    final statuses = _localCopies?.statuses;
+    if (!mounted || statuses == null) return;
+    _workbenchLayout?.localCopies.value = statuses;
+  }
 
   /// Keeps exactly one persistent [LocalCopyResolver] for the whole page.
   ///
@@ -458,7 +469,7 @@ class _HomeTabState extends State<HomeTab>
         projects: snapshot,
         revision: revision,
         cloudActions: _cloudActions,
-      );
+      )..addListener(_shareLocalCopies);
       return;
     }
     resolver.updateProjects(snapshot, revision: revision);
@@ -814,6 +825,7 @@ class _HomeTabState extends State<HomeTab>
     }
     _workbenchLayout?.unbindProjectActions(this);
     _localCopies?.dispose();
+    _localCopySizes.dispose();
     _retainedEditor?.removeListener(_onRetainedEditorChanged);
     _homeGeneration++;
     _cloudActions.removeListener(_onCloudChanged);
@@ -1288,6 +1300,9 @@ class _HomeTabState extends State<HomeTab>
         return ListenableBuilder(
           listenable: Listenable.merge([
             if (_localCopies case final resolver?) resolver,
+            _localCopySizes,
+            if (_accountProjects case final store?) store,
+            if (_github case final github?) github,
             _workspaces,
           ]),
           builder: (context, _) {
@@ -1295,7 +1310,18 @@ class _HomeTabState extends State<HomeTab>
             // blank, matching an unresolved (missing-id) status.
             final statuses =
                 _localCopies?.statuses ?? const <String, LocalCopyStatus>{};
-            const sizes = <String, int>{};
+            _localCopySizes.update(
+              widget.store.projects,
+              statuses,
+              revision: _gitRefreshRevision,
+            );
+            final sizes = _localCopySizes.sizes;
+            final origins = projectOriginFacts(
+              projects: projects,
+              statuses: statuses,
+              accountStore: _accountProjects,
+              repositories: _github?.repositories ?? const [],
+            );
             final sortedProjects = _sortDesktopProjects(
               projects,
               statuses: statuses,
@@ -1306,6 +1332,14 @@ class _HomeTabState extends State<HomeTab>
               _DesktopQuickFilter.unpushed => [
                 for (final project in sortedProjects)
                   if ((statuses[project.id]?.unpushed ?? 0) > 0) project,
+              ],
+              _DesktopQuickFilter.notBackedUp => [
+                for (final project in sortedProjects)
+                  if (origins[project.id]?.backedUp == false) project,
+              ],
+              _DesktopQuickFilter.fork => [
+                for (final project in sortedProjects)
+                  if (origins[project.id]?.isFork ?? false) project,
               ],
               _DesktopQuickFilter.notDownloaded => [
                 for (final project in sortedProjects)
@@ -1348,6 +1382,12 @@ class _HomeTabState extends State<HomeTab>
               onPushProject: (project) =>
                   unawaited(_openProject(context, project)),
               filterChips: _desktopFilterChips(l10n),
+              titleActions: [_desktopFilterMenu(l10n)],
+              sizes: sizes,
+              backupLabels: {
+                for (final MapEntry(:key, :value) in origins.entries)
+                  if (value.label case final label?) key: label,
+              },
               sortField: _desktopSortField,
               sortAscending: _desktopSortAscending,
               onSort: _onDesktopSort,
@@ -1443,9 +1483,10 @@ class _HomeTabState extends State<HomeTab>
     ),
   ];
 
-  /// 电脑首页筛选条：无边框扁平芯片（照参考图 reference/desktop-home.png）。
-  /// 全部 / 收藏映射到现有 scope，没推送 / 没下载基于真实 LocalCopyStatus，
-  /// 按语言复用 _languageFilter。
+  /// 电脑首页筛选条：无边框扁平芯片（照参考图 reference/desktop-home.png），
+  /// 顺序全部、收藏、没推送、没备份、没下载、复刻来的。全部 / 收藏映射到
+  /// 现有 scope，其余基于真实的本机状态与账号清单。按语言和排序在旁边的
+  /// 菜单里（[_desktopFilterMenu]）。
   List<Widget> _desktopFilterChips(StudioLocalizations l) {
     final tokens = qfliTokens(context);
     final scope = _orderedScopes[_projectTabs.index];
@@ -1455,10 +1496,9 @@ class _HomeTabState extends State<HomeTab>
       required String label,
       required bool selected,
       required VoidCallback onTap,
-      IconData? trailingIcon,
     }) {
       return Padding(
-        padding: const EdgeInsets.only(right: 8),
+        padding: const EdgeInsets.only(right: 2),
         child: AnimatedContainer(
           duration: swapDuration,
           curve: swapCurve,
@@ -1489,14 +1529,6 @@ class _HomeTabState extends State<HomeTab>
                             : FontWeight.w500,
                       ),
                     ),
-                    if (trailingIcon != null) ...[
-                      const SizedBox(width: 2),
-                      Icon(
-                        trailingIcon,
-                        size: 15,
-                        color: selected ? tokens.ink : tokens.mute,
-                      ),
-                    ],
                   ],
                 ),
               ),
@@ -1505,14 +1537,6 @@ class _HomeTabState extends State<HomeTab>
         ),
       );
     }
-
-    String sortLabel(ProjectSortField field) => switch (field) {
-      ProjectSortField.recent => l.isEnglish ? 'Recent' : '最近',
-      ProjectSortField.name => l.isEnglish ? 'Name' : '名称',
-      ProjectSortField.path => l.isEnglish ? 'Path' : '路径',
-      ProjectSortField.size => l.isEnglish ? 'Size' : '大小',
-      ProjectSortField.branch => l.isEnglish ? 'Branch' : '分支',
-    };
 
     void selectScope(
       ProjectScope target, {
@@ -1524,6 +1548,15 @@ class _HomeTabState extends State<HomeTab>
       }
       setState(() => _desktopFilter = quick);
     }
+
+    Widget quickPill(String label, _DesktopQuickFilter quick) => pill(
+      label: label,
+      selected: _desktopFilter == quick,
+      onTap: () => selectScope(
+        ProjectScope.all,
+        quick: _desktopFilter == quick ? _DesktopQuickFilter.none : quick,
+      ),
+    );
 
     return [
       pill(
@@ -1540,101 +1573,124 @@ class _HomeTabState extends State<HomeTab>
             _desktopFilter == _DesktopQuickFilter.none,
         onTap: () => selectScope(ProjectScope.favorite),
       ),
-      pill(
-        label: l.isEnglish ? 'Unpushed' : '没推送',
-        selected: _desktopFilter == _DesktopQuickFilter.unpushed,
-        onTap: () => selectScope(
-          ProjectScope.all,
-          quick: _desktopFilter == _DesktopQuickFilter.unpushed
-              ? _DesktopQuickFilter.none
-              : _DesktopQuickFilter.unpushed,
-        ),
+      quickPill(
+        l.isEnglish ? 'Unpushed' : '没推送',
+        _DesktopQuickFilter.unpushed,
       ),
-      pill(
-        label: l.isEnglish ? 'Not downloaded' : '没下载',
-        selected: _desktopFilter == _DesktopQuickFilter.notDownloaded,
-        onTap: () => selectScope(
-          ProjectScope.all,
-          quick: _desktopFilter == _DesktopQuickFilter.notDownloaded
-              ? _DesktopQuickFilter.none
-              : _DesktopQuickFilter.notDownloaded,
-        ),
+      quickPill(
+        l.isEnglish ? 'Not backed up' : '没备份',
+        _DesktopQuickFilter.notBackedUp,
       ),
-      // 按语言筛选下拉。
-      Padding(
-        padding: const EdgeInsets.only(right: 8),
-        child: MenuAnchor(
+      quickPill(
+        l.isEnglish ? 'Not downloaded' : '没下载',
+        _DesktopQuickFilter.notDownloaded,
+      ),
+      quickPill(l.isEnglish ? 'Forks' : '复刻来的', _DesktopQuickFilter.fork),
+    ];
+  }
+
+  /// 标题行右侧的「筛选与排序」：按语言筛选、按哪个字段排、升序还是降序。
+  /// 预览图上没有这几个入口，收进一个图标按钮；正在用某个条件时按钮带底色。
+  Widget _desktopFilterMenu(StudioLocalizations l) {
+    final tokens = qfliTokens(context);
+    String sortLabel(ProjectSortField field) => switch (field) {
+      ProjectSortField.recent => l.isEnglish ? 'Recent' : '最近',
+      ProjectSortField.name => l.isEnglish ? 'Name' : '名称',
+      ProjectSortField.path => l.isEnglish ? 'Path' : '路径',
+      ProjectSortField.size => l.isEnglish ? 'Size' : '大小',
+      ProjectSortField.branch => l.isEnglish ? 'Branch' : '分支',
+    };
+    Widget check(bool on) => SizedBox.square(
+      dimension: 16,
+      child: on ? const SymbolIcon(MaterialSymbols.check, size: 16) : null,
+    );
+    final active =
+        _languageFilter.isNotEmpty ||
+        _desktopSortField != ProjectSortField.recent ||
+        _desktopSortAscending;
+    return MenuAnchor(
+      key: const ValueKey('desktop-home-filter-menu'),
+      menuChildren: [
+        SubmenuButton(
+          key: const ValueKey('desktop-home-filter-language'),
+          leadingIcon: check(_languageFilter.isNotEmpty),
           menuChildren: [
             MenuItemButton(
-              leadingIcon: Icon(
-                _languageFilter.isEmpty ? Icons.check : null,
-                size: 16,
-              ),
+              leadingIcon: check(_languageFilter.isEmpty),
               onPressed: () => setState(() => _languageFilter = ''),
               child: Text(l.allLanguages),
             ),
             for (final language in _languageChips)
               MenuItemButton(
-                leadingIcon: Icon(
-                  _languageFilter == language ? Icons.check : null,
-                  size: 16,
-                ),
+                leadingIcon: check(_languageFilter == language),
                 onPressed: () => setState(() => _languageFilter = language),
                 child: Text(language),
               ),
           ],
-          builder: (context, controller, _) => pill(
-            label: _languageFilter.isEmpty
+          child: Text(
+            _languageFilter.isEmpty
                 ? (l.isEnglish ? 'Language' : '按语言')
                 : _languageFilter,
-            selected: _languageFilter.isNotEmpty,
-            trailingIcon: Icons.keyboard_arrow_down,
-            onTap: () =>
-                controller.isOpen ? controller.close() : controller.open(),
           ),
         ),
-      ),
-      // 排序字段与方向。
-      Padding(
-        padding: const EdgeInsets.only(right: 8),
-        child: MenuAnchor(
-          menuChildren: [
-            for (final field in ProjectSortField.values)
-              MenuItemButton(
-                leadingIcon: Icon(
-                  _desktopSortField == field ? Icons.check : null,
-                  size: 16,
+        const Divider(),
+        for (final field in ProjectSortField.values)
+          MenuItemButton(
+            key: ValueKey('desktop-home-sort-${field.name}'),
+            leadingIcon: check(_desktopSortField == field),
+            onPressed: () {
+              if (_desktopSortField != field) _onDesktopSort(field);
+            },
+            child: Text(
+              l.isEnglish
+                  ? 'Sort by ${sortLabel(field).toLowerCase()}'
+                  : '按${sortLabel(field)}排序',
+            ),
+          ),
+        const Divider(),
+        for (final ascending in const [true, false])
+          MenuItemButton(
+            key: ValueKey(
+              'desktop-home-sort-${ascending ? 'ascending' : 'descending'}',
+            ),
+            leadingIcon: check(_desktopSortAscending == ascending),
+            onPressed: () {
+              if (_desktopSortAscending != ascending) {
+                _onDesktopSort(_desktopSortField);
+              }
+            },
+            child: Text(
+              ascending
+                  ? (l.isEnglish ? 'Ascending' : '升序')
+                  : (l.isEnglish ? 'Descending' : '降序'),
+            ),
+          ),
+      ],
+      builder: (context, controller, _) => Tooltip(
+        message: l.isEnglish ? 'Filter and sort' : '筛选与排序',
+        child: SizedBox.square(
+          dimension: 32,
+          child: Material(
+            color: active ? tokens.sunk : Colors.transparent,
+            borderRadius: QfliTokens.radiusAll,
+            child: InkWell(
+              key: const ValueKey('desktop-home-filter-button'),
+              borderRadius: QfliTokens.radiusAll,
+              hoverColor: tokens.sunk,
+              onTap: () =>
+                  controller.isOpen ? controller.close() : controller.open(),
+              child: Center(
+                child: SymbolIcon(
+                  MaterialSymbols.filterList,
+                  size: 18,
+                  color: tokens.ink,
                 ),
-                onPressed: () {
-                  if (_desktopSortField != field) _onDesktopSort(field);
-                },
-                child: Text(sortLabel(field)),
               ),
-          ],
-          builder: (context, controller, _) => pill(
-            label: l.isEnglish
-                ? 'Sort: ${sortLabel(_desktopSortField)}'
-                : '排序：${sortLabel(_desktopSortField)}',
-            selected:
-                _desktopSortField != ProjectSortField.recent ||
-                _desktopSortAscending,
-            trailingIcon: Icons.keyboard_arrow_down,
-            onTap: () =>
-                controller.isOpen ? controller.close() : controller.open(),
+            ),
           ),
         ),
       ),
-      pill(
-        label: _desktopSortAscending
-            ? (l.isEnglish ? 'Asc' : '升序')
-            : (l.isEnglish ? 'Desc' : '降序'),
-        selected: true,
-        trailingIcon: _desktopSortAscending
-            ? Icons.arrow_upward
-            : Icons.arrow_downward,
-        onTap: () => _onDesktopSort(_desktopSortField),
-      ),
-    ];
+    );
   }
 
   /// 电脑首页「工作区」态的菜单：打开、改名、加减成员、设主项目、删除，

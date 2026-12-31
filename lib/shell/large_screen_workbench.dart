@@ -35,6 +35,7 @@ import '../services/cloud_project_actions.dart';
 import '../services/desktop_folder_drop.dart';
 import '../services/example_code_store.dart';
 import '../services/herdr_project_sync_bridge.dart';
+import '../services/path_key.dart';
 import '../services/studio_profile.dart';
 import '../store/auth_store.dart';
 import '../store/project_store.dart';
@@ -850,6 +851,14 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
               : AppFormFactor.tablet)) ==
       AppFormFactor.desktop;
 
+  /// 标题栏左段的宽：跟下面左栏同宽，输入框才在左栏右边那一段里居中。
+  double _leadingWidthFor(double width) {
+    if (width < Breakpoints.sidebarPersistent) return 0;
+    if (width < Breakpoints.threePane) return railWidthOf(width);
+    _paneLayout.applyWindowWidth(width, notify: false);
+    return _paneLayout.leftWidth;
+  }
+
   /// 桌面平台在内容上面加一行自绘标题栏；其他平台原样返回。
   Widget _withTitleBar(BuildContext context, double width, Widget child) {
     if (!_isDesktopFormFactor) return child;
@@ -857,6 +866,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     return Column(
       children: [
         WindowTitleBar(
+          leadingWidth: _leadingWidthFor(width),
           center:
               widget.titleBarCenter ??
               CommandField(
@@ -909,7 +919,12 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     final hub = _agentsHub();
 
     final sidebar = ListenableBuilder(
-      listenable: Listenable.merge([widget.auth, widget.store, hub]),
+      listenable: Listenable.merge([
+        widget.auth,
+        widget.store,
+        hub,
+        _layout.localCopies,
+      ]),
       builder: (context, _) {
         final user = widget.auth.user;
         final avatar = user?.avatarUrl ?? '';
@@ -951,6 +966,15 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
           ),
           projectList: projectList,
           currentProjectId: activeProject?.id,
+          projectSessions: _latestSessionStatuses(
+            projectList.isEmpty ? favorites : projectList,
+            hub.allSessions,
+          ),
+          unpushedCounts: {
+            for (final MapEntry(:key, :value)
+                in _layout.localCopies.value.entries)
+              if ((value.unpushed ?? 0) > 0) key: value.unpushed!,
+          },
           onOpenProject: (project) {
             if (compact) _scaffoldKey.currentState?.closeDrawer();
             unawaited(_openProjectFromSidebar(project));
@@ -987,7 +1011,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
             if (showSlot)
               Positioned(
                 key: const ValueKey('workbench-side-divider'),
-                right: inset,
+                right: inset - Breakpoints.paneDividerHitWidth / 2,
                 top: 0,
                 bottom: 0,
                 child: PaneDivider(
@@ -1122,19 +1146,59 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
         body: mainArea,
       );
     }
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    // 分隔线盖在两栏的接缝上，不占宽度：主区卡片紧贴左栏右边开始
+    // （preview 左栏 208，卡片从 208 起）。
+    return Stack(
+      fit: StackFit.expand,
       children: [
-        SizedBox(width: leftWidth, child: sidebar),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(width: leftWidth, child: sidebar),
+            Expanded(child: mainArea),
+          ],
+        ),
         // 左栏与主区之间的分隔线：只在展开带字档渲染，图标条和抽屉不拖。
         if (railExpanded)
-          PaneDivider(
-            onDragBy: _paneLayout.dragLeftBy,
-            onReset: _paneLayout.resetLeft,
+          Positioned(
+            key: const ValueKey('workbench-rail-divider'),
+            left: leftWidth - Breakpoints.paneDividerHitWidth / 2,
+            top: 0,
+            bottom: 0,
+            child: PaneDivider(
+              onDragBy: _paneLayout.dragLeftBy,
+              onReset: _paneLayout.resetLeft,
+            ),
           ),
-        Expanded(child: mainArea),
       ],
     );
+  }
+
+  /// 每个项目最近一条会话的状态，跟项目表「在做的事」同一套匹配：目录归一
+  /// 化后相等，取更新时间最新的。
+  static Map<String, HarnessSessionStatus> _latestSessionStatuses(
+    List<Project> projects,
+    Iterable<HarnessSessionInfo> sessions,
+  ) {
+    if (projects.isEmpty) return const {};
+    final latest = <String, HarnessSessionInfo>{};
+    for (final session in sessions) {
+      final cwd = session.cwd;
+      if (cwd == null || cwd.isEmpty) continue;
+      final key = canonicalPathKey(cwd);
+      final existing = latest[key];
+      final at = session.updatedAt;
+      final existingAt = existing?.updatedAt;
+      if (existing == null ||
+          (at != null && (existingAt == null || at.isAfter(existingAt)))) {
+        latest[key] = session;
+      }
+    }
+    return {
+      for (final project in projects)
+        if (latest[canonicalPathKey(project.path)] case final session?)
+          project.id: session.status,
+    };
   }
 
   /// 项目态「切换项目」列表：当前置顶，其余按 lastOpenedAt 去重排序，
@@ -1230,7 +1294,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
       // 所有页面共享同一轮廓。右栏展开/收起动画期间右边距随宽度同步变化，
       // 不闪跳。保持不透明。
       return Container(
-        margin: EdgeInsets.fromLTRB(0, 2, 12 * (1 - sideStackFraction), 0),
+        margin: EdgeInsets.only(right: 12 * (1 - sideStackFraction)),
         decoration: BoxDecoration(
           color: sheetColor,
           borderRadius: QfliTokens.radiusTop,
