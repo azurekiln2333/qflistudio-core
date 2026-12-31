@@ -5,6 +5,7 @@
 
 import 'package:flutter/material.dart';
 
+import '../../theme/qfli_tokens.dart';
 import '../harness_host.dart';
 
 /// 状态的中文说法。
@@ -17,28 +18,35 @@ String harnessStatusLabel(HarnessSessionStatus status) => switch (status) {
   HarnessSessionStatus.unknown => '未知',
 };
 
-/// 状态色。与 Studio 会话列表的语义一致：运行中强调色、待确认第三色、
-/// 失败/结束用错误色、其余用弱化文字色。
+/// 状态字的颜色，取自 design.md 的颜色表：在跑、等你、没过各用自己的字色，
+/// 做完用普通字色（绿色只留给在跑），其余用弱化文字色。
 Color harnessStatusColor(ColorScheme scheme, HarnessSessionStatus status) =>
     switch (status) {
       HarnessSessionStatus.working => scheme.primary,
-      HarnessSessionStatus.blocked => scheme.tertiary,
+      HarnessSessionStatus.blocked =>
+        scheme.brightness == Brightness.dark
+            ? const QfliTokens.dark().waitText
+            : const QfliTokens.light().waitText,
       HarnessSessionStatus.exited => scheme.error,
-      HarnessSessionStatus.done => scheme.primary,
+      HarnessSessionStatus.done => scheme.onSurface,
       HarnessSessionStatus.idle => scheme.onSurfaceVariant,
       HarnessSessionStatus.unknown => scheme.onSurfaceVariant,
     };
 
+/// 圆点取浅色这一套的图形色：等你、没过两个深浅相同，在跑就是薄荷本色。
+const _dotTokens = QfliTokens.light();
+
 /// 状态圆点配色。
 ///
-/// 固定语义色，不取主题色（裁定 R3）：浅色与深色主题下都能区分。返回 null
-/// 表示 [HarnessSessionStatus.unknown]，界面改画空心圈。
+/// 不随深浅主题变（裁定 R3）：同一个状态两边看着一样。在跑、等你、没过取自
+/// design.md 的颜色表；空闲和做完表里没写，保持原来的灰和蓝。返回 null 表示
+/// [HarnessSessionStatus.unknown]，界面改画空心圈。
 Color? harnessStatusDotColor(HarnessSessionStatus status) => switch (status) {
-  HarnessSessionStatus.blocked => const Color(0xFFF59E0B),
-  HarnessSessionStatus.working => const Color(0xFF22C55E),
+  HarnessSessionStatus.blocked => _dotTokens.wait,
+  HarnessSessionStatus.working => _dotTokens.running,
   HarnessSessionStatus.idle => const Color(0xFF9CA3AF),
   HarnessSessionStatus.done => const Color(0xFF3B82F6),
-  HarnessSessionStatus.exited => const Color(0xFFEF4444),
+  HarnessSessionStatus.exited => _dotTokens.error,
   HarnessSessionStatus.unknown => null,
 };
 
@@ -50,7 +58,9 @@ Color harnessStatusDotBorderColor(
   HarnessSessionStatus status,
 ) => harnessStatusDotColor(status) ?? const Color(0xFF6B7280);
 
-/// 一行状态标签：运行中转圈，其余用文字胶囊。
+/// 一行状态标签：运行中转圈，其余只有文字。
+///
+/// 高度不到 24，按 design.md 不画底，只用字的颜色。
 class HarnessStatusChip extends StatelessWidget {
   const HarnessStatusChip({
     super.key,
@@ -70,16 +80,11 @@ class HarnessStatusChip extends StatelessWidget {
     final color = harnessStatusColor(scheme, status);
     final label = harnessStatusLabel(status);
     final spinner = status == HarnessSessionStatus.working;
-    return Container(
+    return Padding(
       key: ValueKey('harness-status-${status.name}'),
       padding: EdgeInsets.symmetric(
         horizontal: dense ? 6 : 8,
         vertical: dense ? 1 : 2,
-      ),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

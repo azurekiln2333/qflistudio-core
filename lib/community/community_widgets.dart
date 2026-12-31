@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../community/models.dart';
 import '../services/avatar_cache.dart';
+import '../theme/qfli_tokens.dart';
 
 /// 网关头像加载失败时使用昵称首字母。
 class Avatar extends StatefulWidget {
@@ -129,17 +130,13 @@ class TagChip extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
-      child: Container(
+      child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: scheme.secondaryContainer.withValues(alpha: 0.6),
-          borderRadius: BorderRadius.circular(8),
-        ),
         child: Text(
           '#$tag',
           style: Theme.of(
             context,
-          ).textTheme.labelSmall?.copyWith(color: scheme.onSecondaryContainer),
+          ).textTheme.labelSmall?.copyWith(color: scheme.primary),
         ),
       ),
     );
@@ -170,23 +167,12 @@ class PostCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isTutorial
-                          ? scheme.primaryContainer
-                          : scheme.tertiaryContainer,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
                     child: Text(
                       isTutorial ? '教程' : '讨论',
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: isTutorial
-                            ? scheme.onPrimaryContainer
-                            : scheme.onTertiaryContainer,
+                        color: scheme.primary,
                       ),
                     ),
                   ),
@@ -324,16 +310,11 @@ class ModerationPendingBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final style = Theme.of(
       context,
-    ).textTheme.labelSmall?.copyWith(color: scheme.onTertiaryContainer);
-    return Container(
+    ).textTheme.labelSmall?.copyWith(color: qfliTokens(context).waitText);
+    return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: scheme.tertiaryContainer,
-        borderRadius: BorderRadius.circular(6),
-      ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
