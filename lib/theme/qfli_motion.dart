@@ -60,6 +60,20 @@ abstract final class QfliMotion {
   static const Curve exitCurve = Easing.emphasizedAccelerate;
 
   // -------------------------------------------------------------------------
+  // Press feedback
+  // -------------------------------------------------------------------------
+
+  /// 0.98: the slight scale a button or card drops to while pressed.
+  ///
+  /// Always pair with [tap] and [move]; under reduce-motion the scale
+  /// collapses to 1 (no movement), leaving only the background tint change.
+  static const double pressScale = 0.98;
+
+  /// The scale to run, honouring reduce-motion.
+  static double scaleOf(BuildContext context, {double normal = pressScale}) =>
+      reduceMotionOf(context) ? 1 : normal;
+
+  // -------------------------------------------------------------------------
   // Reduced motion
   // -------------------------------------------------------------------------
 

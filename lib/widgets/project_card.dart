@@ -11,7 +11,10 @@ import '../i18n/studio_localizations.dart';
 import '../services/app_paths.dart';
 import '../services/file_service.dart';
 import '../theme/qfli_tokens.dart';
+import '../workbench/local_copy.dart';
+import '../workbench/local_copy_labels.dart';
 import 'language_badge.dart';
+import 'material_symbols.dart';
 import 'project_row.dart';
 import 'project_card_action.dart';
 import 'project_detail_sheet.dart';
@@ -43,9 +46,27 @@ class ProjectCard extends StatefulWidget {
     this.onToggleSelect,
     this.onLongPress,
     this.onOpenWorkbench,
+    this.home = false,
+    this.copyStatus,
+    this.sizeLabel,
+    this.onPush,
   });
 
   final Project project;
+
+  /// 手机首页的行：第二行写「本机状态 · 分支 · 大小」，没推送的给「推送 N」
+  /// 按钮，没下载的给下载按钮，行尾三个点出详情。路径留在长按提示里，语言
+  /// 和最近打开时间在详情里。
+  final bool home;
+
+  /// 首页行：项目在这台设备上的状态。null 表示还没读到，不写状态。
+  final LocalCopyStatus? copyStatus;
+
+  /// 首页行：占多少地方。null 不写。
+  final String? sizeLabel;
+
+  /// 首页行：点「推送 N」。null 时不给按钮，状态写成文字。
+  final VoidCallback? onPush;
   final VoidCallback onOpen;
   final VoidCallback onRemove;
   final int gitRefreshRevision;
@@ -365,13 +386,15 @@ class _ProjectCardState extends State<ProjectCard> with WidgetsBindingObserver {
   Widget? _buildLeading(BuildContext context) {
     if (!widget.selectionMode) return null;
     final scheme = Theme.of(context).colorScheme;
+    final tokens = qfliTokens(context);
     final selectable = widget.onToggleSelect != null;
+    final size = _metrics.avatarSize;
     return Container(
       key: const ValueKey('project-avatar'),
-      width: 40,
-      height: 40,
+      width: size,
+      height: size,
       decoration: BoxDecoration(
-        color: widget.selected ? scheme.primary : null,
+        color: widget.selected ? tokens.brand : null,
         borderRadius: QfliTokens.radiusAll,
         border: widget.selected
             ? null
@@ -380,8 +403,110 @@ class _ProjectCardState extends State<ProjectCard> with WidgetsBindingObserver {
       child: Icon(
         widget.selected ? Icons.check : (selectable ? null : Icons.block),
         size: 22,
-        color: widget.selected ? scheme.onPrimary : scheme.onSurfaceVariant,
+        color: widget.selected ? tokens.onBrand : scheme.onSurfaceVariant,
       ),
+    );
+  }
+
+  ProjectRowMetrics get _metrics =>
+      widget.home ? ProjectRowMetrics.home : ProjectRowMetrics.standard;
+
+  int get _pushCount {
+    final status = widget.copyStatus;
+    if (widget.onPush == null || status == null) return 0;
+    return localCopyOnlyHere(status) ? 0 : status.unpushed ?? 0;
+  }
+
+  /// 首页行的第二行：本机状态 · 分支 · 大小。没推送的由旁边的按钮说。什么
+  /// 都还没读到时写路径，不留空行。
+  Widget _buildHomeSubtitle(BuildContext context) {
+    final project = widget.project;
+    final status = widget.copyStatus;
+    final cache = project.isCloud ? widget.cacheStatus : null;
+    final parts = [
+      if (status != null && _pushCount == 0) localCopyLabel(status).$1,
+      ?(_gitBranch ?? status?.branch),
+      ?widget.sizeLabel,
+    ];
+    return Tooltip(
+      message: cache == null
+          ? project.path
+          : _CloudCacheSummary.describe(StudioLocalizations.of(context), cache),
+      // 长按留给整行的多选；鼠标停上来照样显示。
+      triggerMode: TooltipTriggerMode.manual,
+      waitDuration: const Duration(milliseconds: 500),
+      child: Text(
+        parts.isEmpty ? project.path : parts.join(' · '),
+        key: const ValueKey('project-card-summary'),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: Theme.of(context).textTheme.bodySmall
+            ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)
+            .merge(_metrics.statusStyle),
+      ),
+    );
+  }
+
+  /// 首页行尾：推送或下载，再加三个点。
+  Widget _buildHomeTrailing(BuildContext context) {
+    final tokens = qfliTokens(context);
+    final phase = widget.copyStatus?.phase;
+    final canDownload =
+        widget.project.isCloud &&
+        widget.onCache != null &&
+        (phase == LocalCopyPhase.notDownloaded ||
+            phase == LocalCopyPhase.failed);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (_pushCount > 0)
+          SizedBox(
+            height: 36,
+            child: FilledButton(
+              key: const ValueKey('project-card-push'),
+              onPressed: widget.onPush,
+              style: FilledButton.styleFrom(
+                backgroundColor: tokens.tonal,
+                foregroundColor: tokens.onTonal,
+                elevation: 0,
+                minimumSize: Size.zero,
+                padding: const EdgeInsets.only(left: 10, right: 14),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SymbolIcon(MaterialSymbols.upload, size: 18),
+                  const SizedBox(width: 4),
+                  Text('推送 $_pushCount'),
+                ],
+              ),
+            ),
+          )
+        else if (canDownload)
+          IconButton(
+            key: const ValueKey('project-card-download'),
+            tooltip: '下载',
+            constraints: const BoxConstraints.tightFor(width: 44, height: 48),
+            padding: EdgeInsets.zero,
+            icon: const SymbolIcon(MaterialSymbols.download, size: 22),
+            color: tokens.ink,
+            onPressed: widget.cloudBusy ? null : widget.onCache,
+          ),
+        IconButton(
+          key: const ValueKey('project-card-more'),
+          tooltip: '更多操作',
+          constraints: const BoxConstraints.tightFor(width: 44, height: 48),
+          padding: EdgeInsets.zero,
+          icon: const SymbolIcon(MaterialSymbols.moreHoriz, size: 22),
+          color: tokens.mute,
+          onPressed: () => unawaited(_openDetails()),
+        ),
+      ],
     );
   }
 
@@ -518,13 +643,33 @@ class _ProjectCardState extends State<ProjectCard> with WidgetsBindingObserver {
       projectPath: project.path,
       language: project.language,
       statusLabel: '',
-      subtitle: _buildSubtitle(context),
+      metrics: _metrics,
+      subtitle: widget.home
+          ? _buildHomeSubtitle(context)
+          : _buildSubtitle(context),
+      nameTrailing: widget.home && project.favorite
+          ? Padding(
+              padding: const EdgeInsets.only(left: 5),
+              child: SymbolIcon(
+                MaterialSymbols.starFill,
+                size: 14,
+                color: qfliTokens(context).wait,
+                semanticLabel: '已收藏',
+              ),
+            )
+          : null,
+      downloadProgress:
+          widget.home && widget.copyStatus?.phase == LocalCopyPhase.downloading
+          ? widget.copyStatus?.progress ?? 0
+          : null,
       leading: _buildLeading(context),
       selected: widget.selectionMode && widget.selected,
       onTap: _handleTap,
       onLongPress: widget.onLongPress,
       trailing: widget.selectionMode
           ? null
+          : widget.home
+          ? _buildHomeTrailing(context)
           : IconButton(
               key: const ValueKey('project-card-more'),
               tooltip: '更多操作',
@@ -543,36 +688,53 @@ class _CloudCacheSummary extends StatelessWidget {
   const _CloudCacheSummary({required this.status});
   final CloudCacheStatus status;
 
+  static String _label(StudioLocalizations l10n, CloudCacheStatus status) =>
+      switch (status.phase) {
+        CloudCachePhase.notCached => l10n.cacheNotCached,
+        CloudCachePhase.caching => l10n.cacheCaching,
+        CloudCachePhase.cached => l10n.cacheCached,
+        CloudCachePhase.failed => l10n.cacheFailed,
+      };
+
+  static String _counts(StudioLocalizations l10n, CloudCacheStatus status) =>
+      status.phase == CloudCachePhase.caching
+      ? l10n.cacheFileProgress(status.completedFiles, status.totalFiles)
+      : l10n.cacheFileCount(status.fileCount);
+
+  static String _size(CloudCacheStatus status) => _bytes(
+    status.phase == CloudCachePhase.caching
+        ? status.downloadedBytes
+        : status.bytes,
+  );
+
+  static String? _time(StudioLocalizations l10n, CloudCacheStatus status) {
+    final cachedAt = status.cachedAt?.toLocal();
+    if (cachedAt == null) return null;
+    return l10n.cacheTime(
+      '${cachedAt.year}-${_two(cachedAt.month)}-${_two(cachedAt.day)} '
+      '${_two(cachedAt.hour)}:${_two(cachedAt.minute)}',
+    );
+  }
+
+  /// 长按或悬停时给出的完整说明：状态、文件数、大小、时间和错误。
+  static String describe(StudioLocalizations l10n, CloudCacheStatus status) => [
+    _label(l10n, status),
+    [_counts(l10n, status), _size(status), ?_time(l10n, status)].join(' · '),
+    if (status.cachedAt != null) l10n.cacheSnapshotHint,
+    ?status.error,
+  ].join('\n');
+
   @override
   Widget build(BuildContext context) {
     final l10n = StudioLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
-    final label = switch (status.phase) {
-      CloudCachePhase.notCached => l10n.cacheNotCached,
-      CloudCachePhase.caching => l10n.cacheCaching,
-      CloudCachePhase.cached => l10n.cacheCached,
-      CloudCachePhase.failed => l10n.cacheFailed,
-    };
+    final label = _label(l10n, status);
     final downloading = status.phase == CloudCachePhase.caching;
-    final counts = downloading
-        ? l10n.cacheFileProgress(status.completedFiles, status.totalFiles)
-        : l10n.cacheFileCount(status.fileCount);
-    final bytes = _bytes(downloading ? status.downloadedBytes : status.bytes);
-    final cachedAt = status.cachedAt?.toLocal();
-    final time = cachedAt == null
-        ? null
-        : l10n.cacheTime(
-            '${cachedAt.year}-${_two(cachedAt.month)}-${_two(cachedAt.day)} '
-            '${_two(cachedAt.hour)}:${_two(cachedAt.minute)}',
-          );
-    final details = [counts, bytes, ?time].join(' · ');
+    final counts = _counts(l10n, status);
+    final bytes = _size(status);
+    final time = _time(l10n, status);
     return Tooltip(
-      message: [
-        label,
-        details,
-        if (status.cachedAt != null) l10n.cacheSnapshotHint,
-        if (status.error != null) status.error!,
-      ].join('\n'),
+      message: describe(l10n, status),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

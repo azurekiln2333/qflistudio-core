@@ -176,9 +176,7 @@ void main() {
     addTearDown(stores.dispose);
 
     await _resize(tester, const Size(1000, 4000));
-    await tester.pumpWidget(
-      _app(stores, home: _profileHost(stores)),
-    );
+    await tester.pumpWidget(_app(stores, home: _profileHost(stores)));
     await _settle(tester);
 
     // No account surface at all: header, login prompt, statistics, sign-out and
@@ -202,10 +200,7 @@ void main() {
       find.textContaining(ComplianceConfig.icpRecord, skipOffstage: false),
       findsNothing,
     );
-    expect(
-      find.textContaining('备案查询', skipOffstage: false),
-      findsNothing,
-    );
+    expect(find.textContaining('备案查询', skipOffstage: false), findsNothing);
 
     // The local-only sections must survive.
     expect(find.text('数据管理'), findsOneWidget);
@@ -236,8 +231,8 @@ void main() {
     }
 
     // Only the local scopes remain; the cloud scope is a server feature.
-    expect(find.text('云端项目'), findsNothing);
-    expect(find.text('全部项目'), findsWidgets);
+    expect(find.text('云项目'), findsNothing);
+    expect(find.text('按名称'), findsWidgets);
   });
 
   testWidgets('a networked home keeps the cloud project scope', (tester) async {
@@ -259,7 +254,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
 
-    expect(find.text('云端项目'), findsWidgets);
+    expect(find.text('云项目'), findsWidgets);
   });
 
   testWidgets('a networked profile page keeps the login entry', (tester) async {
@@ -268,9 +263,7 @@ void main() {
     addTearDown(stores.dispose);
 
     await _resize(tester, const Size(1000, 4000));
-    await tester.pumpWidget(
-      _app(stores, home: _profileHost(stores)),
-    );
+    await tester.pumpWidget(_app(stores, home: _profileHost(stores)));
     await _settle(tester);
 
     // The default keeps the previous behaviour, so other products are untouched.

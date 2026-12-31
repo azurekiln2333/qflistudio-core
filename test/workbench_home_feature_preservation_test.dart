@@ -66,6 +66,8 @@ import 'package:qfli_studio_core/store/auth_store.dart';
 import 'package:qfli_studio_core/store/project_store.dart';
 import 'package:qfli_studio_core/store/settings_store.dart';
 import 'package:qfli_studio_core/theme/app_theme.dart';
+import 'package:qfli_studio_core/widgets/home_scope_bar.dart';
+import 'package:qfli_studio_core/widgets/project_card_action.dart';
 import 'package:qfli_studio_core/workspace/workspace_store.dart';
 
 import 'support/fake_harness_host.dart';
@@ -197,9 +199,9 @@ void main() {
   group('项目页签与分段', () {
     testWidgets('默认显示历史/全部/收藏/云端/Agents，工作区只在分段不在页签', (tester) async {
       final fixture = await _mount(tester, root, withProjects: true);
-      // TabBar 不再重复工作区（home_page._availableScopes 非 embedded 时过滤掉
+      // 筛选条不重复工作区（home_page._availableScopes 非 embedded 时过滤掉
       // ProjectScope.workspace），工作区只能从顶部分段按钮进。
-      expect(_tabTexts(tester), ['历史项目', '全部项目', '收藏项目', '云端项目', 'Agents']);
+      expect(_tabTexts(tester), ['全部', '收藏', '按语言', '云项目', 'Agents']);
       expect(_tabTexts(tester), isNot(contains('工作区')));
       expect(_tabTexts(tester), isNot(contains('GitHub')));
       await fixture.unmount(tester);
@@ -218,41 +220,41 @@ void main() {
       await _settle(tester);
       await _drainIo(tester);
       expect(find.text('把几个一起改的项目放成一个工作区'), findsOneWidget);
-      expect(find.byType(TabBar), findsNothing);
+      expect(find.byType(HomeScopeBar), findsNothing);
 
       // 切回项目段：子筛选条回来，回到切走前停留的筛选（不重置回首个）。
       // 分段按钮项目段的标签是「项目」。
       await tester.tap(_segmentTab('项目'));
       await _settle(tester);
-      expect(find.byType(TabBar), findsOneWidget);
+      expect(find.byType(HomeScopeBar), findsOneWidget);
       await fixture.unmount(tester);
     });
 
     testWidgets('切到工作区再切回，项目段停在切走前的筛选页签', (tester) async {
       final fixture = await _mount(tester, root, withProjects: true);
       // 先在项目段里挑一个非默认筛选。
-      await _openTab(tester, '全部项目');
+      await _openTab(tester, '按语言');
       await _drainIo(tester);
-      // 切到工作区再切回：项目段回到「全部项目」，不重置回「历史项目」。
+      // 切到工作区再切回：项目段回到「按语言」，不重置回「全部」。
       await tester.tap(_segmentTab('工作区'));
       await _settle(tester);
       await tester.tap(_segmentTab('项目'));
       await _settle(tester);
-      expect(find.byType(TabBar), findsOneWidget);
-      // TabBar 的选中页签是「全部项目」。
-      final tabBar = tester.widget<TabBar>(find.byType(TabBar));
-      final controller = tabBar.controller!;
+      expect(find.byType(HomeScopeBar), findsOneWidget);
+      // 选中的那项是「按语言」。
+      final tabBar = tester.widget<HomeScopeBar>(find.byType(HomeScopeBar));
+      final controller = tabBar.controller;
       final selectedText = _tabTexts(tester)[controller.index];
-      expect(selectedText, '全部项目');
+      expect(selectedText, '按语言');
       await fixture.unmount(tester);
     });
   });
 
   group('筛选', () {
-    testWidgets('全部项目页签点语言芯片真过滤项目列表', (tester) async {
+    testWidgets('按语言页签点语言芯片真过滤项目列表', (tester) async {
       final fixture = await _mount(tester, root, withProjects: true);
-      // 语言芯片只在「全部项目」页签下显示；Alpha 是 Java、Beta 是 Python。
-      await _openTab(tester, '全部项目');
+      // 语言芯片只在「按语言」页签下显示；Alpha 是 Java、Beta 是 Python。
+      await _openTab(tester, '按语言');
       await _drainIo(tester);
       expect(find.text('Alpha'), findsOneWidget);
       expect(find.text('Beta'), findsOneWidget);
@@ -279,7 +281,7 @@ void main() {
         (project) => project.name == 'Alpha',
       );
       await tester.runAsync(() => fixture.projects.setFavorite(alpha, true));
-      await _openTab(tester, '收藏项目');
+      await _openTab(tester, '收藏');
       await _drainIo(tester);
       expect(find.text('Alpha'), findsOneWidget);
       expect(find.text('Beta'), findsNothing);
@@ -309,7 +311,7 @@ void main() {
 
     testWidgets('菜单「选择」进入多选，与长按进的是同一份选择态', (tester) async {
       final fixture = await _mount(tester, root, withProjects: true);
-      await _openTab(tester, '全部项目');
+      await _openTab(tester, '按语言');
       await _drainIo(tester);
       await tester.tap(find.byKey(const ValueKey('home-actions-menu')));
       await _settle(tester);
@@ -358,7 +360,7 @@ void main() {
 
     testWidgets('长按项目行进入多选，出现「已选 N 个 / 合成工作区」条', (tester) async {
       final fixture = await _mount(tester, root, withProjects: true);
-      await _openTab(tester, '全部项目');
+      await _openTab(tester, '按语言');
       await _drainIo(tester);
       // 未进多选时没有选择条。
       expect(
@@ -395,12 +397,12 @@ void main() {
 
     testWidgets('长按拖动筛选页签真的改顺序，选中项跟着走', (tester) async {
       final fixture = await _mount(tester, root, withProjects: true);
-      expect(_tabTexts(tester).take(2).toList(), ['历史项目', '全部项目']);
+      expect(_tabTexts(tester).take(3).toList(), ['全部', '收藏', '按语言']);
 
-      // 把「全部项目」（第 2 个）拖到「历史项目」（第 1 个）的位置。拖动句柄
-      // key 是 home-scope-drag-<scope.name>；工作区不在页签里，改用全部项目。
+      // 把「按语言」（第 3 个）拖到「全部」（第 1 个）的位置。拖动句柄
+      // key 是 home-scope-drag-<scope.name>；工作区不在页签里。
       final dragTarget = find.byKey(const ValueKey('home-scope-drag-all'));
-      final historyCenter = tester.getCenter(find.text('历史项目'));
+      final historyCenter = tester.getCenter(find.text('全部'));
       final gesture = await tester.startGesture(tester.getCenter(dragTarget));
       await tester.pump(const Duration(milliseconds: 500));
       await gesture.moveTo(historyCenter);
@@ -409,8 +411,8 @@ void main() {
       await _settle(tester);
       await _drainIo(tester);
 
-      // 顺序真的变了：「全部项目」排到「历史项目」前面。
-      expect(_tabTexts(tester).take(2).toList(), ['全部项目', '历史项目']);
+      // 顺序真的变了：「按语言」排到「全部」前面。
+      expect(_tabTexts(tester).take(3).toList(), ['按语言', '全部', '收藏']);
       await fixture.unmount(tester);
     });
   });
@@ -420,7 +422,7 @@ void main() {
       final fixture = await _mount(tester, root, withProjects: true);
       final workspaceStore = fixture.workspaceStore;
       // 切到工作区段，空态给「选项目」入口。工作区只能从顶部分段按钮进
-      //（TabBar 不含工作区页签），定位收敛到分段按钮内部。
+      //（筛选条不含工作区），定位收敛到分段按钮内部。
       await tester.tap(_segmentTab('工作区'));
       await _settle(tester);
       await _drainIo(tester);
@@ -465,7 +467,7 @@ void main() {
   group('离线 / 云端可见性', () {
     testWidgets('未登录云端页签不列项目', (tester) async {
       final fixture = await _mount(tester, root, withProjects: true);
-      await _openTab(tester, '云端项目');
+      await _openTab(tester, '云项目');
       await _drainIo(tester);
       expect(find.text('Alpha'), findsNothing);
       expect(find.text('Beta'), findsNothing);
@@ -488,7 +490,7 @@ void main() {
         expect(result.error, isNull);
       });
       await _settle(tester);
-      await _openTab(tester, '云端项目');
+      await _openTab(tester, '云项目');
       await _drainIo(tester);
       expect(find.text('CloudAlpha'), findsOneWidget);
 
@@ -516,7 +518,7 @@ void main() {
         productKey: StudioProductCatalog.jvmxKey,
       );
       final fixture = await _mount(tester, root, withProjects: true);
-      expect(_tabTexts(tester), isNot(contains('云端项目')));
+      expect(_tabTexts(tester), isNot(contains('云项目')));
       await tester.tap(find.byKey(const ValueKey('home-actions-menu')));
       await _settle(tester);
       expect(find.text('克隆 Git 仓库'), findsNothing);
@@ -548,9 +550,9 @@ void main() {
         ),
       );
       await _settle(tester);
-      // 与未登录一致的页签集合：没有任何 admin 专属入口出现在 Home。TabBar
+      // 与未登录一致的页签集合：没有任何 admin 专属入口出现在 Home。筛选条
       // 不含工作区（工作区只在顶部分段按钮）。
-      expect(_tabTexts(tester), ['历史项目', '全部项目', '收藏项目', '云端项目', 'Agents']);
+      expect(_tabTexts(tester), ['全部', '收藏', '按语言', '云项目', 'Agents']);
       await tester.tap(find.byKey(const ValueKey('home-actions-menu')));
       await _settle(tester);
       expect(find.text('新建项目'), findsOneWidget);
@@ -571,7 +573,7 @@ void main() {
       await _settle(tester);
       await tester.tap(find.byKey(const ValueKey('project-detail-more')));
       await _settle(tester);
-      expect(find.text('收藏'), findsOneWidget);
+      expect(_menuItem('收藏'), findsOneWidget);
       expect(find.text('打开项目'), findsOneWidget);
       expect(find.text('压缩导出项目'), findsOneWidget);
       expect(find.text('导出并分享 ZIP'), findsOneWidget);
@@ -592,7 +594,7 @@ void main() {
       await _settle(tester);
       await tester.tap(find.byKey(const ValueKey('project-detail-more')));
       await _settle(tester);
-      await tester.tap(find.text('收藏'));
+      await tester.tap(_menuItem('收藏'));
       await _settle(tester);
       expect(alpha.favorite, isTrue);
       await fixture.unmount(tester);
@@ -704,14 +706,14 @@ Future<void> _signIn(_Fixture fixture, WidgetTester tester) {
 }
 
 Future<void> _openAllProjects(_Fixture fixture, WidgetTester tester) async {
-  await _openTab(tester, '全部项目');
+  await _openTab(tester, '按语言');
   await _drainIo(tester);
   expect(find.text('Alpha'), findsOneWidget);
 }
 
 Future<void> _openTab(WidgetTester tester, String label) async {
   final tab = find.descendant(
-    of: find.byType(TabBar),
+    of: find.byType(HomeScopeBar),
     matching: find.text(label),
   );
   await tester.ensureVisible(tab);
@@ -726,9 +728,18 @@ Finder _segmentTab(String label) => find.descendant(
   matching: find.text(label),
 );
 
+/// 详情「更多」菜单里的一项。筛选条和行的左滑动作里也有同名的字。
+Finder _menuItem(String label) => find.descendant(
+  of: find.byType(PopupMenuItem<ProjectCardAction>),
+  matching: find.text(label),
+);
+
 List<String> _tabTexts(WidgetTester tester) {
   final labels = find.descendant(
-    of: find.byType(TabBar),
+    of: find.descendant(
+      of: find.byType(HomeScopeBar),
+      matching: find.byType(Tab),
+    ),
     matching: find.byType(Text),
   );
   final entries = [

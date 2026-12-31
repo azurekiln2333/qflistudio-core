@@ -10,6 +10,7 @@ import '../services/api_client.dart';
 import '../services/studio_profile.dart';
 import '../store/auth_store.dart';
 import '../store/settings_store.dart';
+import '../theme/brand_fill.dart';
 import 'editor_fonts.dart';
 
 /// 打开 AI 设置对话框并在确认后保存到 [SettingsStore]。
@@ -611,6 +612,7 @@ class AiPanelState extends State<AiPanel> {
                   ),
                   const SizedBox(width: 8),
                   IconButton.filled(
+                    style: brandIconButtonStyle(context),
                     tooltip: _generating ? '生成中…' : '发送',
                     onPressed: _generating ? null : _send,
                     icon: _generating

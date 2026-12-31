@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 
 import '../i18n/agent_ui_localizations.dart';
 import '../services/app_paths.dart';
+import '../theme/qfli_tokens.dart';
 import '../vibe_coding/vibe_agent_facade.dart';
 import 'agent_context_indicator.dart';
 import 'attachment_picker.dart';
@@ -477,7 +478,7 @@ class _ComposerCardState extends State<ComposerCard> {
     final canSendNow = _state.canSend && widget.enabled && !_sending;
 
     // 底色与前景色成对给出，保证对比度：
-    // 运行/禁用用容器色，可用时用主色。
+    // 运行/禁用用容器色，可用时用实心绿底配白图标。
     final Color fill;
     final Color foreground;
     if (running) {
@@ -485,8 +486,9 @@ class _ComposerCardState extends State<ComposerCard> {
       // 深色主题下 onSurfaceVariant 与容器色对比不够，用 onSurface。
       foreground = scheme.onSurface;
     } else if (canSendNow) {
-      fill = scheme.primary;
-      foreground = scheme.onPrimary;
+      final tokens = qfliTokens(context);
+      fill = tokens.brand;
+      foreground = tokens.onBrand;
     } else {
       fill = scheme.surfaceContainerHighest;
       foreground = scheme.onSurfaceVariant;

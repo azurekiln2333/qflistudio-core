@@ -302,7 +302,7 @@ void main() {
   });
 
   group('在跑', () {
-    testWidgets('working 会话渲染为一行 RunningRow，副标题含主机、目录与用时', (tester) async {
+    testWidgets('working 会话渲染为一行 RunningRow：项目名、在做的事、用时、在哪台', (tester) async {
       final host = FakeHarnessHost(
         id: 'local',
         label: '这台电脑',
@@ -328,9 +328,19 @@ void main() {
       final subtitle = tester.widget<Text>(
         find.byKey(const ValueKey('running-row-subtitle-s1')),
       );
-      expect(subtitle.data, contains('这台电脑'));
-      expect(subtitle.data, contains('qflistudio-core'));
-      expect(subtitle.data, contains('3 分钟'));
+      // 没命中项目时名字用目录名，第二行是在做的事，后面跟用时。
+      expect(row.projectLabel, 'qflistudio-core');
+      expect(find.text('qflistudio-core'), findsOneWidget);
+      expect(subtitle.data, '改登录页');
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('running-row-elapsed-s1')))
+            .data,
+        startsWith('3:0'),
+      );
+      // 在哪台机器：行尾的图标，说明是主机名。
+      expect(find.byKey(const ValueKey('running-row-host-s1')), findsOneWidget);
+      expect(find.byTooltip('这台电脑'), findsOneWidget);
     });
 
     testWidgets('没目录时不画目录段，不编造内容', (tester) async {
@@ -375,6 +385,7 @@ void main() {
       final row = tester.widget<RunningRow>(find.byType(RunningRow));
       expect(row.title, '(未命名会话)');
       expect(find.text('(未命名会话)'), findsOneWidget);
+      expect(find.text('qflistudio-core'), findsOneWidget);
     });
 
     testWidgets('点行回调带会话信息，用来回到对应会话', (tester) async {
@@ -418,6 +429,42 @@ void main() {
       await pumpSections(tester, hosts: [host]);
       final row = tester.widget<RunningRow>(find.byType(RunningRow));
       expect(row.onTap, isNull);
+    });
+  });
+
+  group('其他', () {
+    HarnessSessionInfo at(
+      String id,
+      HarnessSessionStatus status,
+      String name,
+    ) => session(
+      id: id,
+      hostId: 'local',
+      status: status,
+      title: '改登录页',
+      cwd: p.join('C:', 'work', name),
+    );
+
+    test('已经在「等你」「在跑」里的项目不再算进「其他」', () {
+      final projects = [
+        for (final name in ['shop-app', 'blog', 'notes'])
+          project(path: p.join('C:', 'work', name), name: name),
+      ];
+      final split = splitProjectActivity({
+        'local': [
+          at('s1', HarnessSessionStatus.blocked, 'shop-app'),
+          at('s2', HarnessSessionStatus.working, 'blog'),
+          at('s3', HarnessSessionStatus.done, 'notes'),
+        ],
+      });
+      final active = activeProjectIds(split, projects);
+      expect(
+        [
+          for (final item in projects)
+            if (!active.contains(item.id)) item.name,
+        ],
+        ['notes'],
+      );
     });
   });
 

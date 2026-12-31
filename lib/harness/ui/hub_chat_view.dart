@@ -16,6 +16,7 @@ import '../../agent_ui/models/agent_conversation_event.dart';
 import '../../agent_ui/models/agent_session_identity.dart';
 import '../../agent_ui/widgets/agent_conversation_timeline.dart';
 import '../../chat/composer_state.dart';
+import '../../theme/brand_fill.dart';
 import '../harness_host.dart';
 
 /// Automatic live-growth budget; explicit older-page requests can extend it.
@@ -671,12 +672,14 @@ class _HubComposerState extends State<HubComposer> {
                     height: 36,
                     child: widget.sending && widget.onStop != null
                         ? IconButton.filled(
+                            style: brandIconButtonStyle(context),
                             key: const ValueKey('hub-composer-stop'),
                             tooltip: '结束会话',
                             onPressed: widget.onStop,
                             icon: const Icon(Icons.stop, size: 20),
                           )
                         : IconButton.filled(
+                            style: brandIconButtonStyle(context),
                             key: const ValueKey('hub-composer-send'),
                             tooltip: '发送',
                             onPressed: canSend ? _submit : null,

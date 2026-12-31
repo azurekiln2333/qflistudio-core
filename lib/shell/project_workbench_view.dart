@@ -9,6 +9,7 @@ import '../harness/hub/harness_hub.dart';
 import '../harness/ui/hub_session_view.dart';
 import '../models/project.dart';
 import '../services/path_key.dart';
+import '../theme/brand_fill.dart';
 import '../theme/qfli_motion.dart';
 import '../theme/qfli_tokens.dart';
 import '../widgets/material_symbols.dart';
@@ -548,6 +549,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
                     ),
                   ),
                   IconButton.filled(
+                    style: brandIconButtonStyle(context),
                     tooltip: '开始',
                     onPressed: () => unawaited(_submitSay()),
                     icon: const SymbolIcon(MaterialSymbols.openInNew, size: 18),

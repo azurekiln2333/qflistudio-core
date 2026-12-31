@@ -362,11 +362,11 @@ void main() {
       return settings;
     }
 
-    /// 左栏分隔线：两个 PaneDivider 里 left 较小的那个。
-    Finder leftDivider() {
-      final all = find.byKey(PaneDivider.hitKey);
-      return all.first;
-    }
+    /// 左栏分隔线：带 workbench-rail-divider key 的 Positioned 里。
+    Finder leftDivider() => find.descendant(
+      of: find.byKey(const ValueKey('workbench-rail-divider')),
+      matching: find.byKey(PaneDivider.hitKey),
+    );
 
     /// 右栏分隔线：带 workbench-side-divider key 的 Positioned 里。
     Finder rightDivider() => find.descendant(

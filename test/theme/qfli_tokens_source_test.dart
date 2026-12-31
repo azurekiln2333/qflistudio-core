@@ -42,7 +42,9 @@ const _legacy = {
   'remote_control/widgets/permission_card': '20 10 12 12',
   'remote_control/widgets/session_card': '16 12 6',
   'remote_control/widgets/tool_format': '10',
+  'shell/project_import_side_card': '2',
   'shell/ui_zoom': '8',
+  'theme/qfli_popup_glass': 'BoxShadow BackdropFilter ImageFilter.blur',
   'terminal/theme/app_theme': '12 10 12 28 16 8 3',
   'terminal/widgets/key_cap': 'flat?0:(dense?8:9',
   'terminal/widgets/shortcut_bar': 'LinearGradient 10',
@@ -54,7 +56,6 @@ const _legacy = {
   'vibe_coding/vibe_coding_widgets': '12 12',
   'widgets/code_snippet': '8 8',
   'widgets/language_badge': 'size/2',
-  'widgets/tool_widgets': 'cardRadius ToolsTheme.cardRadius',
 };
 
 final _styles = RegExp(

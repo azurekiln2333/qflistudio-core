@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../theme/qfli_tokens.dart';
 import '../models/protocol.dart';
 import '../state/remote_controller.dart';
 import '../theme/remote_theme.dart';
@@ -247,7 +248,7 @@ class _NewSessionSheetState extends State<_NewSessionSheet> {
                         height: 18,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: scheme.onPrimary,
+                          color: qfliTokens(context).onBrand,
                         ),
                       )
                     : const Icon(Icons.play_arrow_rounded),

@@ -6,6 +6,7 @@ import '../../community/moderation_feedback.dart';
 import '../../services/api_client.dart';
 import '../../services/share_service.dart';
 import '../../store/auth_store.dart';
+import '../../theme/brand_fill.dart';
 
 /// 帖子详情：内容 + 点赞 + 分享 + 树形评论与回复。
 class PostDetailPage extends StatefulWidget {
@@ -465,6 +466,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
                   ),
                   const SizedBox(width: 8),
                   IconButton.filled(
+                    style: brandIconButtonStyle(context),
                     tooltip: '发送',
                     onPressed: _sending || !widget.auth.isLoggedIn
                         ? null

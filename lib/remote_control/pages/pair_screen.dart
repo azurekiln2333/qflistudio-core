@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../theme/qfli_tokens.dart';
 import '../models/pairing_uri.dart';
 import '../state/remote_controller.dart';
 import '../theme/remote_theme.dart';
@@ -499,7 +500,7 @@ class _PairScreenState extends State<PairScreen> {
                             height: 18,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              color: scheme.onPrimary,
+                              color: qfliTokens(context).onBrand,
                             ),
                           )
                         : const Icon(Icons.link_rounded),

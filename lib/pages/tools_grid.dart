@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../tools/tool_state_store.dart';
+import '../widgets/page_styles.dart';
 import '../widgets/tool_widgets.dart';
 import '../widgets/tools_browser.dart';
 import 'content_tools_pages.dart';
@@ -263,8 +264,8 @@ class ToolsGridSliver extends StatelessWidget {
     // Each card has one title line and up to two description lines. Preserve
     // normal geometry and reserve the extra line height requested by the user.
     final extraTextHeight =
-        extraLineHeight(textTheme.titleSmall, 14) +
-        2 * extraLineHeight(textTheme.bodySmall, 12);
+        extraLineHeight(textTheme.titleMedium, 16) +
+        2 * extraLineHeight(PageText.caption(context), 14);
     return SliverGrid(
       delegate: SliverChildBuilderDelegate((context, index) {
         final tool = tools[index];

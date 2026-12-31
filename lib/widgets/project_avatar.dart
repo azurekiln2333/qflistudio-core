@@ -45,7 +45,7 @@ enum LoopStep {
   merge,
 }
 
-/// 环一段的状态。下载的项目复用「构建」槽位画连续进度条，见
+/// 环一段的状态。下载中的项目改画一整圈连续进度，见
 /// [ProjectAvatar.downloadProgress]。
 enum StepStatus {
   /// 完成：图形主色（#1FCBA1）。
@@ -90,11 +90,12 @@ abstract final class RingGeometry {
   /// 带环时内嵌方形边长占外径比例。
   static const double innerRatio = 0.66;
 
-  /// 带环头像的线宽下限。「环超细时不要小于 3」。
-  static const double minStroke = 3;
-
-  /// 小尺寸头像（小于 30）的线宽。
+  /// 小尺寸头像（小于 30）的线宽，同样以画布 56 为单位。
   static const double smallStroke = 5;
+
+  /// 第一段的起点：十二点方向再让开一点，圆头不越过正上方
+  /// （preview app.js：-90 + 4.5 度）。
+  static const double startAngle = (-90 + 4.5) * math.pi / 180;
 
   /// 呼吸周期。
   static const Duration pulsePeriod = QfliMotion.pulse;
@@ -133,8 +134,8 @@ class ProjectAvatar extends StatelessWidget {
   /// 五个工步的状态，按 [LoopStep] 顺序。为 null 且不下载时不画环。
   final List<StepStatus>? steps;
 
-  /// 下载进度（0..1）。非空时复用「构建」槽位画连续进度条，
-  /// 其余段按 [steps] 显示；[steps] 为 null 时其余段为 pending。
+  /// 下载进度（0..1）。非空时不画五段，改画一整圈底轨加连续进度
+  /// （preview app.js 的 load()）。
   final double? downloadProgress;
 
   /// 呼吸相位驱动（取值 0..1 循环，周期 [RingGeometry.pulsePeriod]）。
@@ -163,14 +164,15 @@ class ProjectAvatar extends StatelessWidget {
   /// 小尺寸阈值。
   static const double smallSize = 30;
 
-  /// 带环时线宽随尺寸缩放：小于 [smallSize] 取 [RingGeometry.smallStroke]，
-  /// 否则按比例缩放且不小于 [RingGeometry.minStroke]。
-  static double strokeFor(double size) => size < smallSize
-      ? RingGeometry.smallStroke
-      : math.max(
-          RingGeometry.stroke * (size / RingGeometry.canvas),
-          RingGeometry.minStroke,
-        );
+  /// 带环时线宽随尺寸等比缩放：小于 [smallSize] 用
+  /// [RingGeometry.smallStroke]，否则用 [RingGeometry.stroke]。
+  static double strokeFor(double size) =>
+      (size < smallSize ? RingGeometry.smallStroke : RingGeometry.stroke) *
+      (size / RingGeometry.canvas);
+
+  /// 首字的字号：preview app.css .av b 取边长的 36%，26 大的小头像取 11.5。
+  static double letterSizeFor(double size) =>
+      size < smallSize ? size * 11.5 / 26 : size * 0.36;
 
   /// 判断给定工步与下载进度是否需要绘制五段环。
   static bool isRingActive({
@@ -260,7 +262,6 @@ class ProjectAvatar extends StatelessWidget {
     assert(s.length == RingGeometry.count, 'steps 必须有 5 段');
     return s;
   }
-
   /// 带环时内嵌方形边长：外径（减线宽）的 66%。
   double get _ringAvatarSize {
     final stroke = strokeFor(size);
@@ -638,39 +639,31 @@ class _MiniCircleRingPainter extends CustomPainter {
       ..strokeCap = RingGeometry.cap;
 
     const full = math.pi * 2;
+    final progress = downloadProgress;
+    if (progress != null) {
+      // 下载：一整圈底轨，进度从十二点方向顺时针画。
+      paint.color = trackColor;
+      canvas.drawCircle(center, radius, paint);
+      final sweep = full * progress.clamp(0.0, 1.0);
+      if (sweep > 0) {
+        paint.color = colors.brandGraphic;
+        canvas.drawArc(rect, -math.pi / 2, sweep, false, paint);
+      }
+      return;
+    }
+
     const slotAngle = full / RingGeometry.count;
     const segAngle = full * RingGeometry.segment;
-    const padAngle = (slotAngle - segAngle) / 2;
-    const startBase = -math.pi / 2;
-
     for (var i = 0; i < RingGeometry.count; i++) {
-      final start = startBase + i * slotAngle + padAngle;
+      final start = RingGeometry.startAngle + i * slotAngle;
       final status = steps[i];
-      final isDownloadSlot =
-          downloadProgress != null && i == LoopStep.build.index;
-
-      if (isDownloadSlot) {
-        final progress = downloadProgress!.clamp(0.0, 1.0);
-        final drawn = segAngle * progress;
-        paint.strokeCap = StrokeCap.butt;
-        if (drawn > 0) {
-          paint.color = colors.brandGraphic;
-          canvas.drawArc(rect, start, drawn, false, paint);
-        }
-        if (drawn < segAngle) {
-          paint.color = trackColor;
-          canvas.drawArc(rect, start + drawn, segAngle - drawn, false, paint);
-        }
-        paint.strokeCap = RingGeometry.cap;
-      } else {
-        paint.color = _colorFor(status);
-        if (status == StepStatus.running && phase != null) {
-          paint.color = paint.color.withValues(
-            alpha: RingGeometry.opacityAt(phase!.value),
-          );
-        }
-        canvas.drawArc(rect, start, segAngle, false, paint);
+      paint.color = _colorFor(status);
+      if (status == StepStatus.running && phase != null) {
+        paint.color = paint.color.withValues(
+          alpha: RingGeometry.opacityAt(phase!.value),
+        );
       }
+      canvas.drawArc(rect, start, segAngle, false, paint);
     }
   }
 

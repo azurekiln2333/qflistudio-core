@@ -218,6 +218,14 @@ class StudioLocalizations {
 
   /// 首页 Agents 标签。
   String get agentsTab => _pick('Agents', 'Agents', 'Agents');
+
+  // 手机首页筛选条上的短名字。
+  String get homeScopeAll => _pick('全部', '全部', 'All');
+  String get homeScopeFavorites => _pick('收藏', '收藏', 'Favorites');
+  String get homeScopeByLanguage => _pick('按语言', '依語言', 'By language');
+  String get homeScopeByName => _pick('按名称', '依名稱', 'By name');
+  String get homeNavProjects => _pick('项目', '專案', 'Projects');
+  String get homeScopeCloud => _pick('云项目', '雲端專案', 'Cloud');
   String get agentsTitle => _pick('全部会话', '全部工作階段', 'All sessions');
   String get agentsEmpty => _pick('还没有会话', '還沒有工作階段', 'No sessions yet');
   String get agentsEmptyHint => _pick(

@@ -366,7 +366,7 @@ class ProjectListViewState extends State<ProjectListView> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.projects.isEmpty) {
+    if (widget.projects.isEmpty && widget.header == null) {
       return CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
@@ -452,8 +452,11 @@ class ProjectListViewState extends State<ProjectListView> {
                 physics: const AlwaysScrollableScrollPhysics(),
                 // Reserve room on the right for the A-to-Z bar so it never
                 // covers a row action. Only when the bar actually shows.
+                // 有分段标题时上边距由标题自己留。
                 padding:
-                    widget.padding +
+                    (widget.header == null
+                        ? widget.padding
+                        : widget.padding.copyWith(top: 0)) +
                     EdgeInsets.only(
                       right: HomeProjectIndex.isNeeded(widget.projects.length)
                           ? HomeProjectIndex.barWidth + 8

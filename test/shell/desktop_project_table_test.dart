@@ -322,10 +322,10 @@ void main() {
     );
     expect(faceDecoration.color, avatarHueFor(tokens, 'a').bg);
 
-    // 2) 「项目」主文 13.5px、字重 550（原型 design.md 行标题）。
+    // 2) 「项目」主文 13.5px、字重 550 取上一档 600（原型行标题）。
     final name = tester.widget<Text>(find.text('旅行清单'));
     expect(name.style?.fontSize, 13.5);
-    expect(name.style?.fontWeight, FontWeight.w500);
+    expect(name.style?.fontWeight, FontWeight.w600);
 
     // 3) 「推送 2 个提交」是薄荷浅底小圆角标签（原型 .pc .mini：tonal 底
     // + onTonal 字、12.5px、高 28）。
@@ -563,6 +563,39 @@ void main() {
     expect(
       tester.getTopLeft(runRing).dx,
       greaterThan(tester.getTopLeft(find.text('Rust 引擎')).dx),
+    );
+  });
+
+  testWidgets('已结束会话（exited）不在项目表显示进度环', (tester) async {
+    final ended = _project(
+      'ended',
+      '已停服务',
+      path: '/work/ended',
+      language: 'go',
+    );
+    await tester.pumpWidget(
+      _wrap(
+        DesktopProjectTable(
+          projects: [ended],
+          currentId: null,
+          openedIds: const {},
+          onOpen: (_) {},
+          menuBuilder: (_) => const [],
+          sessions: [
+            _session(
+              id: 's-ended',
+              cwd: '/work/ended',
+              status: HarnessSessionStatus.exited,
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(
+      find.byKey(const ValueKey('desktop-project-ring-ended')),
+      findsNothing,
     );
   });
 }

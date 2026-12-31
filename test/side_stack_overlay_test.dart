@@ -6,10 +6,7 @@ import 'package:qfli_studio_core/harness/hub/harness_hub.dart';
 import 'package:qfli_studio_core/i18n/studio_localizations.dart';
 import 'package:qfli_studio_core/layout/app_form_factor.dart';
 import 'package:qfli_studio_core/shell/side_stack.dart';
-import 'package:qfli_studio_core/widgets/material_symbols.dart';
 import 'package:qfli_studio_core/shell/workbench_theme.dart';
-
-import 'support/symbol_finder.dart';
 
 import 'support/fake_harness_host.dart';
 
@@ -55,7 +52,7 @@ void main() {
       // No hub: only the empty progress card.
       expect(find.text('No active task'), findsOneWidget);
       // The stack's own toggle closes the overlay.
-      await tester.tap(findSymbol(MaterialSymbols.chevronRight));
+      await tester.tap(find.byTooltip('Hide side panel'));
       await tester.pump();
       expect(find.byKey(SideStackOverlay.panelKey), findsNothing);
     });
@@ -87,12 +84,12 @@ void main() {
       await tester.pumpAndSettle();
       // Only the working session counts.
       expect(find.text('1'), findsOneWidget);
-      // Open the panel: the working session is listed with its host, and the
-      // idle session stays listed too.
+      // Open the panel: the progress card is the working session (the old
+      // per-session list is gone), and the hosts card lists the device.
       await tester.tap(find.byKey(SideStackOverlay.buttonKey));
       await tester.pump();
       expect(find.text('Fix the build'), findsOneWidget);
-      expect(find.text('Idle chat'), findsOneWidget);
+      expect(find.text('Idle chat'), findsNothing);
       expect(find.text('Where it runs'), findsOneWidget);
     });
 
@@ -128,7 +125,9 @@ void main() {
       await tester.tap(find.byKey(SideStackOverlay.buttonKey));
       await tester.pump();
       expect(find.byKey(SideStackOverlay.panelKey), findsOneWidget);
-      await tester.tap(find.text('Idle chat'));
+      // The progress card's title row toggles collapse; the session opens
+      // from the card body (the stage line).
+      await tester.tap(find.text('Idle'));
       await tester.pump();
       expect(opened?.id, 's1');
       expect(find.byKey(SideStackOverlay.panelKey), findsNothing);

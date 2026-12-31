@@ -57,6 +57,7 @@ class LanguageBadge extends StatelessWidget {
     final textStyle = Theme.of(context).textTheme.labelSmall?.copyWith(
       fontSize: labelFontSize,
       height: 1.1,
+      letterSpacing: 0.5,
       fontWeight: FontWeight.w600,
       color: filled ? scheme.onSecondaryContainer : scheme.primary,
     );

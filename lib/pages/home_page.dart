@@ -45,8 +45,12 @@ import '../theme/qfli_tokens.dart';
 import '../theme/qfli_motion.dart';
 import '../workbench/account_project_store.dart';
 import '../workbench/local_copy.dart';
+import '../workbench/local_copy_sizes.dart';
+import '../workbench/project_origin_labels.dart';
 import '../widgets/home_project_filters.dart';
 import '../widgets/home_project_swipe.dart';
+import '../widgets/home_scope_bar.dart';
+import '../widgets/material_symbols.dart';
 import '../widgets/project_activity_sections.dart';
 import '../theme/qfli_glass.dart';
 import '../theme/qfli_glass_enabled_builder.dart';
@@ -200,18 +204,18 @@ class _HomePageState extends State<HomePage> {
     final extendedRail = MediaQuery.sizeOf(context).width >= 1200;
     final destinations = [
       NavigationDestination(
-        icon: const Icon(Icons.home_outlined),
-        selectedIcon: const Icon(Icons.home),
-        label: l10n.home,
+        icon: const SymbolIcon(MaterialSymbols.gridView),
+        selectedIcon: const SymbolIcon(MaterialSymbols.gridViewFill),
+        label: l10n.homeNavProjects,
       ),
       NavigationDestination(
-        icon: const Icon(Icons.apps_outlined),
-        selectedIcon: const Icon(Icons.apps),
+        icon: const SymbolIcon(MaterialSymbols.construction),
+        selectedIcon: const SymbolIcon(MaterialSymbols.constructionFill),
         label: l10n.tools,
       ),
       NavigationDestination(
-        icon: const Icon(Icons.menu_book_outlined),
-        selectedIcon: const Icon(Icons.menu_book),
+        icon: const SymbolIcon(MaterialSymbols.menuBook),
+        selectedIcon: const SymbolIcon(MaterialSymbols.menuBookFill),
         label: l10n.tutorial,
       ),
       // Tutorials and example code are one page; there is no separate example
@@ -221,8 +225,8 @@ class _HomePageState extends State<HomePage> {
       // the account/settings entry unreachable; the page itself now hides its
       // networked sections when `offlineOnly` is set.
       NavigationDestination(
-        icon: const Icon(Icons.person_outline),
-        selectedIcon: const Icon(Icons.person),
+        icon: const SymbolIcon(MaterialSymbols.person),
+        selectedIcon: const SymbolIcon(MaterialSymbols.personFill),
         label: l10n.profile,
       ),
     ];
@@ -408,7 +412,7 @@ class _HomeCloneTaskState {
 /// 手机端首页的两段：项目 / 工作区。screens.md 第 1 节。
 enum _HomeSegment { projects, workspaces }
 
-enum _DesktopQuickFilter { none, unpushed, notDownloaded }
+enum _DesktopQuickFilter { none, unpushed, notBackedUp, notDownloaded, fork }
 
 /// 主页 Tab 的状态：项目列表 + 搜索 + 更多操作 + 可拖动的项目页签。
 class _HomeTabState extends State<HomeTab>
@@ -441,6 +445,18 @@ class _HomeTabState extends State<HomeTab>
   RetainedEditorController? _retainedEditor;
   LargeScreenController? _workbenchLayout;
   LocalCopyResolver? _localCopies;
+  final LocalCopySizes _localCopySizes = LocalCopySizes();
+
+  /// 手机筛选条里「没推送、没备份」这些状态筛选，跟「全部」那页共用。
+  final HomeProjectFilterController _statusFilters =
+      HomeProjectFilterController();
+
+  /// 把本机状态交给外壳：左栏收藏行尾的「没推送」数用同一份数据。
+  void _shareLocalCopies() {
+    final statuses = _localCopies?.statuses;
+    if (!mounted || statuses == null) return;
+    _workbenchLayout?.localCopies.value = statuses;
+  }
 
   /// Keeps exactly one persistent [LocalCopyResolver] for the whole page.
   ///
@@ -458,10 +474,31 @@ class _HomeTabState extends State<HomeTab>
         projects: snapshot,
         revision: revision,
         cloudActions: _cloudActions,
-      );
+      )..addListener(_shareLocalCopies);
+      return;
+    }
+    // 每次重画都会走到这里；清单和代次都没变就别打断正在读的那一批。
+    if (resolver.revision == revision &&
+        listEquals(resolver.projects, snapshot)) {
       return;
     }
     resolver.updateProjects(snapshot, revision: revision);
+  }
+
+  /// 手机清单：本机状态和大小在后台读，读到了就重画这一页。
+  Widget _withLocalCopies(Widget Function(BuildContext context) builder) {
+    _ensureLocalCopies();
+    return ListenableBuilder(
+      listenable: Listenable.merge([_localCopies, _localCopySizes]),
+      builder: (context, _) {
+        _localCopySizes.update(
+          widget.store.projects,
+          _localCopies!.statuses,
+          revision: _gitRefreshRevision,
+        );
+        return builder(context);
+      },
+    );
   }
 
   bool _retainedEditorVisible = false;
@@ -604,6 +641,27 @@ class _HomeTabState extends State<HomeTab>
       unawaited(_inspectCloudCaches());
     }
   }
+
+  /// 右下角的「说件事」：平时带字，清单往下滚就收成一个图标（preview .fab）。
+  Widget _buildSayButton(BuildContext context) => ListenableBuilder(
+    listenable: _glassFade,
+    builder: (context, _) => FloatingActionButton.extended(
+      key: const ValueKey('home-say-fab'),
+      tooltip: '说件事',
+      onPressed: () => _saySheet(context),
+      isExtended: !_scrolled,
+      extendedPadding: _scrolled
+          ? const EdgeInsets.symmetric(horizontal: 17)
+          : const EdgeInsets.only(left: 18, right: 20),
+      extendedIconLabelSpacing: 11,
+      extendedTextStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+        fontSize: 16,
+        fontWeight: FontWeight.w600,
+      ),
+      icon: const SymbolIcon(MaterialSymbols.addComment, size: 24),
+      label: const Text('说件事'),
+    ),
+  );
 
   /// 玻璃开关 = 已滚动 && 没有弹层在前。滚动中不改模糊参数，这里只
   bool _onScrollNotification(ScrollNotification notification) {
@@ -814,6 +872,7 @@ class _HomeTabState extends State<HomeTab>
     }
     _workbenchLayout?.unbindProjectActions(this);
     _localCopies?.dispose();
+    _localCopySizes.dispose();
     _retainedEditor?.removeListener(_onRetainedEditorChanged);
     _homeGeneration++;
     _cloudActions.removeListener(_onCloudChanged);
@@ -822,6 +881,7 @@ class _HomeTabState extends State<HomeTab>
     _searchController.dispose();
     _searchButtonFocus.dispose();
     _selection.dispose();
+    _statusFilters.dispose();
     _accountProjects?.dispose();
     _glassFade.dispose();
     _projectTabs.dispose();
@@ -1088,13 +1148,7 @@ class _HomeTabState extends State<HomeTab>
           floatingActionButton:
               _searchOpen || widget.embedded || _selection.selection.active
               ? null
-              : FloatingActionButton.extended(
-                  key: const ValueKey('home-say-fab'),
-                  tooltip: '说件事',
-                  onPressed: () => _saySheet(context),
-                  icon: const Icon(Icons.auto_awesome_outlined),
-                  label: const Text('说件事'),
-                ),
+              : _buildSayButton(context),
           extendBody: true,
           body: child,
         ),
@@ -1191,10 +1245,12 @@ class _HomeTabState extends State<HomeTab>
                             searchQuery: _query,
                           );
                         }
-                        return _buildProjectList(
-                          context,
-                          scope: ProjectScope.all,
-                          keyword: _query,
+                        return _withLocalCopies(
+                          (context) => _buildProjectList(
+                            context,
+                            scope: ProjectScope.all,
+                            keyword: _query,
+                          ),
                         );
                       }
                       return Column(
@@ -1288,6 +1344,9 @@ class _HomeTabState extends State<HomeTab>
         return ListenableBuilder(
           listenable: Listenable.merge([
             if (_localCopies case final resolver?) resolver,
+            _localCopySizes,
+            if (_accountProjects case final store?) store,
+            if (_github case final github?) github,
             _workspaces,
           ]),
           builder: (context, _) {
@@ -1295,7 +1354,18 @@ class _HomeTabState extends State<HomeTab>
             // blank, matching an unresolved (missing-id) status.
             final statuses =
                 _localCopies?.statuses ?? const <String, LocalCopyStatus>{};
-            const sizes = <String, int>{};
+            _localCopySizes.update(
+              widget.store.projects,
+              statuses,
+              revision: _gitRefreshRevision,
+            );
+            final sizes = _localCopySizes.sizes;
+            final origins = projectOriginFacts(
+              projects: projects,
+              statuses: statuses,
+              accountStore: _accountProjects,
+              repositories: _github?.repositories ?? const [],
+            );
             final sortedProjects = _sortDesktopProjects(
               projects,
               statuses: statuses,
@@ -1306,6 +1376,14 @@ class _HomeTabState extends State<HomeTab>
               _DesktopQuickFilter.unpushed => [
                 for (final project in sortedProjects)
                   if ((statuses[project.id]?.unpushed ?? 0) > 0) project,
+              ],
+              _DesktopQuickFilter.notBackedUp => [
+                for (final project in sortedProjects)
+                  if (origins[project.id]?.backedUp == false) project,
+              ],
+              _DesktopQuickFilter.fork => [
+                for (final project in sortedProjects)
+                  if (origins[project.id]?.isFork ?? false) project,
               ],
               _DesktopQuickFilter.notDownloaded => [
                 for (final project in sortedProjects)
@@ -1348,6 +1426,12 @@ class _HomeTabState extends State<HomeTab>
               onPushProject: (project) =>
                   unawaited(_openProject(context, project)),
               filterChips: _desktopFilterChips(l10n),
+              titleActions: [_desktopFilterMenu(l10n)],
+              sizes: sizes,
+              backupLabels: {
+                for (final MapEntry(:key, :value) in origins.entries)
+                  if (value.label case final label?) key: label,
+              },
               sortField: _desktopSortField,
               sortAscending: _desktopSortAscending,
               onSort: _onDesktopSort,
@@ -1443,9 +1527,10 @@ class _HomeTabState extends State<HomeTab>
     ),
   ];
 
-  /// 电脑首页筛选条：无边框扁平芯片（照参考图 reference/desktop-home.png）。
-  /// 全部 / 收藏映射到现有 scope，没推送 / 没下载基于真实 LocalCopyStatus，
-  /// 按语言复用 _languageFilter。
+  /// 电脑首页筛选条：无边框扁平芯片（照参考图 reference/desktop-home.png），
+  /// 顺序全部、收藏、没推送、没备份、没下载、复刻来的。全部 / 收藏映射到
+  /// 现有 scope，其余基于真实的本机状态与账号清单。按语言和排序在旁边的
+  /// 菜单里（[_desktopFilterMenu]）。
   List<Widget> _desktopFilterChips(StudioLocalizations l) {
     final tokens = qfliTokens(context);
     final scope = _orderedScopes[_projectTabs.index];
@@ -1455,10 +1540,9 @@ class _HomeTabState extends State<HomeTab>
       required String label,
       required bool selected,
       required VoidCallback onTap,
-      IconData? trailingIcon,
     }) {
       return Padding(
-        padding: const EdgeInsets.only(right: 8),
+        padding: const EdgeInsets.only(right: 2),
         child: AnimatedContainer(
           duration: swapDuration,
           curve: swapCurve,
@@ -1489,14 +1573,6 @@ class _HomeTabState extends State<HomeTab>
                             : FontWeight.w500,
                       ),
                     ),
-                    if (trailingIcon != null) ...[
-                      const SizedBox(width: 2),
-                      Icon(
-                        trailingIcon,
-                        size: 15,
-                        color: selected ? tokens.ink : tokens.mute,
-                      ),
-                    ],
                   ],
                 ),
               ),
@@ -1505,14 +1581,6 @@ class _HomeTabState extends State<HomeTab>
         ),
       );
     }
-
-    String sortLabel(ProjectSortField field) => switch (field) {
-      ProjectSortField.recent => l.isEnglish ? 'Recent' : '最近',
-      ProjectSortField.name => l.isEnglish ? 'Name' : '名称',
-      ProjectSortField.path => l.isEnglish ? 'Path' : '路径',
-      ProjectSortField.size => l.isEnglish ? 'Size' : '大小',
-      ProjectSortField.branch => l.isEnglish ? 'Branch' : '分支',
-    };
 
     void selectScope(
       ProjectScope target, {
@@ -1525,11 +1593,21 @@ class _HomeTabState extends State<HomeTab>
       setState(() => _desktopFilter = quick);
     }
 
+    Widget quickPill(String label, _DesktopQuickFilter quick) => pill(
+      label: label,
+      selected: _desktopFilter == quick,
+      onTap: () => selectScope(
+        ProjectScope.all,
+        quick: _desktopFilter == quick ? _DesktopQuickFilter.none : quick,
+      ),
+    );
+
     return [
       pill(
         label: l.isEnglish ? 'All' : '全部',
+        // 打开时停在「历史」，那也是全部项目，只是按最近排。
         selected:
-            scope == ProjectScope.all &&
+            (scope == ProjectScope.all || scope == ProjectScope.history) &&
             _desktopFilter == _DesktopQuickFilter.none,
         onTap: () => selectScope(ProjectScope.all),
       ),
@@ -1540,101 +1618,121 @@ class _HomeTabState extends State<HomeTab>
             _desktopFilter == _DesktopQuickFilter.none,
         onTap: () => selectScope(ProjectScope.favorite),
       ),
-      pill(
-        label: l.isEnglish ? 'Unpushed' : '没推送',
-        selected: _desktopFilter == _DesktopQuickFilter.unpushed,
-        onTap: () => selectScope(
-          ProjectScope.all,
-          quick: _desktopFilter == _DesktopQuickFilter.unpushed
-              ? _DesktopQuickFilter.none
-              : _DesktopQuickFilter.unpushed,
-        ),
+      quickPill(l.isEnglish ? 'Unpushed' : '没推送', _DesktopQuickFilter.unpushed),
+      quickPill(
+        l.isEnglish ? 'Not backed up' : '没备份',
+        _DesktopQuickFilter.notBackedUp,
       ),
-      pill(
-        label: l.isEnglish ? 'Not downloaded' : '没下载',
-        selected: _desktopFilter == _DesktopQuickFilter.notDownloaded,
-        onTap: () => selectScope(
-          ProjectScope.all,
-          quick: _desktopFilter == _DesktopQuickFilter.notDownloaded
-              ? _DesktopQuickFilter.none
-              : _DesktopQuickFilter.notDownloaded,
-        ),
+      quickPill(
+        l.isEnglish ? 'Not downloaded' : '没下载',
+        _DesktopQuickFilter.notDownloaded,
       ),
-      // 按语言筛选下拉。
-      Padding(
-        padding: const EdgeInsets.only(right: 8),
-        child: MenuAnchor(
+      quickPill(l.isEnglish ? 'Forks' : '复刻来的', _DesktopQuickFilter.fork),
+    ];
+  }
+
+  /// 标题行右侧的「筛选与排序」：按语言筛选、按哪个字段排、升序还是降序。
+  /// 预览图上没有这几个入口，收进一个图标按钮；正在用某个条件时按钮带底色。
+  Widget _desktopFilterMenu(StudioLocalizations l) {
+    final tokens = qfliTokens(context);
+    String sortLabel(ProjectSortField field) => switch (field) {
+      ProjectSortField.recent => l.isEnglish ? 'Recent' : '最近',
+      ProjectSortField.name => l.isEnglish ? 'Name' : '名称',
+      ProjectSortField.path => l.isEnglish ? 'Path' : '路径',
+      ProjectSortField.size => l.isEnglish ? 'Size' : '大小',
+      ProjectSortField.branch => l.isEnglish ? 'Branch' : '分支',
+    };
+    Widget check(bool on) => SizedBox.square(
+      dimension: 16,
+      child: on ? const SymbolIcon(MaterialSymbols.check, size: 16) : null,
+    );
+    final active =
+        _languageFilter.isNotEmpty ||
+        _desktopSortField != ProjectSortField.recent ||
+        _desktopSortAscending;
+    return MenuAnchor(
+      key: const ValueKey('desktop-home-filter-menu'),
+      menuChildren: [
+        SubmenuButton(
+          key: const ValueKey('desktop-home-filter-language'),
+          leadingIcon: check(_languageFilter.isNotEmpty),
           menuChildren: [
             MenuItemButton(
-              leadingIcon: Icon(
-                _languageFilter.isEmpty ? Icons.check : null,
-                size: 16,
-              ),
+              leadingIcon: check(_languageFilter.isEmpty),
               onPressed: () => setState(() => _languageFilter = ''),
               child: Text(l.allLanguages),
             ),
             for (final language in _languageChips)
               MenuItemButton(
-                leadingIcon: Icon(
-                  _languageFilter == language ? Icons.check : null,
-                  size: 16,
-                ),
+                leadingIcon: check(_languageFilter == language),
                 onPressed: () => setState(() => _languageFilter = language),
                 child: Text(language),
               ),
           ],
-          builder: (context, controller, _) => pill(
-            label: _languageFilter.isEmpty
+          child: Text(
+            _languageFilter.isEmpty
                 ? (l.isEnglish ? 'Language' : '按语言')
                 : _languageFilter,
-            selected: _languageFilter.isNotEmpty,
-            trailingIcon: Icons.keyboard_arrow_down,
-            onTap: () =>
-                controller.isOpen ? controller.close() : controller.open(),
           ),
         ),
-      ),
-      // 排序字段与方向。
-      Padding(
-        padding: const EdgeInsets.only(right: 8),
-        child: MenuAnchor(
-          menuChildren: [
-            for (final field in ProjectSortField.values)
-              MenuItemButton(
-                leadingIcon: Icon(
-                  _desktopSortField == field ? Icons.check : null,
-                  size: 16,
+        const Divider(),
+        for (final field in ProjectSortField.values)
+          MenuItemButton(
+            key: ValueKey('desktop-home-sort-${field.name}'),
+            leadingIcon: check(_desktopSortField == field),
+            onPressed: () {
+              if (_desktopSortField != field) _onDesktopSort(field);
+            },
+            child: Text(
+              l.isEnglish
+                  ? 'Sort by ${sortLabel(field).toLowerCase()}'
+                  : '按${sortLabel(field)}排序',
+            ),
+          ),
+        const Divider(),
+        for (final ascending in const [true, false])
+          MenuItemButton(
+            key: ValueKey(
+              'desktop-home-sort-${ascending ? 'ascending' : 'descending'}',
+            ),
+            leadingIcon: check(_desktopSortAscending == ascending),
+            onPressed: () {
+              if (_desktopSortAscending != ascending) {
+                _onDesktopSort(_desktopSortField);
+              }
+            },
+            child: Text(
+              ascending
+                  ? (l.isEnglish ? 'Ascending' : '升序')
+                  : (l.isEnglish ? 'Descending' : '降序'),
+            ),
+          ),
+      ],
+      builder: (context, controller, _) => Tooltip(
+        message: l.isEnglish ? 'Filter and sort' : '筛选与排序',
+        child: SizedBox.square(
+          dimension: 32,
+          child: Material(
+            color: active ? tokens.sunk : Colors.transparent,
+            borderRadius: QfliTokens.radiusAll,
+            child: InkWell(
+              key: const ValueKey('desktop-home-filter-button'),
+              borderRadius: QfliTokens.radiusAll,
+              hoverColor: tokens.sunk,
+              onTap: () =>
+                  controller.isOpen ? controller.close() : controller.open(),
+              child: Center(
+                child: SymbolIcon(
+                  MaterialSymbols.filterList,
+                  size: 18,
+                  color: tokens.ink,
                 ),
-                onPressed: () {
-                  if (_desktopSortField != field) _onDesktopSort(field);
-                },
-                child: Text(sortLabel(field)),
               ),
-          ],
-          builder: (context, controller, _) => pill(
-            label: l.isEnglish
-                ? 'Sort: ${sortLabel(_desktopSortField)}'
-                : '排序：${sortLabel(_desktopSortField)}',
-            selected:
-                _desktopSortField != ProjectSortField.recent ||
-                _desktopSortAscending,
-            trailingIcon: Icons.keyboard_arrow_down,
-            onTap: () =>
-                controller.isOpen ? controller.close() : controller.open(),
+            ),
           ),
         ),
       ),
-      pill(
-        label: _desktopSortAscending
-            ? (l.isEnglish ? 'Asc' : '升序')
-            : (l.isEnglish ? 'Desc' : '降序'),
-        selected: true,
-        trailingIcon: _desktopSortAscending
-            ? Icons.arrow_upward
-            : Icons.arrow_downward,
-        onTap: () => _onDesktopSort(_desktopSortField),
-      ),
-    ];
+    );
   }
 
   /// 电脑首页「工作区」态的菜单：打开、改名、加减成员、设主项目、删除，
@@ -1934,7 +2032,9 @@ class _HomeTabState extends State<HomeTab>
       ),
       _ => KeyedSubtree(
         key: key,
-        child: _buildProjectList(context, scope: scope),
+        child: _withLocalCopies(
+          (context) => _buildProjectList(context, scope: scope),
+        ),
       ),
     };
   }
@@ -2030,7 +2130,9 @@ class _HomeTabState extends State<HomeTab>
           role: QfliGlassRole.bar,
           enabled: _HomeGlass.of(context) && _glassFade.value > 0,
           showTopBorder: false,
-          opacity: _glassFade.value,
+          // 不能用玻璃的机器上标题栏保持页面底色：下面的切换和筛选条也是
+          // 页面底色，单给标题栏换一档颜色会断成两截。
+          opacity: _HomeGlass.of(context) ? _glassFade.value : 0,
           child: child!,
         ),
       ),
@@ -2230,72 +2332,31 @@ class _HomeTabState extends State<HomeTab>
     );
   }
 
+  /// 筛选条。名字照预览图用短的：默认按最近排的那页叫「全部」，带语言筛选
+  /// 的那页叫「按语言」（没有语言可选的产品叫「按名称」，它本来就按名称排）。
   Widget _buildScopeTabBar(BuildContext context, StudioLocalizations l10n) {
+    final byLanguage =
+        (StudioProfile.current?.showHomeTabs ?? true) &&
+        _languageChips.isNotEmpty;
     String labelOf(ProjectScope scope) => switch (scope) {
-      ProjectScope.all => l10n.allProjects,
-      ProjectScope.history => l10n.historyProjects,
-      ProjectScope.favorite => l10n.favoriteProjects,
+      ProjectScope.all =>
+        byLanguage ? l10n.homeScopeByLanguage : l10n.homeScopeByName,
+      ProjectScope.history => l10n.homeScopeAll,
+      ProjectScope.favorite => l10n.homeScopeFavorites,
       ProjectScope.workspace => '工作区',
-      ProjectScope.cloud => l10n.cloudProjects,
+      ProjectScope.cloud => l10n.homeScopeCloud,
       ProjectScope.agents => l10n.agentsTab,
       ProjectScope.github => 'GitHub',
     };
-    Widget content(ProjectScope scope) => Tab(
-      key: ValueKey('home-scope-tab-${scope.name}'),
-      height: 46,
-      child: Center(child: Text(labelOf(scope))),
-    );
-    Widget target(int index, Widget child) => DragTarget<int>(
-      key: ValueKey('home-scope-drop-$index'),
-      onWillAcceptWithDetails: (details) => details.data != index,
-      onAcceptWithDetails: (details) => _dropScopeTab(details.data, index),
-      builder: (context, candidate, _) => Container(
-        decoration: BoxDecoration(
-          border: Border(
-            left: BorderSide(
-              color: candidate.isEmpty
-                  ? Colors.transparent
-                  : Theme.of(context).colorScheme.primary,
-              width: 2,
-            ),
-          ),
-        ),
-        child: Center(child: child),
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: HomeScopeBar(
+        controller: _projectTabs,
+        scopes: _orderedScopes,
+        labelOf: labelOf,
+        filters: _statusFilters,
+        onReorder: (from, to) => unawaited(_dropScopeTab(from, to)),
       ),
-    );
-    return TabBar(
-      controller: _projectTabs,
-      isScrollable: true,
-      tabAlignment: TabAlignment.start,
-      dividerColor: Colors.transparent,
-      labelPadding: const EdgeInsets.symmetric(horizontal: 12),
-      tabs: [
-        for (var index = 0; index < _orderedScopes.length; index++)
-          target(
-            index,
-            LongPressDraggable<int>(
-              key: ValueKey('home-scope-drag-${_orderedScopes[index].name}'),
-              data: index,
-              feedback: Material(
-                color: Theme.of(context).colorScheme.surfaceContainerHigh,
-                elevation: 4,
-                borderRadius: QfliTokens.radiusAll,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  child: Text(labelOf(_orderedScopes[index])),
-                ),
-              ),
-              childWhenDragging: Opacity(
-                opacity: 0.4,
-                child: content(_orderedScopes[index]),
-              ),
-              child: content(_orderedScopes[index]),
-            ),
-          ),
-      ],
     );
   }
 
@@ -2485,6 +2546,8 @@ class _HomeTabState extends State<HomeTab>
         github: _github,
         cloudActions: _cloudActions,
         accountStore: _accountProjects,
+        statuses: _localCopies?.statuses,
+        controller: _statusFilters,
         builder: (context, filtered) => _refreshable(
           scope,
           _buildGridOrList(
@@ -2594,7 +2657,11 @@ class _HomeTabState extends State<HomeTab>
     );
   }
 
-  Widget _homeActivity(HarnessHub hub, List<Project> projects) {
+  Widget _homeActivity(
+    HarnessHub hub,
+    List<Project> projects, {
+    required int otherCount,
+  }) {
     AgentsIndexRow? resolve(HarnessSessionInfo session) {
       final host = hub.hostById(session.hostId);
       if (host == null) return null;
@@ -2614,6 +2681,7 @@ class _HomeTabState extends State<HomeTab>
     return ProjectActivitySections(
       hub: hub,
       projects: projects,
+      otherCount: otherCount,
       onOpenSession: (session) {
         final row = resolve(session);
         if (row == null) return;
@@ -2711,43 +2779,66 @@ class _HomeTabState extends State<HomeTab>
             ),
           );
         }
-        return ProjectListView(
-          workspaceStore: _workspaces,
-          header: showActivity && widget.showAgentsScope
-              ? ListenableBuilder(
-                  listenable: _projectTabs,
-                  builder: (context, _) {
-                    final hub = widget.harnessHub ?? _agentsHub;
-                    return hub == null
-                        ? const SizedBox.shrink()
-                        : _homeActivity(hub, projects);
-                  },
-                )
-              : null,
-          projects: projects,
-          selectionController: _selection,
-          itemBuilder:
-              (
-                context,
-                project, {
-                required selectionMode,
-                required selected,
-                required onToggleSelect,
-                required onLongPress,
-              }) {
-                return _buildSelectableCard(
-                  context,
-                  project,
-                  selectionMode: selectionMode,
-                  selected: selected,
-                  onToggleSelect: onToggleSelect,
-                  onLongPress: onLongPress,
+        if (!showActivity || !widget.showAgentsScope) {
+          return _buildPhoneList(projects);
+        }
+        // hub 要等用户开过 Agents 或「说件事」才有，它有了筛选条会重画。
+        return ListenableBuilder(
+          listenable: _projectTabs,
+          builder: (context, _) {
+            final hub = widget.harnessHub ?? _agentsHub;
+            if (hub == null) return _buildPhoneList(projects);
+            return ListenableBuilder(
+              listenable: hub,
+              builder: (context, _) {
+                final split = projectActivityOf(hub);
+                if (split.isEmpty) return _buildPhoneList(projects);
+                // 已经在「等你」「在跑」里的项目，「其他」不再重复列。
+                final active = activeProjectIds(split, projects);
+                final others = [
+                  for (final project in projects)
+                    if (!active.contains(project.id)) project,
+                ];
+                return _buildPhoneList(
+                  others,
+                  header: _homeActivity(
+                    hub,
+                    projects,
+                    otherCount: others.length,
+                  ),
                 );
               },
+            );
+          },
         );
       },
     );
   }
+
+  Widget _buildPhoneList(List<Project> projects, {Widget? header}) =>
+      ProjectListView(
+        workspaceStore: _workspaces,
+        header: header,
+        projects: projects,
+        selectionController: _selection,
+        itemBuilder:
+            (
+              context,
+              project, {
+              required selectionMode,
+              required selected,
+              required onToggleSelect,
+              required onLongPress,
+            }) => _buildSelectableCard(
+              context,
+              project,
+              home: true,
+              selectionMode: selectionMode,
+              selected: selected,
+              onToggleSelect: onToggleSelect,
+              onLongPress: onLongPress,
+            ),
+      );
 
   /// 宽屏网格的选择条：已选 N 个、合成工作区、取消。与窄屏 ProjectListView
   /// 的顶条同一份选择，同一份合成。
@@ -2801,9 +2892,18 @@ class _HomeTabState extends State<HomeTab>
     required bool selected,
     required VoidCallback? onToggleSelect,
     required VoidCallback onLongPress,
+    bool home = false,
   }) {
+    final cache = project.isCloud ? _cloudActions.status(project) : null;
+    final size = _localCopySizes.sizes[project.id] ?? cache?.bytes ?? 0;
     final card = ProjectCard(
       project: project,
+      home: home,
+      copyStatus: cache == null
+          ? _localCopies?.statuses[project.id]
+          : LocalCopyInspector.fromCloudCache(cache),
+      sizeLabel: size > 0 ? formatDesktopProjectSize(size) : null,
+      onPush: () => unawaited(_openProject(context, project)),
       gitRefreshRevision: _gitRefreshRevision,
       selectionMode: selectionMode,
       selected: selected,
@@ -2818,7 +2918,7 @@ class _HomeTabState extends State<HomeTab>
       // R5/R6: sharing ZIP does not replace import-compatible .qsz export.
       onShare: () => unawaited(_shareProject(project)),
       // R8: snapshot state is observable and independent of directory existence.
-      cacheStatus: project.isCloud ? _cloudActions.status(project) : null,
+      cacheStatus: cache,
       cloudBusy:
           project.isCloud &&
           (_cloudActions.isBusy(project) ||

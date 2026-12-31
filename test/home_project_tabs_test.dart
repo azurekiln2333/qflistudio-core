@@ -25,7 +25,17 @@ void main() {
     productKey: StudioProductCatalog.jvmxKey,
   );
 
-  // The user's order: history, workspace, all, favorite, cloud.
+  // The default order, matched to the design preview: history (全部), workspace,
+  // favorite, all (按语言), cloud.
+  const defaultOrder = [
+    ProjectScope.history,
+    ProjectScope.workspace,
+    ProjectScope.favorite,
+    ProjectScope.all,
+    ProjectScope.cloud,
+  ];
+
+  // Another complete order, for the rules that must hold for any order.
   const localOrder = [
     ProjectScope.history,
     ProjectScope.workspace,
@@ -37,7 +47,7 @@ void main() {
   group('default order', () {
     test('a networked product keeps project order and appends Agents', () {
       expect(defaultProjectScopes(profile()), [
-        ...localOrder,
+        ...defaultOrder,
         ProjectScope.agents,
       ]);
     });
@@ -62,8 +72,8 @@ void main() {
       expect(defaultProjectScopes(profile(offlineOnly: true)), [
         ProjectScope.history,
         ProjectScope.workspace,
-        ProjectScope.all,
         ProjectScope.favorite,
+        ProjectScope.all,
         ProjectScope.agents,
       ]);
     });
@@ -71,8 +81,8 @@ void main() {
     test('a product without saved workspaces drops the workspace scope', () {
       expect(defaultProjectScopes(profile(supportsSavedWorkspaces: false)), [
         ProjectScope.history,
-        ProjectScope.all,
         ProjectScope.favorite,
+        ProjectScope.all,
         ProjectScope.cloud,
         ProjectScope.agents,
       ]);

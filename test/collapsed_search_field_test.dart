@@ -18,6 +18,7 @@ import 'package:qfli_studio_core/store/auth_store.dart';
 import 'package:qfli_studio_core/store/project_store.dart';
 import 'package:qfli_studio_core/store/settings_store.dart';
 import 'package:qfli_studio_core/widgets/collapsed_search_field.dart';
+import 'package:qfli_studio_core/widgets/home_scope_bar.dart';
 import 'package:qfli_studio_core/widgets/project_card.dart';
 import 'package:qfli_studio_core/theme/app_theme.dart';
 
@@ -129,7 +130,7 @@ void main() {
 
     await tester.tap(find.byType(CollapsedSearchButton));
     await _settle(tester);
-    expect(find.byType(TabBar), findsNothing);
+    expect(find.byType(HomeScopeBar), findsNothing);
     expect(find.byType(FilterChip), findsWidgets);
     expect(_visibleNames(tester), byName);
     fixture.dispose();

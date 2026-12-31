@@ -21,6 +21,7 @@ import 'package:qfli_studio_core/store/auth_store.dart';
 import 'package:qfli_studio_core/store/project_store.dart';
 import 'package:qfli_studio_core/store/settings_store.dart';
 import 'package:qfli_studio_core/theme/app_theme.dart';
+import 'package:qfli_studio_core/widgets/home_scope_bar.dart';
 
 import 'support/fake_harness_host.dart';
 
@@ -65,9 +66,9 @@ void main() {
   // 项目范围从项目子条选；「工作区」是一个分段，从分段开关进（项目子条
   // 不再重复 workspace）。每个范围都验：FAB 开「说件事」，菜单本地新建。
   for (final MapEntry(key: scope, value: fromSegment) in {
-    '全部项目': false,
-    '历史项目': false,
-    '收藏项目': false,
+    '按语言': false,
+    '全部': false,
+    '收藏': false,
     '工作区': true,
   }.entries) {
     testWidgets('on $scope the FAB opens 说件事, the menu creates locally', (
@@ -109,7 +110,7 @@ void main() {
     tester,
   ) async {
     final fixture = await _mount(tester, root, loggedIn: true);
-    await _selectScope(tester, '云端项目');
+    await _selectScope(tester, '云项目');
     await tester.tap(find.byKey(const ValueKey('home-actions-menu')));
     await _settle(tester);
     await tester.tap(find.text('新建项目'));
@@ -128,7 +129,7 @@ void main() {
     // A cloud scope with no session is possible: the scope is decided by the
     // product, not by whether someone has signed in yet.
     final fixture = await _mount(tester, root);
-    await _selectScope(tester, '云端项目');
+    await _selectScope(tester, '云项目');
     await tester.tap(find.byKey(const ValueKey('home-actions-menu')));
     await _settle(tester);
     await tester.tap(find.text('新建项目'));
@@ -157,7 +158,10 @@ Future<void> _selectScope(
     );
   } else {
     await tester.tap(
-      find.descendant(of: find.byType(TabBar), matching: find.text(label)),
+      find.descendant(
+        of: find.byType(HomeScopeBar),
+        matching: find.text(label),
+      ),
     );
   }
   await _settle(tester);

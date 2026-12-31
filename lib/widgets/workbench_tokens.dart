@@ -31,7 +31,7 @@ class WorkbenchColors {
   /// 环、进度、细线：上面没有字的图形。
   Color get brandGraphic => _tokens.brandGraphic;
 
-  /// 主按钮上的字。
+  /// 实心绿底上的字和图标，白色。
   Color get onBrand => _tokens.onBrand;
 
   /// 次按钮、选中的筛选条。
@@ -43,7 +43,7 @@ class WorkbenchColors {
   /// 导航栏选中指示器。
   Color get indicator => _tokens.indicator;
 
-  /// 「在跑」的字色；图形（环段、圆点）用 [brand]。
+  /// 「在跑」的字色；图形（环段、圆点）用 [brandGraphic]。
   Color get runningText => _tokens.runningText;
 
   /// 「等你」的字色。
