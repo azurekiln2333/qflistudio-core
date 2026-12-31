@@ -249,8 +249,9 @@ class EditorPage extends StatefulWidget {
   /// Whether this editor is embedded inside [ProjectWorkbenchView]'s Code tab.
   ///
   /// Embedded mode removes redundant outer chrome, aligns surface colors with
-  /// [QfliTokens.card] / [QfliTokens.panel], and omits the duplicate right-hand
-  /// Agent sidebar so the outer workbench shell and SideStack stay uncramped.
+  /// [QfliTokens.card] / [QfliTokens.panel], and collapses the optional Agent
+  /// dock to 0px width by default so the outer workbench shell and SideStack
+  /// stay uncramped.
   final bool embedded;
 
   /// Optional Android host flow over synchronously captured editor buffers.
@@ -2260,6 +2261,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
     required double width,
   }) {
     if (host == null) return const SizedBox.shrink();
+    final hasWorkbenchChrome = _largeScreen != null || widget.embedded;
     final runtime = host.runtime;
     final content = runtime == null
         ? (pane ?? const SizedBox.shrink())
@@ -2269,7 +2271,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
               runtime: runtime,
               state: host.state,
               onCollapse: _collapseAgentPanel,
-              showCollapse: _largeScreen == null,
+              showCollapse: !hasWorkbenchChrome,
               onCreateSession: _createAgentSession,
               child: pane ?? const SizedBox.shrink(),
             ),
@@ -2281,12 +2283,12 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
           left: 0,
           top: 0,
           bottom: 0,
-          width: _largeScreen == null
+          width: !hasWorkbenchChrome
               ? Breakpoints.agentPaneWidth
               : width - _agentSeparatorWidth,
           child: Offstage(
             offstage: collapsed,
-            child: _largeScreen == null
+            child: !hasWorkbenchChrome
                 ? content
                 : TickerMode(
                     enabled: !collapsed,
@@ -2303,7 +2305,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
                   ),
           ),
         ),
-        if (collapsed && _largeScreen == null)
+        if (collapsed && !hasWorkbenchChrome)
           AgentDockRail(
             onExpand: _showAgentPanel,
             badgeCount: _agentBadgeCount(),
@@ -4851,9 +4853,10 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
                     // `Offstage` while another panel is selected, and the rest
                     // are keyed off `_bottomPanel`.
                     final layout = layoutOf(MediaQuery.sizeOf(context).width);
+                    final hasWorkbenchChrome =
+                        _largeScreen != null || widget.embedded;
                     final agentHost = _agentHost;
-                    final agentEnabled =
-                        agentHost != null && !focusMode && !widget.embedded;
+                    final agentEnabled = agentHost != null && !focusMode;
                     final agentCollapsed =
                         agentHost?.state.agentPaneCollapsed ?? true;
                     final agentVisible =
@@ -4863,7 +4866,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
                             : agentHost.state.mainPane == MainPane.agent);
                     // Keep the preference while fitting a center narrowed by
                     // the shell sidebar. The source view must retain room.
-                    final agentWidth = _largeScreen == null
+                    final agentWidth = !hasWorkbenchChrome
                         ? Breakpoints.agentPaneWidth
                         : _agentPaneWidth.clamp(
                             0.0,
@@ -5022,13 +5025,13 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
                           ),
                         ),
                         if (agentEnabled && layout == WorkbenchLayout.wide) ...[
-                          if (_largeScreen != null && !agentCollapsed)
+                          if (hasWorkbenchChrome && !agentCollapsed)
                             _buildAgentResizeHandle(context, agentWidth),
                           SizedBox(
                             key: const ValueKey('workbench-agent-pane'),
                             width: agentCollapsed
-                                ? (_largeScreen == null ? _agentRailWidth : 0)
-                                : (_largeScreen == null
+                                ? (!hasWorkbenchChrome ? _agentRailWidth : 0)
+                                : (!hasWorkbenchChrome
                                       ? Breakpoints.agentPaneWidth
                                       : agentWidth - _agentSeparatorWidth),
                             child: Listener(
@@ -5480,17 +5483,16 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
                   ),
                 ),
               ),
-              if (!widget.embedded)
-                if (_agentHost case final host?)
-                  AgentEntryButton(
-                    host: host,
-                    active: _agentPanelActive,
-                    switchesPane:
-                        layoutOf(MediaQuery.sizeOf(context).width) !=
-                        WorkbenchLayout.wide,
-                    onPressed: _toggleAgentPanel,
-                    shortcut: shortcutLabel('Ctrl+L'),
-                  ),
+              if (_agentHost case final host?)
+                AgentEntryButton(
+                  host: host,
+                  active: _agentPanelActive,
+                  switchesPane:
+                      layoutOf(MediaQuery.sizeOf(context).width) !=
+                      WorkbenchLayout.wide,
+                  onPressed: _toggleAgentPanel,
+                  shortcut: shortcutLabel('Ctrl+L'),
+                ),
               _buildWorkbenchMore(context, open),
               if (LargeScreenScope.isDesktop(context) || widget.embedded)
                 const SizedBox(width: 4),
@@ -6531,7 +6533,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
                   Icons.folder_outlined,
                   _toggleExplorer,
                 ),
-                if (!widget.embedded && _agentHost != null)
+                if (_agentHost != null)
                   (
                     'agent',
                     'Agent',
