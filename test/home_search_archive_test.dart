@@ -218,7 +218,13 @@ void main() {
         // The imported project is unstarred, so it can only be on screen if the
         // flow really switched to the all-projects scope. 工作区已拆成独立分段，
         // 筛选条里没有重复的 workspace：全部=0、收藏=1、按名称=2。
-        expect(tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller.index, 2);
+        expect(
+          tester
+              .widget<HomeScopeBar>(find.byType(HomeScopeBar))
+              .controller
+              .index,
+          2,
+        );
         expect(
           find.byKey(const ValueKey('home-scope-page-all')).hitTestable(),
           findsOneWidget,

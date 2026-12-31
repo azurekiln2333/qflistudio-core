@@ -61,7 +61,10 @@ void main() {
 
   testWidgets('launch opens the first tab of that order', (tester) async {
     await _mount(tester, _Fixture.create(root));
-    expect(tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller.index, 0);
+    expect(
+      tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller.index,
+      0,
+    );
     expect(
       find.byKey(const ValueKey('home-scope-page-history')).hitTestable(),
       findsOneWidget,
@@ -132,7 +135,9 @@ void main() {
         return const _AgentsNavigationProbe();
       },
     );
-    final controller = tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller;
+    final controller = tester
+        .widget<HomeScopeBar>(find.byType(HomeScopeBar))
+        .controller;
     expect(builds, 0, reason: 'An adjacent Agents page must not start hosts.');
 
     await _swipeScope(tester, const Offset(-600, 0));
@@ -177,7 +182,10 @@ void main() {
 
       await _dragTab(tester, from: 'Agents', to: '全部');
       expect(_tabLabels(tester).first, 'Agents');
-      expect(tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller.index, 0);
+      expect(
+        tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller.index,
+        0,
+      );
       expect(find.text('Session 1').hitTestable(), findsOneWidget);
       final payload = jsonDecode(backend.payload!) as Map<String, dynamic>;
       expect(payload['order'], [
@@ -198,14 +206,20 @@ void main() {
         agentsTabBuilder: (_) => const _AgentsNavigationProbe(),
       );
       expect(_tabLabels(tester).first, 'Agents');
-      expect(tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller.index, 1);
+      expect(
+        tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller.index,
+        1,
+      );
       expect(
         find.byKey(const ValueKey('home-scope-page-history')).hitTestable(),
         findsOneWidget,
       );
       await tester.tap(_tabFinder('Agents'));
       await _settle(tester);
-      expect(tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller.index, 0);
+      expect(
+        tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller.index,
+        0,
+      );
       expect(find.text('Session 0').hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
@@ -339,13 +353,19 @@ void main() {
     await _mount(tester, _Fixture.create(root));
     await tester.tap(_tabFinder('按语言'));
     await _settle(tester);
-    expect(tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller.index, 2);
+    expect(
+      tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller.index,
+      2,
+    );
 
     // 云项目 moves in front of the selected tab, so the selected scope stays
     // selected at the index it moved to rather than at the old index.
     await _dragTab(tester, from: '云项目', to: '全部');
     expect(_tabLabels(tester), ['云项目', '全部', '收藏', '按语言', 'Agents']);
-    expect(tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller.index, 3);
+    expect(
+      tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller.index,
+      3,
+    );
     expect(
       find.byKey(const ValueKey('home-scope-page-all')).hitTestable(),
       findsOneWidget,

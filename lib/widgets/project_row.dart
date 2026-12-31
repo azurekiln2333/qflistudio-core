@@ -155,10 +155,9 @@ class ProjectRow extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
 
-    final nameStyle = textTheme.titleSmall?.copyWith(
-      fontWeight: FontWeight.w600,
-      letterSpacing: 0.1,
-    ).merge(metrics.nameStyle);
+    final nameStyle = textTheme.titleSmall
+        ?.copyWith(fontWeight: FontWeight.w600, letterSpacing: 0.1)
+        .merge(metrics.nameStyle);
     final statusStyle = textTheme.bodySmall
         ?.copyWith(color: scheme.onSurfaceVariant)
         .merge(metrics.statusStyle);

@@ -158,7 +158,10 @@ Future<void> _selectScope(
     );
   } else {
     await tester.tap(
-      find.descendant(of: find.byType(HomeScopeBar), matching: find.text(label)),
+      find.descendant(
+        of: find.byType(HomeScopeBar),
+        matching: find.text(label),
+      ),
     );
   }
   await _settle(tester);

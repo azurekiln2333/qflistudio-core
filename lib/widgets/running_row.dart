@@ -164,11 +164,7 @@ class RunningRow extends StatelessWidget {
   }
 
   /// 首页行第二行：正在做的事，后面跟用时。事情太长时截事情，用时总在。
-  Widget _doing(
-    ThemeData theme,
-    QfliTokens tokens,
-    ProjectRowMetrics metrics,
-  ) {
+  Widget _doing(ThemeData theme, QfliTokens tokens, ProjectRowMetrics metrics) {
     final style = theme.textTheme.bodySmall
         ?.copyWith(color: tokens.runningText)
         .merge(metrics.statusStyle);

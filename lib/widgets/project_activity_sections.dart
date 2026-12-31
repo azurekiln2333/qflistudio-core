@@ -243,6 +243,7 @@ class ProjectActivitySections extends StatelessWidget {
                 sessions: split.running,
                 projects: projects,
                 hub: hub,
+                first: split.waiting.isEmpty,
                 onOpen: onOpenSession,
               ),
             if (others != null && others > 0)
@@ -256,17 +257,24 @@ class ProjectActivitySections extends StatelessWidget {
 
 /// 段标题：「等你」「在跑」「其他」，右侧带数量。
 class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title, required this.count});
+  const _SectionHeader({
+    required this.title,
+    required this.count,
+    this.first = false,
+  });
 
   final String title;
   final int count;
+
+  /// 最上面那一段：筛选条自己已经留了一点空，这里少留些。
+  final bool first;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final tokens = qfliTokens(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 20, 4, 10),
+      padding: EdgeInsets.fromLTRB(4, first ? 16 : 20, 4, 10),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.baseline,
         textBaseline: TextBaseline.alphabetic,
@@ -333,7 +341,7 @@ class _WaitingSection extends StatelessWidget {
       key: const ValueKey('activity-waiting'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _SectionHeader(title: '等你', count: sessions.length),
+        _SectionHeader(title: '等你', count: sessions.length, first: true),
         for (final (index, session) in sessions.indexed)
           Padding(
             padding: EdgeInsets.only(
@@ -388,12 +396,14 @@ class _RunningSection extends StatelessWidget {
     required this.sessions,
     required this.projects,
     required this.hub,
+    required this.first,
     this.onOpen,
   });
 
   final List<HarnessSessionInfo> sessions;
   final List<Project> projects;
   final HarnessHub hub;
+  final bool first;
   final void Function(HarnessSessionInfo session)? onOpen;
 
   @override
@@ -402,7 +412,7 @@ class _RunningSection extends StatelessWidget {
       key: const ValueKey('activity-running'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _SectionHeader(title: '在跑', count: sessions.length),
+        _SectionHeader(title: '在跑', count: sessions.length, first: first),
         ClipRRect(
           borderRadius: QfliTokens.radiusAll,
           child: Column(
@@ -446,9 +456,10 @@ class _RunningSection extends StatelessWidget {
       hostSymbol: switch (host?.kind) {
         // 配对的另一台电脑；其余都在手上这台设备里跑。
         HarnessHostKind.remote => MaterialSymbols.computer,
-        _ => AppPaths.isDesktop
-            ? MaterialSymbols.computer
-            : MaterialSymbols.mobile,
+        _ =>
+          AppPaths.isDesktop
+              ? MaterialSymbols.computer
+              : MaterialSymbols.mobile,
       },
       directoryLabel: activityDirectoryLabel(session),
       updatedAt: updatedAt,

@@ -2130,7 +2130,9 @@ class _HomeTabState extends State<HomeTab>
           role: QfliGlassRole.bar,
           enabled: _HomeGlass.of(context) && _glassFade.value > 0,
           showTopBorder: false,
-          opacity: _glassFade.value,
+          // 不能用玻璃的机器上标题栏保持页面底色：下面的切换和筛选条也是
+          // 页面底色，单给标题栏换一档颜色会断成两截。
+          opacity: _HomeGlass.of(context) ? _glassFade.value : 0,
           child: child!,
         ),
       ),

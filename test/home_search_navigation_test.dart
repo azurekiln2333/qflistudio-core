@@ -239,7 +239,10 @@ void main() {
 
     // offline scopes order: 全部 / 收藏 / 按名称 / Agents.
     // The default selected tab is 全部 (index 0).
-    expect(tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller.index, 0);
+    expect(
+      tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller.index,
+      0,
+    );
 
     // Leave the default 全部 tab: choose 按名称 so there is a non-default
     // filter to restore.
@@ -251,7 +254,10 @@ void main() {
     await tester.tap(allTab);
     await _settle(tester);
     // 按名称 is index 2, a non-default filter.
-    expect(tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller.index, 2);
+    expect(
+      tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller.index,
+      2,
+    );
 
     await tester.tap(_searchButton());
     await _settle(tester);
@@ -267,7 +273,10 @@ void main() {
     // The pager is back and the previously chosen 按名称 tab is still
     // selected: closing search did not reset the scope filter.
     expect(find.byType(HomeScopeBar), findsOneWidget);
-    expect(tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller.index, 2);
+    expect(
+      tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller.index,
+      2,
+    );
     expect(find.text('Alpha'), findsOneWidget);
 
     // The ordinary AppBar actions return with the closed search: the overflow
@@ -302,7 +311,10 @@ void main() {
       await tester.ensureVisible(allTab);
       await tester.tap(allTab);
       await _settle(tester);
-      expect(tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller.index, 2);
+      expect(
+        tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller.index,
+        2,
+      );
 
       await tester.tap(_searchButton());
       await _settle(tester);
@@ -334,7 +346,10 @@ void main() {
     await tester.ensureVisible(allTab2);
     await tester.tap(allTab2);
     await _settle(tester);
-    expect(tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller.index, 2);
+    expect(
+      tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller.index,
+      2,
+    );
 
     await tester.tap(_searchButton());
     await _settle(tester);

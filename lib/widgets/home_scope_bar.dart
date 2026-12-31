@@ -249,7 +249,10 @@ class _Chip extends StatelessWidget {
                   borderRadius: QfliTokens.radiusAll,
                   onTap: onTap,
                   child: Padding(
-                    padding: EdgeInsets.only(left: selected ? 9 : 13, right: 13),
+                    padding: EdgeInsets.only(
+                      left: selected ? 9 : 13,
+                      right: 13,
+                    ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [

@@ -713,11 +713,7 @@ class _CloudCacheSummary extends StatelessWidget {
   /// 长按或悬停时给出的完整说明：状态、文件数、大小、时间和错误。
   static String describe(StudioLocalizations l10n, CloudCacheStatus status) => [
     _label(l10n, status),
-    [
-      _counts(l10n, status),
-      _size(status),
-      ?_time(l10n, status),
-    ].join(' · '),
+    [_counts(l10n, status), _size(status), ?_time(l10n, status)].join(' · '),
     if (status.cachedAt != null) l10n.cacheSnapshotHint,
     ?status.error,
   ].join('\n');

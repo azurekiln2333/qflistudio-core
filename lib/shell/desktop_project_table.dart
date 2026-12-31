@@ -142,7 +142,8 @@ String _sessionLiveLabel(HarnessSessionStatus status) => switch (status) {
 };
 
 /// 格式化「已用时」为 `m:ss` 或 `h:mm`。
-String formatDesktopDoingElapsed(Duration value) => formatActivityElapsed(value);
+String formatDesktopDoingElapsed(Duration value) =>
+    formatActivityElapsed(value);
 
 /// 把字节数格式化成「19 MB」「不到 1 MB」这样的短标签。
 String formatDesktopProjectSize(int bytes) {

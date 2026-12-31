@@ -14,6 +14,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/painting.dart' show debugDisableShadows;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -498,19 +499,25 @@ class _Fixture {
     if (git == _Git.unpushed) await commits(2);
   }
 
-  Widget app(AppFormFactor formFactor) => RepaintBoundary(
-    key: _rootKey,
-    child: QfliApp(
-      store: store,
-      auth: auth,
-      settings: settings,
-      formFactor: formFactor,
-      githubController: github,
-      workspaceStore: workspaces,
-    ),
-  );
+  Widget app(AppFormFactor formFactor) {
+    // Paint real shadows: the test default draws an outline in their place.
+    // [close] puts the default back, which the binding checks after each test.
+    debugDisableShadows = false;
+    return RepaintBoundary(
+      key: _rootKey,
+      child: QfliApp(
+        store: store,
+        auth: auth,
+        settings: settings,
+        formFactor: formFactor,
+        githubController: github,
+        workspaceStore: workspaces,
+      ),
+    );
+  }
 
   Future<void> close(WidgetTester tester) async {
+    debugDisableShadows = true;
     FocusManager.instance.primaryFocus?.unfocus();
     await tester.pump();
     await tester.pumpWidget(const SizedBox.shrink());

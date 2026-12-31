@@ -433,14 +433,17 @@ void main() {
   });
 
   group('其他', () {
-    HarnessSessionInfo at(String id, HarnessSessionStatus status, String name) =>
-        session(
-          id: id,
-          hostId: 'local',
-          status: status,
-          title: '改登录页',
-          cwd: p.join('C:', 'work', name),
-        );
+    HarnessSessionInfo at(
+      String id,
+      HarnessSessionStatus status,
+      String name,
+    ) => session(
+      id: id,
+      hostId: 'local',
+      status: status,
+      title: '改登录页',
+      cwd: p.join('C:', 'work', name),
+    );
 
     test('已经在「等你」「在跑」里的项目不再算进「其他」', () {
       final projects = [

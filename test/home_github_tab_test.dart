@@ -71,7 +71,9 @@ void main() {
       find.byType(GitHubRepositoryList, skipOffstage: false),
       findsNothing,
     );
-    final controller = tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller;
+    final controller = tester
+        .widget<HomeScopeBar>(find.byType(HomeScopeBar))
+        .controller;
     expect(
       tester.widget<TabBarView>(find.byType(TabBarView)).controller,
       same(controller),
@@ -124,7 +126,9 @@ void main() {
         _order(tester),
         rendered.where((value) => value != 'github').toList(),
       );
-      final controller = tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller;
+      final controller = tester
+          .widget<HomeScopeBar>(find.byType(HomeScopeBar))
+          .controller;
       expect(_order(tester)[controller.index], 'history');
       expect(fixture.projects.projects.single.id, fixture.project.id);
       expect(Directory(fixture.project.path).existsSync(), isTrue);
