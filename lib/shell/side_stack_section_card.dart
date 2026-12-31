@@ -7,8 +7,9 @@ import '../widgets/material_symbols.dart';
 /// 右栏一张区块卡（用户 2026-12-30：每张卡固定一个区域、内容多了在卡内
 /// 滚动、高度自适应，不能被列表撑满）。
 ///
-/// 标题行 = 左侧折叠箭头 + 标题 + 右侧计数/操作（[trailing]）。点标题行
-/// 折叠/展开：收起只剩标题行，AnimatedSize 平滑收高。
+/// 标题行 = 标题 + 右侧计数/操作（[trailing]）+ 折叠箭头。标题顶着卡的左
+/// 内边距，跟正文左对齐（preview .ph5）。点标题行折叠/展开：收起只剩标题
+/// 行，AnimatedSize 平滑收高。
 ///
 /// 高度由外层按 [SideStackCardSpec] 分好的上限约束（ConstrainedBox）：
 /// 展开的卡内容短就收缩，内容超过上限时卡内列表自己滚动；无界高度宿主
@@ -25,6 +26,7 @@ class SideStackSectionCard extends StatelessWidget {
     this.titleKey,
     this.trailing,
     this.collapsible = true,
+    this.bodyGap = 8,
   });
 
   /// 卡的稳定标识：折叠状态与测试 key 都按它取。
@@ -54,11 +56,11 @@ class SideStackSectionCard extends StatelessWidget {
   /// 空状态这类卡不允许折叠。
   final bool collapsible;
 
-  /// 标题与正文之间的间距。
-  static const double _bodyGap = 8;
+  /// 标题与正文之间的间距。进度卡的第二行是项目名，紧跟标题，给 0。
+  final double bodyGap;
 
-  /// 标题行基准高度：1 号文字缩放下图标 18 + 行内边距 4，文字 14 号
-  /// 行高约 20；取 24。随 textScaler 线性放大，用来判断「连标题都放
+  /// 标题行基准高度：1 号文字缩放下文字 14 号行高约 20，图标 16；
+  /// 留一点余量取 24。随 textScaler 线性放大，用来判断「连标题都放
   /// 不下」的兜底路径（真正排版时标题行仍按自然高度，不写死）。
   static double _titleHeightEstimate(BuildContext context) =>
       24 * MediaQuery.textScalerOf(context).scale(1.0);
@@ -84,7 +86,9 @@ class SideStackSectionCard extends StatelessWidget {
       decoration: BoxDecoration(
         // 右栏每个区块是独立的圆角卡片（.right section，圆角只有 8 一个数），
         // 卡间留白，保持不透明（t15），靠底色深浅分层次，不加描边和阴影。
-        color: tokens?.card ?? scheme.surfaceContainerLow,
+        // 底色是 panel（preview .right section 的 --pan），比主区的 card
+        // 退一档。
+        color: tokens?.panel ?? scheme.surfaceContainerLow,
         borderRadius: QfliTokens.radiusAll,
       ),
       // 三条路径（t1h 2026-12-30）：
@@ -115,7 +119,7 @@ class SideStackSectionCard extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const SizedBox(height: _bodyGap),
+                            SizedBox(height: bodyGap),
                             child,
                           ],
                         ),
@@ -134,7 +138,7 @@ class SideStackSectionCard extends StatelessWidget {
                 if (collapsed)
                   const SizedBox(width: double.infinity)
                 else ...[
-                  const SizedBox(height: _bodyGap),
+                  SizedBox(height: bodyGap),
                   Flexible(fit: FlexFit.loose, child: child),
                 ],
               ],
@@ -157,7 +161,7 @@ class SideStackSectionCard extends StatelessWidget {
     );
   }
 
-  /// 标题行：折叠箭头 + 标题 + 右侧计数/操作。点按切折叠。
+  /// 标题行：标题 + 右侧计数/操作 + 折叠箭头。点按切折叠。
   Widget _buildTitle(bool canToggle) {
     return InkWell(
       key: canToggle ? toggleKey(cardId) : null,
@@ -166,46 +170,43 @@ class SideStackSectionCard extends StatelessWidget {
           ? SystemMouseCursors.click
           : SystemMouseCursors.basic,
       onTap: canToggle ? onToggleCollapsed : null,
-      child: Padding(
-        padding: const EdgeInsets.all(2),
-        child: Builder(
-          builder: (context) {
-            final scheme = Theme.of(context).colorScheme;
-            final tokens = Theme.of(context).extension<QfliTokens>();
-            final mute = tokens?.mute ?? scheme.onSurfaceVariant;
-            return Row(
-              children: [
-                if (collapsible)
-                  AnimatedRotation(
-                    turns: collapsed ? 0 : 0.25,
-                    duration: QfliMotion.duration(context, QfliMotion.tap),
-                    child: SymbolIcon(
-                      MaterialSymbols.chevronRight,
-                      size: 18,
-                      color: mute,
-                    ),
-                  )
-                else
-                  const SizedBox(width: 18),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: Text(
-                    title,
-                    key: titleKey,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      color: tokens?.ink,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
+      child: Builder(
+        builder: (context) {
+          final scheme = Theme.of(context).colorScheme;
+          final tokens = Theme.of(context).extension<QfliTokens>();
+          final mute = tokens?.mute ?? scheme.onSurfaceVariant;
+          return Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  key: titleKey,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    color: tokens?.ink,
+                    fontSize: 14,
+                    height: 1.45,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-                if (trailing != null) trailing!,
+              ),
+              if (trailing != null) trailing!,
+              if (collapsible) ...[
+                const SizedBox(width: 4),
+                AnimatedRotation(
+                  turns: collapsed ? 0 : 0.25,
+                  duration: QfliMotion.duration(context, QfliMotion.tap),
+                  child: SymbolIcon(
+                    MaterialSymbols.chevronRight,
+                    size: 16,
+                    color: mute,
+                  ),
+                ),
               ],
-            );
-          },
-        ),
+            ],
+          );
+        },
       ),
     );
   }

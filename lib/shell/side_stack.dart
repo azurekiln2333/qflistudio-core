@@ -24,7 +24,7 @@ import 'side_stack_section_card.dart';
 /// 项目文件。
 ///
 /// 1280+ 常驻 292 宽；1100–1280 收成顶部右上角一个按钮，点开是浮层。
-/// 右栏底色与桌面同色（bgDesktop）；每个区块是独立的
+/// 右栏底色与桌面同色（bgDesktop）；每个区块是 panel 底的独立
 /// [SideStackSectionCard]（圆角只有 8 一个数），卡间留白，不叠玻璃、
 /// 不画硬分隔线。每张卡固定一个区域、可折叠；高度按右栏可用高度分
 /// （min/max/权重），内容短就收缩、到上限卡内滚动，不被列表撑满；
@@ -326,14 +326,14 @@ class _SideStackState extends State<SideStack> {
     final tokens = Theme.of(context).extension<QfliTokens>();
     return SizedBox(
       width: 24,
-      height: 24,
+      height: 20,
       child: IconButton(
         tooltip: l.isEnglish ? 'Hide side panel' : '收起右栏',
         onPressed: widget.onToggle,
         padding: EdgeInsets.zero,
-        iconSize: 18,
+        iconSize: 16,
         color: tokens?.mute ?? Theme.of(context).colorScheme.onSurfaceVariant,
-        icon: const SymbolIcon(MaterialSymbols.chevronRight),
+        icon: const SymbolIcon(MaterialSymbols.viewSidebar),
       ),
     );
   }
@@ -350,7 +350,7 @@ class _SideStackState extends State<SideStack> {
     final selected = widget.selectedProjectSession;
     if (project != null && selected != null && hub != null) {
       return Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
         child: SideProjectSessionPane(
           project: project,
           hub: hub,
@@ -375,9 +375,9 @@ class _SideStackState extends State<SideStack> {
     // 高度分配（用户 2026-12-30）：展开的卡按权重分剩余高度，每卡钳在
     // min/max，内容短就收缩、到上限卡内滚动；折叠卡只剩标题行。父级高度
     // 无界时（可滚动/不限高宿主）退回自然高度，Flexible/Expanded 不进树。
-    // 卡与侧栏边缘的外边距：四边 12（design.md 间距表电脑列，卡间距 12
-    // 同值；原来是左 6、上 2，边距感不足补上）。
-    const outerPadding = EdgeInsets.all(12);
+    // 卡与侧栏边缘的外边距：左右下 12，顶上 0，第一张卡跟主区卡片的上
+    // 沿平齐（preview .right{padding:0 12px 12px}）。
+    const outerPadding = EdgeInsets.fromLTRB(12, 0, 12, 12);
     if (!bounded) {
       return Padding(
         padding: outerPadding,
@@ -401,8 +401,7 @@ class _SideStackState extends State<SideStack> {
     final totalGaps = _cardGap * (cards.length - 1);
     final available =
         constraints.maxHeight -
-        12 -
-        12 -
+        outerPadding.vertical -
         totalGaps -
         collapsedCount * _collapsedCardHeight;
     final heights = allocateSideCardHeights(
@@ -450,7 +449,10 @@ class _SideStackState extends State<SideStack> {
     final sessions = SideStack.visibleSessions(hub?.allSessions ?? const []);
     final hosts = <HarnessHost>[
       for (final host in hub?.hosts ?? const <HarnessHost>[])
-        if (sessions.any((session) => session.hostId == host.id)) host,
+        // 有会话的，加上绑定过的远程电脑：它不在线也要看得见。
+        if (sessions.any((session) => session.hostId == host.id) ||
+            (sessions.isNotEmpty && host.kind == HarnessHostKind.remote))
+          host,
     ];
     if (sessions.isEmpty && hosts.isEmpty) return;
     if (sessions.isNotEmpty) {
@@ -463,6 +465,7 @@ class _SideStackState extends State<SideStack> {
             weight: 3,
           ),
           title: sessions.first.title,
+          bodyGap: 0,
           trailing: cards.isEmpty ? _collapseButton(l, context) : null,
           childBuilder: (expand) => _ProgressCardBody(
             session: sessions.first,
@@ -484,6 +487,7 @@ class _SideStackState extends State<SideStack> {
             weight: 2,
           ),
           title: l.isEnglish ? 'Where it runs' : '在哪跑',
+          bodyGap: 3,
           trailing: cards.isEmpty ? _collapseButton(l, context) : null,
           childBuilder: (expand) => ListView(
             padding: EdgeInsets.zero,
@@ -491,7 +495,7 @@ class _SideStackState extends State<SideStack> {
             physics: expand ? null : const NeverScrollableScrollPhysics(),
             children: [
               for (var i = 0; i < hosts.length; i++) ...[
-                if (i > 0) const SizedBox(height: 10),
+                if (i > 0) const SizedBox(height: 3),
                 _HostRow(host: hosts[i], hub: hub!),
               ],
             ],
@@ -593,7 +597,7 @@ class _SideStackState extends State<SideStack> {
   Widget _emptyBody(BuildContext context, StudioLocalizations l) {
     final tokens = Theme.of(context).extension<QfliTokens>();
     return ListView(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
       children: [
         SideStackSectionCard(
           cardId: 'progress',
@@ -626,9 +630,11 @@ class _SideCard {
     required this.title,
     required this.childBuilder,
     this.trailing,
+    this.bodyGap = 8,
   });
 
   final SideStackCardSpec spec;
+  final double bodyGap;
   final String title;
   final Widget? trailing;
 
@@ -644,6 +650,7 @@ class _SideCard {
       onToggleCollapsed: () => state._toggleCard(spec.id),
       expand: expand,
       trailing: trailing,
+      bodyGap: bodyGap,
       child: childBuilder(expand),
     );
   }
@@ -714,9 +721,10 @@ class _ProgressCardBody extends StatelessWidget {
             ),
           ),
         if (statusLabel.isNotEmpty) ...[
-          const SizedBox(height: 8),
+          const SizedBox(height: 9),
           Row(
             children: [
+              const SizedBox(height: 30),
               _ProgressDot(
                 active: active,
                 done: session.status == HarnessSessionStatus.done,
@@ -739,7 +747,8 @@ class _ProgressCardBody extends StatelessWidget {
                   formatDesktopDoingElapsed(elapsed),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: tokens?.runningText,
-                    fontSize: 12.5,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
@@ -812,13 +821,13 @@ class _ProgressDotState extends State<_ProgressDot>
         width: 18,
         height: 18,
         decoration: BoxDecoration(
-          color: tokens?.tonal ?? scheme.secondaryContainer,
+          color: tokens?.brand ?? scheme.secondaryContainer,
           shape: BoxShape.circle,
         ),
         child: SymbolIcon(
           MaterialSymbols.check,
           size: 12,
-          color: tokens?.onTonal ?? scheme.onSecondaryContainer,
+          color: tokens?.onBrand ?? scheme.onSecondaryContainer,
         ),
       );
     }
@@ -907,10 +916,12 @@ class _HostRow extends StatelessWidget {
       opacity: online ? 1 : 0.55,
       child: Row(
         children: [
+          // 一行至少 44 高；文字放大时跟着长高。
+          const SizedBox(height: 44),
           SymbolIcon(
             _icon,
             size: 19,
-            color: tokens?.mute ?? scheme.onSurfaceVariant,
+            color: tokens?.ink ?? scheme.onSurface,
           ),
           const SizedBox(width: 11),
           Expanded(

@@ -6,10 +6,8 @@ import 'package:qfli_studio_core/harness/hub/harness_hub.dart';
 import 'package:qfli_studio_core/i18n/studio_localizations.dart';
 import 'package:qfli_studio_core/layout/app_form_factor.dart';
 import 'package:qfli_studio_core/shell/side_stack.dart';
-import 'package:qfli_studio_core/widgets/material_symbols.dart';
 import 'package:qfli_studio_core/shell/workbench_theme.dart';
 
-import 'support/symbol_finder.dart';
 
 import 'support/fake_harness_host.dart';
 
@@ -55,7 +53,7 @@ void main() {
       // No hub: only the empty progress card.
       expect(find.text('No active task'), findsOneWidget);
       // The stack's own toggle closes the overlay.
-      await tester.tap(findSymbol(MaterialSymbols.chevronRight));
+      await tester.tap(find.byTooltip('Hide side panel'));
       await tester.pump();
       expect(find.byKey(SideStackOverlay.panelKey), findsNothing);
     });

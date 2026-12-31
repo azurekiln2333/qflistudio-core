@@ -8,10 +8,8 @@ import 'package:qfli_studio_core/layout/app_form_factor.dart';
 import 'package:qfli_studio_core/shell/side_stack.dart';
 import 'package:qfli_studio_core/shell/side_stack_section_card.dart';
 import 'package:qfli_studio_core/shell/workbench_theme.dart';
-import 'package:qfli_studio_core/widgets/material_symbols.dart';
 
 import 'support/fake_harness_host.dart';
-import 'support/symbol_finder.dart';
 
 Widget _host(Widget child, {Size size = const Size(1400, 800)}) => MaterialApp(
   localizationsDelegates: const [
@@ -522,7 +520,7 @@ void main() {
         _host(SideStack(visible: true, onToggle: () => toggled++)),
       );
       await tester.pumpAndSettle();
-      await tester.tap(findSymbol(MaterialSymbols.chevronRight));
+      await tester.tap(find.byTooltip('Hide side panel'));
       expect(toggled, 1);
     });
 
