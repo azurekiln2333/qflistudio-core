@@ -425,6 +425,7 @@ class _CommandFieldState extends State<CommandField> {
         link: _layerLink,
         child: TapRegion(
           groupId: _tapRegionGroup,
+          // 最宽 430；窗口窄时跟着外层约束变窄，不溢出。
           child: SizedBox(
             width: CommandField.width,
             height: CommandField.height,
@@ -434,16 +435,18 @@ class _CommandFieldState extends State<CommandField> {
                 key: CommandField.fieldKey,
                 controller: _controller,
                 focusNode: _focusNode,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: tokens?.ink),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: tokens?.ink,
+                  fontSize: 13.5,
+                ),
                 decoration: InputDecoration(
                   hintText: l.isEnglish
                       ? 'Find a project, or say something to do'
                       : '找项目，或者说一件要做的事',
-                  hintStyle: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: mutedColor),
+                  hintStyle: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: mutedColor,
+                    fontSize: 13.5,
+                  ),
                   isDense: true,
                   filled: true,
                   fillColor: fillColor,
@@ -451,12 +454,10 @@ class _CommandFieldState extends State<CommandField> {
                     borderRadius: pillRadius,
                     borderSide: BorderSide.none,
                   ),
+                  // 原型 .cmd 平时没有描边，聚焦时才描品牌色。
                   enabledBorder: OutlineInputBorder(
                     borderRadius: pillRadius,
-                    borderSide: BorderSide(
-                      color: tokens?.line ?? scheme.outlineVariant,
-                      width: 0.75,
-                    ),
+                    borderSide: BorderSide.none,
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: pillRadius,
@@ -469,17 +470,20 @@ class _CommandFieldState extends State<CommandField> {
                     horizontal: 11,
                     vertical: 8,
                   ),
-                  prefixIcon: SymbolIcon(
-                    MaterialSymbols.search,
-                    size: 17,
-                    color: mutedColor,
+                  prefixIcon: Padding(
+                    padding: const EdgeInsets.only(left: 11, right: 9),
+                    child: SymbolIcon(
+                      MaterialSymbols.search,
+                      size: 18,
+                      color: mutedColor,
+                    ),
                   ),
                   prefixIconConstraints: const BoxConstraints(
-                    minWidth: 32,
+                    minWidth: 38,
                     minHeight: 0,
                   ),
                   suffixIcon: Padding(
-                    padding: const EdgeInsets.only(right: 8),
+                    padding: const EdgeInsets.only(right: 6),
                     child: Center(
                       widthFactor: 1,
                       // 右侧 kbd 键帽（原型无背景边框，纯灰字）。

@@ -1,9 +1,3 @@
-import 'package:flutter/foundation.dart'
-    show
-        debugDefaultTargetPlatformOverride,
-        debugPrint,
-        defaultTargetPlatform,
-        TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -14,6 +8,7 @@ import 'package:qfli_studio_core/models/project.dart';
 import 'package:qfli_studio_core/shell/command_bar.dart';
 import 'package:qfli_studio_core/shell/command_field.dart';
 import 'package:qfli_studio_core/shell/workbench_theme.dart';
+import 'package:qfli_studio_core/theme/app_theme.dart';
 import 'package:qfli_studio_core/theme/qfli_popup_glass.dart';
 import 'package:qfli_studio_core/theme/qfli_tokens.dart';
 import 'package:qfli_studio_core/widgets/material_symbols.dart';
@@ -27,7 +22,7 @@ Widget _host(Widget child, {Size size = const Size(1200, 800)}) => MaterialApp(
   ],
   supportedLocales: StudioLocalizations.supportedLocales,
   theme: WorkbenchTheme.from(
-    ThemeData(useMaterial3: true),
+    AppTheme.light,
     formFactor: AppFormFactor.desktop,
   ),
   home: Scaffold(
@@ -165,38 +160,40 @@ void main() {
       expect(submitted, 'zzz-nomatch');
     });
 
-    testWidgets('uses the 8 radius and no gradient', (tester) async {
-      // flutter_tester 上 Platform.is* 全 false：声明桌面平台让浮层走
-      // QfliPopupGlass 分支。
-      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-      addTearDown(() => debugDefaultTargetPlatformOverride = null);
-      final runs = <String, int>{};
-      await tester.pumpWidget(_host(CommandField(actions: actions(runs))));
-      await tester.pumpAndSettle();
-      // 点字段聚焦打开浮层（与「focusing lists the actions」同路径；
-      // 结果列表为空时浮层不展示，所以必须靠聚焦而不是输入字符）。
-      await tester.tap(find.byKey(CommandField.fieldKey));
-      await tester.pump();
-      expect(find.byKey(CommandField.overlayKey), findsOneWidget);
-      // 临时诊断：CI 上浮层已开但找不到 QfliPopupGlass，确认
-      // defaultTargetPlatform 与 override 在这一帧的实际取值。
-      debugPrint(
-        'diag platform=$defaultTargetPlatform '
-        'override=$debugDefaultTargetPlatformOverride',
-      );
-      // 桌面浮层的底色/描边/圆角由 QfliPopupGlass 统一给。
-      expect(find.byType(QfliPopupGlass), findsOneWidget);
-      final glass = tester.widget<QfliPopupGlass>(find.byType(QfliPopupGlass));
-      expect(glass.borderRadius, QfliTokens.radiusAll);
-      final box = tester.widget<DecoratedBox>(
-        find.descendant(
-          of: find.byType(QfliPopupGlass),
-          matching: find.byType(DecoratedBox),
-        ),
-      );
-      final decoration = box.decoration as BoxDecoration;
-      expect(decoration.gradient, isNull);
-      expect(decoration.borderRadius, QfliTokens.radiusAll);
-    });
+    testWidgets(
+      'uses the 8 radius and no gradient',
+      (tester) async {
+        final runs = <String, int>{};
+        await tester.pumpWidget(_host(CommandField(actions: actions(runs))));
+        await tester.pumpAndSettle();
+        // 点字段聚焦打开浮层（与「focusing lists the actions」同路径；
+        // 结果列表为空时浮层不展示，所以必须靠聚焦而不是输入字符）。
+        await tester.tap(find.byKey(CommandField.fieldKey));
+        await tester.pumpAndSettle();
+        expect(find.byKey(CommandField.overlayKey), findsOneWidget);
+        // 桌面浮层的底色/描边/圆角由 QfliPopupGlass 统一给。
+        expect(find.byType(QfliPopupGlass), findsOneWidget);
+        final glass = tester.widget<QfliPopupGlass>(
+          find.byType(QfliPopupGlass),
+        );
+        expect(glass.borderRadius, QfliTokens.radiusAll);
+        final box = tester.widget<DecoratedBox>(
+          find
+              .descendant(
+                of: find.byType(QfliPopupGlass),
+                matching: find.byType(DecoratedBox),
+              )
+              .first,
+        );
+        final decoration = box.decoration as BoxDecoration;
+        expect(decoration.gradient, isNull);
+        expect(decoration.borderRadius, QfliTokens.radiusAll);
+        // 「降低透明度」探针有超时计时器，等它走完再收尾。
+        await tester.pump(const Duration(seconds: 5));
+      },
+      // flutter_tester 上 Platform.is* 不等于目标平台：声明桌面平台让浮层
+      // 走 QfliPopupGlass 分支。
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+    );
   });
 }
