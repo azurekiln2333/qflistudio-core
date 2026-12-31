@@ -10,6 +10,7 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import '../../agent_ui/models/agent_conversation_event.dart';
 import '../harness_host.dart';
@@ -33,18 +34,29 @@ class CodexLogReader extends TranscriptLogReader {
         'An exact transcript reader cannot discover sessions.',
       );
     }
-    final files = await recentJsonlFilesAsync(
+    return _discover(providerId, rootPath, maxSessions);
+  }
+
+  /// 找文件、读头尾、解析 JSON 都在后台 isolate。会话列表每 20 秒刷新
+  /// 一次，几十个会话的头尾不能在界面线程上解析。
+  static Future<List<LogSessionRef>> _discover(
+    String providerId,
+    String rootPath,
+    int maxSessions,
+  ) => Isolate.run(() async {
+    final reader = CodexLogReader(providerId: providerId, rootPath: rootPath);
+    final files = recentJsonlFiles(
       Directory(rootPath),
       maxSessions: maxSessions,
       maxDepth: 4,
     );
     final result = <LogSessionRef>[];
     for (final file in files) {
-      final ref = await _describe(file);
+      final ref = await reader._describe(file);
       if (ref != null) result.add(ref);
     }
     return result;
-  }
+  });
 
   Future<LogSessionRef?> _describe(File file) async {
     final head = await readJsonlHead(file.path);
