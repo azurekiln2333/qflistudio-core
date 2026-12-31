@@ -115,7 +115,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
   bool _sideStackOverlayOpen = false;
   // 工作台当前页签（外壳侧的最新镜像）：代码页签的异步文件解析完成时，
   // 用户可能已经切走，用它挡住过期打开。
-  ProjectWorkbenchMode _workbenchMode = ProjectWorkbenchMode.code;
+  ProjectWorkbenchMode _workbenchMode = ProjectWorkbenchMode.conversation;
 
   @override
   void initState() {
@@ -546,6 +546,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
             expandSession: _layout.selectedProjectSession,
             onBackProjects: _layout.showProjects,
             onOpenFile: _layout.openProjectFile,
+            onOpenEditor: () => unawaited(_openProjectWorkbenchCode()),
             onModeChanged: (mode) => _projectWorkbenchModeChanged(mode),
             onStartConversation: (text) =>
                 _startProjectWorkbenchConversation(text),
@@ -557,13 +558,12 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
 
   void _projectWorkbenchModeChanged(ProjectWorkbenchMode mode) {
     _workbenchMode = mode;
-    if (mode == ProjectWorkbenchMode.code) {
-      unawaited(_openProjectWorkbenchCode());
-      return;
+    if (mode != ProjectWorkbenchMode.code) {
+      // 「事情」「备份」「在哪跑」 keep the single retained editor minimized so
+      // the project workbench remains visible; opening the editor or a file
+      // later resumes the same retained host.
+      widget.editors.minimize();
     }
-    // Conversation and split keep the code host minimized so the Agent-first
-    // page stays visible; opening a file later resumes the same retained host.
-    widget.editors.minimize();
   }
 
   /// 「代码」页签：该项目已有保活会话（含以它为主项目的工作区会话）就恢复
