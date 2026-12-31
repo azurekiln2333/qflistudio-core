@@ -21,7 +21,6 @@ const _legacy = {
   'editor/retained_editor_restore_control': 'CircleBorder CircleBorder 24',
   'editor/symbols_bar': '8',
   'editor/terminal_pane': '2 6',
-  'harness/ui/hub_chat_view': '12 16',
   'harness/ui/hub_host_switcher': '999 999 999 999 999 999',
   'harness/ui/hub_status': '999',
   'interop/interop_run_dialog': '8',

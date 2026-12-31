@@ -968,7 +968,10 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
         // 项目态的「切换项目」列表：当前项目 + 收藏，去重，组内按最近打开。
         // 主页态（无打开项目）为空，侧栏回退显示收藏列表。左栏不放 Agents
         // 列表（与会话页重复）。
-        final activeProject = widget.editors.activeProject;
+        // 项目页停在「事情」「备份」「在哪跑」时编辑器收在后台，也算项目态。
+        final activeProject =
+            widget.editors.activeProject ??
+            (workspace ? _layout.workbenchProject : null);
         final projectList = activeProject == null
             ? const <Project>[]
             : _switchProjects(activeProject, localProjects);

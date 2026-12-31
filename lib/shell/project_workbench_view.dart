@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
@@ -21,6 +22,7 @@ import '../widgets/material_symbols.dart';
 import '../widgets/project_avatar.dart';
 import '../workbench/account_project.dart';
 import '../workbench/local_copy.dart';
+import '../workbench/remote_sync_status.dart';
 
 /// Presentation mode mirrored to the outer workbench shell and retained editor.
 enum ProjectWorkbenchMode { conversation, code, split }
@@ -67,6 +69,7 @@ class ProjectWorkbenchView extends StatefulWidget {
     this.embeddedEditorHost,
     this.editorActive = false,
     this.initialTab = ProjectWorkbenchTab.things,
+    this.remotesInspector,
   });
 
   final Project project;
@@ -123,6 +126,10 @@ class ProjectWorkbenchView extends StatefulWidget {
 
   /// Initial tab selected when this view mounts (defaults to 「事情」).
   final ProjectWorkbenchTab initialTab;
+
+  /// Reads the Git remotes that 「备份」 shows when no [accountProject] is
+  /// given (injected by tests).
+  final RemoteSyncInspector? remotesInspector;
 
   static const ValueKey<String> backKey = ValueKey<String>(
     'project-workbench-back',
@@ -229,7 +236,18 @@ enum _ThingsBucket { waiting, running, completed }
 class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
   final _sayController = TextEditingController();
 
-  ProjectWorkbenchTab _tab = ProjectWorkbenchTab.things;
+  ProjectWorkbenchTab _currentTab = ProjectWorkbenchTab.things;
+  ProjectWorkbenchTab get _tab => _currentTab;
+  set _tab(ProjectWorkbenchTab value) {
+    _currentTab = value;
+    // GitLocalRepositoryView disposes the backend it was given when it leaves
+    // the tree, so the next visit to 「代码」 has to open a new one.
+    if (value != ProjectWorkbenchTab.code) {
+      _ownedGitBackend = null;
+      _gitSetupError = null;
+    }
+  }
+
   ProjectWorkbenchMode _mode = ProjectWorkbenchMode.conversation;
   bool _splitEnabled = false;
   bool _completedExpanded = false;
@@ -246,6 +264,9 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
 
   GitBackend? _ownedGitBackend;
   String? _gitSetupError;
+
+  RemoteSyncInspector? _remotesInspector;
+  List<RemoteSyncEntry>? _remotes;
 
   bool get _isDownloaded {
     final phase = widget.localCopyStatus?.phase;
@@ -266,6 +287,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
         : ProjectWorkbenchMode.conversation;
     _startHistoryLoad();
     _startTrellisLoad();
+    if (_tab == ProjectWorkbenchTab.backup) _loadRemotes();
     final expand = widget.expandSession;
     if (expand != null) {
       _selectedSessionId = expand.id;
@@ -291,6 +313,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
     if (oldWidget.project.id != widget.project.id ||
         oldWidget.project.path != widget.project.path) {
       _disposeOwnedGitBackend();
+      _cancelRemotes();
       _startHistoryLoad();
       _startTrellisLoad();
       _selectedSessionId = null;
@@ -355,6 +378,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
   @override
   void dispose() {
     _disposeOwnedGitBackend();
+    _cancelRemotes();
     _sayController.dispose();
     super.dispose();
   }
@@ -364,6 +388,33 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
     _ownedGitBackend = null;
     _gitSetupError = null;
     if (owned != null) unawaited(owned.dispose());
+  }
+
+  void _cancelRemotes() {
+    _remotesInspector?.cancel();
+    _remotesInspector = null;
+    _remotes = null;
+  }
+
+  /// Lists the repository's own remotes for 「备份」. Local Git only: nothing
+  /// here touches the network.
+  void _loadRemotes() {
+    if (widget.accountProject != null || widget.project.isCloud) return;
+    if (!_isDownloaded || _remotesInspector != null) return;
+    final inspector = widget.remotesInspector ?? RemoteSyncInspector();
+    _remotesInspector = inspector;
+    unawaited(() async {
+      var remotes = const <RemoteSyncEntry>[];
+      try {
+        remotes = (await inspector.inspect(widget.project.path)).remotes;
+      } on RemoteSyncCancelled {
+        return;
+      } on Object {
+        // No Git or an unreadable folder: 「备份」 keeps its empty hint.
+      }
+      if (!mounted || !identical(_remotesInspector, inspector)) return;
+      setState(() => _remotes = remotes);
+    }());
   }
 
   GitBackend? _resolveGitBackend() {
@@ -505,6 +556,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
       }
     });
     if (modeChanged) widget.onModeChanged(nextMode);
+    if (tab == ProjectWorkbenchTab.backup) _loadRemotes();
     if (tab == ProjectWorkbenchTab.code &&
         _isDownloaded &&
         (isMobile || widget.embeddedEditorHost != null)) {
@@ -1274,18 +1326,25 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
     }
 
     final listWidth = availableWidth >= 900 ? 300.0 : 256.0;
+    final filesWidth = availableWidth >= 980
+        ? 320.0
+        : math.min(260.0, availableWidth * 0.4);
+    // Three columns need room for a readable conversation. Without it the
+    // split shows the conversation and the files, and leaving the split brings
+    // the list back.
+    final showList =
+        !_splitEnabled || availableWidth - listWidth - filesWidth >= 320;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SizedBox(width: listWidth, child: taskList),
-        Container(width: 1, color: tokens.line),
+        if (showList) ...[
+          SizedBox(width: listWidth, child: taskList),
+          Container(width: 1, color: tokens.line),
+        ],
         Expanded(child: conversation),
         if (_splitEnabled) ...[
           Container(width: 1, color: tokens.line),
-          SizedBox(
-            width: availableWidth >= 980 ? 320 : 260,
-            child: _recentFilesPanel(tokens),
-          ),
+          SizedBox(width: filesWidth, child: _recentFilesPanel(tokens)),
         ],
       ],
     );
@@ -1884,7 +1943,14 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
     final primary = account?.primary;
     final mirrors = account?.mirrors ?? const <AccountRemote>[];
     final forkOf = account?.forkOf;
-    final hasAny = primary != null || mirrors.isNotEmpty || forkOf != null;
+    final remotes = account == null ? _remotes : null;
+    final reading =
+        account == null && _remotesInspector != null && _remotes == null;
+    final hasAny =
+        primary != null ||
+        mirrors.isNotEmpty ||
+        forkOf != null ||
+        (remotes?.isNotEmpty ?? false);
 
     return Container(
       key: ProjectWorkbenchView.backupPanelKey,
@@ -1913,7 +1979,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
                     border: Border.all(color: tokens.line),
                   ),
                   child: Text(
-                    '暂无备份仓库配置。绑定主仓库或添加镜像后，会在这里显示同步状态。',
+                    reading ? '正在读取仓库地址…' : '暂无备份仓库配置。绑定主仓库或添加镜像后，会在这里显示同步状态。',
                     style: Theme.of(
                       context,
                     ).textTheme.bodyMedium?.copyWith(color: tokens.mute),
@@ -1938,6 +2004,16 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
                     role: '备份镜像',
                     provider: mirror.provider,
                     url: mirror.url,
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                for (final remote in remotes ?? const <RemoteSyncEntry>[]) ...[
+                  _backupRow(
+                    context,
+                    tokens,
+                    role: remote.name == 'origin' ? '主仓库' : '其他远端',
+                    provider: remote.name,
+                    url: remote.url,
                   ),
                   const SizedBox(height: 8),
                 ],

@@ -19,6 +19,7 @@ import 'package:qfli_studio_core/theme/qfli_tokens.dart';
 import 'package:qfli_studio_core/trellis/trellis_project.dart';
 import 'package:qfli_studio_core/workbench/account_project.dart';
 import 'package:qfli_studio_core/workbench/local_copy.dart';
+import 'package:qfli_studio_core/workbench/remote_sync_status.dart';
 
 import 'support/fake_harness_host.dart';
 
@@ -618,6 +619,109 @@ void main() {
       expect(find.byKey(ProjectWorkbenchView.runtimePanelKey), findsOneWidget);
       expect(find.text('我的电脑'), findsOneWidget);
       expect(find.text('当前项目 1 个会话'), findsOneWidget);
+    });
+
+    testWidgets('备份 lists the repository remotes without account data', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1200, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final hub = HarnessHub(hosts: const [], desktop: true);
+      addTearDown(() async => hub.dispose());
+      const urls = {
+        'origin': 'https://user:secret@github.com/me/mint.git',
+        'gitee': 'git@gitee.com:me/mint.git',
+      };
+      final inspector = RemoteSyncInspector(
+        runner: (cwd, args) async => (
+          code: 0,
+          out: args.length == 1 ? urls.keys.join('\n') : urls[args.last]!,
+          err: '',
+        ),
+      );
+
+      await tester.pumpWidget(
+        _wrap(
+          ProjectWorkbenchView(
+            project: makeProject(
+              path: p.normalize(p.absolute('work/mint-remotes')),
+            ),
+            hub: hub,
+            remotesInspector: inspector,
+            onBackProjects: () {},
+            onOpenFile: (_) {},
+            onModeChanged: (_) {},
+            onStartConversation: (_) {},
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.tap(find.byKey(ProjectWorkbenchView.backupTabKey));
+      await tester.pumpAndSettle();
+
+      expect(find.text('主仓库 · origin'), findsOneWidget);
+      expect(find.text('github.com/me/mint.git'), findsOneWidget);
+      expect(find.text('其他远端 · gitee'), findsOneWidget);
+      expect(find.textContaining('secret'), findsNothing);
+      expect(find.textContaining('暂无备份仓库配置'), findsNothing);
+    });
+
+    testWidgets('a narrow split keeps the conversation readable', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(820, 700);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final root = p.normalize(p.absolute('work/mint-split'));
+      final host = FakeHarnessHost(
+        id: 'local',
+        label: '本机',
+        kind: HarnessHostKind.local,
+        initialSessions: [
+          fakeSession(
+            hostId: 'local',
+            id: 's1',
+            title: '窄窗口分屏',
+            status: HarnessSessionStatus.working,
+            cwd: root,
+          ),
+        ],
+      );
+      final hub = HarnessHub(hosts: [host], desktop: true);
+      addTearDown(() async => hub.dispose());
+
+      await tester.pumpWidget(
+        _wrap(
+          ProjectWorkbenchView(
+            project: makeProject(path: root),
+            hub: hub,
+            onBackProjects: () {},
+            onOpenFile: (_) {},
+            onModeChanged: (_) {},
+            onStartConversation: (_) {},
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      final waiting = find.byKey(ProjectWorkbenchView.waitingSectionKey);
+      expect(waiting, findsOneWidget);
+
+      await tester.tap(find.byKey(ProjectWorkbenchView.splitToggleKey));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tester.takeException(), isNull);
+      expect(waiting, findsNothing);
+      expect(
+        tester.getSize(find.byType(HubSessionView)).width,
+        greaterThan(300),
+      );
+
+      await tester.tap(find.byKey(ProjectWorkbenchView.splitToggleKey));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(waiting, findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 

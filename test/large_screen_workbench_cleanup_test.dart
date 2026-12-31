@@ -262,6 +262,9 @@ void main() {
       if (codeTab.evaluate().isNotEmpty) break;
     }
     if (codeTab.evaluate().isNotEmpty) {
+      // 「事情」 already counts as an open project, so the sidebar offers the
+      // switch list before the editor is up.
+      expect(find.byKey(WorkbenchSidebar.switchSectionKey), findsOneWidget);
       await tester.tap(codeTab);
       await tester.pump(const Duration(milliseconds: 50));
       final openEditor = find.byKey(ProjectWorkbenchView.openEditorKey);
