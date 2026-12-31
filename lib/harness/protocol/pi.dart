@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
@@ -110,9 +111,10 @@ class PiRpcAdapter implements AgentProtocolAdapter {
     if (!cappedToPage && refs.length >= maxInventorySessions) {
       throw PiHistorySnapshotLimitException(maxInventorySessions);
     }
+    final headers = await _headers([for (final ref in refs) ref.filePath]);
     final sessions = <ProtocolSessionRef>[];
-    for (final ref in refs) {
-      final metadata = await _header(ref.filePath);
+    for (final (index, ref) in refs.indexed) {
+      final metadata = headers[index];
       if (metadata == null ||
           (cwd.isNotEmpty && !_samePath(metadata.cwd, cwd))) {
         continue;
@@ -1528,6 +1530,10 @@ class _PiHeader {
   final String id;
   final String cwd;
 }
+
+/// 按 [paths] 的顺序读每个会话的头。读盘和解析都在后台 isolate。
+Future<List<_PiHeader?>> _headers(List<String> paths) =>
+    Isolate.run(() async => [for (final path in paths) await _header(path)]);
 
 Future<_PiHeader?> _header(String path) async {
   try {

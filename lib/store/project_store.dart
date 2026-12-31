@@ -133,6 +133,24 @@ void _batchPrepareEntry(Map<String, Object?> message) async {
   sendPort.send(null); // 结束标记
 }
 
+/// 登记已有文件夹前要读盘的三样：名称、语言、类型。只从后台 isolate 调用。
+///
+/// 名称和语言优先取 `.qfli/project.json`。没写语言才按扩展名检测。
+({String name, String language, String type}) _inspectExistingFolder(
+  String directory,
+) {
+  final metadata = ProjectConfig.readMetadata(directory);
+  var name = metadata.name ?? p.basename(directory);
+  if (name.isEmpty) name = directory; // 盘符根目录
+  final configLanguage = metadata.language ?? '';
+  final language = configLanguage.isNotEmpty
+      ? configLanguage
+      : ProjectStore.detectLanguage(directory);
+  final type =
+      metadata.type ?? ProjectTemplate.fromLanguage(language)?.type ?? '';
+  return (name: name, language: language, type: type);
+}
+
 /// 创建/添加项目的结果：成功时 [error] 为 null。
 typedef ProjectResult = ({String? error, Project? project});
 
@@ -737,25 +755,28 @@ class ProjectStore extends ChangeNotifier {
 
     // 幂等去重：已登记（含云端镜像、外部书签、设备占位）直接复用，
     // 不覆盖任何用户已有状态。canonicalPathKey 归一 Windows 盘符与大小写。
-    for (final existing in _projects) {
-      if (canonicalPathKey(existing.path) == key) return existing;
+    Project? registered() {
+      for (final existing in _projects) {
+        if (canonicalPathKey(existing.path) == key) return existing;
+      }
+      return null;
     }
 
+    final known = registered();
+    if (known != null) return known;
+
     // 只读项目内已有的 .qfli/project.json；不写入，避免污染外部 Git 仓库。
-    final metadata = ProjectConfig.readMetadata(normalized);
-    var name = metadata.name ?? p.basename(normalized);
-    if (name.isEmpty) name = normalized; // 盘符根目录
-    final language = (metadata.language ?? '').isNotEmpty
-        ? metadata.language!
-        : detectLanguage(normalized);
-    final type =
-        metadata.type ?? ProjectTemplate.fromLanguage(language)?.type ?? '';
+    // 大目录读得久，放到后台 isolate，界面线程不等。
+    final folder = await compute(_inspectExistingFolder, normalized);
+    // 等的这段时间里同一个目录可能已经登记，不加第二条。
+    final registeredMeanwhile = registered();
+    if (registeredMeanwhile != null) return registeredMeanwhile;
 
     final project = Project.create(
-      name: name,
+      name: folder.name,
       path: normalized,
-      language: language,
-      type: type,
+      language: folder.language,
+      type: folder.type,
     );
     final result = await _registerLocalProject(project);
     return result.project;
@@ -770,34 +791,28 @@ class ProjectStore extends ChangeNotifier {
     final dir = Directory(path);
     if (!dir.existsSync()) return (error: '目录不存在：$path', project: null);
     final normalized = p.normalize(dir.absolute.path);
-    if (_projects.any(
+    bool registered() => _projects.any(
       (e) => p.canonicalize(e.path) == p.canonicalize(normalized),
-    )) {
-      return (error: '该项目已在列表中', project: null);
-    }
-    final metadata = ProjectConfig.readMetadata(normalized);
-    var name = metadata.name ?? p.basename(normalized);
-    if (name.isEmpty) name = normalized; // 盘符根目录
+    );
+    if (registered()) return (error: '该项目已在列表中', project: null);
     // 语言优先取项目配置文件（.qfli/project.json），没有才做扩展名检测。
-    final configLanguage = metadata.language ?? '';
-    final language = configLanguage.isNotEmpty
-        ? configLanguage
-        : detectLanguage(normalized);
-    final configType =
-        metadata.type ?? ProjectTemplate.fromLanguage(language)?.type ?? '';
+    // 大目录读得久，放到后台 isolate，界面线程不等。
+    final folder = await compute(_inspectExistingFolder, normalized);
+    // 等的这段时间里同一个目录可能已经登记，不加第二条。
+    if (registered()) return (error: '该项目已在列表中', project: null);
     if (externalFolderId == null) {
       await ProjectConfig.write(
         projectRoot: normalized,
-        name: name,
-        language: language,
-        type: configType,
+        name: folder.name,
+        language: folder.language,
+        type: folder.type,
       );
     }
     final project = Project.create(
-      name: name,
+      name: folder.name,
       path: normalized,
-      language: language,
-      type: configType,
+      language: folder.language,
+      type: folder.type,
       externalFolderId: externalFolderId,
     );
     return _registerLocalProject(project);

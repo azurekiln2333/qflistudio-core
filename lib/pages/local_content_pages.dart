@@ -635,11 +635,15 @@ class _TutorialListState extends State<_TutorialList> {
       lessons: lessons,
       rows: rows,
       chapterEntries: chapterEntries,
-      languages: [
+      // 在 memo 里就去重：滤芯栏每次 build 直接取用，不再对全部课时
+      // 重复 toSet。
+      languages: _dedupeContentLanguages([
         for (final lesson in lessons)
           _contentLanguage(lesson.type, lesson.language),
-      ],
-      levels: [for (final lesson in lessons) lesson.level],
+      ]),
+      levels: _dedupeContentLevels([
+        for (final lesson in lessons) lesson.level,
+      ]),
       count: rows.where((row) => row.lesson != null).length,
     );
     _presentationTutorial = widget.tutorial;
@@ -679,39 +683,24 @@ class _TutorialListState extends State<_TutorialList> {
               child: _emptyResults(context),
             )
           else
-            for (final entry in chapterEntries) ...[
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(22, 12, 22, 8),
-                  child: Text(
-                    entry.chapter.title,
-                    style: PageText.group(context),
-                  ),
+            // 单一虚拟化 SliverList：2180 章也只在视口内构建可见的几行，
+            // 不再为每章 eager 创建标题与卡片网格 sliver。
+            _VirtualizedTutorialSliver(
+              chapterEntries: chapterEntries,
+              cardBuilder: (context, lesson) => _LargeScreenContentGridCard(
+                key: ValueKey(lesson.id),
+                icon: Icons.menu_book_outlined,
+                title: lesson.title,
+                language: _contentLanguage(lesson.type, lesson.language),
+                levelLabel: labels.level(lesson.level),
+                summary: lesson.summary,
+                previewCode: lesson.code,
+                action: _LessonTryButton(
+                  onPressed: () => _openLesson(context, lesson),
                 ),
+                onTap: () => _openLesson(context, lesson),
               ),
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(22, 0, 22, 16),
-                sliver: _largeScreenCardGrid(
-                  itemCount: entry.lessons.length,
-                  itemBuilder: (context, index) {
-                    final lesson = entry.lessons[index];
-                    return _LargeScreenContentGridCard(
-                      key: ValueKey(lesson.id),
-                      icon: Icons.menu_book_outlined,
-                      title: lesson.title,
-                      language: _contentLanguage(lesson.type, lesson.language),
-                      levelLabel: labels.level(lesson.level),
-                      summary: lesson.summary,
-                      previewCode: lesson.code,
-                      action: _LessonTryButton(
-                        onPressed: () => _openLesson(context, lesson),
-                      ),
-                      onTap: () => _openLesson(context, lesson),
-                    );
-                  },
-                ),
-              ),
-            ],
+            ),
         ],
       );
     }
@@ -811,7 +800,11 @@ class _TutorialPresentation {
   final List<({TutorialChapter chapter, TutorialLesson? lesson})> rows;
   final List<({TutorialChapter chapter, List<TutorialLesson> lessons})>
   chapterEntries;
+
+  /// 已去重（出现序、无空值），滤芯栏直接取用。
   final List<String> languages;
+
+  /// 已去重（小写、出现序、无空值），滤芯栏直接取用。
   final List<String> levels;
   final int count;
 }
@@ -904,11 +897,14 @@ class _ExampleCodeListState extends State<_ExampleCodeList> {
             ),
           )
           .toList(growable: false),
-      languages: [
+      // 与教程 memo 同一规则：languages/levels 在这里去重缓存。
+      languages: _dedupeContentLanguages([
         for (final example in widget.items)
           _contentLanguage(example.type, example.language),
-      ],
-      levels: [for (final example in widget.items) example.level],
+      ]),
+      levels: _dedupeContentLevels([
+        for (final example in widget.items) example.level,
+      ]),
     );
     _presentationSource = widget.items;
     _presentationFilter = filter;
@@ -1032,9 +1028,26 @@ class _ExamplePresentation {
   });
 
   final List<ExampleCode> items;
+
+  /// 已去重（出现序、无空值），滤芯栏直接取用。
   final List<String> languages;
+
+  /// 已去重（小写、出现序、无空值），滤芯栏直接取用。
   final List<String> levels;
 }
+
+/// 语言选项去重：保留出现顺序，丢空值。与滤芯栏原 `toSet()` 语义一致。
+List<String> _dedupeContentLanguages(List<String> values) => [
+  for (final value in values)
+    if (value.isNotEmpty) value,
+].toSet().toList(growable: false);
+
+/// 难度选项去重：小写、保留出现顺序、丢空值。与滤芯栏原处理一致。
+List<String> _dedupeContentLevels(List<String> values) => values
+    .map((value) => value.trim().toLowerCase())
+    .where((value) => value.isNotEmpty)
+    .toSet()
+    .toList(growable: false);
 
 String _contentLanguage(String type, String language) =>
     languageKey(language.trim().isEmpty ? type : language);
@@ -1145,7 +1158,11 @@ class _ContentFilterBar extends StatelessWidget {
   });
 
   final _ContentFilterSelection selection;
+
+  /// 已去重的语言选项（出现序、无空值）。
   final List<String> languages;
+
+  /// 已去重的难度选项（小写、出现序、无空值）。
   final List<String> levels;
   final String resultLabel;
   final VoidCallback onChanged;
@@ -1156,15 +1173,9 @@ class _ContentFilterBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final labels = _ContentLabels(context);
-    final languageChoices = languages
-        .where((value) => value.isNotEmpty)
-        .toSet()
-        .toList();
-    final levelChoices = levels
-        .map((value) => value.trim().toLowerCase())
-        .where((value) => value.isNotEmpty)
-        .toSet()
-        .toList();
+    // presentations 已在 memo 里去重，滤芯栏直接取用，不再逐 build toSet。
+    final languageChoices = languages;
+    final levelChoices = levels;
     final queryField = searchInToolbar
         ? null
         : TextField(
@@ -1812,15 +1823,10 @@ class _BulletLine extends StatelessWidget {
 Widget _largeScreenCardGrid({
   required int itemCount,
   required IndexedWidgetBuilder itemBuilder,
-}) => SliverLayoutBuilder(
-  builder: (context, constraints) {
+}) => Builder(
+  builder: (context) {
     const minCardWidth = 360.0;
     const spacing = 12.0;
-    final crossAxisCount =
-        ((constraints.crossAxisExtent + spacing) / (minCardWidth + spacing))
-            .floor()
-            .clamp(1, 2)
-            .toInt();
     final textTheme = Theme.of(context).textTheme;
     final scaler = MediaQuery.textScalerOf(context);
     double extraLineHeight(TextStyle? style, double fallbackSize) {
@@ -1838,14 +1844,35 @@ Widget _largeScreenCardGrid({
         2 * extraLineHeight(textTheme.bodySmall, 12.5) +
         3 * extraLineHeight(_codePreviewStyle, 11.5) +
         extraLineHeight(textTheme.labelLarge, 13.5);
-    return SliverGrid(
-      delegate: SliverChildBuilderDelegate(itemBuilder, childCount: itemCount),
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: crossAxisCount,
-        mainAxisExtent: 280 + extraTextHeight,
-        crossAxisSpacing: spacing,
-        mainAxisSpacing: spacing,
-      ),
+    // 与 _VirtualizedTutorialSliver 同一做法：宽度没变就交回同一个网格，
+    // 可见的卡片不跟着滚动重建。
+    double? builtExtent;
+    Widget? builtGrid;
+    return SliverLayoutBuilder(
+      builder: (context, constraints) {
+        final current = builtGrid;
+        if (current != null && builtExtent == constraints.crossAxisExtent) {
+          return current;
+        }
+        builtExtent = constraints.crossAxisExtent;
+        final crossAxisCount =
+            ((constraints.crossAxisExtent + spacing) / (minCardWidth + spacing))
+                .floor()
+                .clamp(1, 2)
+                .toInt();
+        return builtGrid = SliverGrid(
+          delegate: SliverChildBuilderDelegate(
+            itemBuilder,
+            childCount: itemCount,
+          ),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: crossAxisCount,
+            mainAxisExtent: 280 + extraTextHeight,
+            crossAxisSpacing: spacing,
+            mainAxisSpacing: spacing,
+          ),
+        );
+      },
     );
   },
 );
@@ -1857,6 +1884,207 @@ const _codePreviewStyle = TextStyle(
   fontSize: 11.5,
   height: 1.45,
 );
+
+/// 教程卡片行：等宽的卡片 1（左）与卡片 2（右，单列或本章收尾时缺省）。
+typedef _TutorialCardRow = ({TutorialLesson first, TutorialLesson? second});
+
+/// 教程段的虚拟行：章节标题行，或一排一到两张课程卡片。
+sealed class _TutorialVirtualRow {
+  const _TutorialVirtualRow();
+}
+
+class _TutorialChapterRow extends _TutorialVirtualRow {
+  const _TutorialChapterRow(this.chapter);
+
+  final TutorialChapter chapter;
+}
+
+class _TutorialCardsRow extends _TutorialVirtualRow {
+  const _TutorialCardsRow(
+    this.cards, {
+    required this.isChapterHead,
+    required this.isChapterTail,
+  });
+
+  final _TutorialCardRow cards;
+
+  /// 本章第一排卡片。行顶不加 12 间距（标题行底部已留 8）。
+  final bool isChapterHead;
+
+  /// 本章最后一排卡片。行底补上原来的 16 章间距。
+  final bool isChapterTail;
+}
+
+/// 虚拟化 sliver 一次布局算出的几何。
+class _TutorialGridGeometry {
+  const _TutorialGridGeometry({
+    required this.crossAxisCount,
+    required this.cardWidth,
+    required this.cardHeight,
+  });
+
+  final int crossAxisCount;
+  final double cardWidth;
+  final double cardHeight;
+}
+
+/// 把章节列表预计算成虚拟行。每章一行标题，卡片按列数并排成行。
+List<_TutorialVirtualRow> _buildTutorialVirtualRows(
+  List<({TutorialChapter chapter, List<TutorialLesson> lessons})> entries,
+  int crossAxisCount,
+) {
+  final rows = <_TutorialVirtualRow>[];
+  for (final entry in entries) {
+    rows.add(_TutorialChapterRow(entry.chapter));
+    final cardRowCount =
+        (entry.lessons.length + crossAxisCount - 1) ~/ crossAxisCount;
+    for (var rowIndex = 0; rowIndex < cardRowCount; rowIndex++) {
+      final firstIndex = rowIndex * crossAxisCount;
+      final secondIndex = firstIndex + 1;
+      rows.add(
+        _TutorialCardsRow(
+          (
+            first: entry.lessons[firstIndex],
+            second: crossAxisCount == 2 && secondIndex < entry.lessons.length
+                ? entry.lessons[secondIndex]
+                : null,
+          ),
+          isChapterHead: rowIndex == 0,
+          isChapterTail: rowIndex == cardRowCount - 1,
+        ),
+      );
+    }
+  }
+  return rows;
+}
+
+/// 教程段桌面的单一虚拟化 Sliver。
+///
+/// 一个 `SliverLayoutBuilder` 算出列数与卡片几何，一个 `SliverList`
+/// 只构建视口内可见的约几行；2180 章的目录也不会 eager 创建数千个
+/// sliver。行内视觉与逐章网格版逐点一致：同样的章节标题、同样的
+/// minCardWidth 360、间距 12、圆角 8、1px 边框、代码预览与试一试按钮。
+class _VirtualizedTutorialSliver extends StatelessWidget {
+  const _VirtualizedTutorialSliver({
+    required this.chapterEntries,
+    required this.cardBuilder,
+  });
+
+  final List<({TutorialChapter chapter, List<TutorialLesson> lessons})>
+  chapterEntries;
+
+  /// 构建一张课程卡片；与示例段网格里的卡片是同一个组件。
+  final Widget Function(BuildContext context, TutorialLesson lesson)
+  cardBuilder;
+
+  @override
+  Widget build(BuildContext context) {
+    const minCardWidth = 360.0;
+    const spacing = 12.0;
+    final chapterStyle = PageText.group(context);
+    final textTheme = Theme.of(context).textTheme;
+    final scaler = MediaQuery.textScalerOf(context);
+    double extraLineHeight(TextStyle? style, double fallbackSize) {
+      final size = style?.fontSize ?? fallbackSize;
+      return (scaler.scale(size) - size).clamp(0.0, double.infinity) *
+          (style?.height ?? 1.5);
+    }
+
+    // 与 _largeScreenCardGrid 同一套文字缩放预留：徽标/标签行、标题、
+    // 两行摘要、三行代码与按钮字号各按放大后的行高加高。
+    final extraTextHeight =
+        extraLineHeight(textTheme.labelSmall, 12) +
+        extraLineHeight(textTheme.titleSmall, 14) +
+        2 * extraLineHeight(textTheme.bodySmall, 12.5) +
+        3 * extraLineHeight(_codePreviewStyle, 11.5) +
+        extraLineHeight(textTheme.labelLarge, 13.5);
+    // 滚动的每一帧约束都会变，但列表只跟宽度有关。宽度没变就交回同一个
+    // 列表，可见的卡片不跟着滚动重建。主题和字号变了会重跑整个 build。
+    double? builtExtent;
+    Widget? builtList;
+    return SliverLayoutBuilder(
+      builder: (context, constraints) {
+        final current = builtList;
+        if (current != null && builtExtent == constraints.crossAxisExtent) {
+          return current;
+        }
+        builtExtent = constraints.crossAxisExtent;
+        final paintWidth = (constraints.crossAxisExtent - 44).clamp(
+          0.0,
+          double.infinity,
+        );
+        final crossAxisCount =
+            ((paintWidth + spacing) / (minCardWidth + spacing))
+                .floor()
+                .clamp(1, 2)
+                .toInt();
+        final rows = _buildTutorialVirtualRows(chapterEntries, crossAxisCount);
+        final cardWidth =
+            ((paintWidth - spacing * (crossAxisCount - 1)) / crossAxisCount)
+                .clamp(0.0, double.infinity);
+        final geometry = _TutorialGridGeometry(
+          crossAxisCount: crossAxisCount,
+          cardWidth: cardWidth,
+          cardHeight: 280 + extraTextHeight,
+        );
+        return builtList = SliverList.builder(
+          itemCount: rows.length,
+          itemBuilder: (context, index) {
+            final row = rows[index];
+            return switch (row) {
+              _TutorialChapterRow(:final chapter) => Padding(
+                padding: const EdgeInsets.fromLTRB(22, 12, 22, 8),
+                child: Text(chapter.title, style: chapterStyle),
+              ),
+              _TutorialCardsRow() => _cardsRow(context, row, geometry),
+            };
+          },
+        );
+      },
+    );
+  }
+
+  /// 一排等宽卡片：一到两张，右侧缺省时留空占位，高度与网格行一致。
+  Widget _cardsRow(
+    BuildContext context,
+    _TutorialCardsRow row,
+    _TutorialGridGeometry geometry,
+  ) {
+    final second = row.cards.second;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        22,
+        row.isChapterHead ? 0 : 12,
+        22,
+        row.isChapterTail ? 16 : 0,
+      ),
+      child: SizedBox(
+        height: geometry.cardHeight,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: geometry.cardWidth,
+              height: geometry.cardHeight,
+              child: cardBuilder(context, row.cards.first),
+            ),
+            if (geometry.crossAxisCount == 2) ...[
+              const SizedBox(width: 12),
+              if (second != null)
+                SizedBox(
+                  width: geometry.cardWidth,
+                  height: geometry.cardHeight,
+                  child: cardBuilder(context, second),
+                )
+              else
+                SizedBox(width: geometry.cardWidth),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 Widget _largeScreenPageBody(BuildContext context, String title, Widget child) {
   if (LargeScreenScope.maybeOf(context) == null) return child;

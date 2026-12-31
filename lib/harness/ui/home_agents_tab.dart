@@ -192,6 +192,9 @@ class HomeAgentsTabState extends State<HomeAgentsTab> {
   /// Discovery and the small Studio index need not wait for a stale snapshot.
   Future<void> _start() async {
     _hub.listenAll();
+    // 每次恢复都会经过这里：先取消旧订阅再建新的，否则每切回一次会话页就
+    // 永久泄漏一条活跃的 StreamController + hub 的 ChangeNotifier 监听。
+    unawaited(_sub?.cancel());
     _sub = _hub.watchSessions().listen(_onHubSessions);
     final studio = _loadStudioSessions();
     final cached = await _snapshot.load();

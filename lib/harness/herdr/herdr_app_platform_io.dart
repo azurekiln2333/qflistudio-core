@@ -15,6 +15,7 @@
 //     text never passes through a shell.
 
 import 'dart:async';
+import 'dart:isolate';
 
 import '../../services/process_supervisor.dart';
 import 'herdr_cli.dart';
@@ -49,9 +50,57 @@ Future<String?> locateHerdrAppExecutable({
       await (readEnvironment ?? tui.readCurrentHerdrEnvironment)();
   final windows = isWindows ?? _platformIsWindows;
   final macos = isMacOS ?? _platformIsMacOS;
-  final probe = isExecutable ?? tui.defaultHerdrExecutableProbe;
 
   final explicit = explicitPath?.trim() ?? '';
+
+  // 未注入同步测试探针时，整段磁盘探测放进后台 isolate：默认探针会同步
+  // 扫 PATH 与常见安装目录，绝不能卡在 UI 主线程。做法与
+  // herdr_platform_io.dart 的 locateHerdrExecutable 一致。
+  if (isExecutable == null && listDirectory == null) {
+    return Isolate.run<String?>(
+      () => _locateHerdrAppExecutableSync(
+        env: env,
+        windows: windows,
+        macos: macos,
+        explicit: explicit,
+      ),
+    );
+  }
+
+  // 注入了自定义探针（测试或调用方自备文件系统）：保持原同步路径 100%
+  // 兼容，测试注入的闭包不能跨 isolate。
+  final probe = isExecutable ?? tui.defaultHerdrExecutableProbe;
+  return _locateHerdrAppExecutableWith(
+    env: env,
+    windows: windows,
+    macos: macos,
+    explicit: explicit,
+    probe: probe,
+  );
+}
+
+/// 用默认（真实磁盘）探针同步完成发现；只从后台 isolate 调用。
+String? _locateHerdrAppExecutableSync({
+  required Map<String, String> env,
+  required bool windows,
+  required bool macos,
+  required String explicit,
+}) => _locateHerdrAppExecutableWith(
+  env: env,
+  windows: windows,
+  macos: macos,
+  explicit: explicit,
+  probe: tui.defaultHerdrExecutableProbe,
+);
+
+/// 发现的公共实现：顺序固定，探针可注入。
+String? _locateHerdrAppExecutableWith({
+  required Map<String, String> env,
+  required bool windows,
+  required bool macos,
+  required String explicit,
+  required HerdrPathProbe probe,
+}) {
   if (explicit.isNotEmpty) {
     return probe(explicit) ? explicit : null;
   }
@@ -137,16 +186,16 @@ class HerdrAppCliRunner {
   }) : _supervisor = supervisor ?? ProcessSupervisor(),
        _environment = environment,
        _readEnvironment = readEnvironment ?? tui.readCurrentHerdrEnvironment,
-       _isExecutable = isExecutable ?? tui.defaultHerdrExecutableProbe,
-       _listDirectory = listDirectory ?? tui.defaultHerdrListDirectory,
+       _isExecutable = isExecutable,
+       _listDirectory = listDirectory,
        _isWindows = isWindows ?? _platformIsWindows,
        _isMacOS = isMacOS ?? _platformIsMacOS;
 
   final ProcessSupervisor _supervisor;
   final Map<String, String>? _environment;
   final Future<Map<String, String>> Function() _readEnvironment;
-  final HerdrPathProbe _isExecutable;
-  final HerdrDirectoryLister _listDirectory;
+  final HerdrPathProbe? _isExecutable;
+  final HerdrDirectoryLister? _listDirectory;
   final bool _isWindows;
   final bool _isMacOS;
 

@@ -17,6 +17,8 @@ import 'package:qfli_studio_core/harness/harness_session_target.dart';
 import 'package:qfli_studio_core/harness/hub/harness_hub.dart';
 import 'package:qfli_studio_core/models/project.dart';
 import 'package:qfli_studio_core/pages/home_page.dart';
+import 'package:qfli_studio_core/pages/quick_tools_page.dart';
+import 'package:qfli_studio_core/pages/settings_page.dart';
 import 'package:qfli_studio_core/services/app_paths.dart';
 import 'package:qfli_studio_core/services/project_templates.dart';
 import 'package:qfli_studio_core/services/studio_profile.dart';
@@ -647,6 +649,56 @@ void main() {
     },
   );
 
+  testWidgets('rail switches leave the hidden pages alone', (tester) async {
+    await mount(tester);
+    tester.view.physicalSize = const Size(1400, 800);
+    await tester.pump();
+    Future<void> open(WorkbenchActivity activity) async {
+      await tester.tap(find.byKey(WorkbenchSidebar.itemKey(activity)));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+
+    // 三页都先打开一次，后面量的只有「切换」，没有首次建页。
+    await open(WorkbenchActivity.tools);
+    await open(WorkbenchActivity.settings);
+    await open(WorkbenchActivity.explorer);
+    final pages = {
+      for (final type in [HomeTab, FunctionsTab, SettingsPage])
+        type: tester.element(find.byType(type, skipOffstage: false)),
+    };
+    final rebuilt = {for (final type in pages.keys) type: 0};
+    var total = 0;
+    debugOnRebuildDirtyWidget = (element, builtOnce) {
+      total++;
+      for (final MapEntry(key: type, value: page) in pages.entries) {
+        var inside = identical(element, page);
+        if (!inside) {
+          element.visitAncestorElements((ancestor) {
+            inside = identical(ancestor, page);
+            return !inside;
+          });
+        }
+        if (inside) rebuilt[type] = rebuilt[type]! + 1;
+      }
+    };
+    final clock = Stopwatch()..start();
+    try {
+      await open(WorkbenchActivity.tools);
+      await open(WorkbenchActivity.settings);
+      await open(WorkbenchActivity.explorer);
+    } finally {
+      debugOnRebuildDirtyWidget = null;
+    }
+    // ignore: avoid_print
+    print(
+      'UI-PAUSE rail-switch total=$total pages=$rebuilt '
+      'time=${clock.elapsedMilliseconds}ms',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'shell shortcuts select rather than toggle and use platform modifier',
     (tester) async {
@@ -685,6 +737,49 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('rail switches reuse one center theme and media query', (
+    tester,
+  ) async {
+    final fixture = await mount(tester);
+    // 1400x800 桌面窗口反复切左侧栏：工具 → 设置 → 项目。
+    tester.view.physicalSize = const Size(1400, 800);
+    await tester.pump();
+    // 直接看主区外面那一层。Theme.of 会经过一个只有 20 格的缓存，缓存满了
+    // 就换一个相等的新对象，拿它比引用会误报。
+    T above<T extends Widget>() => tester.widget<T>(
+      find
+          .ancestor(
+            of: find.byKey(const ValueKey('workbench-center-scaffold')),
+            matching: find.byType(T),
+          )
+          .first,
+    );
+    Future<void> open(WorkbenchActivity activity) async {
+      await tester.tap(find.byKey(WorkbenchSidebar.itemKey(activity)));
+      await tester.pump();
+    }
+
+    await open(WorkbenchActivity.tools);
+    final theme = above<Theme>().data;
+    final media = above<MediaQuery>().data;
+    await open(WorkbenchActivity.settings);
+    expect(above<Theme>().data, same(theme));
+    expect(above<MediaQuery>().data, same(media));
+    await open(WorkbenchActivity.explorer);
+    // 再触发一次 store 通知：主区的继承数据同样不许重算。
+    final home = tester.widget<HomeTab>(
+      find.byType(HomeTab, skipOffstage: false),
+    );
+    home.store.touch(
+      home.store.projects.firstWhere((project) => project.name == 'Alpha'),
+    );
+    await tester.pump();
+    expect(above<Theme>().data, same(theme));
+    expect(above<MediaQuery>().data, same(media));
+    expect(fixture.layout.activity, WorkbenchActivity.explorer);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 class _IndependentViewHost extends FakeHarnessHost

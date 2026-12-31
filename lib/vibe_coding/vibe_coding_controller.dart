@@ -485,7 +485,7 @@ class VibeCodingController extends ChangeNotifier {
     await _loadTrellis();
     final routed = await _routeSlashCommand(prompt);
     if (_cancelRequested || _disposed) return;
-    guard.markSnapshot(await _projectSnapshot());
+    guard.markSnapshot(await VibeProjectSnapshot.sizes(_files.projectRoot));
     _prepareContext(routed ?? prompt);
     try {
       for (var round = 0; round < budget; round++) {
@@ -803,33 +803,6 @@ class VibeCodingController extends ChangeNotifier {
     _invalidateContextUsage();
     _plan = const [];
     _notify();
-  }
-
-  /// 项目快照（相对路径 → 字节数），用于先读后改判定。
-  ///
-  /// 与 run_command 用同一套排除规则，符号链接与构建目录不参与。
-  Future<Map<String, int>> _projectSnapshot() async {
-    final snapshot = <String, int>{};
-    final root = Directory(_files.projectRoot);
-    if (!root.existsSync()) return snapshot;
-    try {
-      await for (final entity in root.list(
-        recursive: true,
-        followLinks: false,
-      )) {
-        if (entity is! File) continue;
-        final relative = _files.relative(entity.path);
-        final segments = relative.split('/');
-        if (segments.first.startsWith('.') ||
-            segments.any(VibeProjectSnapshot.excludedDirs.contains)) {
-          continue;
-        }
-        snapshot[relative] = await entity.length();
-      }
-    } on FileSystemException {
-      // 读不完整的路径直接跳过，不阻塞本轮任务。
-    }
-    return snapshot;
   }
 
   /// 结束时把未完成的计划项标为未完成，避免面板显示虚假进度。
