@@ -12,8 +12,8 @@ class PressableScale extends StatefulWidget {
   /// 被包裹的内容（通常是一行或一张卡，内部含 InkWell）。
   final Widget child;
 
-  /// 按下缩放比（design.md 规定 0.97）。
-  static const double pressedScale = 0.97;
+  /// 按下缩放比：统一取 [QfliMotion.pressScale]（0.98）。
+  static const double pressedScale = QfliMotion.pressScale;
 
   /// 按下 / 松开动画时长（design.md `tap` = 100 毫秒）。
   static const Duration duration = QfliMotion.tap;

@@ -1,13 +1,14 @@
-import 'dart:io' show Platform;
-
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../i18n/studio_localizations.dart';
 import '../models/project.dart';
+import '../store/settings_store.dart';
 import '../theme/qfli_glass.dart';
 import '../theme/qfli_motion.dart';
+import '../theme/qfli_popup_glass.dart';
 import '../theme/qfli_tokens.dart';
 import '../widgets/material_symbols.dart';
 import 'command_bar.dart';
@@ -31,6 +32,7 @@ class CommandField extends StatefulWidget {
     this.actions = const <CommandBarAction>[],
     this.onOpenProject,
     this.maxResults = 6,
+    this.settings,
   });
 
   /// 接线方传入的 FocusNode；Ctrl K 快捷键聚焦时用它。null 时内部自建。
@@ -50,6 +52,9 @@ class CommandField extends StatefulWidget {
 
   /// 匹配项目最多展示的条数。
   final int maxResults;
+
+  /// 应用设置：结果浮层的桌面玻璃读取用户玻璃偏好与减弱动态。
+  final SettingsStore? settings;
 
   static const double width = 430;
   static const double height = 34;
@@ -225,15 +230,26 @@ class _CommandFieldState extends State<CommandField> {
     if (!_showOverlay || entries.isEmpty) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
     final tokens = Theme.of(context).extension<QfliTokens>();
-    // 桌面端取消磨砂（t15）：浮层不透明纯色，移动端保留玻璃。
-    final opaqueOverlay =
-        !kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
+    // 桌面端用弹出层局部玻璃（Step 2：只有弹出层挂 BackdropFilter，
+    // 常驻区不模糊），移动端保留 QfliGlass 磨砂。
+    // 桌面浮层走 QfliPopupGlass。平台用 defaultTargetPlatform：debug
+    // 下它自动读 debugDefaultTargetPlatformOverride（widget 测试跑在
+    // flutter_tester 上 Platform.is* 全 false，测试靠 override 指定
+    // 桌面平台），生产环境就是真实平台。
+    final platform = defaultTargetPlatform;
+    final desktopPopup =
+        !kIsWeb &&
+        (platform == TargetPlatform.windows ||
+            platform == TargetPlatform.macOS ||
+            platform == TargetPlatform.linux);
     if (_highlighted >= entries.length) {
       _highlighted = entries.length - 1;
     }
     final list = ListView.builder(
       shrinkWrap: true,
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      // 浮层内边距对齐弹出层标准：上下至少 8（原 4）；左右 8 让条目
+      // hover 底色不贴浮层边缘。
+      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
       itemCount: entries.length,
       itemBuilder: (context, index) {
         final entry = entries[index];
@@ -336,44 +352,52 @@ class _CommandFieldState extends State<CommandField> {
             ),
             child: Material(
               type: MaterialType.transparency,
-              child: Container(
-                key: CommandField.overlayKey,
-                width: CommandField.width,
-                constraints: const BoxConstraints(maxHeight: 320),
-                decoration: BoxDecoration(
-                  // 圆角全 app 只有 8 一个数。桌面端取消磨砂（t15）：浮层不透明
-                  // 纯色；移动端仍由 QfliGlass 提供玻璃底色。
-                  color: tokens == null
-                      ? scheme.surfaceContainerHigh
-                      : (opaqueOverlay ? tokens.card : Colors.transparent),
-                  borderRadius: QfliTokens.radiusAll,
-                  border: Border.all(
-                    color: tokens?.line ?? scheme.outlineVariant,
-                    width: 0.75,
-                  ),
-                  // 层次靠描边与留白，不用重阴影（t15）。
-                  boxShadow: opaqueOverlay
-                      ? null
-                      : const [
-                          BoxShadow(
-                            color: Color(0x18000000),
-                            blurRadius: 16,
-                            offset: Offset(0, 6),
-                          ),
-                        ],
-                ),
-                child: tokens == null
-                    ? list
-                    : opaqueOverlay
-                    ? ClipRRect(borderRadius: QfliTokens.radiusAll, child: list)
-                    : QfliGlass(
+              child: tokens == null
+                  ? Container(
+                      key: CommandField.overlayKey,
+                      width: CommandField.width,
+                      constraints: const BoxConstraints(maxHeight: 320),
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerHigh,
+                        borderRadius: QfliTokens.radiusAll,
+                        border: Border.all(
+                          color: scheme.outlineVariant,
+                          width: 0.75,
+                        ),
+                      ),
+                      child: list,
+                    )
+                  : desktopPopup
+                  ? QfliPopupGlass(
+                      settings: widget.settings,
+                      child: Container(
+                        key: CommandField.overlayKey,
+                        width: CommandField.width,
+                        constraints: const BoxConstraints(maxHeight: 320),
+                        // 底色/描边/阴影由 QfliPopupGlass 统一给。
+                        child: list,
+                      ),
+                    )
+                  : Container(
+                      key: CommandField.overlayKey,
+                      width: CommandField.width,
+                      constraints: const BoxConstraints(maxHeight: 320),
+                      decoration: BoxDecoration(
+                        // 圆角全 app 只有 8 一个数。移动端由 QfliGlass 提供
+                        // 玻璃底色，这里不再着色。
+                        color: Colors.transparent,
+                        borderRadius: QfliTokens.radiusAll,
+                        border: Border.all(color: tokens.line, width: 0.75),
+                        boxShadow: QfliPopupGlass.shadows,
+                      ),
+                      child: QfliGlass(
                         role: QfliGlassRole.overlay,
                         enabled: !MediaQuery.highContrastOf(context),
                         borderRadius: QfliTokens.radiusAll,
                         showTopBorder: false,
                         child: list,
                       ),
-              ),
+                    ),
             ),
           ),
         ),

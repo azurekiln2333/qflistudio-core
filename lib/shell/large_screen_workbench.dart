@@ -18,9 +18,11 @@ import '../harness/hub/harness_hosts.dart';
 import '../harness/ui/agent_session_details_page.dart';
 import '../harness/ui/agents_entry.dart';
 import '../harness/ui/home_agents_tab.dart';
+import '../harness/agent_status_order.dart';
 import '../i18n/studio_localizations.dart';
 import '../layout/app_form_factor.dart';
 import '../layout/breakpoints.dart';
+import '../models/cloud_project.dart';
 import '../models/project.dart';
 import '../pages/home_page.dart';
 import '../pages/local_content_pages.dart';
@@ -29,6 +31,7 @@ import '../pages/quick_tools_page.dart';
 import '../pages/settings_page.dart';
 import '../pages/terminax_terminal_page.dart';
 import '../services/app_paths.dart';
+import '../services/cloud_project_actions.dart';
 import '../services/desktop_folder_drop.dart';
 import '../services/example_code_store.dart';
 import '../services/herdr_project_sync_bridge.dart';
@@ -39,6 +42,7 @@ import '../store/settings_store.dart';
 import '../theme/qfli_motion.dart';
 import '../theme/qfli_tokens.dart';
 import '../widgets/material_symbols.dart';
+import '../workbench/cloud_sync_snapshot.dart';
 import 'command_bar.dart';
 import 'command_field.dart';
 import 'desktop_pane_layout.dart';
@@ -99,6 +103,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
   final _commandFocus = FocusNode();
   ContentRepository? _content;
   HarnessHub? _agents;
+  CloudProjectActions? _cloudActions;
   HerdrProjectSyncBridge? _projectSyncBridge;
   DesktopFolderDrop? _drop;
   String? _resumeSession;
@@ -123,6 +128,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     widget.editors.setRootBackHandling(false);
     widget.editors.addListener(_editorsChanged);
     _paneLayout.attachStore(widget.settings);
+    // 项目文件打开以 t9（#35）的绑定为准。
     _layout.bindProjectFileOpener(this, _openProjectWorkbenchFile);
     // 无打开项目时主区就是电脑首页（explorer 页，即 HomeTab 的大屏形态），
     // 替代旧的「从资源管理器选择项目」/ WorkbenchWelcome。编辑器打开时
@@ -133,6 +139,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
       child: _explorerMain(),
     );
     _page(WorkbenchActivity.explorer);
+    _layout.setActiveProject(widget.editors.activeProject);
     if (Platform.isWindows) {
       _drop = DesktopFolderDrop(
         store: widget.store,
@@ -163,6 +170,8 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
   void _editorsChanged() {
     if (!mounted) return;
     final session = widget.editors.activeSessionKey;
+    // 项目态判断：activeProject != null（右侧栏换分支/文件卡）。
+    _layout.setActiveProject(widget.editors.activeProject);
     // Popup notifications are not project opens. Keep a conversation overlay
     // until a session actually changes or an explicit open clears it.
     if (session == _visibleSession) return;
@@ -442,6 +451,45 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     return hub;
   }
 
+  /// 右栏「远端与同步」卡的云同步数据源：只读缓存拼快照，不发网络请求。
+  CloudProjectActions _cloud() => _cloudActions ??= CloudProjectActions(
+    auth: widget.auth,
+    store: widget.store,
+  );
+
+  /// 云同步缓存的变更通知源：只有当前打开的是云项目才建（没云项目时
+  /// 右栏用不到，省一个常驻监听）。
+  Listenable? get _sideCloudSyncListenable =>
+      _layout.activeProject?.isCloud == true ? _cloud() : null;
+
+  /// 云项目同步状态快照（给右栏的只读数据）：会话可用性、缓存阶段、最后
+  /// 同步时间来自 CloudCacheService 的内存缓存；「有本地改动未上传」来自
+  /// CloudWorkspaceActivity 的进程内 dirty/pending 标记；「云端有更新」
+  /// 缓存数据里没有可靠来源，传 null（卡片不显示这个状态）。
+  CloudSyncSnapshot? _cloudSyncSnapshotOf(Project project) {
+    if (!project.isCloud) return null;
+    final actions = _cloud();
+    final status = actions.status(project);
+    final scope = actions.scope;
+    final cloudId = project.cloudId;
+    final online = actions.available;
+    var localChanges = false;
+    if (scope != null && cloudId != null) {
+      final key = CloudWorkspaceActivity.key(scope, cloudId);
+      localChanges =
+          CloudWorkspaceActivity.dirty(key) ||
+          CloudWorkspaceActivity.pending(key);
+    }
+    return CloudSyncSnapshot(
+      online: online,
+      phase: status.phase,
+      localChanges: localChanges,
+      cloudHasNewer: null,
+      cachedAt: status.cachedAt,
+      error: status.error,
+    );
+  }
+
   void _openHerdrWorkspace(HarnessHub hub) {
     HerdrHost? host;
     for (final candidate in hub.hosts) {
@@ -647,8 +695,10 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     _layout.unbindProjectFileOpener(this);
     widget.editors.removeListener(_editorsChanged);
     widget.editors.setRootBackHandling(true);
+    _layout.unbindProjectFileOpener(this);
     _projectSyncBridge?.dispose();
     _agents?.dispose();
+    _cloudActions?.dispose();
     _examples.dispose();
     _commandFocus.dispose();
     _pages.clear();
@@ -811,6 +861,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
               widget.titleBarCenter ??
               CommandField(
                 focusNode: _commandFocus,
+                settings: widget.settings,
                 projects: widget.store.projects
                     .where((project) => !project.isCloud)
                     .toList(),
@@ -868,6 +919,15 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
         final favorites = localProjects
             .where((project) => project.favorite)
             .toList();
+        // 项目态的「切换项目」列表：当前项目 + 收藏，去重，组内按最近打开。
+        // 主页态（无打开项目）为空，侧栏回退显示收藏列表。左栏不放 Agents
+        // 列表（与会话页重复）。
+        final activeProject = widget.editors.activeProject;
+        final projectList = activeProject == null
+            ? const <Project>[]
+            : _switchProjects(activeProject, localProjects);
+        // 「会话」徽标：等你（醒目）/ 工作中（普通），0 不显示。
+        final counts = statusCounts(hub.allSessions);
         return WorkbenchSidebar(
           selected: _layout.activity,
           onSelected: (activity) {
@@ -885,6 +945,16 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
           sessionCount: hub.allSessions.length,
           width: compact ? Breakpoints.sidebarExpandedWidth : leftWidth,
           showBrand: compact || !_isDesktopFormFactor,
+          sessionsBadge: SidebarSessionsBadge(
+            working: counts.working,
+            waiting: counts.waiting,
+          ),
+          projectList: projectList,
+          currentProjectId: activeProject?.id,
+          onOpenProject: (project) {
+            if (compact) _scaffoldKey.currentState?.closeDrawer();
+            unawaited(_openProjectFromSidebar(project));
+          },
         );
       },
     );
@@ -939,6 +1009,12 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
                         hub: hub,
                         onOpenSession: (session) =>
                             _openSideStackSession(context, hub, session),
+                        project: _layout.activeProject,
+                        onOpenProjectFile: _layout.openProjectFile,
+                        selectedProjectSession: _layout.selectedProjectSession,
+                        onSelectProjectSession: _layout.selectProjectSession,
+                        cloudSyncStatusOf: _cloudSyncSnapshotOf,
+                        cloudSyncListenable: _sideCloudSyncListenable,
                       )
                     : ClipRect(
                         child: Transform.translate(
@@ -954,6 +1030,14 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
                               hub: hub,
                               onOpenSession: (session) =>
                                   _openSideStackSession(context, hub, session),
+                              project: _layout.activeProject,
+                              onOpenProjectFile: _layout.openProjectFile,
+                              selectedProjectSession:
+                                  _layout.selectedProjectSession,
+                              onSelectProjectSession:
+                                  _layout.selectProjectSession,
+                              cloudSyncStatusOf: _cloudSyncSnapshotOf,
+                              cloudSyncListenable: _sideCloudSyncListenable,
                             ),
                           ),
                         ),
@@ -971,6 +1055,12 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
                   hub: hub,
                   onOpenSession: (session) =>
                       _openSideStackSession(context, hub, session),
+                  project: _layout.activeProject,
+                  onOpenProjectFile: _layout.openProjectFile,
+                  selectedProjectSession: _layout.selectedProjectSession,
+                  onSelectProjectSession: _layout.selectProjectSession,
+                  cloudSyncStatusOf: _cloudSyncSnapshotOf,
+                  cloudSyncListenable: _sideCloudSyncListenable,
                 ),
               ),
             if (sideStackOverlay &&
@@ -1010,6 +1100,12 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
                     hub: hub,
                     onOpenSession: (session) =>
                         _openSideStackSession(context, hub, session),
+                    project: _layout.activeProject,
+                    onOpenProjectFile: _layout.openProjectFile,
+                    selectedProjectSession: _layout.selectedProjectSession,
+                    onSelectProjectSession: _layout.selectProjectSession,
+                    cloudSyncStatusOf: _cloudSyncSnapshotOf,
+                    cloudSyncListenable: _sideCloudSyncListenable,
                   ),
                 ),
               ),
@@ -1039,6 +1135,21 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
         Expanded(child: mainArea),
       ],
     );
+  }
+
+  /// 项目态「切换项目」列表：当前置顶，其余按 lastOpenedAt 去重排序，
+  /// 最多 8 个（用户原话「收藏/最近」，本地项目都有 lastOpenedAt，全部
+  /// 参与排序）。
+  static List<Project> _switchProjects(
+    Project activeProject,
+    List<Project> localProjects,
+  ) {
+    final rest =
+        localProjects
+            .where((project) => project.id != activeProject.id)
+            .toList()
+          ..sort((a, b) => b.lastOpenedAt.compareTo(a.lastOpenedAt));
+    return [activeProject, ...rest.take(7)];
   }
 
   Future<void> _openProjectFromSidebar(Project project) async {
