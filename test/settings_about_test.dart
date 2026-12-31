@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qfli_studio_core/pages/about_page.dart';
 import 'package:qfli_studio_core/services/project_templates.dart';
 import 'package:qfli_studio_core/services/studio_profile.dart';
+import 'package:qfli_studio_core/theme/qfli_tokens.dart';
 
 void main() {
   StudioProfile? originalProfile;
@@ -180,7 +181,7 @@ void main() {
     final clipping = tester.widget<ClipRRect>(
       find.ancestor(of: find.byType(Image), matching: find.byType(ClipRRect)),
     );
-    expect(clipping.borderRadius, BorderRadius.circular(20));
+    expect(clipping.borderRadius, QfliTokens.radiusAll);
     expect(find.byType(CircleAvatar), findsNothing);
     expect(find.byIcon(Icons.code_rounded), findsNothing);
     expect(find.byIcon(Icons.apps_rounded), findsNothing);

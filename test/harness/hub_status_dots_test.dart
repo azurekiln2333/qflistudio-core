@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfli_studio_core/harness/harness_host.dart';
 import 'package:qfli_studio_core/harness/ui/hub_status.dart';
+import 'package:qfli_studio_core/theme/app_theme.dart';
+import 'package:qfli_studio_core/theme/qfli_tokens.dart';
 
-/// 状态圆点：固定语义色、彼此可分辨、未知画空心圈。
+/// 状态圆点：不随主题变、彼此可分辨、未知画空心圈。
 void main() {
   test('六种状态的颜色互不相同', () {
     final colors = <Color>{};
@@ -17,14 +19,18 @@ void main() {
     expect(colors.length, 5, reason: '五个实心色加一个空心圈，实心色不能重复');
   });
 
-  test('语义色按裁定固定', () {
+  test('在跑、等你、没过取自颜色表，空闲和做完保持原色', () {
+    const light = QfliTokens.light();
+    const dark = QfliTokens.dark();
+    expect(light.wait, dark.wait);
+    expect(light.error, dark.error);
     expect(
       harnessStatusDotColor(HarnessSessionStatus.blocked),
-      const Color(0xFFF59E0B),
+      light.wait,
     );
     expect(
       harnessStatusDotColor(HarnessSessionStatus.working),
-      const Color(0xFF22C55E),
+      light.running,
     );
     expect(
       harnessStatusDotColor(HarnessSessionStatus.idle),
@@ -36,7 +42,7 @@ void main() {
     );
     expect(
       harnessStatusDotColor(HarnessSessionStatus.exited),
-      const Color(0xFFEF4444),
+      light.error,
     );
   });
 
@@ -60,6 +66,20 @@ void main() {
       final fill = harnessStatusDotColor(status);
       if (fill == null) continue;
       expect(harnessStatusDotBorderColor(scheme, status), fill);
+    }
+  });
+
+  test('状态字：等你用等你的字色，做完用普通字色', () {
+    for (final (theme, tokens) in [
+      (AppTheme.light, const QfliTokens.light()),
+      (AppTheme.dark, const QfliTokens.dark()),
+    ]) {
+      Color of(HarnessSessionStatus status) =>
+          harnessStatusColor(theme.colorScheme, status);
+      expect(of(HarnessSessionStatus.blocked), tokens.waitText);
+      expect(of(HarnessSessionStatus.working), tokens.runningText);
+      expect(of(HarnessSessionStatus.exited), tokens.errorText);
+      expect(of(HarnessSessionStatus.done), tokens.ink);
     }
   });
 

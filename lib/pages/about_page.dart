@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../services/project_templates.dart';
 import '../services/studio_profile.dart';
+import '../theme/qfli_tokens.dart';
 
 /// The app version shown on the About page.
 ///
@@ -85,7 +86,7 @@ class _AboutAppIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(size / 4),
+    borderRadius: QfliTokens.radiusAll,
     child: Image.asset(
       'assets/app_icon.png',
       width: size,
@@ -171,7 +172,7 @@ class AboutPage extends StatelessWidget {
             Card(
               margin: EdgeInsets.zero,
               child: InkWell(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: QfliTokens.radiusAll,
                 onTap: () => _copyFeedbackGroup(context),
                 child: Padding(
                   padding: const EdgeInsets.all(16),

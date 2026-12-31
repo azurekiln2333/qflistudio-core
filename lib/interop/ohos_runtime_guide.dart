@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../i18n/studio_localizations.dart';
+import '../theme/qfli_tokens.dart';
 import 'ohos_runtime_catalog.dart';
 
 /// 打开一条鸿蒙本地运行工具的安装页。
@@ -305,7 +306,7 @@ class _AppCard extends StatelessWidget {
           ? scheme.primaryContainer.withValues(alpha: 0.45)
           : scheme.surfaceContainerLow,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: QfliTokens.radiusAll,
         side: BorderSide(
           color: highlighted ? scheme.primary : scheme.outlineVariant,
         ),

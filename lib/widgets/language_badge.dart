@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../theme/qfli_tokens.dart';
+
 /// Normalize catalog types and project display names to one chip identity.
 String languageKey(String value) {
   final key = value.trim().toLowerCase();
@@ -24,7 +26,7 @@ String languageLabel(String value) => switch (languageKey(value)) {
   _ => value.trim().toUpperCase(),
 };
 
-/// Shared capsule language marker for project and offline content titles.
+/// Shared language marker for project and offline content titles.
 ///
 /// The pill's height is [size] and its width follows the localised label, so a
 /// long name such as "TypeScript" stays readable instead of being shrunk to fit
@@ -78,7 +80,7 @@ class LanguageBadge extends StatelessWidget {
           constraints: const BoxConstraints(minWidth: 0),
           decoration: BoxDecoration(
             color: scheme.secondaryContainer,
-            borderRadius: BorderRadius.circular(size / 2),
+            borderRadius: QfliTokens.radiusAll,
           ),
           // widthFactor 1 keeps the capsule as wide as its label while still
           // centring the text in the fixed height. A bare `alignment` would
