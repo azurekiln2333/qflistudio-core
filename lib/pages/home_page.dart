@@ -68,6 +68,7 @@ import '../widgets/project_card.dart';
 import '../widgets/project_card_action.dart';
 import '../widgets/project_detail_sheet.dart';
 import '../widgets/project_dialogs.dart';
+import '../widgets/project_icon_picker.dart';
 import '../widgets/project_list_view.dart';
 import '../widgets/retained_page.dart';
 import '../widgets/scan_projects_dialog.dart';
@@ -1484,6 +1485,15 @@ class _HomeTabState extends State<HomeTab>
             : l.favoriteProjects,
       ),
     ),
+    MenuItemButton(
+      onPressed: () => unawaited(_pickProjectIcon(project)),
+      child: Text(l.isEnglish ? 'Choose icon' : '设置图标'),
+    ),
+    if (project.iconPath?.trim().isNotEmpty ?? false)
+      MenuItemButton(
+        onPressed: () => unawaited(_resetProjectIcon(project)),
+        child: Text(l.isEnglish ? 'Reset icon' : '恢复默认图标'),
+      ),
     if (AppPaths.isDesktop && !project.isCloud)
       MenuItemButton(
         onPressed: () =>
@@ -2912,6 +2922,8 @@ class _HomeTabState extends State<HomeTab>
       onOpen: () => _openProject(context, project),
       onRemove: () => _deleteProject(context, project),
       onToggleFavorite: (value) => widget.store.setFavorite(project, value),
+      onChangeIcon: () => unawaited(_pickProjectIcon(project)),
+      onResetIcon: () => unawaited(_resetProjectIcon(project)),
       onExport: project.isCloud
           ? null
           : () => unawaited(_exportProjectArchive(project)),
@@ -2993,6 +3005,27 @@ class _HomeTabState extends State<HomeTab>
             ],
           ),
         ),
+        PopupMenuItem(
+          value: ProjectCardAction.changeIcon,
+          child: Row(
+            children: [
+              const Icon(Icons.image_outlined, size: 20),
+              const SizedBox(width: 12),
+              Text(l10n.isEnglish ? 'Choose icon' : '设置图标'),
+            ],
+          ),
+        ),
+        if (project.iconPath?.trim().isNotEmpty ?? false)
+          PopupMenuItem(
+            value: ProjectCardAction.resetIcon,
+            child: Row(
+              children: [
+                const Icon(Icons.restart_alt_rounded, size: 20),
+                const SizedBox(width: 12),
+                Text(l10n.isEnglish ? 'Reset icon' : '恢复默认图标'),
+              ],
+            ),
+          ),
         PopupMenuItem(
           value: ProjectCardAction.open,
           child: Row(
@@ -3088,6 +3121,10 @@ class _HomeTabState extends State<HomeTab>
         unawaited(_deleteProject(context, project));
       case ProjectCardAction.favorite:
         await widget.store.setFavorite(project, !project.favorite);
+      case ProjectCardAction.changeIcon:
+        await _pickProjectIcon(project);
+      case ProjectCardAction.resetIcon:
+        await _resetProjectIcon(project);
       case ProjectCardAction.export:
         unawaited(_exportProjectArchive(project));
       case ProjectCardAction.share:
@@ -3099,6 +3136,28 @@ class _HomeTabState extends State<HomeTab>
       case ProjectCardAction.detail:
         break;
     }
+  }
+
+  Future<void> _pickProjectIcon(Project project) async {
+    try {
+      final path = await pickProjectIconPath(project);
+      if (path == null || path.trim().isEmpty) return;
+      await widget.store.setIconPath(project, path);
+    } catch (e) {
+      if (!mounted) return;
+      final l10n = StudioLocalizations.of(context);
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text(
+            l10n.isEnglish ? 'Failed to set icon: $e' : '设置图标失败：$e',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _resetProjectIcon(Project project) async {
+    await widget.store.setIconPath(project, null);
   }
 
   // R5/R6: capture the account generation before download/ZIP/native handoff.

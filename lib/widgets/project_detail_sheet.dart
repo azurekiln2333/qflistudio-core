@@ -127,17 +127,37 @@ class _ProjectDetailBody extends StatelessWidget {
             // ── 头像、名字、一句本机状态、收藏星 ──
             Row(
               children: [
-                // 头像是第 2 步共用件 ProjectAvatar（字母 + 色相）。外层套上
+                // 头像是第 2 步共用件 ProjectAvatar。外层套上
                 // project-detail-avatar 的 key，保持详情头部的既有定位契约。
+                // 当菜单支持 changeIcon 时，点击头像直接触发更换图标。
                 KeyedSubtree(
                   key: const ValueKey('project-detail-avatar'),
-                  child: ProjectAvatar(
-                    projectId: project.id,
-                    name: project.name,
-                    size: 48,
-                    iconPath: project.iconPath,
-                    projectPath: project.path,
-                  ),
+                  child: _actionEnabled(ProjectCardAction.changeIcon) == true
+                      ? Tooltip(
+                          message: '设置图标',
+                          child: InkWell(
+                            key: const ValueKey('project-detail-avatar-picker'),
+                            borderRadius: QfliTokens.radiusAll,
+                            onTap: () =>
+                                _pop(context, ProjectCardAction.changeIcon),
+                            child: ProjectAvatar(
+                              projectId: project.id,
+                              name: project.name,
+                              size: 48,
+                              iconPath: project.iconPath,
+                              projectPath: project.path,
+                              language: project.language,
+                            ),
+                          ),
+                        )
+                      : ProjectAvatar(
+                          projectId: project.id,
+                          name: project.name,
+                          size: 48,
+                          iconPath: project.iconPath,
+                          projectPath: project.path,
+                          language: project.language,
+                        ),
                 ),
                 const SizedBox(width: 14),
                 Expanded(

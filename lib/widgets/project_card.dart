@@ -34,6 +34,8 @@ class ProjectCard extends StatefulWidget {
     required this.onOpen,
     required this.onRemove,
     this.onToggleFavorite,
+    this.onChangeIcon,
+    this.onResetIcon,
     this.onExport,
     this.onShare,
     this.cacheStatus,
@@ -104,6 +106,12 @@ class ProjectCard extends StatefulWidget {
 
   /// 收藏切换回调（null 时隐藏收藏菜单项）。
   final ValueChanged<bool>? onToggleFavorite;
+
+  /// 设置自定义项目图标回调（null 时隐藏「设置图标」菜单项）。
+  final VoidCallback? onChangeIcon;
+
+  /// 恢复默认项目图标回调（null 或未设置自定义图标时隐藏「恢复默认图标」菜单项）。
+  final VoidCallback? onResetIcon;
 
   @override
   State<ProjectCard> createState() => _ProjectCardState();
@@ -225,6 +233,29 @@ class _ProjectCardState extends State<ProjectCard> with WidgetsBindingObserver {
             ],
           ),
         ),
+      if (widget.onChangeIcon != null)
+        PopupMenuItem(
+          value: ProjectCardAction.changeIcon,
+          child: Row(
+            children: [
+              const Icon(Icons.image_outlined, size: 20),
+              const SizedBox(width: 12),
+              Text(l10n.isEnglish ? 'Choose icon' : '设置图标'),
+            ],
+          ),
+        ),
+      if (widget.onResetIcon != null &&
+          (project.iconPath?.trim().isNotEmpty ?? false))
+        PopupMenuItem(
+          value: ProjectCardAction.resetIcon,
+          child: Row(
+            children: [
+              const Icon(Icons.restart_alt_rounded, size: 20),
+              const SizedBox(width: 12),
+              Text(l10n.isEnglish ? 'Reset icon' : '恢复默认图标'),
+            ],
+          ),
+        ),
       const PopupMenuItem(
         value: ProjectCardAction.open,
         child: Row(
@@ -339,6 +370,10 @@ class _ProjectCardState extends State<ProjectCard> with WidgetsBindingObserver {
         widget.onRemove();
       case ProjectCardAction.favorite:
         widget.onToggleFavorite?.call(!project.favorite);
+      case ProjectCardAction.changeIcon:
+        widget.onChangeIcon?.call();
+      case ProjectCardAction.resetIcon:
+        widget.onResetIcon?.call();
       case ProjectCardAction.export:
         widget.onExport?.call();
       case ProjectCardAction.share:
