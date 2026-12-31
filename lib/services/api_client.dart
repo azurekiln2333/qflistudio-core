@@ -1591,6 +1591,22 @@ class ApiClient {
     );
   }
 
+  /// Batch upload/delete changes via `POST /api/cloud/projects/:id/sync`.
+  Future<Map<String, dynamic>> cloudSync(
+    String token,
+    String id, {
+    List<Map<String, dynamic>> files = const <Map<String, dynamic>>[],
+    List<String> deletes = const <String>[],
+  }) async {
+    return await _send(
+          'POST',
+          '${_cloudProjectPath(id)}/sync',
+          token: token,
+          body: <String, Object>{'files': files, 'deletes': deletes},
+        )
+        as Map<String, dynamic>;
+  }
+
   Future<({String stdout, String stderr, int exitCode})> cloudGit(
     String token,
     String id, {
@@ -2546,6 +2562,13 @@ class ScopedCloudApi {
       _call((token) => client.cloudWriteFile(token, id, path, content));
   Future<void> deleteFile(String id, String path) =>
       _call((token) => client.cloudDeleteFile(token, id, path));
+  Future<Map<String, dynamic>> sync(
+    String id, {
+    List<Map<String, dynamic>> files = const <Map<String, dynamic>>[],
+    List<String> deletes = const <String>[],
+  }) => _call(
+    (token) => client.cloudSync(token, id, files: files, deletes: deletes),
+  );
 }
 
 /// 诊断中某一步的结果。失败时写系统原文和异常类型名。
