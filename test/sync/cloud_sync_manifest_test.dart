@@ -147,12 +147,22 @@ void main() {
 
     test('verifyAllHashes detects same-size same-mtime tampering', () async {
       final file = await writeFile('data.txt', 'aaaa');
+      // Pin mtime to an even whole-second UTC timestamp before scanning the
+      // baseline so sub-second filesystem/stat precision differences cannot
+      // cause the fast-path mtime check to miss.
+      file.setLastModifiedSync(DateTime.utc(2026, 1, 1));
       final baseline = await detector.scanWorkspace(workspace.path);
-      final originalMtime = (await file.stat()).modified;
+      final baselineEntry = baseline.entries['data.txt']!;
 
-      // Overwrite with same byte length and restore original mtime.
+      // Overwrite with same byte length and restore the exact baseline mtime.
       await file.writeAsString('bbbb', flush: true);
-      await file.setLastModified(originalMtime);
+      file.setLastModifiedSync(
+        DateTime.fromMillisecondsSinceEpoch(baselineEntry.mtimeMs, isUtc: true),
+      );
+      expect(
+        (await file.stat()).modified.toUtc().millisecondsSinceEpoch,
+        baselineEntry.mtimeMs,
+      );
 
       final fastScan = await detector.inspectWorkspace(
         workspace.path,

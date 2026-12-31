@@ -55,7 +55,7 @@ class SyncProgressCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           ClipRRect(
-            borderRadius: BorderRadius.circular(2),
+            borderRadius: QfliTokens.radiusAll,
             child: LinearProgressIndicator(
               key: const ValueKey('sync-progress-bar'),
               value: determinate ? progress.fraction : null,
