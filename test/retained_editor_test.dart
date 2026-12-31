@@ -29,6 +29,7 @@ import 'package:qfli_studio_core/store/project_store.dart';
 import 'package:qfli_studio_core/store/settings_store.dart';
 import 'package:qfli_studio_core/shell/desktop_home_view.dart';
 import 'package:qfli_studio_core/shell/large_screen_workbench.dart';
+import 'package:qfli_studio_core/shell/project_workbench_view.dart';
 import 'package:qfli_studio_core/shell/workbench_chrome.dart';
 import 'package:qfli_studio_core/shell/workbench_sidebar.dart';
 import 'package:qfli_studio_core/editor/file_explorer.dart';
@@ -1162,6 +1163,17 @@ class _Fixture {
       }
       await tester.ensureVisible(label);
       await tester.tap(label);
+      await _pumpFrames(tester);
+      final codeTab = find.byKey(ProjectWorkbenchView.codeTabKey);
+      if (codeTab.evaluate().isNotEmpty) {
+        await tester.tap(codeTab);
+        await _pumpFrames(tester);
+        final openEditor = find.byKey(ProjectWorkbenchView.openEditorKey);
+        if (openEditor.evaluate().isNotEmpty) {
+          await tester.tap(openEditor);
+          await _pumpFrames(tester);
+        }
+      }
     } else {
       await tester.tap(find.text(name));
     }

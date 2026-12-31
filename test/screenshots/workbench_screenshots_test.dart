@@ -33,6 +33,7 @@ import 'package:qfli_studio_core/shell/desktop_home_view.dart';
 import 'package:qfli_studio_core/shell/desktop_project_table.dart';
 import 'package:qfli_studio_core/shell/large_screen_controller.dart';
 import 'package:qfli_studio_core/shell/large_screen_workbench.dart';
+import 'package:qfli_studio_core/shell/project_workbench_view.dart';
 import 'package:qfli_studio_core/shell/side_stack.dart';
 import 'package:qfli_studio_core/widgets/material_symbols.dart';
 
@@ -377,6 +378,25 @@ Future<void> _configuration(
     await _capture(tester, '$stem-explorer-projects.png');
 
     await _tap(tester, projectRow);
+    // 项目打开页默认落在「事情」页签；切到「代码」并打开单一保活编辑器。
+    await _wait(
+      tester,
+      () => find.byKey(ProjectWorkbenchView.codeTabKey).evaluate().isNotEmpty,
+      '$stem project workbench open',
+    );
+    await _tap(tester, find.byKey(ProjectWorkbenchView.codeTabKey));
+    final openEditor = find.byKey(ProjectWorkbenchView.openEditorKey);
+    await _wait(
+      tester,
+      () =>
+          find.byType(EditorPage).evaluate().length == 1 ||
+          openEditor.evaluate().isNotEmpty,
+      '$stem code tab ready',
+    );
+    if (find.byType(EditorPage).evaluate().isEmpty &&
+        openEditor.evaluate().isNotEmpty) {
+      await _tap(tester, openEditor);
+    }
     // 正式壳的编辑器是嵌入式的：文件树不在编辑器里渲染（
     // editor_page.dart 的宽屏侧栏只在 _largeScreen == null 时渲染，
     // filePanels 注册表暂无消费方）。打开文件走 EditorController 的

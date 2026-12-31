@@ -25,6 +25,7 @@ import 'package:qfli_studio_core/shell/desktop_home_view.dart';
 import 'package:qfli_studio_core/shell/desktop_project_table.dart';
 import 'package:qfli_studio_core/shell/large_screen_controller.dart';
 import 'package:qfli_studio_core/shell/large_screen_workbench.dart';
+import 'package:qfli_studio_core/shell/project_workbench_view.dart';
 import 'package:qfli_studio_core/shell/workbench_chrome.dart';
 import 'package:qfli_studio_core/shell/workbench_explorer.dart';
 import 'package:qfli_studio_core/shell/workbench_sidebar.dart';
@@ -250,6 +251,17 @@ void main() {
       }
     } else {
       await tester.tap(label);
+    }
+    await tester.pump(const Duration(milliseconds: 50));
+    final codeTab = find.byKey(ProjectWorkbenchView.codeTabKey);
+    if (codeTab.evaluate().isNotEmpty) {
+      await tester.tap(codeTab);
+      await tester.pump(const Duration(milliseconds: 50));
+      final openEditor = find.byKey(ProjectWorkbenchView.openEditorKey);
+      if (openEditor.evaluate().isNotEmpty) {
+        await tester.tap(openEditor);
+        await tester.pump(const Duration(milliseconds: 50));
+      }
     }
     for (var i = 0; i < 12; i++) {
       await tester.runAsync(
