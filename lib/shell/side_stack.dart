@@ -1077,6 +1077,9 @@ class SideStackOverlay extends StatefulWidget {
   final HarnessSessionInfo? selectedProjectSession;
   final ValueChanged<HarnessSessionInfo?>? onSelectProjectSession;
 
+  /// Width the corner button needs, with its margin and a gap beside it.
+  static const double buttonRoom = 68;
+
   static const ValueKey<String> buttonKey = ValueKey<String>(
     'side-stack-overlay-button',
   );

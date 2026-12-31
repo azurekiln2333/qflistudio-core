@@ -607,45 +607,52 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
   /// so the outer project header and tabs remain persistently visible.
   /// On mobile (`compact`) or when opened directly without a workbench project,
   /// [RetainedEditorHost] covers the center area for full-screen editing.
-  Widget _explorerMain({required bool compact}) => ListenableBuilder(
-    listenable: Listenable.merge([_layout, widget.editors]),
-    builder: (context, _) {
-      final project = _layout.workbenchProject;
-      final home = _page(WorkbenchActivity.explorer);
-      final embedEditor = project != null && !compact;
-      return Stack(
-        fit: StackFit.expand,
-        children: [
-          _retain(
-            key: const ValueKey('workbench-project-home'),
-            visible: project == null && !widget.editors.isVisible,
-            child: home,
-          ),
-          if (project != null)
-            ProjectWorkbenchView(
-              project: project,
-              hub: _agentsHub(),
-              expandSession: _layout.selectedProjectSession,
-              embeddedEditorHost: embedEditor
-                  ? _buildRetainedEditorHost(embedded: true)
-                  : null,
-              editorActive: widget.editors.isVisible,
-              onBackProjects: _closeProjectWorkbench,
-              onOpenFile: _layout.openProjectFile,
-              onOpenEditor: () => unawaited(_openProjectWorkbenchCode()),
-              onModeChanged: (mode) => _projectWorkbenchModeChanged(mode),
-              onStartConversation: (text) =>
-                  _startProjectWorkbenchConversation(text),
-            ),
-          if (!embedEditor)
-            IgnorePointer(
-              ignoring: !widget.editors.isVisible,
-              child: _buildRetainedEditorHost(embedded: false),
-            ),
-        ],
+  ///
+  /// [cornerButton] says that the shell floats its side panel button over the
+  /// top right corner, so the project page keeps that corner free.
+  Widget _explorerMain({required bool compact, required bool cornerButton}) =>
+      ListenableBuilder(
+        listenable: Listenable.merge([_layout, widget.editors]),
+        builder: (context, _) {
+          final project = _layout.workbenchProject;
+          final home = _page(WorkbenchActivity.explorer);
+          final embedEditor = project != null && !compact;
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              _retain(
+                key: const ValueKey('workbench-project-home'),
+                visible: project == null && !widget.editors.isVisible,
+                child: home,
+              ),
+              if (project != null)
+                ProjectWorkbenchView(
+                  project: project,
+                  hub: _agentsHub(),
+                  expandSession: _layout.selectedProjectSession,
+                  embeddedEditorHost: embedEditor
+                      ? _buildRetainedEditorHost(embedded: true)
+                      : null,
+                  editorActive: widget.editors.isVisible,
+                  topBarInset: cornerButton && !widget.editors.isVisible
+                      ? SideStackOverlay.buttonRoom
+                      : 0,
+                  onBackProjects: _closeProjectWorkbench,
+                  onOpenFile: _layout.openProjectFile,
+                  onOpenEditor: () => unawaited(_openProjectWorkbenchCode()),
+                  onModeChanged: (mode) => _projectWorkbenchModeChanged(mode),
+                  onStartConversation: (text) =>
+                      _startProjectWorkbenchConversation(text),
+                ),
+              if (!embedEditor)
+                IgnorePointer(
+                  ignoring: !widget.editors.isVisible,
+                  child: _buildRetainedEditorHost(embedded: false),
+                ),
+            ],
+          );
+        },
       );
-    },
-  );
 
   void _projectWorkbenchModeChanged(ProjectWorkbenchMode mode) {
     _workbenchMode = mode;
@@ -1049,6 +1056,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
               child: _center(
                 workspace,
                 compact: compact,
+                cornerButton: sideStackOverlay && !_isDesktopFormFactor,
                 sideStackFraction: inSideBand ? widthT : 0.0,
               ),
             ),
@@ -1321,6 +1329,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
   Widget _center(
     bool workspace, {
     required bool compact,
+    required bool cornerButton,
     required double sideStackFraction,
   }) => LayoutBuilder(
     builder: (context, constraints) {
@@ -1357,7 +1366,10 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
                         workspace &&
                         _layout.activity == WorkbenchActivity.explorer &&
                         _layout.centerOverlay == null,
-                    child: _explorerMain(compact: compact),
+                    child: _explorerMain(
+                      compact: compact,
+                      cornerButton: cornerButton,
+                    ),
                   ),
                   for (final entry in _pages.entries)
                     if (entry.key != WorkbenchActivity.explorer)

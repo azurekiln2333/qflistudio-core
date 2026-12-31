@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 
 import '../editor/project_history.dart';
 import '../git/git_backend.dart';
+import '../git/git_branch_label.dart';
 import '../harness/harness_host.dart';
 import '../harness/hub/harness_hub.dart';
 import '../harness/ui/hub_session_view.dart';
@@ -39,9 +40,11 @@ enum ProjectWorkbenchTab { things, code, backup, runtime }
 /// - Default view is 「事情」: left grouped task list (「等你的」「在跑的」
 ///   「做完的（收起）」, including `.trellis` task cards when present), right
 ///   conversation/chat panel, and a split-screen toggle button in the top-right.
-/// - Responsive tabs: vertical tab list under the project title on desktop
-///   (`width >= Breakpoints.sidebarPersistent`), horizontal scrollable tabs on
-///   mobile (`width < Breakpoints.sidebarPersistent`).
+/// - The tabs always run from left to right. On a large screen
+///   (`width >= Breakpoints.sidebarPersistent`, or whenever the shell embeds
+///   the editor) one row holds back, icon, name, branch and the current tab's
+///   own buttons, the tabs sit in a row under it, and the content takes the
+///   full width. The narrow layout has scrollable chips under the title.
 /// - Switching to 「代码」 preserves [GitLocalRepositoryView] and the single
 ///   kept-alive `RetainedEditorController` (via [onOpenEditor] / [onOpenFile]);
 ///   on mobile, tapping 「代码」 enters the editor when downloaded.
@@ -73,6 +76,7 @@ class ProjectWorkbenchView extends StatefulWidget {
     this.initialTab = ProjectWorkbenchTab.things,
     this.remotesInspector,
     this.phonePage = false,
+    this.topBarInset = 0,
     this.studioSessions = const [],
     this.onOpenStudioSession,
   });
@@ -140,6 +144,10 @@ class ProjectWorkbenchView extends StatefulWidget {
   /// the mobile layout, handles the system Back gesture, and leaves the Git
   /// view unbuilt while the editor covers it.
   final bool phonePage;
+
+  /// Room the large layout keeps free at the right end of its first row, for a
+  /// button that the shell floats in that corner.
+  final double topBarInset;
 
   /// Built-in Agent sessions of this project, listed in 「事情」 beside the
   /// hub's. The editor's Agent pane draws them, so a tap goes to
@@ -289,6 +297,9 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
   RemoteSyncInspector? _remotesInspector;
   List<RemoteSyncEntry>? _remotes;
 
+  /// Branch read from the local copy when the host passes none.
+  String? _localBranch;
+
   bool get _isDownloaded {
     final phase = widget.localCopyStatus?.phase;
     return phase != LocalCopyPhase.notDownloaded &&
@@ -308,6 +319,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
         : ProjectWorkbenchMode.conversation;
     _startHistoryLoad();
     _startTrellisLoad();
+    unawaited(_loadLocalBranch());
     if (_tab == ProjectWorkbenchTab.backup) _loadRemotes();
     final expand = widget.expandSession;
     if (expand != null) {
@@ -337,6 +349,8 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
       _cancelRemotes();
       _startHistoryLoad();
       _startTrellisLoad();
+      _localBranch = null;
+      unawaited(_loadLocalBranch());
       _selectedSessionId = null;
       _composeNew = false;
       _mobileShowingConversation = false;
@@ -607,6 +621,19 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
     });
   }
 
+  /// Reads only HEAD, and only when the host does not know the branch.
+  Future<void> _loadLocalBranch() async {
+    final project = widget.project;
+    if (widget.phonePage || widget.branch != null || project.isCloud) return;
+    final branch = await readProjectGitBranch(project.path);
+    if (!mounted ||
+        project.path != widget.project.path ||
+        branch == _localBranch) {
+      return;
+    }
+    setState(() => _localBranch = branch);
+  }
+
   void _selectTab(ProjectWorkbenchTab tab, {required bool isMobile}) {
     final nextMode = switch (tab) {
       ProjectWorkbenchTab.code => ProjectWorkbenchMode.code,
@@ -626,6 +653,8 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
       }
     });
     if (modeChanged) widget.onModeChanged(nextMode);
+    // The branch may have changed in the editor or the Git view.
+    unawaited(_loadLocalBranch());
     if (tab == ProjectWorkbenchTab.backup) _loadRemotes();
     if (tab == ProjectWorkbenchTab.code &&
         _isDownloaded &&
@@ -715,9 +744,12 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
         : theme;
     return LayoutBuilder(
       builder: (context, constraints) {
+        // The narrow layout has no slot for the embedded editor, so a shell
+        // that embeds it keeps the large layout at every width it allows.
         final isMobile =
             widget.phonePage ||
-            constraints.maxWidth < Breakpoints.sidebarPersistent;
+            (widget.embeddedEditorHost == null &&
+                constraints.maxWidth < Breakpoints.sidebarPersistent);
         return Container(
           color: tokens.card,
           child: ListenableBuilder(
@@ -770,100 +802,77 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
         _isDownloaded &&
         !_codeShowingGit &&
         widget.embeddedEditorHost != null;
-    final bodyWidth = (totalWidth - 184).clamp(320.0, double.infinity);
-    return Row(
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          width: 184,
-          color: tokens.panel,
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+        _desktopTopBar(context, tokens, sessions, totalWidth),
+        SingleChildScrollView(
+          key: ProjectWorkbenchView.desktopTabListKey,
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+          child: Row(
             children: [
-              _projectTitleHeader(context, tokens, compact: true),
-              const SizedBox(height: 12),
-              Container(height: 1, color: tokens.line),
-              const SizedBox(height: 10),
-              Expanded(
-                child: ListView(
-                  key: ProjectWorkbenchView.desktopTabListKey,
-                  padding: EdgeInsets.zero,
-                  children: [
-                    for (final tab in ProjectWorkbenchTab.values)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 4),
-                        child: _verticalTabItem(
-                          context,
-                          tokens,
-                          tab: tab,
-                          selected: _tab == tab,
-                          onTap: () => _selectTab(tab, isMobile: false),
-                        ),
-                      ),
-                  ],
+              for (final tab in ProjectWorkbenchTab.values) ...[
+                if (tab.index > 0) const SizedBox(width: 4),
+                _desktopTabItem(
+                  context,
+                  tokens,
+                  tab: tab,
+                  selected: _tab == tab,
+                  onTap: () => _selectTab(tab, isMobile: false),
                 ),
-              ),
+              ],
             ],
           ),
         ),
-        Container(width: 1, color: tokens.line),
+        Container(height: 1, color: tokens.line),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          child: Stack(
+            fit: StackFit.expand,
             children: [
-              _desktopTopBar(context, tokens, sessions),
-              Container(height: 1, color: tokens.line),
-              Expanded(
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Offstage(
-                      offstage: showEmbeddedEditor,
-                      child: TickerMode(
-                        enabled: !showEmbeddedEditor,
-                        child: ExcludeFocus(
-                          excluding: showEmbeddedEditor,
-                          child: ExcludeSemantics(
-                            excluding: showEmbeddedEditor,
-                            child: IgnorePointer(
-                              ignoring: showEmbeddedEditor,
-                              child: _tabBody(
-                                context,
-                                tokens,
-                                sessions: sessions,
-                                selectedSession: session,
-                                isMobile: false,
-                                availableWidth: bodyWidth,
-                              ),
-                            ),
+              Offstage(
+                offstage: showEmbeddedEditor,
+                child: TickerMode(
+                  enabled: !showEmbeddedEditor,
+                  child: ExcludeFocus(
+                    excluding: showEmbeddedEditor,
+                    child: ExcludeSemantics(
+                      excluding: showEmbeddedEditor,
+                      child: IgnorePointer(
+                        ignoring: showEmbeddedEditor,
+                        child: _tabBody(
+                          context,
+                          tokens,
+                          sessions: sessions,
+                          selectedSession: session,
+                          isMobile: false,
+                          availableWidth: totalWidth,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              if (widget.embeddedEditorHost case final editorHost?)
+                KeyedSubtree(
+                  key: ProjectWorkbenchView.embeddedEditorSlotKey,
+                  child: Offstage(
+                    offstage: !showEmbeddedEditor,
+                    child: TickerMode(
+                      enabled: showEmbeddedEditor,
+                      child: ExcludeFocus(
+                        excluding: !showEmbeddedEditor,
+                        child: ExcludeSemantics(
+                          excluding: !showEmbeddedEditor,
+                          child: IgnorePointer(
+                            ignoring: !showEmbeddedEditor,
+                            child: editorHost,
                           ),
                         ),
                       ),
                     ),
-                    if (widget.embeddedEditorHost case final editorHost?)
-                      KeyedSubtree(
-                        key: ProjectWorkbenchView.embeddedEditorSlotKey,
-                        child: Offstage(
-                          offstage: !showEmbeddedEditor,
-                          child: TickerMode(
-                            enabled: showEmbeddedEditor,
-                            child: ExcludeFocus(
-                              excluding: !showEmbeddedEditor,
-                              child: ExcludeSemantics(
-                                excluding: !showEmbeddedEditor,
-                                child: IgnorePointer(
-                                  ignoring: !showEmbeddedEditor,
-                                  child: editorHost,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
+                  ),
                 ),
-              ),
             ],
           ),
         ),
@@ -907,9 +916,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
               : const EdgeInsets.fromLTRB(12, 10, 12, 8),
           child: Row(
             children: [
-              Expanded(
-                child: _projectTitleHeader(context, tokens, compact: false),
-              ),
+              Expanded(child: _projectTitleHeader(context, tokens)),
               // A phone has no room for the second pane.
               if (_tab == ProjectWorkbenchTab.things && !phone) ...[
                 const SizedBox(width: 6),
@@ -1008,67 +1015,62 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
     );
   }
 
+  /// Back, icon, name and branch in one row. The branch follows the name
+  /// ([branchAfterName]) or sits at the row's end.
   Widget _projectTitleHeader(
     BuildContext context,
     QfliTokens tokens, {
-    required bool compact,
+    bool branchAfterName = false,
   }) {
-    final theme = Theme.of(context);
-    final branch = widget.branch?.trim() ?? '';
+    final branch = (widget.branch ?? _localBranch)?.trim() ?? '';
     // A finger needs 48 on a phone.
     final phone = widget.phonePage;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
+    final name = Text(
+      widget.project.name,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+        color: tokens.ink,
+        fontWeight: FontWeight.w600,
+      ),
+    );
+    return Row(
       children: [
-        Row(
-          children: [
-            IconButton(
-              key: ProjectWorkbenchView.backKey,
-              tooltip: '返回项目列表',
-              onPressed: widget.onBackProjects,
-              icon: SymbolIcon(
-                MaterialSymbols.arrowBack,
-                size: phone ? 24 : 18,
-              ),
-              constraints: phone
-                  ? const BoxConstraints.tightFor(width: 48, height: 48)
-                  : const BoxConstraints.tightFor(width: 30, height: 30),
-              padding: EdgeInsets.zero,
-              visualDensity: phone ? null : VisualDensity.compact,
-            ),
-            const SizedBox(width: 4),
-            ProjectAvatar(
-              projectId: widget.project.id,
-              name: widget.project.name,
-              size: phone ? 32 : 26,
-              iconPath: widget.project.iconPath,
-              projectPath: widget.project.path,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                widget.project.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  color: tokens.ink,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            if (!compact && branch.isNotEmpty) ...[
-              const SizedBox(width: 8),
-              _branchBadge(context, tokens, branch),
-            ],
-          ],
+        IconButton(
+          key: ProjectWorkbenchView.backKey,
+          tooltip: '返回项目列表',
+          onPressed: widget.onBackProjects,
+          icon: SymbolIcon(MaterialSymbols.arrowBack, size: phone ? 24 : 18),
+          constraints: phone
+              ? const BoxConstraints.tightFor(width: 48, height: 48)
+              : const BoxConstraints.tightFor(width: 30, height: 30),
+          padding: EdgeInsets.zero,
+          visualDensity: phone ? null : VisualDensity.compact,
         ),
-        if (compact && branch.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Padding(
-            padding: const EdgeInsets.only(left: 4),
-            child: _branchBadge(context, tokens, branch),
-          ),
+        const SizedBox(width: 4),
+        ProjectAvatar(
+          projectId: widget.project.id,
+          name: widget.project.name,
+          size: phone ? 32 : 26,
+          iconPath: widget.project.iconPath,
+          projectPath: widget.project.path,
+        ),
+        const SizedBox(width: 8),
+        if (branchAfterName) ...[
+          Flexible(flex: 3, child: name),
+          if (branch.isNotEmpty) ...[
+            const SizedBox(width: 8),
+            Flexible(flex: 2, child: _branchBadge(context, tokens, branch)),
+          ],
+        ] else ...[
+          Expanded(child: name),
+          if (branch.isNotEmpty) ...[
+            const SizedBox(width: 8),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 160),
+              child: _branchBadge(context, tokens, branch),
+            ),
+          ],
         ],
       ],
     );
@@ -1093,7 +1095,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
     );
   }
 
-  Widget _verticalTabItem(
+  Widget _desktopTabItem(
     BuildContext context,
     QfliTokens tokens, {
     required ProjectWorkbenchTab tab,
@@ -1110,20 +1112,17 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
         onTap: onTap,
         borderRadius: QfliTokens.radiusAll,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
               SymbolIcon(_tabIcon(tab), size: 18, color: fg),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  _tabLabel(tab),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    color: fg,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                  ),
+              const SizedBox(width: 8),
+              Text(
+                _tabLabel(tab),
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                  color: fg,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                 ),
               ),
             ],
@@ -1177,39 +1176,48 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
     );
   }
 
+  /// The large screen's first row: the project on the left, the current tab's
+  /// own buttons at the right end.
   Widget _desktopTopBar(
     BuildContext context,
     QfliTokens tokens,
     List<HarnessSessionInfo> sessions,
+    double totalWidth,
   ) {
-    final compactCodeBar =
-        _tab == ProjectWorkbenchTab.code &&
-        _isDownloaded &&
-        widget.embeddedEditorHost != null;
-    return Padding(
-      padding: compactCodeBar
-          ? const EdgeInsets.fromLTRB(16, 6, 16, 6)
-          : const EdgeInsets.fromLTRB(18, 10, 18, 10),
-      child: Row(
-        children: [
-          Text(
-            _tabLabel(_tab),
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              color: tokens.ink,
-              fontWeight: FontWeight.w600,
+    return ConstrainedBox(
+      // One height for every tab, so the tabs below never move.
+      constraints: const BoxConstraints(minHeight: 52),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          12,
+          2,
+          math.max(16, widget.topBarInset),
+          2,
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: _projectTitleHeader(
+                context,
+                tokens,
+                branchAfterName: true,
+              ),
             ),
-          ),
-          const Spacer(),
-          if (_tab == ProjectWorkbenchTab.things) ...[
-            _sessionControls(tokens, sessions),
-            const SizedBox(width: 8),
-            _splitToggleButton(context, tokens),
-          ] else if (compactCodeBar) ...[
-            _codeSubViewToggle(context, tokens),
-          ] else if (_tab == ProjectWorkbenchTab.code && _isDownloaded) ...[
-            _openEditorButton(tokens),
+            const SizedBox(width: 12),
+            if (_tab == ProjectWorkbenchTab.things) ...[
+              _sessionControls(
+                tokens,
+                sessions,
+                titleWidth: totalWidth >= 900 ? 240 : 140,
+              ),
+              const SizedBox(width: 8),
+              _splitToggleButton(context, tokens),
+            ] else if (_tab == ProjectWorkbenchTab.code && _isDownloaded)
+              widget.embeddedEditorHost != null
+                  ? _codeSubViewToggle(context, tokens)
+                  : _openEditorButton(tokens),
           ],
-        ],
+        ),
       ),
     );
   }
@@ -1331,8 +1339,9 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
 
   Widget _sessionControls(
     QfliTokens tokens,
-    List<HarnessSessionInfo> sessions,
-  ) {
+    List<HarnessSessionInfo> sessions, {
+    required double titleWidth,
+  }) {
     final selected = _selectedSession(sessions);
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -1347,10 +1356,14 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
               for (final session in sessions)
                 DropdownMenuItem<String>(
                   value: session.id,
-                  child: Text(
-                    session.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  // The project shares this row, so a long title is cut.
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: titleWidth),
+                    child: Text(
+                      session.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 ),
             ],
@@ -2012,7 +2025,9 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (widget.phonePage ||
-              MediaQuery.sizeOf(context).width < Breakpoints.sidebarPersistent)
+              (widget.embeddedEditorHost == null &&
+                  MediaQuery.sizeOf(context).width <
+                      Breakpoints.sidebarPersistent))
             Padding(
               padding: widget.phonePage
                   ? const EdgeInsets.fromLTRB(16, 12, 16, 8)
