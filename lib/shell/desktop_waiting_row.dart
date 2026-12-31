@@ -137,6 +137,10 @@ class _WaitingCardTile extends StatelessWidget {
     final title = session.title.trim().isEmpty
         ? '(未命名会话)'
         : session.title.trim();
+    final cwd = session.cwd?.trim();
+    final matchedProject = cwd == null || cwd.isEmpty
+        ? null
+        : projectForCwd(cwd, projects);
     final projectLabel = activityProjectLabel(session, projects);
     final statusColor = switch (session.status) {
       HarnessSessionStatus.blocked => colors.waitText,
@@ -156,10 +160,13 @@ class _WaitingCardTile extends StatelessWidget {
       title: title,
       kind: WaitingCardContentKind.options,
       leading: ProjectAvatar(
-        projectId: session.id,
-        name: title,
+        projectId: matchedProject?.id ?? session.id,
+        name: matchedProject?.name ?? title,
         size: 36,
         steps: _waitingSteps(session.status),
+        iconPath: matchedProject?.iconPath,
+        projectPath: matchedProject?.path,
+        language: matchedProject?.language,
       ),
       body: subtitle,
       trailing: updatedAt == null ? null : harnessRelativeTime(updatedAt),

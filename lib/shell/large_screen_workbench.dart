@@ -32,6 +32,7 @@ import '../services/app_paths.dart';
 import '../services/desktop_folder_drop.dart';
 import '../services/example_code_store.dart';
 import '../services/herdr_project_sync_bridge.dart';
+import '../services/path_key.dart';
 import '../services/studio_profile.dart';
 import '../store/auth_store.dart';
 import '../store/project_store.dart';
@@ -868,6 +869,10 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
         final favorites = localProjects
             .where((project) => project.favorite)
             .toList();
+        final projectSessions = _favoriteSessionStatuses(
+          favorites,
+          hub.allSessions,
+        );
         return WorkbenchSidebar(
           selected: _layout.activity,
           onSelected: (activity) {
@@ -883,6 +888,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
           avatarImage: avatar.isEmpty ? null : NetworkImage(avatar),
           projectCount: localProjects.length,
           sessionCount: hub.allSessions.length,
+          projectSessions: projectSessions,
           width: compact ? Breakpoints.sidebarExpandedWidth : leftWidth,
           showBrand: compact || !_isDesktopFormFactor,
         );
@@ -1039,6 +1045,39 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
         Expanded(child: mainArea),
       ],
     );
+  }
+
+  static Map<String, HarnessSessionStatus> _favoriteSessionStatuses(
+    List<Project> favorites,
+    List<HarnessSessionInfo> sessions,
+  ) {
+    if (favorites.isEmpty || sessions.isEmpty) return const {};
+    final byPath = <String, HarnessSessionStatus>{};
+    int rank(HarnessSessionStatus s) => switch (s) {
+      HarnessSessionStatus.working => 3,
+      HarnessSessionStatus.blocked => 2,
+      HarnessSessionStatus.exited => 1,
+      _ => 0,
+    };
+    for (final session in sessions) {
+      final cwd = session.cwd;
+      if (cwd == null || cwd.isEmpty) continue;
+      final key = canonicalPathKey(cwd);
+      if (key.isEmpty) continue;
+      final r = rank(session.status);
+      if (r == 0) continue;
+      final prev = byPath[key];
+      if (prev == null || r > rank(prev)) {
+        byPath[key] = session.status;
+      }
+    }
+    if (byPath.isEmpty) return const {};
+    final result = <String, HarnessSessionStatus>{};
+    for (final project in favorites) {
+      final status = byPath[canonicalPathKey(project.path)];
+      if (status != null) result[project.id] = status;
+    }
+    return result;
   }
 
   Future<void> _openProjectFromSidebar(Project project) async {

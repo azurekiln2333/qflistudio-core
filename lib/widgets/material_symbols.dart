@@ -50,6 +50,7 @@ abstract final class MaterialSymbols {
   static const String dns = 'dns';
   static const String cloudDone = 'cloud_done';
   static const String folder = 'folder';
+  static const String folderFill = 'folder-fill';
   static const String folderOpen = 'folder_open';
   static const String star = 'star';
   static const String starFill = 'star-fill';
@@ -136,6 +137,8 @@ abstract final class MaterialSymbols {
         'm413-360-80-80q-8-8-20.5-7.5T292-439q-8 8-8 20.5t8 20.5l99 98q9 9 21 9t21-9l189-189q8-8 8-20t-8-20q-8-8-20-8t-20 8L413-360ZM251-160q-88 0-149.5-61.5T40-371q0-78 50-137t127-71q20-97 94-158.5T482-799q112 0 189 81.5T748-522v24q72-2 122 46.5T920-329q0 69-50 119t-119 50H251Zm0-60h500q45 0 77-32t32-77q0-45-32-77t-77-32h-63v-84q0-91-61-154t-149-63q-88 0-149.5 63T267-522h-19q-62 0-105 43.5T100-371q0 63 44 107t107 44Zm229-260Z',
     'folder':
         'M140-160q-24 0-42-18.5T80-220v-520q0-23 18-41.5t42-18.5h256q12.44 0 23.72 5t19.37 13.09L481-740h339q23 0 41.5 18.5T880-680v460q0 23-18.5 41.5T820-160H140Zm0-60h680v-460H456l-60-60H140v520Zm0 0v-520 520Z',
+    'folder-fill':
+        'M140-160q-24 0-42-18.5T80-220v-520q0-23 18-41.5t42-18.5h256q12.44 0 23.72 5t19.37 13.09L481-740h339q23 0 41.5 18.5T880-680v460q0 23-18.5 41.5T820-160H140Z',
     'folder_open':
         'M140-160q-23 0-41.5-18.5T80-220v-520q0-23 18.5-41.5T140-800h256q12.44 0 23.72 5t19.37 13.09L481-740h369q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H455l-60-60H140v520l90-355q5-20 21.83-32.5Q268.65-620 289-620h574q29 0 47.5 23t10.5 52l-88 339q-6 24-22 35t-41 11H140Zm63-60h572l84-340H287l-84 340Zm-63-353v-167 167Zm63 353 84-340-84 340Z',
     'star':

@@ -71,7 +71,10 @@ List<String> _scan(String path, String source) {
         .replaceAll(RegExp(r'\s'), '')
         .replaceFirst(RegExp(r',$'), '');
     if (value == 'QfliTokens.radius') continue;
-    if (path == 'theme/qfli_tokens' && value == 'radius') continue;
+    if (path == 'theme/qfli_tokens' &&
+        (value == 'radius' || value == 'avatarCorner')) {
+      continue;
+    }
     if (path == 'theme/qfli_glass' &&
         (value == 'BackdropFilter' || value == 'ImageFilter.blur')) {
       continue;

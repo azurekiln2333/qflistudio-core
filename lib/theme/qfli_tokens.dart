@@ -37,6 +37,7 @@ class QfliAvatarHue {
 class QfliTokens extends ThemeExtension<QfliTokens> {
   const QfliTokens._({
     required this.brand,
+    required this.brandGraphic,
     required this.onBrand,
     required this.tonal,
     required this.onTonal,
@@ -76,6 +77,7 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
   /// Light tokens.
   const QfliTokens.light()
     : brand = const Color(0xFF0F7E60),
+      brandGraphic = const Color(0xFF1FCBA1),
       onBrand = const Color(0xFFFFFFFF),
       tonal = const Color(0xFFC9F5E8),
       onTonal = const Color(0xFF003F30),
@@ -138,6 +140,7 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
   /// Dark tokens.
   const QfliTokens.dark()
     : brand = const Color(0xFF128068),
+      brandGraphic = const Color(0xFF1FCBA1),
       onBrand = const Color(0xFFFFFFFF),
       tonal = const Color(0xFF0F3F35),
       onTonal = const Color(0xFF9DF3DA),
@@ -205,6 +208,7 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
   /// bgDesktop / panel / sunk / container / mute.
   const QfliTokens.lightDesktop()
     : brand = const Color(0xFF0F7E60),
+      brandGraphic = const Color(0xFF1FCBA1),
       onBrand = const Color(0xFFFFFFFF),
       tonal = const Color(0xFFC9F5E8),
       onTonal = const Color(0xFF003F30),
@@ -270,6 +274,7 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
   /// panel / card / sunk / container.
   const QfliTokens.darkDesktop()
     : brand = const Color(0xFF128068),
+      brandGraphic = const Color(0xFF1FCBA1),
       onBrand = const Color(0xFFFFFFFF),
       tonal = const Color(0xFF0F3F35),
       onTonal = const Color(0xFF9DF3DA),
@@ -333,8 +338,12 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
   // Colours
   // -----------------------------------------------------------------------
 
-  /// Brand colour: primary buttons, ring, check marks, progress.
+  /// Brand colour: primary buttons, check marks, solid green fills.
   final Color brand;
+
+  /// Mint graphic colour: progress rings, progress bars, hairlines.
+  /// Never used behind text or icons.
+  final Color brandGraphic;
 
   /// Text on brand colour (contrast 5.2 on light, 7.5 on dark).
   final Color onBrand;
@@ -495,6 +504,17 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
     Radius.circular(radius),
   );
 
+  /// Project icon square corner radius (design.md「五段环」):
+  /// 8 when side >= 36, scaled proportionally as `side * 2 / 9` below 36 so
+  /// small squares stay rounded squares rather than turning into circles.
+  static double avatarRadius(double side) => side < 36 ? side * 2 / 9 : radius;
+
+  /// Convenience [BorderRadius] for a project icon square of edge [side].
+  static BorderRadius avatarBorderRadius(double side) {
+    final avatarCorner = avatarRadius(side);
+    return BorderRadius.all(Radius.circular(avatarCorner));
+  }
+
   /// Convenience: a [BorderRadius] with only the top corners at [radius],
   /// used for bottom sheets.
   static const BorderRadius radiusTop = BorderRadius.vertical(
@@ -519,6 +539,7 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
   @override
   QfliTokens copyWith({
     Color? brand,
+    Color? brandGraphic,
     Color? onBrand,
     Color? tonal,
     Color? onTonal,
@@ -556,6 +577,7 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
   }) {
     return QfliTokens._(
       brand: brand ?? this.brand,
+      brandGraphic: brandGraphic ?? this.brandGraphic,
       onBrand: onBrand ?? this.onBrand,
       tonal: tonal ?? this.tonal,
       onTonal: onTonal ?? this.onTonal,
@@ -598,6 +620,7 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
     if (other is! QfliTokens) return this;
     return QfliTokens._(
       brand: Color.lerp(brand, other.brand, t)!,
+      brandGraphic: Color.lerp(brandGraphic, other.brandGraphic, t)!,
       onBrand: Color.lerp(onBrand, other.onBrand, t)!,
       tonal: Color.lerp(tonal, other.tonal, t)!,
       onTonal: Color.lerp(onTonal, other.onTonal, t)!,

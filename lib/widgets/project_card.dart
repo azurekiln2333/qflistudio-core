@@ -514,6 +514,9 @@ class _ProjectCardState extends State<ProjectCard> with WidgetsBindingObserver {
     return ProjectRow(
       projectId: project.id,
       name: project.name,
+      iconPath: project.iconPath,
+      projectPath: project.path,
+      language: project.language,
       statusLabel: '',
       subtitle: _buildSubtitle(context),
       leading: _buildLeading(context),

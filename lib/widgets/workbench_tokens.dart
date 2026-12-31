@@ -25,8 +25,11 @@ class WorkbenchColors {
 
   final QfliTokens _tokens;
 
-  /// 主按钮、环、勾、进度。
+  /// 实心绿底：主按钮、打勾的圆。上面的字和图标一律 [onBrand]（白）。
   Color get brand => _tokens.brand;
+
+  /// 环、进度、细线：上面没有字的图形。
+  Color get brandGraphic => _tokens.brandGraphic;
 
   /// 主按钮上的字。
   Color get onBrand => _tokens.onBrand;

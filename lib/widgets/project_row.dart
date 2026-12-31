@@ -47,10 +47,26 @@ class ProjectRow extends StatelessWidget {
     this.subtitle,
     this.leading,
     this.nameKey,
+    this.iconPath,
+    this.projectPath,
+    this.iconImage,
+    this.language,
   });
 
   final String projectId;
   final String name;
+
+  /// 用户为该项目选择的图标路径。
+  final String? iconPath;
+
+  /// 项目根目录路径，用于探测项目内应用图标。
+  final String? projectPath;
+
+  /// 直接传入的图标图片。
+  final ImageProvider? iconImage;
+
+  /// 项目主语言，用于在头像右下角贴语言吉祥物贴纸。
+  final String? language;
 
   /// 状态字。必填；空态传空串。截断成一行。
   final String statusLabel;
@@ -161,6 +177,13 @@ class ProjectRow extends StatelessWidget {
                                   steps: steps,
                                   downloadProgress: downloadProgress,
                                   repaint: pulseRepaint,
+                                  iconPath: iconPath,
+                                  projectPath: projectPath,
+                                  iconImage: iconImage,
+                                  language: language,
+                                  badgeGapColor: selected
+                                      ? scheme.secondaryContainer
+                                      : qfliTokens(context).card,
                                 ),
                               ),
                           const SizedBox(width: 16),

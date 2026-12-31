@@ -676,7 +676,7 @@ class _DesktopProjectTableRowState extends State<DesktopProjectTableRow> {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        // 项目：带环头像 + 名字。
+                        // 项目：无环图标（带语言吉祥物贴纸）+ 名字 + 右对齐小圆环。
                         Expanded(
                           flex: DesktopProjectTableColumns.name,
                           child: Row(
@@ -685,12 +685,13 @@ class _DesktopProjectTableRowState extends State<DesktopProjectTableRow> {
                                 projectId: project.id,
                                 name: project.name,
                                 size: 28,
-                                steps: _avatarSteps(session),
-                                repaint: widget.ringPulse,
-                                downloadProgress:
-                                    status?.phase == LocalCopyPhase.downloading
-                                    ? status?.progress
-                                    : null,
+                                iconPath: project.iconPath,
+                                projectPath: project.path,
+                                language: project.language,
+                                badgeGapColor:
+                                    highlightColor == Colors.transparent
+                                    ? tokens.card
+                                    : highlightColor,
                               ),
                               const SizedBox(width: 10),
                               Expanded(
@@ -701,6 +702,27 @@ class _DesktopProjectTableRowState extends State<DesktopProjectTableRow> {
                                   style: nameStyle,
                                 ),
                               ),
+                              if (ProjectAvatar.isRingActive(
+                                steps: _avatarSteps(session),
+                                downloadProgress:
+                                    status?.phase == LocalCopyPhase.downloading
+                                    ? status?.progress
+                                    : null,
+                              )) ...[
+                                const SizedBox(width: 8),
+                                MiniProgressRing(
+                                  key: ValueKey(
+                                    'desktop-project-ring-${project.id}',
+                                  ),
+                                  steps: _avatarSteps(session),
+                                  downloadProgress:
+                                      status?.phase ==
+                                          LocalCopyPhase.downloading
+                                      ? status?.progress
+                                      : null,
+                                  repaint: widget.ringPulse,
+                                ),
+                              ],
                             ],
                           ),
                         ),
@@ -843,7 +865,7 @@ class _DesktopProjectTableRowState extends State<DesktopProjectTableRow> {
 }
 
 /// 会话状态折算成五段环的「改代码」槽：在跑画 running，等你画 waiting，
-/// 其他状态不画环（安静的项目没有环）。
+/// 失败退出画 failed，其他状态不画环（安静的项目没有环）。
 List<StepStatus>? _avatarSteps(HarnessSessionInfo? session) {
   final status = session?.status;
   if (status == HarnessSessionStatus.working) {
@@ -859,6 +881,15 @@ List<StepStatus>? _avatarSteps(HarnessSessionInfo? session) {
     return [
       StepStatus.pending,
       StepStatus.waiting,
+      StepStatus.pending,
+      StepStatus.pending,
+      StepStatus.pending,
+    ];
+  }
+  if (status == HarnessSessionStatus.exited) {
+    return [
+      StepStatus.pending,
+      StepStatus.failed,
       StepStatus.pending,
       StepStatus.pending,
       StepStatus.pending,

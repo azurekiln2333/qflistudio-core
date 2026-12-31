@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../harness/harness_host.dart';
 import '../i18n/studio_localizations.dart';
 import '../layout/breakpoints.dart';
 import '../models/project.dart';
 import '../theme/qfli_motion.dart';
 import '../theme/qfli_tokens.dart';
 import '../widgets/material_symbols.dart';
+import '../widgets/project_avatar.dart';
 import 'workbench_chrome.dart';
 
 /// The single 208-wide left column of the desktop shell.
@@ -27,6 +29,8 @@ class WorkbenchSidebar extends StatelessWidget {
     this.accountLabel,
     this.projectCount,
     this.sessionCount,
+    this.projectSessions = const {},
+    this.unpushedCounts = const {},
     this.width = Breakpoints.sidebarExpandedWidth,
     this.showBrand = true,
   });
@@ -39,6 +43,14 @@ class WorkbenchSidebar extends StatelessWidget {
   final String? accountLabel;
   final int? projectCount;
   final int? sessionCount;
+
+  /// 收藏项目对应的会话状态（按 projectId）。在跑/等待/失败时在项目名右侧
+  /// 显示小圆五段进度环；安静项目不显示。
+  final Map<String, HarnessSessionStatus> projectSessions;
+
+  /// 收藏项目未推送提交数（按 projectId）。大于 0 时在项目名右侧显示。
+  final Map<String, int> unpushedCounts;
+
   final double width;
   final bool showBrand;
 
@@ -367,8 +379,8 @@ class WorkbenchSidebar extends StatelessWidget {
     ColorScheme scheme,
     QfliTokens? tokens,
   ) {
-    final resolvedTokens = tokens ?? qfliTokens(context);
-    final hue = resolvedTokens.avatarHueForProject(project.id.hashCode.abs());
+    final sessionSteps = _sidebarSteps(projectSessions[project.id]);
+    final unpushed = unpushedCounts[project.id] ?? 0;
     return _SidebarHoverTile(
       key: favoriteKey(project.id),
       height: _itemHeight,
@@ -377,24 +389,13 @@ class WorkbenchSidebar extends StatelessWidget {
       onTap: () => onOpenFavorite(project),
       child: Row(
         children: [
-          Container(
-            width: 22,
-            height: 22,
-            decoration: BoxDecoration(
-              color: hue.bg,
-              borderRadius: QfliTokens.radiusAll,
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              project.name.isEmpty
-                  ? '?'
-                  : project.name.characters.first.toUpperCase(),
-              style: TextStyle(
-                color: hue.ink,
-                fontSize: 10.5,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+          // 侧栏项目图标无文字、无语言吉祥物、不套外环（2026-12-31 定案）。
+          ProjectAvatar(
+            projectId: project.id,
+            name: project.name,
+            size: 22,
+            iconPath: project.iconPath,
+            projectPath: project.path,
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -409,9 +410,55 @@ class WorkbenchSidebar extends StatelessWidget {
               ),
             ),
           ),
+          if (unpushed > 0) ...[
+            const SizedBox(width: 6),
+            Text(
+              '$unpushed',
+              key: ValueKey('workbench-sidebar-unpushed-${project.id}'),
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: tokens?.mute ?? scheme.onSurfaceVariant,
+                fontSize: 11.5,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+          if (sessionSteps != null) ...[
+            const SizedBox(width: 6),
+            MiniProgressRing(
+              key: ValueKey('workbench-sidebar-ring-${project.id}'),
+              steps: sessionSteps,
+            ),
+          ],
         ],
       ),
     );
+  }
+
+  static List<StepStatus>? _sidebarSteps(HarnessSessionStatus? status) {
+    return switch (status) {
+      HarnessSessionStatus.working => const [
+        StepStatus.pending,
+        StepStatus.running,
+        StepStatus.pending,
+        StepStatus.pending,
+        StepStatus.pending,
+      ],
+      HarnessSessionStatus.blocked => const [
+        StepStatus.pending,
+        StepStatus.waiting,
+        StepStatus.pending,
+        StepStatus.pending,
+        StepStatus.pending,
+      ],
+      HarnessSessionStatus.exited => const [
+        StepStatus.pending,
+        StepStatus.failed,
+        StepStatus.pending,
+        StepStatus.pending,
+        StepStatus.pending,
+      ],
+      _ => null,
+    };
   }
 
   Widget _avatarEntry(

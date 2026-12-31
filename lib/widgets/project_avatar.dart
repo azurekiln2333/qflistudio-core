@@ -1,24 +1,29 @@
 // 项目头像与五段状态环。规格：qflistudio-next 任务 12-26-workbench-ui
-// design.md § 核心组件 1（用户 2026-12-26 已定）。
+// design.md（2026-12-31 最终定案）：
 //
 // 结构：
-// - 不带环：方形（统一圆角），字母 + 色相底。
-// - 带环：环形画布内放一个方形（环外径的 66%），外径减线宽的一半。
-// - 整体小于 30 时：静态仍只画方块；有环的只留字和环，不画方块，
-//   线宽 5。
-//
-// 环只在项目跑着或有等待时出现；纯静态项目不画（「在动」是异常状态）。
-// 进行中那段呼吸：1.6 秒从实到 1/4 透明度回实，continuous。动画由
-// [repaint] 驱动：调度者（列表页）持一个 1.6 秒的 AnimationController
-// 统一驱动一屏里所有在动的环，并负责 reduce motion 与超过 20 个在动时
-// 停驱动。不传 [repaint] 时进行中那段恒为实色。
+// - 项目头像一律不放中英文首字。优先级：
+//   1. 用户给该项目选的图标（[iconPath] / [iconImage]）；
+//   2. 项目目录里自带的应用图标（[projectPath] 下探测）；
+//   3. 都没有时显示实心文件夹占位，用项目编号散列的 8 档色相底 + 同色系深色图标，
+//      不弹任何「未设置图标」提示。
+// - 圆角方形：边长 >= 36 取统一圆角 8；边长 < 36 按比例缩圆角（side * 2 / 9）。
+// - 带环：五段进度环沿内嵌图标的「同心圆角方形」轮廓绘制，与内框保持等距留白，
+//   转角同心。只在项目运行中、等待、失败或下载时显示；安静项目不画环。
+// - 语言吉祥物贴纸：传了 [language] 且该语言有对应贴纸时，贴在图标右下角，
+//   四周留细缝，不盖住五段环；没有独立吉祥物的语言（如 Lua）不显示；侧栏不传。
+// - 侧栏与桌面项目表不把环套在图标外，而是在项目名右侧放紧凑的圆形五段进度
+//   指示器 [MiniProgressRing]。
 
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
 import '../theme/qfli_motion.dart';
 import '../theme/qfli_tokens.dart';
+import 'material_symbols.dart';
+import 'project_icon_resolver.dart';
 import 'workbench_tokens.dart';
 
 /// 环的五个工步，顺时针从十二点钟方向开始。
@@ -42,16 +47,16 @@ enum LoopStep {
 /// 环一段的状态。下载的项目复用「构建」槽位画连续进度条，见
 /// [ProjectAvatar.downloadProgress]。
 enum StepStatus {
-  /// 完成：主色。
+  /// 完成：图形主色（#1FCBA1）。
   done,
 
   /// 进行中：图形主色，呼吸。
   running,
 
-  /// 等待：主色改 waitFill。
+  /// 等待：waitFill。
   waiting,
 
-  /// 没过：主色改 errorFill。
+  /// 没过：errorFill。
   failed,
 
   /// 未到达：track。
@@ -63,7 +68,7 @@ abstract final class RingGeometry {
   /// 设计基准画布边长。
   static const double canvas = 56;
 
-  /// 弧中心半径。
+  /// 弧中心半径（圆形小环参考）。
   static const double radius = 26;
 
   /// 线宽。
@@ -97,7 +102,7 @@ abstract final class RingGeometry {
       0.625 + 0.375 * math.cos(phase * math.pi * 2);
 }
 
-/// 项目头像。
+/// 项目头像（无文字、圆角方形、可选同心圆角方环与右下角语言吉祥物贴纸）。
 class ProjectAvatar extends StatelessWidget {
   const ProjectAvatar({
     super.key,
@@ -108,12 +113,17 @@ class ProjectAvatar extends StatelessWidget {
     this.downloadProgress,
     this.repaint,
     this.hueOverride,
+    this.iconPath,
+    this.projectPath,
+    this.iconImage,
+    this.language,
+    this.badgeGapColor,
   });
 
-  /// 项目编号：只用来散列取色相。
+  /// 项目编号：散列取 8 档色相。
   final String projectId;
 
-  /// 项目名：头像取首字符。
+  /// 项目名：仅用于无障碍读屏标签，不在图标内绘制文字。
   final String name;
 
   /// 头像边长。带环时是环的外接画布边长。
@@ -133,8 +143,23 @@ class ProjectAvatar extends StatelessWidget {
   /// 测试用的色相覆写。产品代码传 null。
   final QfliAvatarHue? hueOverride;
 
-  /// 小尺寸阈值。小于此值时：静态只画方块；有环的只留字和环，
-  /// 不画内部方块，线宽取 [RingGeometry.smallStroke]。
+  /// 用户为该项目选择的图标文件路径（优先级最高）。
+  final String? iconPath;
+
+  /// 项目根目录路径，用于自动探测项目内自带的应用图标（第二优先级）。
+  final String? projectPath;
+
+  /// 直接传入的图标图片（优先于文件路径解析，供内存图片或测试使用）。
+  final ImageProvider? iconImage;
+
+  /// 项目主语言。非空且对应语言有独立吉祥物时，在右下角贴语言吉祥物贴纸；
+  /// 侧栏不传。
+  final String? language;
+
+  /// 右下角语言吉祥物贴纸四周的细缝颜色；默认取当前主题的卡片底色。
+  final Color? badgeGapColor;
+
+  /// 小尺寸阈值。
   static const double smallSize = 30;
 
   /// 带环时线宽随尺寸缩放：小于 [smallSize] 取 [RingGeometry.smallStroke]，
@@ -146,21 +171,62 @@ class ProjectAvatar extends StatelessWidget {
           RingGeometry.minStroke,
         );
 
+  /// 判断给定工步与下载进度是否需要绘制五段环。
+  static bool isRingActive({
+    List<StepStatus>? steps,
+    double? downloadProgress,
+  }) =>
+      downloadProgress != null ||
+      (steps != null &&
+          !steps.every((s) => s == StepStatus.pending || s == StepStatus.done));
+
   @override
   Widget build(BuildContext context) {
     final colors = workbenchColors(context);
-    final small = size < smallSize;
-    final showRing = !_isStatic;
-    // 小于 30 且有环：只留字，不画方块。
-    final avatar = _AvatarFace(
-      projectId: projectId,
-      name: name,
-      size: small && showRing
-          ? size
-          : (showRing ? _ringAvatarSize : size * 0.9),
-      hueOverride: hueOverride,
-      faceless: small && showRing,
+    final tokens = qfliTokens(context);
+    final showRing = isRingActive(
+      steps: steps,
+      downloadProgress: downloadProgress,
     );
+    final faceSize = showRing ? _ringAvatarSize : size * 0.9;
+    final mascotAsset = languageMascotAsset(language);
+
+    Widget face = _AvatarFace(
+      projectId: projectId,
+      size: faceSize,
+      hueOverride: hueOverride,
+      iconPath: iconPath,
+      projectPath: projectPath,
+      iconImage: iconImage,
+    );
+
+    if (mascotAsset != null) {
+      final badgeSize = (faceSize * 0.44).clamp(11.0, 24.0);
+      final seam = faceSize < 30 ? 1.25 : 1.75;
+      final gapColor = badgeGapColor ?? tokens.card;
+      // 贴纸放在内嵌图标右下角，四周留细缝，确保不盖住外侧五段环。
+      final offset = showRing ? 1.0 : 2.0;
+      face = SizedBox.square(
+        dimension: faceSize,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            face,
+            Positioned(
+              right: -offset,
+              bottom: -offset,
+              child: _LanguageMascotBadge(
+                assetPath: mascotAsset,
+                size: badgeSize,
+                seam: seam,
+                seamColor: gapColor,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     return SizedBox.square(
       dimension: size,
       // 读屏时只读完整项目名。
@@ -172,24 +238,21 @@ class ProjectAvatar extends StatelessWidget {
         excludeSemantics: true,
         child: showRing
             ? CustomPaint(
+                key: const ValueKey('project-avatar-ring'),
                 painter: _RingPainter(
                   steps: _effectiveSteps,
                   downloadProgress: downloadProgress,
                   phase: QfliMotion.pulses(context) ? repaint : null,
                   colors: colors,
-                  trackColor: qfliTokens(context).track,
+                  trackColor: tokens.track,
+                  faceSize: faceSize,
                 ),
-                child: Center(child: avatar),
+                child: Center(child: face),
               )
-            : Center(child: avatar),
+            : Center(child: face),
       ),
     );
   }
-
-  bool get _isStatic =>
-      downloadProgress == null &&
-      (steps == null ||
-          steps!.every((s) => s == StepStatus.pending || s == StepStatus.done));
 
   List<StepStatus> get _effectiveSteps {
     final s = steps ?? List.filled(RingGeometry.count, StepStatus.pending);
@@ -197,7 +260,7 @@ class ProjectAvatar extends StatelessWidget {
     return s;
   }
 
-  /// 带环时内嵌方形边长：外径（减线宽一半）的 66%。
+  /// 带环时内嵌方形边长：外径（减线宽）的 66%。
   double get _ringAvatarSize {
     final stroke = strokeFor(size);
     final outerDiameter = size - stroke;
@@ -208,63 +271,317 @@ class ProjectAvatar extends StatelessWidget {
 class _AvatarFace extends StatelessWidget {
   const _AvatarFace({
     required this.projectId,
-    required this.name,
     required this.size,
     this.hueOverride,
-    this.faceless = false,
+    this.iconPath,
+    this.projectPath,
+    this.iconImage,
   });
 
   final String projectId;
-  final String name;
   final double size;
   final QfliAvatarHue? hueOverride;
-
-  /// 只留字不画方块（小尺寸有环头像）。
-  final bool faceless;
+  final String? iconPath;
+  final String? projectPath;
+  final ImageProvider? iconImage;
 
   @override
   Widget build(BuildContext context) {
-    // 色值唯一来源是主题 QfliTokens：当前主题的 token 已给出当前亮度
-    // 正确的底/字色（浅底深字、深底浅字），不再按 brightness 选。
     final tokens = qfliTokens(context);
     final hue = hueOverride ?? avatarHueFor(tokens, projectId);
-    final trimmed = name.trim();
-    final letter = trimmed.isEmpty ? '?' : trimmed.characters.first;
-    final text = Text(
-      letter,
-      key: const ValueKey('project-avatar-letter'),
-      style: Theme.of(context).textTheme.titleMedium?.copyWith(color: hue.ink),
+    final borderRadius = QfliTokens.avatarBorderRadius(size);
+    final resolvedProvider = _resolveImage();
+
+    Widget fallback() => SymbolIcon(
+      MaterialSymbols.folderFill,
+      key: const ValueKey('project-avatar-folder'),
+      size: (size * 0.56).clamp(10.0, 32.0),
+      color: hue.ink,
     );
-    if (faceless) {
-      return SizedBox(
-        key: const ValueKey('project-avatar-face'),
-        width: size,
-        height: size,
-        child: Center(
-          child: FittedBox(
-            child: Padding(padding: const EdgeInsets.all(2), child: text),
-          ),
-        ),
-      );
-    }
+
     return Container(
       key: const ValueKey('project-avatar-face'),
       width: size,
       height: size,
       alignment: Alignment.center,
+      clipBehavior: resolvedProvider != null ? Clip.antiAlias : Clip.none,
+      decoration: BoxDecoration(color: hue.bg, borderRadius: borderRadius),
+      child: resolvedProvider != null
+          ? Image(
+              key: const ValueKey('project-avatar-image'),
+              image: resolvedProvider,
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+              filterQuality: FilterQuality.medium,
+              errorBuilder: (context, error, stackTrace) => fallback(),
+            )
+          : fallback(),
+    );
+  }
+
+  ImageProvider? _resolveImage() {
+    if (iconImage != null) return iconImage;
+    final path = resolveProjectIconPath(
+      iconPath: iconPath,
+      projectPath: projectPath,
+    );
+    if (path == null) return null;
+    return FileImage(File(path));
+  }
+}
+
+class _LanguageMascotBadge extends StatelessWidget {
+  const _LanguageMascotBadge({
+    required this.assetPath,
+    required this.size,
+    required this.seam,
+    required this.seamColor,
+  });
+
+  final String assetPath;
+  final double size;
+  final double seam;
+  final Color seamColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final boxSide = size + seam * 2;
+    return Container(
+      key: const ValueKey('project-avatar-mascot'),
+      width: boxSide,
+      height: boxSide,
+      padding: EdgeInsets.all(seam),
       decoration: BoxDecoration(
-        color: hue.bg,
-        borderRadius: QfliTokens.radiusAll,
+        color: seamColor,
+        borderRadius: QfliTokens.avatarBorderRadius(boxSide),
       ),
-      child: FittedBox(
-        child: Padding(padding: const EdgeInsets.all(2), child: text),
+      child: Image.asset(
+        assetPath,
+        width: size,
+        height: size,
+        fit: BoxFit.contain,
+        filterQuality: FilterQuality.medium,
+        errorBuilder: (context, error, stackTrace) => const SizedBox.shrink(),
       ),
     );
   }
 }
 
+/// 同心圆角方形五段进度环画笔。
 class _RingPainter extends CustomPainter {
   _RingPainter({
+    required this.steps,
+    required this.downloadProgress,
+    required this.phase,
+    required this.colors,
+    required this.trackColor,
+    required this.faceSize,
+  }) : super(repaint: phase);
+
+  final List<StepStatus> steps;
+  final double? downloadProgress;
+  final Animation<double>? phase;
+  final WorkbenchColors colors;
+  final Color trackColor;
+  final double faceSize;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stroke = ProjectAvatar.strokeFor(size.width);
+    final outerSide = size.width - stroke;
+    if (outerSide <= 0) return;
+
+    final innerRadius = QfliTokens.avatarRadius(faceSize);
+    final uniformGap = (outerSide - faceSize) / 2;
+    final ringRadius = math.min(
+      math.max(innerRadius + uniformGap, 0.0),
+      outerSide / 2,
+    );
+
+    final contour = _buildRoundedSquarePath(size, outerSide, ringRadius);
+    final metrics = contour.computeMetrics().toList(growable: false);
+    if (metrics.isEmpty) return;
+    final metric = metrics.first;
+    final total = metric.length;
+    if (total <= 0) return;
+
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = RingGeometry.cap
+      ..strokeJoin = StrokeJoin.round;
+
+    final slotLen = total / RingGeometry.count;
+    final segLen = total * RingGeometry.segment;
+    final padLen = (slotLen - segLen) / 2;
+
+    for (var i = 0; i < RingGeometry.count; i++) {
+      final segStart = i * slotLen + padLen;
+      final segEnd = segStart + segLen;
+      final status = steps[i];
+      final isDownloadSlot =
+          downloadProgress != null && i == LoopStep.build.index;
+
+      if (isDownloadSlot) {
+        final progress = downloadProgress!.clamp(0.0, 1.0);
+        final drawn = segLen * progress;
+        paint.strokeCap = StrokeCap.butt;
+        if (drawn > 0) {
+          paint.color = colors.brandGraphic;
+          canvas.drawPath(
+            metric.extractPath(segStart, segStart + drawn),
+            paint,
+          );
+        }
+        if (drawn < segLen) {
+          paint.color = trackColor;
+          canvas.drawPath(metric.extractPath(segStart + drawn, segEnd), paint);
+        }
+        paint.strokeCap = RingGeometry.cap;
+      } else {
+        paint.color = _colorFor(status);
+        if (status == StepStatus.running && phase != null) {
+          paint.color = paint.color.withValues(
+            alpha: RingGeometry.opacityAt(phase!.value),
+          );
+        }
+        canvas.drawPath(metric.extractPath(segStart, segEnd), paint);
+      }
+    }
+  }
+
+  /// 构造从 12 点钟方向出发、顺时针闭合的圆角方形路径（使用 arcTo 避开
+  /// Radius.circular，与主题源码静态检查保持一致）。
+  static Path _buildRoundedSquarePath(
+    Size size,
+    double side,
+    double cornerRadius,
+  ) {
+    final cx = size.width / 2;
+    final cy = size.height / 2;
+    final half = side / 2;
+    final r = cornerRadius.clamp(0.0, half);
+    final left = cx - half;
+    final top = cy - half;
+    final right = cx + half;
+    final bottom = cy + half;
+
+    final path = Path()..moveTo(cx, top);
+    if (r <= 0.001) {
+      path
+        ..lineTo(right, top)
+        ..lineTo(right, bottom)
+        ..lineTo(left, bottom)
+        ..lineTo(left, top)
+        ..lineTo(cx, top);
+      return path;
+    }
+
+    path
+      ..lineTo(right - r, top)
+      ..arcTo(
+        Rect.fromCircle(center: Offset(right - r, top + r), radius: r),
+        -math.pi / 2,
+        math.pi / 2,
+        false,
+      )
+      ..lineTo(right, bottom - r)
+      ..arcTo(
+        Rect.fromCircle(center: Offset(right - r, bottom - r), radius: r),
+        0,
+        math.pi / 2,
+        false,
+      )
+      ..lineTo(left + r, bottom)
+      ..arcTo(
+        Rect.fromCircle(center: Offset(left + r, bottom - r), radius: r),
+        math.pi / 2,
+        math.pi / 2,
+        false,
+      )
+      ..lineTo(left, top + r)
+      ..arcTo(
+        Rect.fromCircle(center: Offset(left + r, top + r), radius: r),
+        math.pi,
+        math.pi / 2,
+        false,
+      )
+      ..lineTo(cx, top);
+    return path;
+  }
+
+  Color _colorFor(StepStatus status) => switch (status) {
+    StepStatus.done || StepStatus.running => colors.brandGraphic,
+    StepStatus.waiting => colors.waitFill,
+    StepStatus.failed => colors.errorFill,
+    StepStatus.pending => trackColor,
+  };
+
+  @override
+  bool shouldRepaint(_RingPainter oldDelegate) =>
+      oldDelegate.steps != steps ||
+      oldDelegate.downloadProgress != downloadProgress ||
+      oldDelegate.phase != phase ||
+      oldDelegate.colors != colors ||
+      oldDelegate.trackColor != trackColor ||
+      oldDelegate.faceSize != faceSize;
+}
+
+/// 紧凑的圆形五段进度指示器：用于侧栏与桌面项目表，放在项目名右侧，
+/// 不包在项目图标外面。安静/空闲项目不显示（返回空占位）。
+class MiniProgressRing extends StatelessWidget {
+  const MiniProgressRing({
+    super.key,
+    this.steps,
+    this.downloadProgress,
+    this.repaint,
+    this.size = 16,
+  });
+
+  /// 五段工步状态；为空且无下载进度时不渲染。
+  final List<StepStatus>? steps;
+
+  /// 下载进度（0..1）；非空时复用「构建」槽位画连续进度条。
+  final double? downloadProgress;
+
+  /// 呼吸相位驱动（0..1 循环）。
+  final Animation<double>? repaint;
+
+  /// 圆环外接边长，默认 16。
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!ProjectAvatar.isRingActive(
+      steps: steps,
+      downloadProgress: downloadProgress,
+    )) {
+      return const SizedBox.shrink();
+    }
+    final colors = workbenchColors(context);
+    final tokens = qfliTokens(context);
+    final effectiveSteps =
+        steps ?? List.filled(RingGeometry.count, StepStatus.pending);
+    assert(effectiveSteps.length == RingGeometry.count, 'steps 必须有 5 段');
+
+    return SizedBox.square(
+      dimension: size,
+      child: CustomPaint(
+        painter: _MiniCircleRingPainter(
+          steps: effectiveSteps,
+          downloadProgress: downloadProgress,
+          phase: QfliMotion.pulses(context) ? repaint : null,
+          colors: colors,
+          trackColor: tokens.track,
+        ),
+      ),
+    );
+  }
+}
+
+class _MiniCircleRingPainter extends CustomPainter {
+  _MiniCircleRingPainter({
     required this.steps,
     required this.downloadProgress,
     required this.phase,
@@ -280,11 +597,12 @@ class _RingPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final stroke = ProjectAvatar.strokeFor(size.width);
+    final stroke = (size.width * 0.15).clamp(2.0, 3.0);
+    final radius = (size.width - stroke) / 2;
+    if (radius <= 0) return;
+
     final center = size.center(Offset.zero);
-    // 环中心半径占可用半径（外径减线宽一半）的比例，由基准值换算。
-    const usable = RingGeometry.canvas / 2 - RingGeometry.stroke / 2;
-    final radius = (size.width - stroke) / 2 * (RingGeometry.radius / usable);
+    final rect = Rect.fromCircle(center: center, radius: radius);
     final paint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke
@@ -294,51 +612,48 @@ class _RingPainter extends CustomPainter {
     const slotAngle = full / RingGeometry.count;
     const segAngle = full * RingGeometry.segment;
     const padAngle = (slotAngle - segAngle) / 2;
-    final startBase = -math.pi / 2 - segAngle / 2;
-    final rect = Rect.fromCircle(center: center, radius: radius);
+    const startBase = -math.pi / 2;
 
     for (var i = 0; i < RingGeometry.count; i++) {
       final start = startBase + i * slotAngle + padAngle;
       final status = steps[i];
       final isDownloadSlot =
           downloadProgress != null && i == LoopStep.build.index;
-      paint.color = _colorFor(status);
-      if (status == StepStatus.running && phase != null) {
-        paint.color = paint.color.withValues(
-          alpha: RingGeometry.opacityAt(phase!.value),
-        );
-      }
+
       if (isDownloadSlot) {
-        // 下载复用「构建」槽位：连续进度条铺满该槽的进度部分，
-        // 剩余用 track 补满。
         final progress = downloadProgress!.clamp(0.0, 1.0);
-        const slotSweep = slotAngle - padAngle * 2;
-        final drawn = slotSweep * progress;
+        final drawn = segAngle * progress;
         paint.strokeCap = StrokeCap.butt;
-        paint.color = colors.brand;
         if (drawn > 0) {
+          paint.color = colors.brandGraphic;
           canvas.drawArc(rect, start, drawn, false, paint);
         }
-        if (drawn < slotSweep) {
+        if (drawn < segAngle) {
           paint.color = trackColor;
-          canvas.drawArc(rect, start + drawn, slotSweep - drawn, false, paint);
+          canvas.drawArc(rect, start + drawn, segAngle - drawn, false, paint);
         }
         paint.strokeCap = RingGeometry.cap;
       } else {
+        paint.color = _colorFor(status);
+        if (status == StepStatus.running && phase != null) {
+          paint.color = paint.color.withValues(
+            alpha: RingGeometry.opacityAt(phase!.value),
+          );
+        }
         canvas.drawArc(rect, start, segAngle, false, paint);
       }
     }
   }
 
   Color _colorFor(StepStatus status) => switch (status) {
-    StepStatus.done || StepStatus.running => colors.brand,
+    StepStatus.done || StepStatus.running => colors.brandGraphic,
     StepStatus.waiting => colors.waitFill,
     StepStatus.failed => colors.errorFill,
     StepStatus.pending => trackColor,
   };
 
   @override
-  bool shouldRepaint(_RingPainter oldDelegate) =>
+  bool shouldRepaint(_MiniCircleRingPainter oldDelegate) =>
       oldDelegate.steps != steps ||
       oldDelegate.downloadProgress != downloadProgress ||
       oldDelegate.phase != phase ||

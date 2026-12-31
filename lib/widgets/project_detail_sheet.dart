@@ -135,6 +135,8 @@ class _ProjectDetailBody extends StatelessWidget {
                     projectId: project.id,
                     name: project.name,
                     size: 48,
+                    iconPath: project.iconPath,
+                    projectPath: project.path,
                   ),
                 ),
                 const SizedBox(width: 14),
