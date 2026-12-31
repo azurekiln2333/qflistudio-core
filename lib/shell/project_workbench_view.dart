@@ -1,32 +1,53 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
 import '../editor/project_history.dart';
+import '../git/git_backend.dart';
 import '../harness/harness_host.dart';
 import '../harness/hub/harness_hub.dart';
 import '../harness/ui/hub_session_view.dart';
+import '../harness/ui/hub_status.dart';
+import '../layout/breakpoints.dart';
 import '../models/project.dart';
+import '../pages/git/git_local_view.dart';
 import '../services/path_key.dart';
-import '../theme/brand_fill.dart';
 import '../theme/qfli_motion.dart';
 import '../theme/qfli_tokens.dart';
+import '../trellis/trellis_project.dart';
 import '../widgets/material_symbols.dart';
 import '../widgets/project_avatar.dart';
+import '../workbench/account_project.dart';
+import '../workbench/local_copy.dart';
+import '../workbench/remote_sync_status.dart';
 
-/// Agent-first project workbench: conversation first, code on demand.
+/// Presentation mode mirrored to the outer workbench shell and retained editor.
 enum ProjectWorkbenchMode { conversation, code, split }
 
-/// Main-area project page for the desktop workbench.
+/// Visible tabs on the Project Open Page in this phase.
 ///
-/// The default tab is 「代码」: the shell opens or resumes the single retained
-/// editor and resolves the first real file, so the middle never renders an
-/// empty placeholder. The Agent-first conversation view stays intact under
-/// 「事情」: with a matching session it opens the real conversation view;
-/// without one it shows a "say something" composer and the project's recent
-/// files. Code and split entry points delegate to the caller, which owns the
-/// single retained editor instance.
+/// The full specification defines 6 tabs (事情, 代码, 构建, 上线, 备份, 在哪跑).
+/// 「构建」 and 「上线」 currently have no real data sources, so they are
+/// intentionally omitted rather than exposed as empty/stub tabs.
+enum ProjectWorkbenchTab { things, code, backup, runtime }
+
+/// Project Open Page (项目打开页 / Project Workbench).
+///
+/// - Default view is 「事情」: left grouped task list (「等你的」「在跑的」
+///   「做完的（收起）」, including `.trellis` task cards when present), right
+///   conversation/chat panel, and a split-screen toggle button in the top-right.
+/// - Responsive tabs: vertical tab list under the project title on desktop
+///   (`width >= Breakpoints.sidebarPersistent`), horizontal scrollable tabs on
+///   mobile (`width < Breakpoints.sidebarPersistent`).
+/// - Switching to 「代码」 preserves [GitLocalRepositoryView] and the single
+///   kept-alive `RetainedEditorController` (via [onOpenEditor] / [onOpenFile]);
+///   on mobile, tapping 「代码」 enters the editor when downloaded.
+/// - 「备份」 and 「在哪跑」 keep their existing partial data views.
+/// - When not downloaded locally, 「事情」 stays viewable as normal while
+///   「代码」 shows a clear download prompt/button.
 class ProjectWorkbenchView extends StatefulWidget {
   const ProjectWorkbenchView({
     super.key,
@@ -38,30 +59,77 @@ class ProjectWorkbenchView extends StatefulWidget {
     required this.onStartConversation,
     this.expandSession,
     this.branch,
+    this.localCopyStatus,
+    this.accountProject,
+    this.trellisProject,
+    this.gitBackend,
+    this.onOpenEditor,
+    this.onDownloadProject,
+    this.onAuthorize,
+    this.embeddedEditorHost,
+    this.editorActive = false,
+    this.initialTab = ProjectWorkbenchTab.things,
+    this.remotesInspector,
   });
 
   final Project project;
   final HarnessHub hub;
 
-  /// Back to the desktop project table.
+  /// Back to the project list.
   final VoidCallback onBackProjects;
 
   /// Opens [path] in the single retained editor owned by the shell.
   final ValueChanged<String> onOpenFile;
 
-  /// Mode changes that the shell mirrors to the retained editor visibility.
+  /// Mode changes mirrored to the shell's retained editor visibility.
   final ValueChanged<ProjectWorkbenchMode> onModeChanged;
 
   /// Starts a new conversation for this project with [text].
   final ValueChanged<String> onStartConversation;
 
-  /// 右栏「⤢ 放大到中间」选中的项目会话。切换到这个会话时，工作台落在
-  /// 「事情」页签，把它的对话流展示在中间主区。
+  /// Session expanded from the right-hand side stack into 「事情」.
   final HarnessSessionInfo? expandSession;
 
-  /// Current branch label when the caller already resolved it. Null hides the
-  /// capsule; no fake branch is invented here.
+  /// Current branch label when already resolved. Null hides the badge.
   final String? branch;
+
+  /// Local download status for this project. When `notDownloaded` or
+  /// `downloading`, 「代码」 shows the download prompt instead of the repo view.
+  final LocalCopyStatus? localCopyStatus;
+
+  /// Optional account project metadata backing the 「备份」 partial data view.
+  final AccountProjectContent? accountProject;
+
+  /// Optional preloaded `.trellis` project (otherwise loaded from disk).
+  final TrellisProject? trellisProject;
+
+  /// Optional injected [GitBackend] for 「代码」's [GitLocalRepositoryView].
+  final GitBackend? gitBackend;
+
+  /// Opens or resumes the single kept-alive `RetainedEditorController` editor.
+  final VoidCallback? onOpenEditor;
+
+  /// Invoked when the user taps 「下载」 in the not-downloaded 「代码」 state.
+  final VoidCallback? onDownloadProject;
+
+  /// Invoked when the user taps 「去授权」 after a push permission/protection
+  /// failure inside [GitLocalRepositoryView].
+  final VoidCallback? onAuthorize;
+
+  /// Optional kept-alive editor host (e.g. `RetainedEditorHost`) embedded
+  /// directly inside the desktop 「代码」 tab content area so the outer project
+  /// title header and tabs remain persistently visible.
+  final Widget? embeddedEditorHost;
+
+  /// Whether the single retained editor is currently active for this project.
+  final bool editorActive;
+
+  /// Initial tab selected when this view mounts (defaults to 「事情」).
+  final ProjectWorkbenchTab initialTab;
+
+  /// Reads the Git remotes that 「备份」 shows when no [accountProject] is
+  /// given (injected by tests).
+  final RemoteSyncInspector? remotesInspector;
 
   static const ValueKey<String> backKey = ValueKey<String>(
     'project-workbench-back',
@@ -72,8 +140,59 @@ class ProjectWorkbenchView extends StatefulWidget {
   static const ValueKey<String> codeTabKey = ValueKey<String>(
     'project-workbench-tab-code',
   );
+  static const ValueKey<String> backupTabKey = ValueKey<String>(
+    'project-workbench-tab-backup',
+  );
+  static const ValueKey<String> runtimeTabKey = ValueKey<String>(
+    'project-workbench-tab-runtime',
+  );
+  static const ValueKey<String> desktopTabListKey = ValueKey<String>(
+    'project-workbench-desktop-tabs',
+  );
+  static const ValueKey<String> mobileTabBarKey = ValueKey<String>(
+    'project-workbench-mobile-tabs',
+  );
+  static const ValueKey<String> splitToggleKey = ValueKey<String>(
+    'project-workbench-split-toggle',
+  );
+  static const ValueKey<String> waitingSectionKey = ValueKey<String>(
+    'project-workbench-section-waiting',
+  );
+  static const ValueKey<String> runningSectionKey = ValueKey<String>(
+    'project-workbench-section-running',
+  );
+  static const ValueKey<String> completedSectionKey = ValueKey<String>(
+    'project-workbench-section-completed',
+  );
+  static const ValueKey<String> completedToggleKey = ValueKey<String>(
+    'project-workbench-completed-toggle',
+  );
   static const ValueKey<String> codePanelKey = ValueKey<String>(
     'project-workbench-code-panel',
+  );
+  static const ValueKey<String> openEditorKey = ValueKey<String>(
+    'project-workbench-open-editor',
+  );
+  static const ValueKey<String> embeddedEditorSlotKey = ValueKey<String>(
+    'project-workbench-embedded-editor-slot',
+  );
+  static const ValueKey<String> codeViewEditorButtonKey = ValueKey<String>(
+    'project-workbench-code-view-editor',
+  );
+  static const ValueKey<String> codeViewGitButtonKey = ValueKey<String>(
+    'project-workbench-code-view-git',
+  );
+  static const ValueKey<String> notDownloadedCodeKey = ValueKey<String>(
+    'project-workbench-not-downloaded-code',
+  );
+  static const ValueKey<String> downloadProjectButtonKey = ValueKey<String>(
+    'project-workbench-download-button',
+  );
+  static const ValueKey<String> backupPanelKey = ValueKey<String>(
+    'project-workbench-backup-panel',
+  );
+  static const ValueKey<String> runtimePanelKey = ValueKey<String>(
+    'project-workbench-runtime-panel',
   );
   static const ValueKey<String> sayInputKey = ValueKey<String>(
     'project-workbench-say-input',
@@ -91,8 +210,13 @@ class ProjectWorkbenchView extends StatefulWidget {
   static ValueKey<String> recentFileKey(int index) =>
       ValueKey<String>('project-workbench-recent-file-$index');
 
-  /// 右栏「⤢ 放大到中间」的归属判断：会话 cwd 在项目根目录内才算这个项目
-  /// 的会话（路径归一化后比较）。
+  static ValueKey<String> trellisTaskCardKey(String dirName) =>
+      ValueKey<String>('project-workbench-trellis-task-$dirName');
+
+  static ValueKey<String> sessionItemKey(String sessionId) =>
+      ValueKey<String>('project-workbench-session-item-$sessionId');
+
+  /// Determines whether a session's [cwd] belongs to [projectPath].
   static bool sessionInProject(String projectPath, String? cwd) {
     if (cwd == null || cwd.trim().isEmpty) return false;
     final root = canonicalPathKey(projectPath).replaceAll('\\', '/');
@@ -107,27 +231,78 @@ class ProjectWorkbenchView extends StatefulWidget {
   State<ProjectWorkbenchView> createState() => _ProjectWorkbenchViewState();
 }
 
+enum _ThingsBucket { waiting, running, completed }
+
 class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
   final _sayController = TextEditingController();
-  ProjectWorkbenchMode _mode = ProjectWorkbenchMode.code;
+
+  ProjectWorkbenchTab _currentTab = ProjectWorkbenchTab.things;
+  ProjectWorkbenchTab get _tab => _currentTab;
+  set _tab(ProjectWorkbenchTab value) {
+    _currentTab = value;
+    // GitLocalRepositoryView disposes the backend it was given when it leaves
+    // the tree, so the next visit to 「代码」 has to open a new one.
+    if (value != ProjectWorkbenchTab.code) {
+      _ownedGitBackend = null;
+      _gitSetupError = null;
+    }
+  }
+
+  ProjectWorkbenchMode _mode = ProjectWorkbenchMode.conversation;
+  bool _splitEnabled = false;
+  bool _completedExpanded = false;
+  bool _mobileShowingConversation = false;
+  bool _composeNew = false;
+  bool _codeShowingGit = false;
+
   Future<ProjectSession>? _history;
   ProjectSession? _session;
   String? _selectedSessionId;
 
+  Future<TrellisProject?>? _trellisFuture;
+  TrellisProject? _trellisProject;
+
+  GitBackend? _ownedGitBackend;
+  String? _gitSetupError;
+
+  RemoteSyncInspector? _remotesInspector;
+  List<RemoteSyncEntry>? _remotes;
+
+  bool get _isDownloaded {
+    final phase = widget.localCopyStatus?.phase;
+    return phase != LocalCopyPhase.notDownloaded &&
+        phase != LocalCopyPhase.downloading;
+  }
+
   @override
   void initState() {
     super.initState();
+    final startInEmbeddedEditor =
+        widget.editorActive &&
+        widget.embeddedEditorHost != null &&
+        _isDownloaded;
+    _tab = startInEmbeddedEditor ? ProjectWorkbenchTab.code : widget.initialTab;
+    _mode = _tab == ProjectWorkbenchTab.code
+        ? ProjectWorkbenchMode.code
+        : ProjectWorkbenchMode.conversation;
     _startHistoryLoad();
+    _startTrellisLoad();
+    if (_tab == ProjectWorkbenchTab.backup) _loadRemotes();
     final expand = widget.expandSession;
     if (expand != null) {
-      // 右栏「⤢ 放大到中间」带着会话进来：直接落在「事情」页签。
       _selectedSessionId = expand.id;
-      _mode = ProjectWorkbenchMode.conversation;
+      _composeNew = false;
+      _mobileShowingConversation = true;
     }
-    // 首帧后把初始页签同步给外壳：「代码」由外壳打开/恢复单一保活编辑器，
-    // 「事情」由外壳把编辑器最小化。
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) widget.onModeChanged(_mode);
+      if (!mounted) return;
+      widget.onModeChanged(_mode);
+      if (_tab == ProjectWorkbenchTab.code &&
+          widget.embeddedEditorHost != null &&
+          _isDownloaded &&
+          !widget.editorActive) {
+        widget.onOpenEditor?.call();
+      }
     });
   }
 
@@ -137,21 +312,62 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
     var modeChanged = false;
     if (oldWidget.project.id != widget.project.id ||
         oldWidget.project.path != widget.project.path) {
+      _disposeOwnedGitBackend();
+      _cancelRemotes();
       _startHistoryLoad();
+      _startTrellisLoad();
       _selectedSessionId = null;
-      _mode = ProjectWorkbenchMode.code;
-      modeChanged = true;
+      _composeNew = false;
+      _mobileShowingConversation = false;
+      final startInEmbeddedEditor =
+          widget.editorActive &&
+          widget.embeddedEditorHost != null &&
+          _isDownloaded;
+      _tab = startInEmbeddedEditor
+          ? ProjectWorkbenchTab.code
+          : ProjectWorkbenchTab.things;
+      _splitEnabled = false;
+      _completedExpanded = false;
+      _codeShowingGit = false;
+      final nextMode = startInEmbeddedEditor
+          ? ProjectWorkbenchMode.code
+          : ProjectWorkbenchMode.conversation;
+      if (_mode != nextMode) {
+        _mode = nextMode;
+        modeChanged = true;
+      }
+    } else if (oldWidget.trellisProject != widget.trellisProject) {
+      _trellisProject = widget.trellisProject;
+      if (_trellisProject == null) _startTrellisLoad();
+    } else if (oldWidget.gitBackend != widget.gitBackend) {
+      _disposeOwnedGitBackend();
+    }
+    if (widget.editorActive &&
+        !oldWidget.editorActive &&
+        widget.embeddedEditorHost != null &&
+        _isDownloaded &&
+        _tab != ProjectWorkbenchTab.code) {
+      _tab = ProjectWorkbenchTab.code;
+      _codeShowingGit = false;
+      if (_mode != ProjectWorkbenchMode.code) {
+        _mode = ProjectWorkbenchMode.code;
+        modeChanged = true;
+      }
     }
     final expand = widget.expandSession;
     if (expand != null && expand.id != oldWidget.expandSession?.id) {
       _selectedSessionId = expand.id;
-      if (_mode != ProjectWorkbenchMode.conversation) {
-        _mode = ProjectWorkbenchMode.conversation;
+      _composeNew = false;
+      _mobileShowingConversation = true;
+      _tab = ProjectWorkbenchTab.things;
+      final nextMode = _splitEnabled
+          ? ProjectWorkbenchMode.split
+          : ProjectWorkbenchMode.conversation;
+      if (_mode != nextMode) {
+        _mode = nextMode;
         modeChanged = true;
       }
     }
-    // 帧后再通知外壳：didUpdateWidget 里直接触发编辑器显隐会在别的组件
-    // 构建期间通知监听者。
     if (modeChanged) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) widget.onModeChanged(_mode);
@@ -161,11 +377,67 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
 
   @override
   void dispose() {
+    _disposeOwnedGitBackend();
+    _cancelRemotes();
     _sayController.dispose();
     super.dispose();
   }
 
+  void _disposeOwnedGitBackend() {
+    final owned = _ownedGitBackend;
+    _ownedGitBackend = null;
+    _gitSetupError = null;
+    if (owned != null) unawaited(owned.dispose());
+  }
+
+  void _cancelRemotes() {
+    _remotesInspector?.cancel();
+    _remotesInspector = null;
+    _remotes = null;
+  }
+
+  /// Lists the repository's own remotes for 「备份」. Local Git only: nothing
+  /// here touches the network.
+  void _loadRemotes() {
+    if (widget.accountProject != null || widget.project.isCloud) return;
+    if (!_isDownloaded || _remotesInspector != null) return;
+    final inspector = widget.remotesInspector ?? RemoteSyncInspector();
+    _remotesInspector = inspector;
+    unawaited(() async {
+      var remotes = const <RemoteSyncEntry>[];
+      try {
+        remotes = (await inspector.inspect(widget.project.path)).remotes;
+      } on RemoteSyncCancelled {
+        return;
+      } on Object {
+        // No Git or an unreadable folder: 「备份」 keeps its empty hint.
+      }
+      if (!mounted || !identical(_remotesInspector, inspector)) return;
+      setState(() => _remotes = remotes);
+    }());
+  }
+
+  GitBackend? _resolveGitBackend() {
+    if (widget.gitBackend != null) return widget.gitBackend;
+    if (!_isDownloaded || widget.project.isCloud) return null;
+    if (_ownedGitBackend != null || _gitSetupError != null) {
+      return _ownedGitBackend;
+    }
+    if (!Directory(widget.project.path).existsSync()) return null;
+    try {
+      _ownedGitBackend = GitBackendFactory.open(widget.project.path);
+    } on GitOperationException catch (error) {
+      _gitSetupError = error.message;
+    } on Object catch (error) {
+      _gitSetupError = '无法打开本地 Git：$error';
+    }
+    return _ownedGitBackend;
+  }
+
   Future<ProjectSession> _loadHistory() async {
+    if (!_isDownloaded) {
+      return const ProjectSession(cursors: {}, openFiles: [], activeFile: null);
+    }
     try {
       return await ProjectHistory.load(widget.project.path);
     } on Object {
@@ -181,6 +453,27 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
       future.then((session) {
         if (!mounted || !identical(_history, future)) return;
         setState(() => _session = session);
+      }),
+    );
+  }
+
+  void _startTrellisLoad() {
+    if (widget.trellisProject != null) {
+      _trellisProject = widget.trellisProject;
+      _trellisFuture = null;
+      return;
+    }
+    _trellisProject = null;
+    if (!_isDownloaded) {
+      _trellisFuture = null;
+      return;
+    }
+    final future = TrellisProject.load(widget.project.path);
+    _trellisFuture = future;
+    unawaited(
+      future.then((loaded) {
+        if (!mounted || !identical(_trellisFuture, future)) return;
+        setState(() => _trellisProject = loaded);
       }),
     );
   }
@@ -208,16 +501,33 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
   }
 
   static int _statusRank(HarnessSessionStatus status) => switch (status) {
-    HarnessSessionStatus.working => 0,
-    HarnessSessionStatus.blocked => 1,
+    HarnessSessionStatus.blocked => 0,
+    HarnessSessionStatus.working => 1,
     HarnessSessionStatus.idle => 2,
     HarnessSessionStatus.done => 3,
     HarnessSessionStatus.unknown => 4,
     HarnessSessionStatus.exited => 5,
   };
 
+  static _ThingsBucket _sessionBucket(HarnessSessionStatus status) =>
+      switch (status) {
+        HarnessSessionStatus.blocked => _ThingsBucket.waiting,
+        HarnessSessionStatus.working ||
+        HarnessSessionStatus.idle => _ThingsBucket.running,
+        HarnessSessionStatus.done ||
+        HarnessSessionStatus.exited ||
+        HarnessSessionStatus.unknown => _ThingsBucket.completed,
+      };
+
+  static _ThingsBucket _trellisBucket(TrellisTask task) => switch (task.status
+      .toLowerCase()) {
+    'planning' || 'waiting' || 'blocked' || 'review' => _ThingsBucket.waiting,
+    'in_progress' || 'running' || 'active' => _ThingsBucket.running,
+    _ => task.isActive ? _ThingsBucket.running : _ThingsBucket.completed,
+  };
+
   HarnessSessionInfo? _selectedSession(List<HarnessSessionInfo> sessions) {
-    if (sessions.isEmpty) return null;
+    if (_composeNew || sessions.isEmpty) return null;
     final selected = _selectedSessionId;
     if (selected != null) {
       for (final session in sessions) {
@@ -227,16 +537,69 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
     return sessions.first;
   }
 
-  void _selectMode(ProjectWorkbenchMode mode) {
-    if (_mode == mode) return;
-    setState(() => _mode = mode);
-    widget.onModeChanged(mode);
+  void _selectTab(ProjectWorkbenchTab tab, {required bool isMobile}) {
+    final nextMode = switch (tab) {
+      ProjectWorkbenchTab.code => ProjectWorkbenchMode.code,
+      ProjectWorkbenchTab.things =>
+        _splitEnabled
+            ? ProjectWorkbenchMode.split
+            : ProjectWorkbenchMode.conversation,
+      ProjectWorkbenchTab.backup ||
+      ProjectWorkbenchTab.runtime => ProjectWorkbenchMode.conversation,
+    };
+    final modeChanged = _mode != nextMode;
+    setState(() {
+      _tab = tab;
+      _mode = nextMode;
+      if (tab == ProjectWorkbenchTab.code) {
+        _codeShowingGit = false;
+      }
+    });
+    if (modeChanged) widget.onModeChanged(nextMode);
+    if (tab == ProjectWorkbenchTab.backup) _loadRemotes();
+    if (tab == ProjectWorkbenchTab.code &&
+        _isDownloaded &&
+        (isMobile || widget.embeddedEditorHost != null)) {
+      widget.onOpenEditor?.call();
+    }
   }
 
-  void _openCode([String? path]) {
-    setState(() => _mode = ProjectWorkbenchMode.code);
-    widget.onModeChanged(ProjectWorkbenchMode.code);
-    if (path != null) widget.onOpenFile(path);
+  void _handleOpenFile(String path) {
+    if (widget.embeddedEditorHost != null && _isDownloaded) {
+      final modeChanged = _mode != ProjectWorkbenchMode.code;
+      setState(() {
+        _tab = ProjectWorkbenchTab.code;
+        _mode = ProjectWorkbenchMode.code;
+        _codeShowingGit = false;
+      });
+      if (modeChanged) widget.onModeChanged(ProjectWorkbenchMode.code);
+    }
+    widget.onOpenFile(path);
+  }
+
+  void _toggleSplit() {
+    final nextSplit = !_splitEnabled;
+    final nextMode = nextSplit
+        ? ProjectWorkbenchMode.split
+        : ProjectWorkbenchMode.conversation;
+    setState(() {
+      _tab = ProjectWorkbenchTab.things;
+      _splitEnabled = nextSplit;
+      _mode = nextMode;
+    });
+    widget.onModeChanged(nextMode);
+  }
+
+  void _openEditor() {
+    if (!_isDownloaded) return;
+    if (_mode != ProjectWorkbenchMode.code) {
+      setState(() {
+        _tab = ProjectWorkbenchTab.code;
+        _mode = ProjectWorkbenchMode.code;
+      });
+      widget.onModeChanged(ProjectWorkbenchMode.code);
+    }
+    widget.onOpenEditor?.call();
   }
 
   Future<void> _submitSay() async {
@@ -246,191 +609,556 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
     widget.onStartConversation(text);
   }
 
+  static String _tabLabel(ProjectWorkbenchTab tab) => switch (tab) {
+    ProjectWorkbenchTab.things => '事情',
+    ProjectWorkbenchTab.code => '代码',
+    ProjectWorkbenchTab.backup => '备份',
+    ProjectWorkbenchTab.runtime => '在哪跑',
+  };
+
+  static String _tabIcon(ProjectWorkbenchTab tab) => switch (tab) {
+    ProjectWorkbenchTab.things => MaterialSymbols.forum,
+    ProjectWorkbenchTab.code => MaterialSymbols.folderOpen,
+    ProjectWorkbenchTab.backup => MaterialSymbols.cloudDone,
+    ProjectWorkbenchTab.runtime => MaterialSymbols.devices,
+  };
+
+  static ValueKey<String> _tabKey(ProjectWorkbenchTab tab) => switch (tab) {
+    ProjectWorkbenchTab.things => ProjectWorkbenchView.thingsTabKey,
+    ProjectWorkbenchTab.code => ProjectWorkbenchView.codeTabKey,
+    ProjectWorkbenchTab.backup => ProjectWorkbenchView.backupTabKey,
+    ProjectWorkbenchTab.runtime => ProjectWorkbenchView.runtimeTabKey,
+  };
+
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<QfliTokens>();
-    final scheme = Theme.of(context).colorScheme;
-    final line = tokens?.line ?? scheme.outlineVariant;
-    return Container(
-      color: tokens?.card ?? scheme.surface,
-      child: ListenableBuilder(
-        listenable: widget.hub,
-        builder: (context, _) {
-          final sessions = _projectSessions();
-          final session = _selectedSession(sessions);
-          return Column(
+    final tokens = qfliTokens(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isMobile = constraints.maxWidth < Breakpoints.sidebarPersistent;
+        return Container(
+          color: tokens.card,
+          child: ListenableBuilder(
+            listenable: widget.hub,
+            builder: (context, _) {
+              final sessions = _projectSessions();
+              final session = _selectedSession(sessions);
+              if (isMobile) {
+                return _mobileLayout(
+                  context,
+                  tokens,
+                  sessions,
+                  session,
+                  constraints.maxWidth,
+                );
+              }
+              return _desktopLayout(
+                context,
+                tokens,
+                sessions,
+                session,
+                constraints.maxWidth,
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _desktopLayout(
+    BuildContext context,
+    QfliTokens tokens,
+    List<HarnessSessionInfo> sessions,
+    HarnessSessionInfo? session,
+    double totalWidth,
+  ) {
+    final showEmbeddedEditor =
+        _tab == ProjectWorkbenchTab.code &&
+        _isDownloaded &&
+        !_codeShowingGit &&
+        widget.embeddedEditorHost != null;
+    final bodyWidth = (totalWidth - 184).clamp(320.0, double.infinity);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          width: 184,
+          color: tokens.panel,
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _toolbar(context, tokens, line, sessions),
-              Container(height: 1, color: line),
-              Expanded(child: _body(context, tokens, session)),
+              _projectTitleHeader(context, tokens, compact: true),
+              const SizedBox(height: 12),
+              Container(height: 1, color: tokens.line),
+              const SizedBox(height: 10),
+              Expanded(
+                child: ListView(
+                  key: ProjectWorkbenchView.desktopTabListKey,
+                  padding: EdgeInsets.zero,
+                  children: [
+                    for (final tab in ProjectWorkbenchTab.values)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: _verticalTabItem(
+                          context,
+                          tokens,
+                          tab: tab,
+                          selected: _tab == tab,
+                          onTap: () => _selectTab(tab, isMobile: false),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             ],
-          );
-        },
+          ),
+        ),
+        Container(width: 1, color: tokens.line),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _desktopTopBar(context, tokens, sessions),
+              Container(height: 1, color: tokens.line),
+              Expanded(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Offstage(
+                      offstage: showEmbeddedEditor,
+                      child: TickerMode(
+                        enabled: !showEmbeddedEditor,
+                        child: ExcludeFocus(
+                          excluding: showEmbeddedEditor,
+                          child: ExcludeSemantics(
+                            excluding: showEmbeddedEditor,
+                            child: IgnorePointer(
+                              ignoring: showEmbeddedEditor,
+                              child: _tabBody(
+                                context,
+                                tokens,
+                                sessions: sessions,
+                                selectedSession: session,
+                                isMobile: false,
+                                availableWidth: bodyWidth,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (widget.embeddedEditorHost case final editorHost?)
+                      KeyedSubtree(
+                        key: ProjectWorkbenchView.embeddedEditorSlotKey,
+                        child: Offstage(
+                          offstage: !showEmbeddedEditor,
+                          child: TickerMode(
+                            enabled: showEmbeddedEditor,
+                            child: ExcludeFocus(
+                              excluding: !showEmbeddedEditor,
+                              child: ExcludeSemantics(
+                                excluding: !showEmbeddedEditor,
+                                child: IgnorePointer(
+                                  ignoring: !showEmbeddedEditor,
+                                  child: editorHost,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _mobileLayout(
+    BuildContext context,
+    QfliTokens tokens,
+    List<HarnessSessionInfo> sessions,
+    HarnessSessionInfo? session,
+    double totalWidth,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: _projectTitleHeader(context, tokens, compact: false),
+              ),
+              if (_tab == ProjectWorkbenchTab.things) ...[
+                const SizedBox(width: 6),
+                _splitToggleButton(context, tokens),
+              ],
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+          child: SingleChildScrollView(
+            key: ProjectWorkbenchView.mobileTabBarKey,
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (var i = 0; i < ProjectWorkbenchTab.values.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 6),
+                  _horizontalTabChip(
+                    context,
+                    tokens,
+                    tab: ProjectWorkbenchTab.values[i],
+                    selected: _tab == ProjectWorkbenchTab.values[i],
+                    onTap: () => _selectTab(
+                      ProjectWorkbenchTab.values[i],
+                      isMobile: true,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        Container(height: 1, color: tokens.line),
+        Expanded(
+          child: _tabBody(
+            context,
+            tokens,
+            sessions: sessions,
+            selectedSession: session,
+            isMobile: true,
+            availableWidth: totalWidth,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _projectTitleHeader(
+    BuildContext context,
+    QfliTokens tokens, {
+    required bool compact,
+  }) {
+    final theme = Theme.of(context);
+    final branch = widget.branch?.trim() ?? '';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            IconButton(
+              key: ProjectWorkbenchView.backKey,
+              tooltip: '返回项目列表',
+              onPressed: widget.onBackProjects,
+              icon: const SymbolIcon(MaterialSymbols.arrowBack, size: 18),
+              constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+              padding: EdgeInsets.zero,
+              visualDensity: VisualDensity.compact,
+            ),
+            const SizedBox(width: 4),
+            ProjectAvatar(
+              projectId: widget.project.id,
+              name: widget.project.name,
+              size: 26,
+              iconPath: widget.project.iconPath,
+              projectPath: widget.project.path,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                widget.project.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  color: tokens.ink,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            if (!compact && branch.isNotEmpty) ...[
+              const SizedBox(width: 8),
+              _branchBadge(context, tokens, branch),
+            ],
+          ],
+        ),
+        if (compact && branch.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.only(left: 4),
+            child: _branchBadge(context, tokens, branch),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _branchBadge(BuildContext context, QfliTokens tokens, String branch) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: tokens.sunk,
+        borderRadius: QfliTokens.radiusAll,
+        border: Border.all(color: tokens.line),
+      ),
+      child: Text(
+        branch,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: Theme.of(
+          context,
+        ).textTheme.labelSmall?.copyWith(color: tokens.mute),
       ),
     );
   }
 
-  Widget _toolbar(
+  Widget _verticalTabItem(
     BuildContext context,
-    QfliTokens? tokens,
-    Color line,
-    List<HarnessSessionInfo> sessions,
-  ) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final branch = widget.branch?.trim() ?? '';
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(22, 12, 22, 12),
-      child: Row(
-        children: [
-          IconButton(
-            key: ProjectWorkbenchView.backKey,
-            tooltip: '返回项目列表',
-            onPressed: widget.onBackProjects,
-            icon: const SymbolIcon(MaterialSymbols.arrowBack, size: 18),
-            constraints: const BoxConstraints.tightFor(width: 32, height: 32),
-            padding: EdgeInsets.zero,
-            visualDensity: VisualDensity.compact,
-          ),
-          ProjectAvatar(
-            projectId: widget.project.id,
-            name: widget.project.name,
-            size: 28,
-            iconPath: widget.project.iconPath,
-            projectPath: widget.project.path,
-          ),
-          const SizedBox(width: 10),
-          Flexible(
-            child: Text(
-              widget.project.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleMedium?.copyWith(
-                color: tokens?.ink ?? scheme.onSurface,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          if (branch.isNotEmpty) ...[
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: tokens?.sunk ?? scheme.surfaceContainerHigh,
-                borderRadius: QfliTokens.radiusAll,
-                border: Border.all(color: line),
-              ),
-              child: Text(
-                branch,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: tokens?.mute ?? scheme.onSurfaceVariant,
+    QfliTokens tokens, {
+    required ProjectWorkbenchTab tab,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    final bg = selected ? tokens.tonal : Colors.transparent;
+    final fg = selected ? tokens.onTonal : tokens.mute;
+    return Material(
+      color: bg,
+      borderRadius: QfliTokens.radiusAll,
+      child: InkWell(
+        key: _tabKey(tab),
+        onTap: onTap,
+        borderRadius: QfliTokens.radiusAll,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: Row(
+            children: [
+              SymbolIcon(_tabIcon(tab), size: 18, color: fg),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  _tabLabel(tab),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    color: fg,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  ),
                 ),
               ),
-            ),
-          ],
-          const SizedBox(width: 12),
-          _tabButton(
-            key: ProjectWorkbenchView.thingsTabKey,
-            label: '事情',
-            selected: _mode != ProjectWorkbenchMode.code,
-            onPressed: () => _selectMode(ProjectWorkbenchMode.conversation),
-            tokens: tokens,
+            ],
           ),
-          _tabButton(
-            key: ProjectWorkbenchView.codeTabKey,
-            label: '代码',
-            selected: _mode == ProjectWorkbenchMode.code,
-            onPressed: () => _openCode(),
-            tokens: tokens,
+        ),
+      ),
+    );
+  }
+
+  Widget _horizontalTabChip(
+    BuildContext context,
+    QfliTokens tokens, {
+    required ProjectWorkbenchTab tab,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    final bg = selected ? tokens.tonal : tokens.sunk;
+    final fg = selected ? tokens.onTonal : tokens.mute;
+    return Material(
+      color: bg,
+      borderRadius: QfliTokens.radiusAll,
+      child: InkWell(
+        key: _tabKey(tab),
+        onTap: onTap,
+        borderRadius: QfliTokens.radiusAll,
+        child: Container(
+          height: 34,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            borderRadius: QfliTokens.radiusAll,
+            border: selected ? null : Border.all(color: tokens.outline),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SymbolIcon(_tabIcon(tab), size: 16, color: fg),
+              const SizedBox(width: 6),
+              Text(
+                _tabLabel(tab),
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                  color: fg,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _desktopTopBar(
+    BuildContext context,
+    QfliTokens tokens,
+    List<HarnessSessionInfo> sessions,
+  ) {
+    final compactCodeBar =
+        _tab == ProjectWorkbenchTab.code &&
+        _isDownloaded &&
+        widget.embeddedEditorHost != null;
+    return Padding(
+      padding: compactCodeBar
+          ? const EdgeInsets.fromLTRB(16, 6, 16, 6)
+          : const EdgeInsets.fromLTRB(18, 10, 18, 10),
+      child: Row(
+        children: [
+          Text(
+            _tabLabel(_tab),
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              color: tokens.ink,
+              fontWeight: FontWeight.w600,
+            ),
           ),
           const Spacer(),
-          _modeSwitch(tokens, line),
-          const SizedBox(width: 8),
-          _sessionControls(tokens, sessions),
+          if (_tab == ProjectWorkbenchTab.things) ...[
+            _sessionControls(tokens, sessions),
+            const SizedBox(width: 8),
+            _splitToggleButton(context, tokens),
+          ] else if (compactCodeBar) ...[
+            _codeSubViewToggle(context, tokens),
+          ] else if (_tab == ProjectWorkbenchTab.code && _isDownloaded) ...[
+            _openEditorButton(tokens),
+          ],
         ],
       ),
     );
   }
 
-  Widget _tabButton({
-    required Key key,
-    required String label,
-    required bool selected,
-    required VoidCallback onPressed,
-    required QfliTokens? tokens,
-  }) {
-    final scheme = Theme.of(context).colorScheme;
-    return TextButton(
-      key: key,
-      onPressed: onPressed,
-      style: TextButton.styleFrom(
-        backgroundColor: selected
-            ? (tokens?.tonal ?? scheme.secondaryContainer)
-            : Colors.transparent,
-        foregroundColor: selected
-            ? (tokens?.onTonal ?? scheme.onSecondaryContainer)
-            : (tokens?.mute ?? scheme.onSurfaceVariant),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        minimumSize: Size.zero,
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        shape: const RoundedRectangleBorder(borderRadius: QfliTokens.radiusAll),
-        textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
-          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+  Widget _codeSubViewToggle(BuildContext context, QfliTokens tokens) {
+    Widget segment({
+      required Key key,
+      required String label,
+      required String icon,
+      required bool selected,
+      required VoidCallback onTap,
+    }) {
+      final bg = selected ? tokens.tonal : Colors.transparent;
+      final fg = selected ? tokens.onTonal : tokens.mute;
+      return Material(
+        color: bg,
+        borderRadius: QfliTokens.radiusAll,
+        child: InkWell(
+          key: key,
+          onTap: onTap,
+          borderRadius: QfliTokens.radiusAll,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SymbolIcon(icon, size: 15, color: fg),
+                const SizedBox(width: 5),
+                Text(
+                  label,
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: fg,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
-      ),
-      child: Text(label),
-    );
-  }
-
-  Widget _modeSwitch(QfliTokens? tokens, Color line) {
-    final scheme = Theme.of(context).colorScheme;
-    Widget button(ProjectWorkbenchMode mode, String label) {
-      final selected = _mode == mode;
-      return TextButton(
-        key: ProjectWorkbenchView.modeKey(mode),
-        onPressed: () => _selectMode(mode),
-        style: TextButton.styleFrom(
-          backgroundColor: selected
-              ? (tokens?.tonal ?? scheme.secondaryContainer)
-              : Colors.transparent,
-          foregroundColor: selected
-              ? (tokens?.onTonal ?? scheme.onSecondaryContainer)
-              : (tokens?.mute ?? scheme.onSurfaceVariant),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          minimumSize: Size.zero,
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          textStyle: Theme.of(context).textTheme.labelMedium,
-        ),
-        child: Text(label),
       );
     }
 
     return Container(
-      decoration: BoxDecoration(
-        borderRadius: QfliTokens.radiusAll,
-        border: Border.all(color: line),
-      ),
       padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: tokens.sunk,
+        borderRadius: QfliTokens.radiusAll,
+      ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          button(ProjectWorkbenchMode.conversation, '对话流'),
-          button(ProjectWorkbenchMode.code, '代码'),
-          button(ProjectWorkbenchMode.split, '分屏'),
+          segment(
+            key: ProjectWorkbenchView.codeViewEditorButtonKey,
+            label: '编辑器',
+            icon: MaterialSymbols.folderOpen,
+            selected: !_codeShowingGit,
+            onTap: () {
+              if (!_codeShowingGit) return;
+              setState(() => _codeShowingGit = false);
+              widget.onOpenEditor?.call();
+            },
+          ),
+          const SizedBox(width: 2),
+          segment(
+            key: ProjectWorkbenchView.codeViewGitButtonKey,
+            label: 'Git',
+            icon: MaterialSymbols.merge,
+            selected: _codeShowingGit,
+            onTap: () {
+              if (_codeShowingGit) return;
+              setState(() => _codeShowingGit = true);
+            },
+          ),
         ],
       ),
     );
   }
 
+  Widget _splitToggleButton(BuildContext context, QfliTokens tokens) {
+    return TextButton.icon(
+      key: ProjectWorkbenchView.splitToggleKey,
+      onPressed: _toggleSplit,
+      style: TextButton.styleFrom(
+        backgroundColor: _splitEnabled ? tokens.tonal : tokens.sunk,
+        foregroundColor: _splitEnabled ? tokens.onTonal : tokens.mute,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        minimumSize: const Size(0, 32),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        shape: QfliTokens.shape,
+      ),
+      icon: SymbolIcon(
+        MaterialSymbols.viewSidebar,
+        size: 16,
+        color: _splitEnabled ? tokens.onTonal : tokens.mute,
+      ),
+      label: Text(_splitEnabled ? '退出分屏' : '分屏'),
+    );
+  }
+
+  Widget _openEditorButton(QfliTokens tokens) {
+    return FilledButton.icon(
+      key: ProjectWorkbenchView.openEditorKey,
+      onPressed: _openEditor,
+      style: FilledButton.styleFrom(
+        backgroundColor: tokens.brand,
+        foregroundColor: tokens.onBrand,
+        shape: QfliTokens.shape,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        minimumSize: const Size(0, 34),
+      ),
+      icon: SymbolIcon(
+        MaterialSymbols.openInNew,
+        size: 16,
+        color: tokens.onBrand,
+      ),
+      label: const Text('打开编辑器'),
+    );
+  }
+
   Widget _sessionControls(
-    QfliTokens? tokens,
+    QfliTokens tokens,
     List<HarnessSessionInfo> sessions,
   ) {
     final selected = _selectedSession(sessions);
-    final scheme = Theme.of(context).colorScheme;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -451,24 +1179,21 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
                   ),
                 ),
             ],
-            onChanged: (value) => setState(() => _selectedSessionId = value),
-          )
-        else if (selected != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Text(
-              selected.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                color: tokens?.mute ?? scheme.onSurfaceVariant,
-              ),
-            ),
+            onChanged: (value) => setState(() {
+              _selectedSessionId = value;
+              _composeNew = false;
+            }),
           ),
         IconButton(
           key: ProjectWorkbenchView.newSessionKey,
-          tooltip: '新建会话',
-          onPressed: () => widget.onStartConversation(''),
+          tooltip: '说件事',
+          onPressed: () {
+            setState(() {
+              _composeNew = true;
+              _mobileShowingConversation = true;
+            });
+            widget.onStartConversation('');
+          },
           icon: const SymbolIcon(MaterialSymbols.addComment, size: 18),
           constraints: const BoxConstraints.tightFor(width: 32, height: 32),
           padding: EdgeInsets.zero,
@@ -478,58 +1203,570 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
     );
   }
 
-  Widget _body(
+  Widget _tabBody(
     BuildContext context,
-    QfliTokens? tokens,
-    HarnessSessionInfo? session,
-  ) {
-    if (_mode == ProjectWorkbenchMode.code) {
-      return _recentFilesPanel(tokens, fullPage: true);
-    }
-    final conversation = session == null
-        ? _sayAndRecent(tokens)
-        : HubSessionView(
-            key: ValueKey('project-workbench-session-${session.id}'),
-            hub: widget.hub,
-            session: session,
-          );
-    if (_mode == ProjectWorkbenchMode.split) {
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(child: conversation),
-          Container(width: 1, color: tokens?.line),
-          SizedBox(width: 360, child: _recentFilesPanel(tokens)),
-        ],
-      );
-    }
-    return conversation;
+    QfliTokens tokens, {
+    required List<HarnessSessionInfo> sessions,
+    required HarnessSessionInfo? selectedSession,
+    required bool isMobile,
+    required double availableWidth,
+  }) {
+    return switch (_tab) {
+      ProjectWorkbenchTab.things => _thingsBody(
+        context,
+        tokens,
+        sessions: sessions,
+        selectedSession: selectedSession,
+        isMobile: isMobile,
+        availableWidth: availableWidth,
+      ),
+      ProjectWorkbenchTab.code => _codeBody(context, tokens),
+      ProjectWorkbenchTab.backup => _backupBody(context, tokens),
+      ProjectWorkbenchTab.runtime => _runtimeBody(context, tokens),
+    };
   }
 
-  Widget _sayAndRecent(QfliTokens? tokens) {
-    final scheme = Theme.of(context).colorScheme;
+  // ---------------------------------------------------------------------------
+  // 「事情」 tab: grouped task list + .trellis cards + conversation + split
+  // ---------------------------------------------------------------------------
+
+  Widget _thingsBody(
+    BuildContext context,
+    QfliTokens tokens, {
+    required List<HarnessSessionInfo> sessions,
+    required HarnessSessionInfo? selectedSession,
+    required bool isMobile,
+    required double availableWidth,
+  }) {
+    final trellisTasks = _trellisProject?.tasks ?? const <TrellisTask>[];
+    final waitingSessions = <HarnessSessionInfo>[];
+    final runningSessions = <HarnessSessionInfo>[];
+    final completedSessions = <HarnessSessionInfo>[];
+    for (final s in sessions) {
+      switch (_sessionBucket(s.status)) {
+        case _ThingsBucket.waiting:
+          waitingSessions.add(s);
+        case _ThingsBucket.running:
+          runningSessions.add(s);
+        case _ThingsBucket.completed:
+          completedSessions.add(s);
+      }
+    }
+
+    final waitingTasks = <TrellisTask>[];
+    final runningTasks = <TrellisTask>[];
+    final completedTasks = <TrellisTask>[];
+    for (final task in trellisTasks) {
+      switch (_trellisBucket(task)) {
+        case _ThingsBucket.waiting:
+          waitingTasks.add(task);
+        case _ThingsBucket.running:
+          runningTasks.add(task);
+        case _ThingsBucket.completed:
+          completedTasks.add(task);
+      }
+    }
+
+    final taskList = _thingsTaskList(
+      context,
+      tokens,
+      waitingSessions: waitingSessions,
+      runningSessions: runningSessions,
+      completedSessions: completedSessions,
+      waitingTasks: waitingTasks,
+      runningTasks: runningTasks,
+      completedTasks: completedTasks,
+      selectedSessionId: selectedSession?.id,
+      isMobile: isMobile,
+    );
+
+    final conversation = selectedSession == null
+        ? _sayAndRecent(tokens)
+        : HubSessionView(
+            key: ValueKey('project-workbench-session-${selectedSession.id}'),
+            hub: widget.hub,
+            session: selectedSession,
+          );
+
+    if (isMobile) {
+      if (_mobileShowingConversation &&
+          (selectedSession != null || _composeNew)) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              color: tokens.panel,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: Row(
+                children: [
+                  TextButton.icon(
+                    onPressed: () =>
+                        setState(() => _mobileShowingConversation = false),
+                    icon: const SymbolIcon(MaterialSymbols.arrowBack, size: 16),
+                    label: const Text('返回事情列表'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: tokens.ink,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Container(height: 1, color: tokens.line),
+            Expanded(child: conversation),
+          ],
+        );
+      }
+      return taskList;
+    }
+
+    final listWidth = availableWidth >= 900 ? 300.0 : 256.0;
+    final filesWidth = availableWidth >= 980
+        ? 320.0
+        : math.min(260.0, availableWidth * 0.4);
+    // Three columns need room for a readable conversation. Without it the
+    // split shows the conversation and the files, and leaving the split brings
+    // the list back.
+    final showList =
+        !_splitEnabled || availableWidth - listWidth - filesWidth >= 320;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (showList) ...[
+          SizedBox(width: listWidth, child: taskList),
+          Container(width: 1, color: tokens.line),
+        ],
+        Expanded(child: conversation),
+        if (_splitEnabled) ...[
+          Container(width: 1, color: tokens.line),
+          SizedBox(width: filesWidth, child: _recentFilesPanel(tokens)),
+        ],
+      ],
+    );
+  }
+
+  Widget _thingsTaskList(
+    BuildContext context,
+    QfliTokens tokens, {
+    required List<HarnessSessionInfo> waitingSessions,
+    required List<HarnessSessionInfo> runningSessions,
+    required List<HarnessSessionInfo> completedSessions,
+    required List<TrellisTask> waitingTasks,
+    required List<TrellisTask> runningTasks,
+    required List<TrellisTask> completedTasks,
+    required String? selectedSessionId,
+    required bool isMobile,
+  }) {
+    final waitingCount = waitingSessions.length + waitingTasks.length;
+    final runningCount = runningSessions.length + runningTasks.length;
+    final completedCount = completedSessions.length + completedTasks.length;
+
+    return Container(
+      color: tokens.card,
+      child: ListView(
+        padding: const EdgeInsets.all(12),
+        children: [
+          if (isMobile) ...[
+            FilledButton.icon(
+              onPressed: () => setState(() {
+                _composeNew = true;
+                _mobileShowingConversation = true;
+              }),
+              style: FilledButton.styleFrom(
+                backgroundColor: tokens.brand,
+                foregroundColor: tokens.onBrand,
+                shape: QfliTokens.shape,
+                minimumSize: const Size.fromHeight(44),
+              ),
+              icon: SymbolIcon(
+                MaterialSymbols.addComment,
+                size: 18,
+                color: tokens.onBrand,
+              ),
+              label: const Text('说件事'),
+            ),
+            const SizedBox(height: 12),
+          ],
+          _thingsGroupHeader(
+            context,
+            tokens,
+            key: ProjectWorkbenchView.waitingSectionKey,
+            title: '等你的',
+            count: waitingCount,
+            accent: tokens.waitText,
+          ),
+          const SizedBox(height: 6),
+          if (waitingCount == 0)
+            _emptyGroupHint(context, tokens, '当前没有等待处理的事项')
+          else ...[
+            for (final session in waitingSessions)
+              _sessionCard(
+                context,
+                tokens,
+                session: session,
+                selected: session.id == selectedSessionId,
+                accent: tokens.waitText,
+                onTap: () => setState(() {
+                  _selectedSessionId = session.id;
+                  _composeNew = false;
+                  _mobileShowingConversation = true;
+                }),
+              ),
+            for (final task in waitingTasks)
+              _trellisTaskCard(
+                context,
+                tokens,
+                task: task,
+                accent: tokens.waitText,
+              ),
+          ],
+          const SizedBox(height: 14),
+          _thingsGroupHeader(
+            context,
+            tokens,
+            key: ProjectWorkbenchView.runningSectionKey,
+            title: '在跑的',
+            count: runningCount,
+            accent: tokens.runningText,
+          ),
+          const SizedBox(height: 6),
+          if (runningCount == 0)
+            _emptyGroupHint(context, tokens, '当前没有运行中的事项')
+          else ...[
+            for (final session in runningSessions)
+              _sessionCard(
+                context,
+                tokens,
+                session: session,
+                selected: session.id == selectedSessionId,
+                accent: tokens.runningText,
+                onTap: () => setState(() {
+                  _selectedSessionId = session.id;
+                  _composeNew = false;
+                  _mobileShowingConversation = true;
+                }),
+              ),
+            for (final task in runningTasks)
+              _trellisTaskCard(
+                context,
+                tokens,
+                task: task,
+                accent: tokens.runningText,
+              ),
+          ],
+          const SizedBox(height: 14),
+          InkWell(
+            key: ProjectWorkbenchView.completedToggleKey,
+            borderRadius: QfliTokens.radiusAll,
+            onTap: () =>
+                setState(() => _completedExpanded = !_completedExpanded),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                key: ProjectWorkbenchView.completedSectionKey,
+                children: [
+                  Icon(
+                    _completedExpanded
+                        ? Icons.keyboard_arrow_down
+                        : Icons.keyboard_arrow_right,
+                    size: 18,
+                    color: tokens.mute,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    _completedExpanded ? '做完的' : '做完的（收起）',
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: tokens.mute,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    '$completedCount',
+                    style: Theme.of(
+                      context,
+                    ).textTheme.labelSmall?.copyWith(color: tokens.mute),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (_completedExpanded) ...[
+            const SizedBox(height: 6),
+            if (completedCount == 0)
+              _emptyGroupHint(context, tokens, '还没有已完成的事项')
+            else ...[
+              for (final session in completedSessions)
+                _sessionCard(
+                  context,
+                  tokens,
+                  session: session,
+                  selected: session.id == selectedSessionId,
+                  accent: tokens.mute,
+                  onTap: () => setState(() {
+                    _selectedSessionId = session.id;
+                    _composeNew = false;
+                    _mobileShowingConversation = true;
+                  }),
+                ),
+              for (final task in completedTasks)
+                _trellisTaskCard(
+                  context,
+                  tokens,
+                  task: task,
+                  accent: tokens.mute,
+                ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _thingsGroupHeader(
+    BuildContext context,
+    QfliTokens tokens, {
+    required Key key,
+    required String title,
+    required int count,
+    required Color accent,
+  }) {
+    return Row(
+      key: key,
+      children: [
+        Container(
+          width: 7,
+          height: 7,
+          decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 6),
+        Text(
+          title,
+          style: Theme.of(context).textTheme.labelMedium?.copyWith(
+            color: tokens.ink,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(width: 6),
+        Text(
+          '$count',
+          style: Theme.of(
+            context,
+          ).textTheme.labelSmall?.copyWith(color: tokens.mute),
+        ),
+      ],
+    );
+  }
+
+  Widget _emptyGroupHint(
+    BuildContext context,
+    QfliTokens tokens,
+    String message,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+      child: Text(
+        message,
+        style: Theme.of(
+          context,
+        ).textTheme.bodySmall?.copyWith(color: tokens.mute),
+      ),
+    );
+  }
+
+  Widget _sessionCard(
+    BuildContext context,
+    QfliTokens tokens, {
+    required HarnessSessionInfo session,
+    required bool selected,
+    required Color accent,
+    required VoidCallback onTap,
+  }) {
+    final bg = selected ? tokens.tonal : tokens.panel;
+    final titleColor = selected ? tokens.onTonal : tokens.ink;
+    final subColor = selected ? tokens.onTonal : tokens.mute;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Material(
+        color: bg,
+        borderRadius: QfliTokens.radiusAll,
+        child: InkWell(
+          key: ProjectWorkbenchView.sessionItemKey(session.id),
+          onTap: onTap,
+          borderRadius: QfliTokens.radiusAll,
+          child: Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              borderRadius: QfliTokens.radiusAll,
+              border: Border.all(
+                color: selected ? tokens.brand : tokens.line,
+                width: selected ? 1.2 : 1,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        session.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: titleColor,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      harnessStatusLabel(session.status),
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: selected ? tokens.onTonal : accent,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+                if (session.updatedAt != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    harnessRelativeTime(session.updatedAt!),
+                    style: Theme.of(
+                      context,
+                    ).textTheme.labelSmall?.copyWith(color: subColor),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _trellisTaskCard(
+    BuildContext context,
+    QfliTokens tokens, {
+    required TrellisTask task,
+    required Color accent,
+  }) {
+    final existingDocs = [
+      for (final doc in task.docs)
+        if (doc.exists) doc,
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Container(
+        key: ProjectWorkbenchView.trellisTaskCardKey(task.dirName),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: tokens.panel,
+          borderRadius: QfliTokens.radiusAll,
+          border: Border.all(color: tokens.line),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    task.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: tokens.ink,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  task.phase.label,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: accent,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+            if (task.description.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(
+                task.description,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: tokens.mute),
+              ),
+            ],
+            if (existingDocs.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  for (final doc in existingDocs)
+                    InkWell(
+                      borderRadius: QfliTokens.radiusAll,
+                      onTap: () => _handleOpenFile(
+                        p.join(widget.project.path, doc.relativePath),
+                      ),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: tokens.sunk,
+                          borderRadius: QfliTokens.radiusAll,
+                          border: Border.all(color: tokens.line),
+                        ),
+                        child: Text(
+                          doc.name,
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(color: tokens.runningText),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _sayAndRecent(QfliTokens tokens) {
     return Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 760),
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(22, 22, 22, 22),
+          padding: const EdgeInsets.all(20),
           children: [
             Text(
               '说件事',
               style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                color: tokens?.ink ?? scheme.onSurface,
+                color: tokens.ink,
                 fontWeight: FontWeight.w600,
               ),
             ),
             const SizedBox(height: 12),
             Container(
               decoration: BoxDecoration(
-                color: tokens?.panel ?? scheme.surfaceContainerLow,
+                color: tokens.panel,
                 borderRadius: QfliTokens.radiusAll,
-                border: Border.all(
-                  color: tokens?.line ?? scheme.outlineVariant,
-                ),
+                border: Border.all(color: tokens.line),
               ),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Row(
@@ -548,16 +1785,28 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
                       ),
                     ),
                   ),
-                  IconButton.filled(
-                    style: brandIconButtonStyle(context),
-                    tooltip: '开始',
+                  FilledButton(
                     onPressed: () => unawaited(_submitSay()),
-                    icon: const SymbolIcon(MaterialSymbols.openInNew, size: 18),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: tokens.brand,
+                      foregroundColor: tokens.onBrand,
+                      shape: QfliTokens.shape,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      minimumSize: const Size(40, 40),
+                    ),
+                    child: SymbolIcon(
+                      MaterialSymbols.openInNew,
+                      size: 18,
+                      color: tokens.onBrand,
+                    ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             _recentFilesSection(tokens),
           ],
         ),
@@ -565,16 +1814,421 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
     );
   }
 
-  Widget _recentFilesPanel(QfliTokens? tokens, {bool fullPage = false}) {
-    final scheme = Theme.of(context).colorScheme;
-    final inset = fullPage ? 22.0 : 12.0;
+  // ---------------------------------------------------------------------------
+  // 「代码」 tab: not-downloaded prompt OR GitLocalRepositoryView + retained editor
+  // ---------------------------------------------------------------------------
+
+  Widget _codeBody(BuildContext context, QfliTokens tokens) {
+    if (!_isDownloaded) {
+      return _notDownloadedCodeView(context, tokens);
+    }
+    final gitBackend = _resolveGitBackend();
+    return Container(
+      key: ProjectWorkbenchView.codePanelKey,
+      color: tokens.card,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (MediaQuery.sizeOf(context).width < Breakpoints.sidebarPersistent)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+              child: _openEditorButton(tokens),
+            ),
+          if (gitBackend != null)
+            Expanded(
+              child: GitLocalRepositoryView(
+                key: ValueKey('project-workbench-git-${widget.project.path}'),
+                project: widget.project,
+                backend: gitBackend,
+                onAuthorize: widget.onAuthorize,
+              ),
+            )
+          else
+            Expanded(child: _recentFilesPanel(tokens, fullPage: true)),
+        ],
+      ),
+    );
+  }
+
+  Widget _notDownloadedCodeView(BuildContext context, QfliTokens tokens) {
+    final status = widget.localCopyStatus;
+    final downloading = status?.phase == LocalCopyPhase.downloading;
+    final progress = status?.progress;
+    return Center(
+      key: ProjectWorkbenchView.notDownloadedCodeKey,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Container(
+          margin: const EdgeInsets.all(20),
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: tokens.panel,
+            borderRadius: QfliTokens.radiusAll,
+            border: Border.all(color: tokens.line),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SymbolIcon(
+                MaterialSymbols.cloudDownload,
+                size: 36,
+                color: tokens.mute,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                downloading ? '正在下载项目到这台设备' : '项目还没下载到这台设备',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: tokens.ink,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '下载后可查看文件、分支、暂存和提交；「事情」页签现在照常可看。',
+                textAlign: TextAlign.center,
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: tokens.mute),
+              ),
+              const SizedBox(height: 16),
+              if (downloading) ...[
+                LinearProgressIndicator(
+                  value: progress,
+                  color: tokens.brand,
+                  backgroundColor: tokens.track,
+                ),
+                if (progress != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    '${(progress * 100).round()}%',
+                    style: Theme.of(
+                      context,
+                    ).textTheme.labelMedium?.copyWith(color: tokens.mute),
+                  ),
+                ],
+              ] else
+                FilledButton.icon(
+                  key: ProjectWorkbenchView.downloadProjectButtonKey,
+                  onPressed: widget.onDownloadProject,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: tokens.brand,
+                    foregroundColor: tokens.onBrand,
+                    shape: QfliTokens.shape,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 12,
+                    ),
+                  ),
+                  icon: SymbolIcon(
+                    MaterialSymbols.download,
+                    size: 18,
+                    color: tokens.onBrand,
+                  ),
+                  label: const Text('下载项目'),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // 「备份」 tab: existing partial data view from AccountProjectContent
+  // ---------------------------------------------------------------------------
+
+  Widget _backupBody(BuildContext context, QfliTokens tokens) {
+    final account = widget.accountProject;
+    final primary = account?.primary;
+    final mirrors = account?.mirrors ?? const <AccountRemote>[];
+    final forkOf = account?.forkOf;
+    final remotes = account == null ? _remotes : null;
+    final reading =
+        account == null && _remotesInspector != null && _remotes == null;
+    final hasAny =
+        primary != null ||
+        mirrors.isNotEmpty ||
+        forkOf != null ||
+        (remotes?.isNotEmpty ?? false);
+
+    return Container(
+      key: ProjectWorkbenchView.backupPanelKey,
+      color: tokens.card,
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: ListView(
+            padding: const EdgeInsets.all(20),
+            children: [
+              Text(
+                '备份和托管平台',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: tokens.ink,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 12),
+              if (!hasAny)
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: tokens.panel,
+                    borderRadius: QfliTokens.radiusAll,
+                    border: Border.all(color: tokens.line),
+                  ),
+                  child: Text(
+                    reading ? '正在读取仓库地址…' : '暂无备份仓库配置。绑定主仓库或添加镜像后，会在这里显示同步状态。',
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodyMedium?.copyWith(color: tokens.mute),
+                  ),
+                )
+              else ...[
+                if (primary != null) ...[
+                  _backupRow(
+                    context,
+                    tokens,
+                    role: '主仓库',
+                    provider: primary.provider,
+                    url: primary.url,
+                    extra: account?.defaultBranch,
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                for (final mirror in mirrors) ...[
+                  _backupRow(
+                    context,
+                    tokens,
+                    role: '备份镜像',
+                    provider: mirror.provider,
+                    url: mirror.url,
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                for (final remote in remotes ?? const <RemoteSyncEntry>[]) ...[
+                  _backupRow(
+                    context,
+                    tokens,
+                    role: remote.name == 'origin' ? '主仓库' : '其他远端',
+                    provider: remote.name,
+                    url: remote.url,
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                if (forkOf != null && forkOf.isNotEmpty)
+                  _backupRow(
+                    context,
+                    tokens,
+                    role: '复刻来源',
+                    provider: 'upstream',
+                    url: forkOf,
+                  ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _backupRow(
+    BuildContext context,
+    QfliTokens tokens, {
+    required String role,
+    required String provider,
+    required String url,
+    String? extra,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: tokens.panel,
+        borderRadius: QfliTokens.radiusAll,
+        border: Border.all(color: tokens.line),
+      ),
+      child: Row(
+        children: [
+          SymbolIcon(MaterialSymbols.cloudDone, size: 18, color: tokens.mute),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '$role · $provider',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: tokens.ink,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  url,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: tokens.mute),
+                ),
+              ],
+            ),
+          ),
+          if (extra != null && extra.isNotEmpty) ...[
+            const SizedBox(width: 8),
+            _branchBadge(context, tokens, extra),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // 「在哪跑」 tab: existing partial data view from HarnessHub hosts
+  // ---------------------------------------------------------------------------
+
+  Widget _runtimeBody(BuildContext context, QfliTokens tokens) {
+    final hosts = widget.hub.hosts;
+    final projectSessions = _projectSessions();
+
+    return Container(
+      key: ProjectWorkbenchView.runtimePanelKey,
+      color: tokens.card,
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: ListView(
+            padding: const EdgeInsets.all(20),
+            children: [
+              Text(
+                '运行环境',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: tokens.ink,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 12),
+              if (hosts.isEmpty)
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: tokens.panel,
+                    borderRadius: QfliTokens.radiusAll,
+                    border: Border.all(color: tokens.line),
+                  ),
+                  child: Text(
+                    '当前没有已连接的运行主机。',
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodyMedium?.copyWith(color: tokens.mute),
+                  ),
+                )
+              else
+                for (final host in hosts) ...[
+                  _runtimeHostRow(
+                    context,
+                    tokens,
+                    host: host,
+                    projectSessionCount: projectSessions
+                        .where((s) => s.hostId == host.id)
+                        .length,
+                  ),
+                  const SizedBox(height: 8),
+                ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _runtimeHostRow(
+    BuildContext context,
+    QfliTokens tokens, {
+    required HarnessHost host,
+    required int projectSessionCount,
+  }) {
+    final state = widget.hub.stateOf(host.id);
+    final statusLabel = switch (state) {
+      HarnessHostState.online => '在线',
+      HarnessHostState.connecting => '连接中',
+      HarnessHostState.offline => '离线',
+      HarnessHostState.unsupported => '不可用',
+    };
+    final statusColor = switch (state) {
+      HarnessHostState.online => tokens.runningText,
+      HarnessHostState.connecting => tokens.waitText,
+      HarnessHostState.offline => tokens.mute,
+      HarnessHostState.unsupported => tokens.errorText,
+    };
+    final icon = switch (host.kind) {
+      HarnessHostKind.local => MaterialSymbols.computer,
+      HarnessHostKind.remote => MaterialSymbols.dns,
+      HarnessHostKind.studio => MaterialSymbols.cloudDone,
+    };
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: tokens.panel,
+        borderRadius: QfliTokens.radiusAll,
+        border: Border.all(color: tokens.line),
+      ),
+      child: Row(
+        children: [
+          SymbolIcon(icon, size: 18, color: tokens.mute),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  host.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: tokens.ink,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  projectSessionCount > 0
+                      ? '当前项目 $projectSessionCount 个会话'
+                      : '当前项目暂无会话',
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: tokens.mute),
+                ),
+              ],
+            ),
+          ),
+          Text(
+            statusLabel,
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+              color: statusColor,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Recent files panel
+  // ---------------------------------------------------------------------------
+
+  Widget _recentFilesPanel(QfliTokens tokens, {bool fullPage = false}) {
+    final inset = fullPage ? 20.0 : 12.0;
     final content = ListView(
-      padding: EdgeInsets.fromLTRB(inset, inset, inset, inset),
+      padding: EdgeInsets.all(inset),
       children: [
         Text(
           '代码',
           style: Theme.of(context).textTheme.titleMedium?.copyWith(
-            color: tokens?.ink ?? scheme.onSurface,
+            color: tokens.ink,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -583,8 +2237,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
       ],
     );
     return Container(
-      key: fullPage ? ProjectWorkbenchView.codePanelKey : null,
-      color: tokens?.card ?? scheme.surface,
+      color: tokens.card,
       child: fullPage
           ? Align(
               alignment: Alignment.topCenter,
@@ -597,8 +2250,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
     );
   }
 
-  Widget _recentFilesSection(QfliTokens? tokens) {
-    final scheme = Theme.of(context).colorScheme;
+  Widget _recentFilesSection(QfliTokens tokens) {
     return FutureBuilder<ProjectSession>(
       future: _history,
       initialData: _session,
@@ -613,18 +2265,16 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
           children: [
             Text(
               '最近文件',
-              style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                color: tokens?.mute ?? scheme.onSurfaceVariant,
-              ),
+              style: Theme.of(
+                context,
+              ).textTheme.labelLarge?.copyWith(color: tokens.mute),
             ),
             const SizedBox(height: 8),
             Container(
               decoration: BoxDecoration(
-                color: tokens?.panel ?? scheme.surfaceContainerLow,
+                color: tokens.panel,
                 borderRadius: QfliTokens.radiusAll,
-                border: Border.all(
-                  color: tokens?.line ?? scheme.outlineVariant,
-                ),
+                border: Border.all(color: tokens.line),
               ),
               child: Column(
                 children: [
@@ -634,12 +2284,12 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
                         height: 1,
                         indent: 18,
                         endIndent: 18,
-                        color: tokens?.line ?? scheme.outlineVariant,
+                        color: tokens.line,
                       ),
                     _RecentFileRow(
                       key: ProjectWorkbenchView.recentFileKey(index),
                       label: files[index],
-                      onTap: () => widget.onOpenFile(
+                      onTap: () => _handleOpenFile(
                         p.join(widget.project.path, files[index]),
                       ),
                     ),
@@ -665,7 +2315,6 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
   }
 }
 
-/// 最近文件行：design.md 电脑间距表行高 42、hover 离边 8、统一圆角 8。
 class _RecentFileRow extends StatefulWidget {
   const _RecentFileRow({super.key, required this.label, required this.onTap});
 
@@ -681,8 +2330,7 @@ class _RecentFileRowState extends State<_RecentFileRow> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<QfliTokens>();
-    final scheme = Theme.of(context).colorScheme;
+    final tokens = qfliTokens(context);
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
@@ -692,9 +2340,7 @@ class _RecentFileRowState extends State<_RecentFileRow> {
           duration: QfliMotion.duration(context, QfliMotion.tap),
           height: 42,
           decoration: BoxDecoration(
-            color: _hover
-                ? (tokens?.sunk ?? scheme.surfaceContainerHigh)
-                : Colors.transparent,
+            color: _hover ? tokens.sunk : Colors.transparent,
             borderRadius: QfliTokens.radiusAll,
           ),
           child: Material(
@@ -711,7 +2357,7 @@ class _RecentFileRowState extends State<_RecentFileRow> {
                     SymbolIcon(
                       MaterialSymbols.folder,
                       size: 18,
-                      color: tokens?.mute ?? scheme.onSurfaceVariant,
+                      color: tokens.mute,
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -720,7 +2366,7 @@ class _RecentFileRowState extends State<_RecentFileRow> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: tokens?.ink ?? scheme.onSurface,
+                          color: tokens.ink,
                           fontWeight: FontWeight.w500,
                         ),
                       ),

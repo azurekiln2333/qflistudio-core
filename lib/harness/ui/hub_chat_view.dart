@@ -17,6 +17,7 @@ import '../../agent_ui/models/agent_session_identity.dart';
 import '../../agent_ui/widgets/agent_conversation_timeline.dart';
 import '../../chat/composer_state.dart';
 import '../../theme/brand_fill.dart';
+import '../../theme/qfli_tokens.dart';
 import '../harness_host.dart';
 
 /// Automatic live-growth budget; explicit older-page requests can extend it.
@@ -512,7 +513,7 @@ class HubRequestCard extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: scheme.tertiaryContainer.withValues(alpha: 0.35),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: QfliTokens.radiusAll,
         border: Border.all(color: scheme.tertiary.withValues(alpha: 0.4)),
       ),
       child: Column(
@@ -640,7 +641,7 @@ class _HubComposerState extends State<HubComposer> {
         child: Container(
           decoration: BoxDecoration(
             color: scheme.surfaceContainerHigh,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: QfliTokens.radiusAll,
             border: Border.all(color: scheme.outlineVariant),
           ),
           padding: const EdgeInsets.fromLTRB(10, 8, 8, 6),

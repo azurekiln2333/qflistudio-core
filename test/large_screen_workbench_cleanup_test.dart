@@ -25,6 +25,7 @@ import 'package:qfli_studio_core/shell/desktop_home_view.dart';
 import 'package:qfli_studio_core/shell/desktop_project_table.dart';
 import 'package:qfli_studio_core/shell/large_screen_controller.dart';
 import 'package:qfli_studio_core/shell/large_screen_workbench.dart';
+import 'package:qfli_studio_core/shell/project_workbench_view.dart';
 import 'package:qfli_studio_core/shell/workbench_chrome.dart';
 import 'package:qfli_studio_core/shell/workbench_explorer.dart';
 import 'package:qfli_studio_core/shell/workbench_sidebar.dart';
@@ -251,11 +252,32 @@ void main() {
     } else {
       await tester.tap(label);
     }
+    await tester.pump(const Duration(milliseconds: 50));
+    final codeTab = find.byKey(ProjectWorkbenchView.codeTabKey);
     for (var i = 0; i < 12; i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 10)),
       );
       await tester.pump(const Duration(milliseconds: 25));
+      if (codeTab.evaluate().isNotEmpty) break;
+    }
+    if (codeTab.evaluate().isNotEmpty) {
+      // 「事情」 already counts as an open project, so the sidebar offers the
+      // switch list before the editor is up.
+      expect(find.byKey(WorkbenchSidebar.switchSectionKey), findsOneWidget);
+      await tester.tap(codeTab);
+      await tester.pump(const Duration(milliseconds: 50));
+      final openEditor = find.byKey(ProjectWorkbenchView.openEditorKey);
+      if (openEditor.evaluate().isNotEmpty) {
+        await tester.tap(openEditor);
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      for (var i = 0; i < 12; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 25));
+      }
     }
   }
 

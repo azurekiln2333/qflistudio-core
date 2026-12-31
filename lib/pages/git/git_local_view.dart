@@ -10,6 +10,7 @@ import '../../services/studio_profile.dart';
 import '../../store/git_page_controller.dart';
 import '../../theme/qfli_tokens.dart';
 import 'git_dialogs.dart';
+import 'git_push_permission.dart';
 import 'git_worktree_guard.dart';
 
 /// One card shape for the whole page: flat, `surfaceContainerLow`, hairline
@@ -32,12 +33,17 @@ class GitLocalRepositoryView extends StatefulWidget {
     required this.backend,
     this.beforeWorktreeChange,
     this.onWorktreeChanged,
+    this.onAuthorize,
   });
 
   final Project project;
   final GitBackend backend;
   final GitWorktreeGuard? beforeWorktreeChange;
   final GitWorktreeChanged? onWorktreeChanged;
+
+  /// Invoked when the user taps 「去授权」 after a push or remote operation
+  /// stops due to missing permissions or branch protection.
+  final VoidCallback? onAuthorize;
 
   @override
   State<GitLocalRepositoryView> createState() => _GitLocalRepositoryViewState();
@@ -244,6 +250,94 @@ class _GitLocalRepositoryViewState extends State<GitLocalRepositoryView> {
 
   Widget _buildErrorBanner(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final tokens = qfliTokens(context);
+    final errorText = _controller.error!;
+    final issue = diagnoseGitPushPermissionIssue(
+      errorText,
+      errorKind: _controller.errorKind,
+    );
+    if (issue != null) {
+      return Container(
+        key: const ValueKey('git-push-permission-banner'),
+        padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+        decoration: BoxDecoration(
+          color: scheme.errorContainer,
+          borderRadius: QfliTokens.radiusAll,
+          border: Border.all(color: tokens.error.withValues(alpha: 0.45)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.lock_outline, size: 20, color: tokens.errorText),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        issue.title,
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          color: tokens.errorText,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        issue.missingPermission,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: scheme.onErrorContainer,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      SelectableText(
+                        issue.detail,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: scheme.onErrorContainer,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  key: const ValueKey('git-dismiss-error'),
+                  tooltip: '关闭提示',
+                  icon: Icon(
+                    Icons.close,
+                    size: 18,
+                    color: scheme.onErrorContainer,
+                  ),
+                  onPressed: _controller.clearError,
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: FilledButton.icon(
+                key: const ValueKey('git-authorize-button'),
+                onPressed: _handleAuthorize,
+                style: FilledButton.styleFrom(
+                  backgroundColor: tokens.brand,
+                  foregroundColor: tokens.onBrand,
+                  shape: QfliTokens.shape,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
+                  minimumSize: const Size(0, 34),
+                ),
+                icon: const Icon(Icons.verified_user_outlined, size: 16),
+                label: const Text('去授权'),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return Container(
       key: const ValueKey('git-repo-error'),
       padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
@@ -258,7 +352,7 @@ class _GitLocalRepositoryViewState extends State<GitLocalRepositoryView> {
           const SizedBox(width: 8),
           Expanded(
             child: SelectableText(
-              _controller.error!,
+              errorText,
               style: TextStyle(color: scheme.onErrorContainer),
             ),
           ),
@@ -271,6 +365,23 @@ class _GitLocalRepositoryViewState extends State<GitLocalRepositoryView> {
         ],
       ),
     );
+  }
+
+  Future<void> _handleAuthorize() async {
+    final callback = widget.onAuthorize;
+    if (callback != null) {
+      callback();
+      return;
+    }
+    final prompt = await showGitCredentialsDialog(context, initialUsername: '');
+    if (prompt == null || !prompt.proceed || !mounted) return;
+    final credentials = prompt.credentials;
+    if (credentials != null) {
+      _anonymousNetwork = false;
+      _githubAccountRefused = false;
+      _controller.rememberCredentials(credentials);
+      _controller.clearError();
+    }
   }
 
   Widget _buildActions(BuildContext context, GitSnapshot? snapshot, bool busy) {

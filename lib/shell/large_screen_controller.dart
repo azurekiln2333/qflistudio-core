@@ -117,8 +117,7 @@ class LargeScreenController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Opens the project workbench; its default 「代码」 tab lets the shell open
-  /// or resume the single retained editor for this project.
+  /// Opens the project workbench on the default 「事情」 tab.
   void openProjectWorkbench(Project project) {
     _rememberSessionSelection();
     _activity = WorkbenchActivity.explorer;
@@ -126,7 +125,7 @@ class LargeScreenController extends ChangeNotifier {
     _workbenchProject = project;
     _activeProject = project;
     _selectedProjectSession = null;
-    _projectWorkspaceMode = ProjectWorkspaceMode.code;
+    _projectWorkspaceMode = ProjectWorkspaceMode.conversation;
     _sidebarVisible = true;
     _restoreSessionSelection();
     notifyListeners();

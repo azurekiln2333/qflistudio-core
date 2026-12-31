@@ -30,9 +30,13 @@ void main() {
     type: 'dart',
   );
 
-  testWidgets('opening a project lands on the code tab by default', (
+  testWidgets('opening a project lands on the things tab by default', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
     final root = p.normalize(p.absolute('work/demo'));
     final host = FakeHarnessHost(
       id: 'local',
@@ -67,23 +71,27 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 300));
 
-    // 默认落在「代码」页签：代码面板在岗，对话流和「说件事」不抢中间。
-    expect(find.byKey(ProjectWorkbenchView.codePanelKey), findsOneWidget);
-    expect(find.byType(HubSessionView), findsNothing);
-    expect(find.byKey(ProjectWorkbenchView.sayInputKey), findsNothing);
+    // 默认落在「事情」页签：左侧任务分组，右侧对话流。
+    expect(find.byType(HubSessionView), findsOneWidget);
     expect(find.byKey(ProjectWorkbenchView.backKey), findsOneWidget);
     expect(find.byKey(ProjectWorkbenchView.thingsTabKey), findsOneWidget);
     expect(find.byKey(ProjectWorkbenchView.codeTabKey), findsOneWidget);
-    // 首帧后把初始页签同步给外壳，由外壳打开/恢复单一保活编辑器。
-    expect(modes, [ProjectWorkbenchMode.code]);
+    expect(find.byKey(ProjectWorkbenchView.backupTabKey), findsOneWidget);
+    expect(find.byKey(ProjectWorkbenchView.runtimeTabKey), findsOneWidget);
+    expect(find.text('构建'), findsNothing);
+    expect(find.text('上线'), findsNothing);
+    expect(modes, [ProjectWorkbenchMode.conversation]);
     expect(find.byType(EditorPage), findsNothing);
 
-    // Agent-first 视图完整保留在「事情」页签：匹配会话直接开对话流。
-    await tester.tap(find.byKey(ProjectWorkbenchView.thingsTabKey));
+    // 切到「代码」页签：通知外壳代码模式，不直接新建 EditorPage。
+    await tester.tap(find.byKey(ProjectWorkbenchView.codeTabKey));
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.byType(HubSessionView), findsOneWidget);
-    expect(modes, hasLength(2));
-    expect(modes.last, ProjectWorkbenchMode.conversation);
+    expect(find.byKey(ProjectWorkbenchView.codePanelKey), findsOneWidget);
+    expect(modes, [
+      ProjectWorkbenchMode.conversation,
+      ProjectWorkbenchMode.code,
+    ]);
+    expect(find.byType(EditorPage), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -175,6 +183,10 @@ void main() {
   testWidgets('things tab keeps say-something, recent files and split', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
     final directory = (await tester.runAsync(
       () => Directory.systemTemp.createTemp('qfli_workbench_view_'),
     ))!;
@@ -227,23 +239,17 @@ void main() {
       if (find.text('lib/b.dart').evaluate().isNotEmpty) break;
     }
 
-    // 默认「代码」页签：最近文件直接列在中间，不出现空白占位页。
-    expect(find.byKey(ProjectWorkbenchView.codePanelKey), findsOneWidget);
+    // 默认「事情」页签：说件事输入框和最近文件都在。
+    expect(find.byKey(ProjectWorkbenchView.sayInputKey), findsOneWidget);
     expect(find.text('lib/b.dart'), findsOneWidget);
     expect(find.byType(EditorPage), findsNothing);
-    expect(modes, [ProjectWorkbenchMode.code]);
+    expect(modes, [ProjectWorkbenchMode.conversation]);
 
     // 最近文件点开仍然交给外壳的单一保活编辑器，不在这里新建 EditorPage。
     await tester.tap(find.byKey(ProjectWorkbenchView.recentFileKey(0)));
     await tester.pumpAndSettle();
     expect(openedFiles, [p.join(directory.path, 'lib/b.dart')]);
     expect(find.byType(EditorPage), findsNothing);
-
-    // 切到「事情」页签：说件事输入框和最近文件都在。
-    await tester.tap(find.byKey(ProjectWorkbenchView.thingsTabKey));
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.byKey(ProjectWorkbenchView.sayInputKey), findsOneWidget);
-    expect(find.text('lib/b.dart'), findsOneWidget);
 
     await tester.enterText(
       find.byKey(ProjectWorkbenchView.sayInputKey),
@@ -253,15 +259,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(started, ['修一下构建']);
 
-    // 分屏模式保留对话流和最近文件，编辑器仍然交给外壳。
-    await tester.tap(
-      find.byKey(ProjectWorkbenchView.modeKey(ProjectWorkbenchMode.split)),
-    );
+    // 分屏按钮切换分屏模式，编辑器仍然交给外壳。
+    await tester.tap(find.byKey(ProjectWorkbenchView.splitToggleKey));
     await tester.pumpAndSettle();
     expect(
       modes,
       containsAll(<ProjectWorkbenchMode>[
-        ProjectWorkbenchMode.code,
         ProjectWorkbenchMode.conversation,
         ProjectWorkbenchMode.split,
       ]),

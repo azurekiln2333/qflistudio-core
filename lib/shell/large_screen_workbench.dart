@@ -109,7 +109,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
   DesktopFolderDrop? _drop;
   String? _resumeSession;
   String? _visibleSession;
-  late final Widget _editorHost;
+  final _editorHostKey = GlobalKey();
   // 1280+ 默认展开右栏；用户收起后换成顶部栏按钮叫回。
   bool _sideStackVisible = true;
   // 右栏展开/收起动画：1 展开、0 收起，收起动画播完才卸载槽位。
@@ -121,7 +121,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
   bool _sideStackOverlayOpen = false;
   // 工作台当前页签（外壳侧的最新镜像）：代码页签的异步文件解析完成时，
   // 用户可能已经切走，用它挡住过期打开。
-  ProjectWorkbenchMode _workbenchMode = ProjectWorkbenchMode.code;
+  ProjectWorkbenchMode _workbenchMode = ProjectWorkbenchMode.conversation;
 
   @override
   void initState() {
@@ -131,14 +131,6 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     _paneLayout.attachStore(widget.settings);
     // 项目文件打开以 t9（#35）的绑定为准。
     _layout.bindProjectFileOpener(this, _openProjectWorkbenchFile);
-    // 无打开项目时主区就是电脑首页（explorer 页，即 HomeTab 的大屏形态），
-    // 替代旧的「从资源管理器选择项目」/ WorkbenchWelcome。编辑器打开时
-    // RetainedEditorHost 会把编辑器盖在它上面，首页保留在后台。
-    _editorHost = RetainedEditorHost(
-      controller: widget.editors,
-      showRestoreControl: false,
-      child: _explorerMain(),
-    );
     _page(WorkbenchActivity.explorer);
     _layout.setActiveProject(widget.editors.activeProject);
     if (Platform.isWindows) {
@@ -171,8 +163,17 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
   void _editorsChanged() {
     if (!mounted) return;
     final session = widget.editors.activeSessionKey;
+    final activeProject = widget.editors.activeProject;
     // 项目态判断：activeProject != null（右侧栏换分支/文件卡）。
-    _layout.setActiveProject(widget.editors.activeProject);
+    // While staying inside the Explorer project workbench, minimizing the
+    // embedded editor for 「事情」「备份」「在哪跑」 must keep the workbench
+    // mounted instead of clearing workbenchProject; explicit closes clear it
+    // below via _layout.showProjects().
+    if (activeProject != null ||
+        !_layout.showsWorkspace ||
+        _layout.workbenchProject == null) {
+      _layout.setActiveProject(activeProject);
+    }
     // Popup notifications are not project opens. Keep a conversation overlay
     // until a session actually changes or an explicit open clears it.
     if (session == _visibleSession) return;
@@ -573,32 +574,63 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     return TutorialsTab(auth: widget.auth);
   }
 
+  Widget _buildRetainedEditorHost({required bool embedded}) =>
+      RetainedEditorHost(
+        key: _editorHostKey,
+        controller: widget.editors,
+        showRestoreControl: false,
+        embedded: embedded,
+        child: const SizedBox.shrink(),
+      );
+
+  void _closeProjectWorkbench() {
+    widget.editors.minimize();
+    _layout.showProjects();
+  }
+
   /// Explorer main area: the project table stays mounted offstage while the
   /// project workbench is open, so returning keeps its scroll and resolvers.
-  Widget _explorerMain() => ListenableBuilder(
-    listenable: _layout,
+  ///
+  /// On desktop (`!compact`), the single kept-alive [RetainedEditorHost] is
+  /// embedded directly inside [ProjectWorkbenchView]'s 「代码」 tab content area
+  /// so the outer project header and tabs remain persistently visible.
+  /// On mobile (`compact`) or when opened directly without a workbench project,
+  /// [RetainedEditorHost] covers the center area for full-screen editing.
+  Widget _explorerMain({required bool compact}) => ListenableBuilder(
+    listenable: Listenable.merge([_layout, widget.editors]),
     builder: (context, _) {
       final project = _layout.workbenchProject;
       final home = _page(WorkbenchActivity.explorer);
-      if (project == null) return home;
+      final embedEditor = project != null && !compact;
       return Stack(
         fit: StackFit.expand,
         children: [
           _retain(
             key: const ValueKey('workbench-project-home'),
-            visible: false,
+            visible: project == null && !widget.editors.isVisible,
             child: home,
           ),
-          ProjectWorkbenchView(
-            project: project,
-            hub: _agentsHub(),
-            expandSession: _layout.selectedProjectSession,
-            onBackProjects: _layout.showProjects,
-            onOpenFile: _layout.openProjectFile,
-            onModeChanged: (mode) => _projectWorkbenchModeChanged(mode),
-            onStartConversation: (text) =>
-                _startProjectWorkbenchConversation(text),
-          ),
+          if (project != null)
+            ProjectWorkbenchView(
+              project: project,
+              hub: _agentsHub(),
+              expandSession: _layout.selectedProjectSession,
+              embeddedEditorHost: embedEditor
+                  ? _buildRetainedEditorHost(embedded: true)
+                  : null,
+              editorActive: widget.editors.isVisible,
+              onBackProjects: _closeProjectWorkbench,
+              onOpenFile: _layout.openProjectFile,
+              onOpenEditor: () => unawaited(_openProjectWorkbenchCode()),
+              onModeChanged: (mode) => _projectWorkbenchModeChanged(mode),
+              onStartConversation: (text) =>
+                  _startProjectWorkbenchConversation(text),
+            ),
+          if (!embedEditor)
+            IgnorePointer(
+              ignoring: !widget.editors.isVisible,
+              child: _buildRetainedEditorHost(embedded: false),
+            ),
         ],
       );
     },
@@ -606,13 +638,12 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
 
   void _projectWorkbenchModeChanged(ProjectWorkbenchMode mode) {
     _workbenchMode = mode;
-    if (mode == ProjectWorkbenchMode.code) {
-      unawaited(_openProjectWorkbenchCode());
-      return;
+    if (mode != ProjectWorkbenchMode.code && widget.editors.isVisible) {
+      // 「事情」「备份」「在哪跑」 keep the single retained editor minimized so
+      // the project workbench remains visible; opening the editor or a file
+      // later resumes the same retained host.
+      widget.editors.minimize();
     }
-    // Conversation and split keep the code host minimized so the Agent-first
-    // page stays visible; opening a file later resumes the same retained host.
-    widget.editors.minimize();
   }
 
   /// 「代码」页签：该项目已有保活会话（含以它为主项目的工作区会话）就恢复
@@ -937,7 +968,10 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
         // 项目态的「切换项目」列表：当前项目 + 收藏，去重，组内按最近打开。
         // 主页态（无打开项目）为空，侧栏回退显示收藏列表。左栏不放 Agents
         // 列表（与会话页重复）。
-        final activeProject = widget.editors.activeProject;
+        // 项目页停在「事情」「备份」「在哪跑」时编辑器收在后台，也算项目态。
+        final activeProject =
+            widget.editors.activeProject ??
+            (workspace ? _layout.workbenchProject : null);
         final projectList = activeProject == null
             ? const <Project>[]
             : _switchProjects(activeProject, localProjects);
@@ -1269,7 +1303,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
                         workspace &&
                         _layout.activity == WorkbenchActivity.explorer &&
                         _layout.centerOverlay == null,
-                    child: _editorHost,
+                    child: _explorerMain(compact: compact),
                   ),
                   for (final entry in _pages.entries)
                     if (entry.key != WorkbenchActivity.explorer)

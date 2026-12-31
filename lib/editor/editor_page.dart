@@ -98,6 +98,7 @@ import '../harness/ui/hub_agents_surface.dart';
 import '../harness/ui/hub_session_list.dart';
 import '../harness/ui/task_work_page.dart';
 import '../pages/devices_remote_page.dart';
+import '../theme/qfli_tokens.dart';
 
 enum _BottomPanel {
   none,
@@ -237,12 +238,21 @@ class EditorPage extends StatefulWidget {
     this.gitBackendFactory,
     this.cloudSyncOpener,
     this.androidSnapshotHandler,
+    this.embedded = false,
   });
 
   final Project project;
   final AuthStore auth;
   final ProjectStore store;
   final SettingsStore settings;
+
+  /// Whether this editor is embedded inside [ProjectWorkbenchView]'s Code tab.
+  ///
+  /// Embedded mode removes redundant outer chrome, aligns surface colors with
+  /// [QfliTokens.card] / [QfliTokens.panel], and collapses the optional Agent
+  /// dock to 0px width by default so the outer workbench shell and SideStack
+  /// stay uncramped.
+  final bool embedded;
 
   /// Optional Android host flow over synchronously captured editor buffers.
   ///
@@ -2251,6 +2261,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
     required double width,
   }) {
     if (host == null) return const SizedBox.shrink();
+    final hasWorkbenchChrome = _largeScreen != null || widget.embedded;
     final runtime = host.runtime;
     final content = runtime == null
         ? (pane ?? const SizedBox.shrink())
@@ -2260,7 +2271,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
               runtime: runtime,
               state: host.state,
               onCollapse: _collapseAgentPanel,
-              showCollapse: _largeScreen == null,
+              showCollapse: !hasWorkbenchChrome,
               onCreateSession: _createAgentSession,
               child: pane ?? const SizedBox.shrink(),
             ),
@@ -2272,12 +2283,12 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
           left: 0,
           top: 0,
           bottom: 0,
-          width: _largeScreen == null
+          width: !hasWorkbenchChrome
               ? Breakpoints.agentPaneWidth
               : width - _agentSeparatorWidth,
           child: Offstage(
             offstage: collapsed,
-            child: _largeScreen == null
+            child: !hasWorkbenchChrome
                 ? content
                 : TickerMode(
                     enabled: !collapsed,
@@ -2294,7 +2305,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
                   ),
           ),
         ),
-        if (collapsed && _largeScreen == null)
+        if (collapsed && !hasWorkbenchChrome)
           AgentDockRail(
             onExpand: _showAgentPanel,
             badgeCount: _agentBadgeCount(),
@@ -4280,10 +4291,13 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
           autofocus: true,
           child: Scaffold(
             key: _scaffoldKey,
+            backgroundColor: widget.embedded
+                ? Theme.of(context).extension<QfliTokens>()?.card
+                : null,
             drawerScrimColor: scheme.surface,
             appBar: focusMode
                 ? null
-                : _largeScreen != null
+                : (_largeScreen != null || widget.embedded)
                 ? PreferredSize(
                     preferredSize: Size.fromHeight(
                       LargeScreenScope.isDesktop(context) ? 40 : 48,
@@ -4738,7 +4752,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
                       },
                     ),
                   ),
-            drawer: wide || focusMode || _largeScreen != null
+            drawer: wide || focusMode || _largeScreen != null || widget.embedded
                 ? null
                 : Drawer(
                     width: _sidebarWidth + _cardMargin * 2,
@@ -4837,6 +4851,8 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
                     // `Offstage` while another panel is selected, and the rest
                     // are keyed off `_bottomPanel`.
                     final layout = layoutOf(MediaQuery.sizeOf(context).width);
+                    final hasWorkbenchChrome =
+                        _largeScreen != null || widget.embedded;
                     final agentHost = _agentHost;
                     final agentEnabled = agentHost != null && !focusMode;
                     final agentCollapsed =
@@ -4848,7 +4864,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
                             : agentHost.state.mainPane == MainPane.agent);
                     // Keep the preference while fitting a center narrowed by
                     // the shell sidebar. The source view must retain room.
-                    final agentWidth = _largeScreen == null
+                    final agentWidth = !hasWorkbenchChrome
                         ? Breakpoints.agentPaneWidth
                         : _agentPaneWidth.clamp(
                             0.0,
@@ -4864,7 +4880,10 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
                       key: const ValueKey('editor-body-wide'),
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (wide && !focusMode && _largeScreen == null)
+                        if (wide &&
+                            !focusMode &&
+                            _largeScreen == null &&
+                            !widget.embedded)
                           ClipRect(
                             child: AnimatedAlign(
                               duration: const Duration(milliseconds: 200),
@@ -5004,13 +5023,13 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
                           ),
                         ),
                         if (agentEnabled && layout == WorkbenchLayout.wide) ...[
-                          if (_largeScreen != null && !agentCollapsed)
+                          if (hasWorkbenchChrome && !agentCollapsed)
                             _buildAgentResizeHandle(context, agentWidth),
                           SizedBox(
                             key: const ValueKey('workbench-agent-pane'),
                             width: agentCollapsed
-                                ? (_largeScreen == null ? _agentRailWidth : 0)
-                                : (_largeScreen == null
+                                ? (!hasWorkbenchChrome ? _agentRailWidth : 0)
+                                : (!hasWorkbenchChrome
                                       ? Breakpoints.agentPaneWidth
                                       : agentWidth - _agentSeparatorWidth),
                             child: Listener(
@@ -5032,6 +5051,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
                     // 25 dp 的条要的就是 25 dp，不再按 36 dp 留位置。
                     final showQuickBar =
                         _largeScreen == null &&
+                        !widget.embedded &&
                         !focusMode &&
                         bodyHeight >=
                             minEditorHeight +
@@ -5413,62 +5433,73 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
 
   Widget _buildWorkbenchHeader(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final tokens = Theme.of(context).extension<QfliTokens>();
     final open = _editor.current;
     final height = LargeScreenScope.isDesktop(context) ? 40.0 : 48.0;
     final buttonSize = LargeScreenScope.isDesktop(context) ? 32.0 : 48.0;
-    return Material(
-      color: scheme.surfaceContainer,
-      child: SafeArea(
-        bottom: false,
-        child: SizedBox(
-          key: const ValueKey('workbench-editor-title-bar'),
-          height: height,
-          child: IconButtonTheme(
-            data: IconButtonThemeData(
-              style: IconButton.styleFrom(
-                minimumSize: Size.square(buttonSize),
-                maximumSize: Size.square(buttonSize),
-                padding: EdgeInsets.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                visualDensity: VisualDensity.standard,
-              ),
+    final headerBg = widget.embedded && tokens != null
+        ? tokens.panel
+        : scheme.surfaceContainer;
+    final content = SizedBox(
+      key: const ValueKey('workbench-editor-title-bar'),
+      height: height,
+      child: DecoratedBox(
+        decoration: widget.embedded && tokens != null
+            ? BoxDecoration(
+                border: Border(bottom: BorderSide(color: tokens.line)),
+              )
+            : const BoxDecoration(),
+        child: IconButtonTheme(
+          data: IconButtonThemeData(
+            style: IconButton.styleFrom(
+              minimumSize: Size.square(buttonSize),
+              maximumSize: Size.square(buttonSize),
+              padding: EdgeInsets.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              visualDensity: VisualDensity.standard,
             ),
-            child: Row(
-              children: [
-                Expanded(child: _buildWorkbenchTitle(context)),
-                Tooltip(
-                  message: '$_runButtonTooltip (${shortcutLabel('F5')})',
-                  child: GestureDetector(
-                    onLongPress: _runningProject || _debugger.busy
+          ),
+          child: Row(
+            children: [
+              Expanded(child: _buildWorkbenchTitle(context)),
+              Tooltip(
+                message: '$_runButtonTooltip (${shortcutLabel('F5')})',
+                child: GestureDetector(
+                  onLongPress: _runningProject || _debugger.busy
+                      ? null
+                      : _runActiveFile,
+                  child: IconButton(
+                    key: const ValueKey('workbench-editor-run'),
+                    onPressed: _runningProject || _debugger.busy
                         ? null
-                        : _runActiveFile,
-                    child: IconButton(
-                      key: const ValueKey('workbench-editor-run'),
-                      onPressed: _runningProject || _debugger.busy
-                          ? null
-                          : _runProject,
-                      icon: const Icon(Icons.play_arrow),
-                    ),
+                        : _runProject,
+                    icon: const Icon(Icons.play_arrow),
                   ),
                 ),
-                if (_agentHost case final host?)
-                  AgentEntryButton(
-                    host: host,
-                    active: _agentPanelActive,
-                    switchesPane:
-                        layoutOf(MediaQuery.sizeOf(context).width) !=
-                        WorkbenchLayout.wide,
-                    onPressed: _toggleAgentPanel,
-                    shortcut: shortcutLabel('Ctrl+L'),
-                  ),
-                _buildWorkbenchMore(context, open),
-                if (LargeScreenScope.isDesktop(context))
-                  const SizedBox(width: 4),
-              ],
-            ),
+              ),
+              if (_agentHost case final host?)
+                AgentEntryButton(
+                  host: host,
+                  active: _agentPanelActive,
+                  switchesPane:
+                      layoutOf(MediaQuery.sizeOf(context).width) !=
+                      WorkbenchLayout.wide,
+                  onPressed: _toggleAgentPanel,
+                  shortcut: shortcutLabel('Ctrl+L'),
+                ),
+              _buildWorkbenchMore(context, open),
+              if (LargeScreenScope.isDesktop(context) || widget.embedded)
+                const SizedBox(width: 4),
+            ],
           ),
         ),
       ),
+    );
+    return Material(
+      color: headerBg,
+      child: widget.embedded
+          ? content
+          : SafeArea(bottom: false, child: content),
     );
   }
 
@@ -5653,9 +5684,15 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
 
   Widget _buildWorkbenchTitle(BuildContext context) {
     if (_tabController == null || _editor.files.isEmpty) {
+      final tokens = Theme.of(context).extension<QfliTokens>();
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: Text('编辑器', style: Theme.of(context).textTheme.titleSmall),
+        child: Text(
+          widget.embedded ? '未打开文件' : '编辑器',
+          style: Theme.of(context).textTheme.titleSmall?.copyWith(
+            color: widget.embedded ? tokens?.mute : null,
+          ),
+        ),
       );
     }
     // TabBar reserves 2dp below each child even with a custom indicator.
@@ -5682,6 +5719,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
         label: open.tabLabel(widget.project.name),
         icon: open.timeLabel != null ? Icons.history : _iconFor(open.name),
         selected: identical(open, _editor.current),
+        embedded: widget.embedded,
         onSelect: () => _editor.select(_editor.files.indexOf(open)),
         onClose: () => unawaited(_handleTabMenuAction(open, 'close_this')),
         menuChildren: [
@@ -5984,7 +6022,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
           ],
         ),
       );
-      if (_largeScreen != null) {
+      if (_largeScreen != null || widget.embedded) {
         return Column(
           children: [
             Expanded(child: _buildWorkbenchEmpty(context)),
@@ -6004,12 +6042,14 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
         final focused = _inlineFocusDocuments.contains(open);
         final showTabs =
             _largeScreen == null &&
+            !widget.embedded &&
             !focused &&
             widget.settings.showEditorTabs &&
             available >= 220;
         final showSymbols =
             !focused &&
-            (_largeScreen == null || widget.settings.largeScreenSymbolBar) &&
+            ((_largeScreen == null && !widget.embedded) ||
+                widget.settings.largeScreenSymbolBar) &&
             available >= 160 &&
             (contribution?.showCoreSymbols ?? true);
         final showStatus =
@@ -6022,7 +6062,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
             Expanded(
               child:
                   _editor.files.length <= 1 ||
-                      (!showTabs && _largeScreen == null)
+                      (!showTabs && _largeScreen == null && !widget.embedded)
                   ? _buildDocumentView(context, open)
                   : TabBarView(
                       controller: _tabController,
@@ -6316,8 +6356,11 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
                 fontWeight: textStyle.fontWeight,
                 fontStyle: textStyle.fontStyle,
                 fontHeight: textStyle.height,
-                backgroundColor:
-                    theme?.theme['root']?.backgroundColor ?? scheme.surface,
+                backgroundColor: widget.embedded
+                    ? (Theme.of(context).extension<QfliTokens>()?.card ??
+                          theme?.theme['root']?.backgroundColor ??
+                          scheme.surface)
+                    : (theme?.theme['root']?.backgroundColor ?? scheme.surface),
                 textColor: theme?.theme['root']?.color ?? scheme.onSurface,
                 cursorColor:
                     HighlightThemes.editorColor(
@@ -6530,7 +6573,10 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
 
   Widget _buildWorkbenchStatus(BuildContext context, OpenFile? open) {
     final scheme = Theme.of(context).colorScheme;
-    final height = LargeScreenScope.isDesktop(context) ? 24.0 : 48.0;
+    final tokens = Theme.of(context).extension<QfliTokens>();
+    final height = (LargeScreenScope.isDesktop(context) || widget.embedded)
+        ? 24.0
+        : 48.0;
     final root = open?.projectRootPath ?? widget.project.path;
     return ListenableBuilder(
       listenable: Listenable.merge([
@@ -6538,13 +6584,21 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
         if (open != null) open.controller,
       ]),
       builder: (context, _) => Material(
-        color: scheme.surfaceContainerLow,
+        color: widget.embedded && tokens != null
+            ? tokens.panel
+            : scheme.surfaceContainerLow,
         child: SizedBox(
           key: const ValueKey('workbench-editor-status'),
           height: height,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: scheme.outlineVariant)),
+              border: Border(
+                top: BorderSide(
+                  color: widget.embedded && tokens != null
+                      ? tokens.line
+                      : scheme.outlineVariant,
+                ),
+              ),
             ),
             child: LayoutBuilder(
               builder: (context, constraints) {
@@ -6843,6 +6897,7 @@ class _WorkbenchEditorTab extends StatefulWidget {
     required this.onSelect,
     required this.onClose,
     required this.menuChildren,
+    this.embedded = false,
   });
 
   final OpenFile file;
@@ -6852,6 +6907,7 @@ class _WorkbenchEditorTab extends StatefulWidget {
   final VoidCallback onSelect;
   final VoidCallback onClose;
   final List<Widget> menuChildren;
+  final bool embedded;
 
   @override
   State<_WorkbenchEditorTab> createState() => _WorkbenchEditorTabState();
@@ -6864,6 +6920,16 @@ class _WorkbenchEditorTabState extends State<_WorkbenchEditorTab> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final tokens = Theme.of(context).extension<QfliTokens>();
+    final activeBg = widget.embedded && tokens != null
+        ? tokens.card
+        : scheme.surface;
+    final inactiveBg = widget.embedded && tokens != null
+        ? tokens.panel
+        : scheme.surfaceContainer;
+    final accent = widget.embedded && tokens != null
+        ? tokens.brand
+        : scheme.primary;
     final showClose =
         _hovered || _focused || (widget.selected && !widget.file.dirty);
     return MenuAnchor(
@@ -6879,7 +6945,7 @@ class _WorkbenchEditorTabState extends State<_WorkbenchEditorTab> {
           onExit: (_) => setState(() => _hovered = false),
           child: Material(
             key: ValueKey('workbench-tab-${widget.file.path}'),
-            color: widget.selected ? scheme.surface : scheme.surfaceContainer,
+            color: widget.selected ? activeBg : inactiveBg,
             child: InkWell(
               onTap: widget.onSelect,
               onFocusChange: (value) => setState(() => _focused = value),
@@ -6894,30 +6960,22 @@ class _WorkbenchEditorTabState extends State<_WorkbenchEditorTab> {
                   border: Border(
                     bottom: BorderSide(
                       width: 2,
-                      color: widget.selected
-                          ? scheme.primary
-                          : scheme.surfaceContainer,
+                      color: widget.selected ? accent : inactiveBg,
                     ),
                     left: BorderSide(
                       color: _focused
-                          ? scheme.primary
-                          : (widget.selected
-                                ? scheme.surface
-                                : scheme.surfaceContainer),
+                          ? accent
+                          : (widget.selected ? activeBg : inactiveBg),
                     ),
                     right: BorderSide(
                       color: _focused
-                          ? scheme.primary
-                          : (widget.selected
-                                ? scheme.surface
-                                : scheme.surfaceContainer),
+                          ? accent
+                          : (widget.selected ? activeBg : inactiveBg),
                     ),
                     top: BorderSide(
                       color: _focused
-                          ? scheme.primary
-                          : (widget.selected
-                                ? scheme.surface
-                                : scheme.surfaceContainer),
+                          ? accent
+                          : (widget.selected ? activeBg : inactiveBg),
                     ),
                   ),
                 ),
