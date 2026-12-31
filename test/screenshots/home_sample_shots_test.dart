@@ -284,7 +284,15 @@ void main() {
         final entry = find.byKey(
           WorkbenchSidebar.itemKey(WorkbenchActivity.settings),
         );
-        await _wait(tester, () => entry.evaluate().isNotEmpty, name);
+        // Leave the home screen only after its Git reads are done.
+        await _wait(
+          tester,
+          () =>
+              entry.evaluate().isNotEmpty &&
+              find.text('推送 2 个提交').evaluate().isNotEmpty,
+          name,
+        );
+        await _settle(tester);
         await tester.tap(entry.first);
         await tester.pump();
         final editor = find.byKey(const ValueKey('settings-category-1'));
