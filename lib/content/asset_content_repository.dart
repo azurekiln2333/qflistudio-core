@@ -54,7 +54,9 @@ class AssetContentRepository implements ContentRepository {
     final failures = <String>[];
     for (final key in keys) {
       try {
-        return await _bundle.loadString(key);
+        // cache: false：解析完就把数 MB 的原始 JSON 字符串放掉，不让
+        // rootBundle 的字符串缓存把它们永久驻留在内存里。
+        return await _bundle.loadString(key, cache: false);
       } on FlutterError catch (error) {
         failures.add('$key: ${error.message}');
       } on Exception catch (error) {

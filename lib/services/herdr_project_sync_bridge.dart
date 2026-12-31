@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:isolate';
 
 import '../harness/hub/harness_hub.dart';
 import '../store/project_store.dart';
@@ -49,6 +50,17 @@ class HerdrProjectSyncBridge {
   /// 已经触发过登记的项目根（canonicalPathKey 集合），防同一根反复入队。
   final Set<String> _seenRoots = <String>{};
 
+  /// 已解析过的 cwd（canonicalPathKey → 项目根；解析不出项目根记 null）。
+  ///
+  /// [ProjectAgentMatcher.resolveProjectRootForCwd] 对每个 cwd 要做约 25 次
+  /// 同步磁盘 existsSync/listSync，而被排除的路径（如家目录）返回 null、永远
+  /// 进不了 [_seenRoots]，会被每次会话通知无限重扫。这里把已解析结果（含
+  /// null）缓存起来，同一 cwd 只解析一次。
+  final Map<String, String?> _resolvedCwds = <String, String?>{};
+
+  /// 正在后台 isolate 里解析的 cwd（canonicalPathKey 集合），防重复入队。
+  final Set<String> _pendingCwds = <String>{};
+
   Timer? _settleTimer;
 
   /// 开始订阅 hub 的会话流。重复调用无副作用。
@@ -72,27 +84,63 @@ class HerdrProjectSyncBridge {
     if (listener != null) _hub.removeListener(listener);
     _listener = null;
     _queuedRoots.clear();
+    _resolvedCwds.clear();
+    _pendingCwds.clear();
   }
 
   void _scanSessions() {
     if (_disposed) return;
+    final toResolve = <String, String>{};
     for (final session in _hub.allSessions) {
       final cwd = session.cwd;
       if (cwd == null || cwd.trim().isEmpty) continue;
-      final root = ProjectAgentMatcher.resolveProjectRootForCwd(cwd);
-      if (root == null) continue;
+      final cwdKey = canonicalPathKey(cwd);
+      if (cwdKey.isEmpty) continue;
+      // 已解析过（含解析不出项目根的 null）或正在解析的不重复触发，避免
+      // 被排除路径在每次会话通知时反复扫盘。
+      if (_resolvedCwds.containsKey(cwdKey) || _pendingCwds.contains(cwdKey)) {
+        continue;
+      }
+      toResolve[cwdKey] = cwd;
+    }
+    if (toResolve.isEmpty) return;
+    _pendingCwds.addAll(toResolve.keys);
+    // 同步磁盘探测丢进后台 isolate：只传一份纯净的 cwd 列表，绝不捕获
+    // this/ChangeNotifier。
+    unawaited(_resolveCwds(toResolve));
+  }
+
+  /// 后台解析一批 cwd，回来后按已解析结果登记防抖。
+  Future<void> _resolveCwds(Map<String, String> toResolve) async {
+    final Map<String, String?> resolved;
+    try {
+      resolved = await _runResolveCwds(toResolve.values.toList());
+    } on Object {
+      if (!_disposed) {
+        _pendingCwds.removeAll(toResolve.keys);
+      }
+      return;
+    }
+    if (_disposed) return;
+    var hasNewRoot = false;
+    resolved.forEach((cwd, root) {
+      final cwdKey = canonicalPathKey(cwd);
+      _pendingCwds.remove(cwdKey);
+      _resolvedCwds[cwdKey] = root;
+      if (root == null) return;
       final key = canonicalPathKey(root);
-      if (key.isEmpty) continue;
-      if (_seenRoots.contains(key) || _queuedRoots.contains(key)) continue;
+      if (key.isEmpty) return;
+      if (_seenRoots.contains(key) || _queuedRoots.contains(key)) return;
       // 已在总表里的不重复登记（总表可能经扫描或手动添加收录过）。
       if (_storeHasRoot(key)) {
         _seenRoots.add(key);
-        continue;
+        return;
       }
       _queuedRoots.add(key);
       _rootByKey[key] = root;
-    }
-    if (_queuedRoots.isNotEmpty) _scheduleSettle();
+      hasNewRoot = true;
+    });
+    if (hasNewRoot) _scheduleSettle();
   }
 
   bool _storeHasRoot(String key) {
@@ -138,3 +186,15 @@ class HerdrProjectSyncBridge {
     }
   }
 }
+
+/// 后台解析 cwd → 项目根。闭包只捕获一份纯 `List<String>`，绝不捕获
+/// this/ChangeNotifier，保证能跨 isolate 发送。
+Future<Map<String, String?>> _runResolveCwds(List<String> cwds) =>
+    Isolate.run(() => _resolveCwdsWorker(cwds));
+
+/// 纯函数：对每个 cwd 调 [ProjectAgentMatcher.resolveProjectRootForCwd]，
+/// 返回 cwd → 项目根（解析不出记 null）。只从后台 isolate 调用。
+Map<String, String?> _resolveCwdsWorker(List<String> cwds) => <String, String?>{
+  for (final cwd in cwds)
+    cwd: ProjectAgentMatcher.resolveProjectRootForCwd(cwd),
+};

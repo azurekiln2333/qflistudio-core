@@ -737,6 +737,53 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('rail switches reuse one center theme and media query', (
+    tester,
+  ) async {
+    final fixture = await mount(tester);
+    // 1400x800 桌面窗口反复切左侧栏：项目 → 工具 → 设置 → 项目。
+    tester.view.physicalSize = const Size(1400, 800);
+    await tester.pump();
+    await tester.tap(
+      find.byKey(WorkbenchSidebar.itemKey(WorkbenchActivity.tools)),
+    );
+    await tester.pump();
+    final toolsElement = tester.element(
+      find.byType(FunctionsTab, skipOffstage: false),
+    );
+    final toolsTheme = Theme.of(toolsElement);
+    final toolsMedia = MediaQuery.of(toolsElement);
+    await tester.tap(
+      find.byKey(WorkbenchSidebar.itemKey(WorkbenchActivity.settings)),
+    );
+    await tester.pump();
+    final settingsElement = tester.element(
+      find.byType(SettingsPage, skipOffstage: false),
+    );
+    final settingsTheme = Theme.of(settingsElement);
+    final settingsMedia = MediaQuery.of(settingsElement);
+    await tester.tap(
+      find.byKey(WorkbenchSidebar.itemKey(WorkbenchActivity.explorer)),
+    );
+    await tester.pump();
+    // 再触发一次 store 通知：_center 的继承数据同样不许重算。
+    final home = tester.widget<HomeTab>(
+      find.byType(HomeTab, skipOffstage: false),
+    );
+    home.store.touch(
+      home.store.projects.firstWhere((project) => project.name == 'Alpha'),
+    );
+    await tester.pump();
+    // 已被 Offstage 保活的隐藏页看到的 ThemeData / MediaQueryData 引用恒等：
+    // 切页与 store 通知都不重建保活页，build 次数也就不随切页暴增。
+    expect(Theme.of(toolsElement), same(toolsTheme));
+    expect(MediaQuery.of(toolsElement), same(toolsMedia));
+    expect(Theme.of(settingsElement), same(settingsTheme));
+    expect(MediaQuery.of(settingsElement), same(settingsMedia));
+    expect(fixture.layout.activity, WorkbenchActivity.explorer);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 class _IndependentViewHost extends FakeHarnessHost

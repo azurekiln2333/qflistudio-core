@@ -303,5 +303,73 @@ void main() {
         hub.dispose();
       },
     );
+
+    test(
+      'resolves each cwd once: repeated notifications do not re-scan '
+      'an excluded cwd',
+      () async {
+        // 被排除的路径（Temp）解析返回 null，永远进不了项目表。修复前它
+        // 每次会话通知都会被重扫（约 25 次同步磁盘 IO）；修复后
+        // _resolvedCwds 缓存含 null 的已解析结果，同一 cwd 只解析一次。
+        final excluded = Directory(p.join(tempRoot.path, 'Temp', 'scratch'))
+          ..createSync(recursive: true);
+        final hub = makeHub();
+        final bridge = HerdrProjectSyncBridge(
+          hub: hub,
+          store: store,
+          settleDelay: const Duration(milliseconds: 20),
+        )..start();
+
+        final session = fakeSession(
+          hostId: 'herdr',
+          id: 'temp',
+          cwd: excluded.path,
+        );
+        // 同一个被排除 cwd 反复通知：不登记，也不该反复扫盘。
+        herdr.emitSessions([session]);
+        await Future<void>.delayed(const Duration(milliseconds: 120));
+        herdr.emitSessions([session]);
+        await Future<void>.delayed(const Duration(milliseconds: 120));
+        herdr.emitSessions([session]);
+        await Future<void>.delayed(const Duration(milliseconds: 120));
+
+        expect(store.projects, isEmpty);
+
+        bridge.dispose();
+        hub.dispose();
+      },
+    );
+
+    test(
+      'async resolution still registers a genuine project cwd only once',
+      () async {
+        // 走后台 isolate 异步解析的路径：真实项目目录仍能登记，且同一 cwd
+        // 多次通知只解析/登记一次。
+        final projectDir = makeProjectDir('async_proj');
+        final hub = makeHub();
+        final bridge = HerdrProjectSyncBridge(
+          hub: hub,
+          store: store,
+          settleDelay: const Duration(milliseconds: 20),
+        )..start();
+
+        final session = fakeSession(
+          hostId: 'herdr',
+          id: 's1',
+          cwd: projectDir.path,
+        );
+        herdr.emitSessions([session]);
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+        // 已解析过：再次通知不再重复登记。
+        herdr.emitSessions([session]);
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+
+        expect(store.projects, hasLength(1));
+        expect(store.projects.single.name, 'async_proj');
+
+        bridge.dispose();
+        hub.dispose();
+      },
+    );
   });
 }

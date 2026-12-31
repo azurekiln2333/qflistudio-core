@@ -122,6 +122,17 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
   // 工作台当前页签（外壳侧的最新镜像）：代码页签的异步文件解析完成时，
   // 用户可能已经切走，用它挡住过期打开。
   ProjectWorkbenchMode _workbenchMode = ProjectWorkbenchMode.conversation;
+  // _center 的继承数据缓存：输入键全部相同时复用同一 MediaQueryData /
+  // ThemeData 实例，切侧栏、store 通知、右栏动画都不再向保活页发继承
+  // 变更通知。
+  MediaQueryData? _centerMediaParent;
+  Size? _centerMediaSize;
+  MediaQueryData? _centerMediaQueryData;
+  ThemeData? _centerThemeParent;
+  bool? _centerThemeUseSheet;
+  Color? _centerThemeSheetColor;
+  double? _centerThemeSnackBarWidth;
+  ThemeData? _centerThemeData;
 
   @override
   void initState() {
@@ -1262,6 +1273,51 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     _layout.showFiles();
   }
 
+  /// _center 的 MediaQueryData：父数据与尺寸都没变时复用同一实例，
+  /// 保活页收不到 MediaQuery 的继承变更通知。
+  MediaQueryData _centerMediaQueryFor(MediaQueryData parent, Size size) {
+    if (_centerMediaQueryData == null ||
+        _centerMediaParent != parent ||
+        _centerMediaSize != size) {
+      _centerMediaParent = parent;
+      _centerMediaSize = size;
+      _centerMediaQueryData = parent.copyWith(size: size);
+    }
+    return _centerMediaQueryData!;
+  }
+
+  /// _center 的 ThemeData：父主题、面板形态、面板色与 snack 宽度都没变时
+  /// 复用同一实例，保活页收不到 Theme 的继承变更通知。
+  ThemeData _centerThemeFor(
+    ThemeData parent, {
+    required bool useSheet,
+    required Color sheetColor,
+    required double snackBarWidth,
+  }) {
+    if (_centerThemeData == null ||
+        _centerThemeParent != parent ||
+        _centerThemeUseSheet != useSheet ||
+        _centerThemeSheetColor != sheetColor ||
+        _centerThemeSnackBarWidth != snackBarWidth) {
+      _centerThemeParent = parent;
+      _centerThemeUseSheet = useSheet;
+      _centerThemeSheetColor = sheetColor;
+      _centerThemeSnackBarWidth = snackBarWidth;
+      _centerThemeData = parent.copyWith(
+        scaffoldBackgroundColor: useSheet
+            ? sheetColor
+            : parent.scaffoldBackgroundColor,
+        appBarTheme: parent.appBarTheme.copyWith(
+          backgroundColor: useSheet
+              ? sheetColor
+              : parent.appBarTheme.backgroundColor,
+        ),
+        snackBarTheme: parent.snackBarTheme.copyWith(width: snackBarWidth),
+      );
+    }
+    return _centerThemeData!;
+  }
+
   Widget _center(
     bool workspace, {
     required bool compact,
@@ -1269,24 +1325,22 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
   }) => LayoutBuilder(
     builder: (context, constraints) {
       final tokens = Theme.of(context).extension<QfliTokens>();
-      final theme = Theme.of(context);
-      final sheetColor = tokens?.card ?? theme.colorScheme.surfaceContainerLow;
+      final parentTheme = Theme.of(context);
+      final parentMedia = MediaQuery.of(context);
+      final sheetColor =
+          tokens?.card ?? parentTheme.colorScheme.surfaceContainerLow;
       final useSheet = _isDesktopFormFactor && !compact && tokens != null;
+      final snackBarWidth = (constraints.maxWidth - 32)
+          .clamp(0.0, 480.0)
+          .toDouble();
       final scaffold = MediaQuery(
-        data: MediaQuery.of(context).copyWith(size: constraints.biggest),
+        data: _centerMediaQueryFor(parentMedia, constraints.biggest),
         child: Theme(
-          data: theme.copyWith(
-            scaffoldBackgroundColor: useSheet
-                ? sheetColor
-                : theme.scaffoldBackgroundColor,
-            appBarTheme: theme.appBarTheme.copyWith(
-              backgroundColor: useSheet
-                  ? sheetColor
-                  : theme.appBarTheme.backgroundColor,
-            ),
-            snackBarTheme: theme.snackBarTheme.copyWith(
-              width: (constraints.maxWidth - 32).clamp(0.0, 480.0).toDouble(),
-            ),
+          data: _centerThemeFor(
+            parentTheme,
+            useSheet: useSheet,
+            sheetColor: sheetColor,
+            snackBarWidth: snackBarWidth,
           ),
           child: ScaffoldMessenger(
             key: _scaffold,
@@ -1349,15 +1403,17 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
       Offstage(
         key: key,
         offstage: !visible,
-        child: TickerMode(
-          enabled: visible,
-          child: ExcludeFocus(
-            excluding: !visible,
-            child: ExcludeSemantics(
+        child: RepaintBoundary(
+          child: TickerMode(
+            enabled: visible,
+            child: ExcludeFocus(
               excluding: !visible,
-              child: IgnorePointer(
-                ignoring: !visible,
-                child: _AnimatedReveal(visible: visible, child: child),
+              child: ExcludeSemantics(
+                excluding: !visible,
+                child: IgnorePointer(
+                  ignoring: !visible,
+                  child: _AnimatedReveal(visible: visible, child: child),
+                ),
               ),
             ),
           ),
