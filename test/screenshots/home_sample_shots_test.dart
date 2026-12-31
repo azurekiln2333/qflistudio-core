@@ -1,0 +1,582 @@
+// Home screens captured with a full, lived-in set of sample data, light and
+// dark, so the real UI can be checked against the approved design side by
+// side. CI only: QFLI_SCREENSHOTS=1.
+//
+// The widgets are the real ones, mounted through QfliApp. Only the data is a
+// fixture: project folders on disk with real Git repositories (branches,
+// unpushed and missing commits), and deterministic harness hosts.
+//
+//   sample-desktop-{light,dark}-{900x560,1100x700,1200x860,1360x860,1920x1080}
+//   sample-phone-{light,dark}[-scrolled]   390x844
+
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+import 'package:qfli_studio_core/app.dart';
+import 'package:qfli_studio_core/github/github_auth_controller.dart';
+import 'package:qfli_studio_core/github/github_credential_store.dart';
+import 'package:qfli_studio_core/harness/harness_host.dart';
+import 'package:qfli_studio_core/harness/hub/harness_hosts.dart';
+import 'package:qfli_studio_core/layout/app_form_factor.dart';
+import 'package:qfli_studio_core/models/project.dart';
+import 'package:qfli_studio_core/pages/home_page.dart';
+import 'package:qfli_studio_core/services/app_paths.dart';
+import 'package:qfli_studio_core/services/studio_profile.dart';
+import 'package:qfli_studio_core/shell/desktop_home_view.dart';
+import 'package:qfli_studio_core/store/auth_store.dart';
+import 'package:qfli_studio_core/store/project_store.dart';
+import 'package:qfli_studio_core/store/settings_store.dart';
+import 'package:qfli_studio_core/workspace/workspace_store.dart';
+
+import '../support/fake_harness_host.dart';
+
+final bool _enabled = Platform.environment['QFLI_SCREENSHOTS'] == '1';
+const _rootKey = ValueKey('home-sample-root');
+
+/// One sample project. [git] is null for a plain folder.
+typedef _Sample = ({
+  String name,
+  Duration ago,
+  bool favorite,
+  _Git? git,
+  int kilobytes,
+});
+
+/// How the sample repository relates to its `origin/main`.
+enum _Git { synced, unpushed, behind, noRemote, missing }
+
+const _samples = <_Sample>[
+  (
+    name: '旅行清单',
+    ago: Duration(seconds: 20),
+    favorite: true,
+    git: _Git.synced,
+    kilobytes: 19000,
+  ),
+  (
+    name: '小博客',
+    ago: Duration(seconds: 40),
+    favorite: false,
+    git: _Git.synced,
+    kilobytes: 12000,
+  ),
+  (
+    name: '背单词',
+    ago: Duration(seconds: 50),
+    favorite: false,
+    git: _Git.synced,
+    kilobytes: 3000,
+  ),
+  (
+    name: '菜谱盒子',
+    ago: Duration(days: 1),
+    favorite: true,
+    git: _Git.unpushed,
+    kilobytes: 7400,
+  ),
+  (
+    name: '颜色卡片',
+    ago: Duration(days: 1, minutes: 5),
+    favorite: false,
+    git: _Git.synced,
+    kilobytes: 2600,
+  ),
+  (
+    name: '算法练习',
+    ago: Duration(days: 1, minutes: 10),
+    favorite: false,
+    git: _Git.noRemote,
+    kilobytes: 40,
+  ),
+  (
+    name: '习惯打卡',
+    ago: Duration(days: 1, minutes: 15),
+    favorite: false,
+    git: _Git.behind,
+    kilobytes: 4000,
+  ),
+  (
+    name: '图片压缩',
+    ago: Duration(days: 2),
+    favorite: false,
+    git: _Git.missing,
+    kilobytes: 0,
+  ),
+  (
+    name: '电子书架',
+    ago: Duration(days: 3),
+    favorite: false,
+    git: _Git.synced,
+    kilobytes: 9600,
+  ),
+  (
+    name: '课程表',
+    ago: Duration(days: 3, minutes: 5),
+    favorite: false,
+    git: _Git.missing,
+    kilobytes: 0,
+  ),
+  (
+    name: '备忘录',
+    ago: Duration(days: 4),
+    favorite: false,
+    git: null,
+    kilobytes: 30,
+  ),
+  (
+    name: '记账小本',
+    ago: Duration(days: 5),
+    favorite: true,
+    git: _Git.synced,
+    kilobytes: 6100,
+  ),
+  (
+    name: '天气墙',
+    ago: Duration(days: 5, minutes: 5),
+    favorite: true,
+    git: _Git.synced,
+    kilobytes: 3800,
+  ),
+  (
+    name: '番茄钟',
+    ago: Duration(days: 5, minutes: 10),
+    favorite: false,
+    git: _Git.synced,
+    kilobytes: 2200,
+  ),
+];
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  Directory? root;
+  PathProviderPlatform? previousPaths;
+  StudioProfile? previousProfile;
+
+  setUpAll(() async {
+    if (!_enabled) return;
+    root = await Directory.systemTemp.createTemp('qfli-home-samples-');
+    previousPaths = PathProviderPlatform.instance;
+    previousProfile = StudioProfile.current;
+    PathProviderPlatform.instance = _Paths(root!.path);
+    StudioProfile.current = const StudioProfile(
+      id: 'screenshots',
+      appTitle: 'QFLIStudioN',
+      templates: [],
+      supportedFileExtensions: ['.dart'],
+      entryFileNames: ['main.dart'],
+      productKey: StudioProductCatalog.qfliStudioKey,
+    );
+    await AppPaths.storageDirectory();
+    await _loadRealFonts();
+  });
+  tearDownAll(() async {
+    if (!_enabled) return;
+    HarnessHosts.overrideForTesting(null);
+    StudioProfile.current = previousProfile;
+    PathProviderPlatform.instance = previousPaths!;
+    if (root != null && root!.existsSync()) {
+      await root!.delete(recursive: true);
+    }
+  });
+
+  void useView(WidgetTester tester) {
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.localeTestValue = const Locale('zh', 'CN');
+    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
+  }
+
+  for (final theme in ['light', 'dark']) {
+    testWidgets('desktop home samples, $theme', (tester) async {
+      useView(tester);
+      for (final size in const [
+        Size(1360, 860),
+        Size(1200, 860),
+        Size(900, 560),
+        Size(1100, 700),
+        Size(1920, 1080),
+      ]) {
+        tester.view.physicalSize = size;
+        final fixture = (await tester.runAsync(
+          () => _Fixture.create(root!, theme),
+        ))!;
+        final name =
+            'sample-desktop-$theme-${size.width.round()}x${size.height.round()}';
+        try {
+          await tester.pumpWidget(fixture.app(AppFormFactor.desktop));
+          await _wait(
+            tester,
+            () =>
+                find.byType(DesktopHomeView).evaluate().length == 1 &&
+                find.text('推送 2 个提交').evaluate().isNotEmpty &&
+                find.text('去处理').evaluate().length == 3,
+            name,
+          );
+          // Let the size column finish measuring the sample folders.
+          await _settle(tester);
+          await _capture(tester, '$name.png');
+        } finally {
+          await fixture.close(tester);
+        }
+      }
+    }, skip: !_enabled);
+
+    testWidgets('phone home samples, $theme', (tester) async {
+      useView(tester);
+      tester.view.physicalSize = const Size(390, 844);
+      final fixture = (await tester.runAsync(
+        () => _Fixture.create(root!, theme),
+      ))!;
+      final name = 'sample-phone-$theme';
+      try {
+        await tester.pumpWidget(fixture.app(AppFormFactor.phone));
+        await _wait(
+          tester,
+          () =>
+              find.byType(HomePage).evaluate().length == 1 &&
+              find.text('旅行清单').evaluate().isNotEmpty,
+          name,
+        );
+        await _settle(tester);
+        await _capture(tester, '$name.png');
+        final list = find.byType(Scrollable).evaluate().isEmpty
+            ? null
+            : find.byType(HomePage);
+        if (list != null) {
+          await tester.dragFrom(const Offset(195, 600), const Offset(0, -420));
+          await _settle(tester);
+          await _capture(tester, '$name-scrolled.png');
+        }
+      } finally {
+        await fixture.close(tester);
+      }
+    }, skip: !_enabled);
+  }
+}
+
+/// Bounded pump loop: the breathing ring keeps the tree alive, so settle with
+/// real delays rather than pumpAndSettle.
+Future<void> _wait(
+  WidgetTester tester,
+  bool Function() ready,
+  String scene,
+) async {
+  for (var i = 0; i < 400; i++) {
+    await tester.pump(const Duration(milliseconds: 25));
+    expect(tester.takeException(), isNull, reason: 'Waiting for $scene');
+    if (ready()) return;
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+  }
+  final texts = find
+      .byType(Text)
+      .evaluate()
+      .map((element) => (element.widget as Text).data)
+      .whereType<String>()
+      .toSet()
+      .join(' | ');
+  throw StateError('QFLI_SCREENSHOTS: $scene did not become ready: $texts');
+}
+
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 60; i++) {
+    await tester.pump(const Duration(milliseconds: 32));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+  }
+}
+
+Future<void> _capture(WidgetTester tester, String name) async {
+  expect(tester.takeException(), isNull, reason: 'Before capture: $name');
+  final boundary = tester.renderObject<RenderRepaintBoundary>(
+    find.byKey(_rootKey),
+  );
+  await tester.runAsync(() async {
+    final image = await boundary.toImage(pixelRatio: 2);
+    try {
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (bytes == null) throw StateError('Screenshot encoding failed: $name');
+      final file = File(p.join('build', 'screenshots', name));
+      await file.parent.create(recursive: true);
+      await file.writeAsBytes(
+        bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+        flush: true,
+      );
+    } finally {
+      image.dispose();
+    }
+  });
+}
+
+class _Fixture {
+  _Fixture._(
+    this.directory,
+    this.store,
+    this.settings,
+    this.auth,
+    this.github,
+    this.workspaces,
+  );
+
+  final Directory directory;
+  final ProjectStore store;
+  final SettingsStore settings;
+  final AuthStore auth;
+  final GitHubAuthController github;
+  final WorkspaceStore workspaces;
+
+  static Future<_Fixture> create(Directory root, String theme) async {
+    final directory = await root.createTemp('scene-');
+    final now = DateTime.now();
+    final projects = <Project>[];
+    for (final (index, sample) in _samples.indexed) {
+      final path = p.join(directory.path, sample.name);
+      await _createFolder(path, sample);
+      projects.add(
+        Project(
+          id: 'sample-${index + 1}',
+          name: sample.name,
+          path: path,
+          createdAt: now.subtract(const Duration(days: 60)),
+          lastOpenedAt: now.subtract(sample.ago),
+          favorite: sample.favorite,
+          language: 'Dart',
+        ),
+      );
+    }
+    final registry = File(p.join(directory.path, 'projects.json'));
+    await registry.writeAsString(
+      jsonEncode({
+        'projects': [for (final project in projects) project.toJson()],
+      }),
+    );
+
+    HarnessSessionInfo session(
+      String id,
+      String project,
+      String title,
+      HarnessSessionStatus status,
+      Duration ago,
+    ) => fakeSession(
+      hostId: 'local',
+      id: id,
+      title: title,
+      status: status,
+      cwd: p.join(directory.path, project),
+      updatedAt: now.subtract(ago),
+    );
+    const blocked = HarnessSessionStatus.blocked;
+    const working = HarnessSessionStatus.working;
+    HarnessHosts.overrideForTesting(
+      (_) => [
+        FakeHarnessHost(
+          id: 'local',
+          label: '家里的电脑',
+          kind: HarnessHostKind.local,
+          initialSessions: [
+            session('w1', '记账小本', '首页加上「本月还能花」', blocked, _seconds(30)),
+            session('w2', '天气墙', '加一套深色外观', blocked, _seconds(480)),
+            session('w3', '番茄钟', '锁屏后计时不准', blocked, _seconds(1200)),
+            session('r1', '旅行清单', '行李可以按天分组', working, _seconds(100)),
+            session('r2', '小博客', '文章页加目录', working, _seconds(132)),
+            session('r3', '背单词', '错词自动进复习', working, _seconds(365)),
+          ],
+        ),
+        FakeHarnessHost(
+          id: 'vps',
+          label: '我的 VPS',
+          kind: HarnessHostKind.remote,
+        ),
+        FakeHarnessHost(
+          id: 'office',
+          label: '公司的电脑',
+          kind: HarnessHostKind.remote,
+          initialState: HarnessHostState.offline,
+        ),
+      ],
+    );
+
+    final store = ProjectStore(storageFile: registry);
+    final settings = SettingsStore(
+      storageFile: File(p.join(directory.path, 'settings.json')),
+    );
+    final auth = AuthStore(
+      storageFile: File(p.join(directory.path, 'auth.json')),
+    );
+    await store.load();
+    await settings.load();
+    await auth.load();
+    await settings.setThemeMode(theme);
+    return _Fixture._(
+      directory,
+      store,
+      settings,
+      auth,
+      GitHubAuthController(credentialStore: _EmptyCredentialStore()),
+      WorkspaceStore(root: Directory(p.join(directory.path, 'workspaces'))),
+    );
+  }
+
+  static Duration _seconds(int value) => Duration(seconds: value);
+
+  static Future<void> _createFolder(String path, _Sample sample) async {
+    if (sample.git == _Git.missing) return;
+    await Directory(path).create(recursive: true);
+    await File(
+      p.join(path, 'main.dart'),
+    ).writeAsString("void main() => print('${sample.name}');\n");
+    await File(
+      p.join(path, 'assets.bin'),
+    ).writeAsBytes(List.filled(sample.kilobytes * 1024, 7));
+    final git = sample.git;
+    if (git == null) return;
+
+    Future<void> run(List<String> arguments) async {
+      final result = await Process.run(
+        'git',
+        arguments,
+        workingDirectory: path,
+        environment: const {
+          'GIT_AUTHOR_NAME': 'Sample',
+          'GIT_AUTHOR_EMAIL': 'sample@example.invalid',
+          'GIT_COMMITTER_NAME': 'Sample',
+          'GIT_COMMITTER_EMAIL': 'sample@example.invalid',
+        },
+      );
+      if (result.exitCode != 0) {
+        throw StateError('git ${arguments.join(' ')}: ${result.stderr}');
+      }
+    }
+
+    Future<void> commits(int count) async {
+      for (var i = 0; i < count; i++) {
+        await run(['commit', '-q', '--allow-empty', '-m', 'Step ${i + 1}']);
+      }
+    }
+
+    await run(['init', '-q', '-b', 'main']);
+    await run(['add', 'main.dart']);
+    await run(['commit', '-q', '-m', 'Start']);
+    if (git == _Git.noRemote) return;
+    await run([
+      'remote',
+      'add',
+      'origin',
+      'https://example.invalid/sample/${sample.name.hashCode.abs()}.git',
+    ]);
+    // A tracking branch without a network: write the remote ref directly.
+    if (git == _Git.behind) await commits(3);
+    await run(['update-ref', 'refs/remotes/origin/main', 'HEAD']);
+    await run(['branch', '-q', '--set-upstream-to=origin/main', 'main']);
+    if (git == _Git.behind) await run(['reset', '-q', '--soft', 'HEAD~3']);
+    if (git == _Git.unpushed) await commits(2);
+  }
+
+  Widget app(AppFormFactor formFactor) => RepaintBoundary(
+    key: _rootKey,
+    child: QfliApp(
+      store: store,
+      auth: auth,
+      settings: settings,
+      formFactor: formFactor,
+      githubController: github,
+      workspaceStore: workspaces,
+    ),
+  );
+
+  Future<void> close(WidgetTester tester) async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    var settled = false;
+    workspaces.settle().then((_) => settled = true);
+    for (var i = 0; i < 400 && !settled; i++) {
+      await tester.pump(const Duration(milliseconds: 25));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+    }
+    await tester.runAsync(() async {
+      settings.dispose();
+      auth.dispose();
+      store.dispose();
+      github.dispose();
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      if (directory.existsSync()) await directory.delete(recursive: true);
+    });
+  }
+}
+
+class _EmptyCredentialStore implements GitHubCredentialStore {
+  @override
+  bool get isAvailable => true;
+  @override
+  Future<String?> readAccessToken() async => null;
+  @override
+  Future<void> writeAccessToken(String token) async {}
+  @override
+  Future<void> deleteAccessToken() async {}
+}
+
+class _Paths extends PathProviderPlatform {
+  _Paths(this.root);
+  final String root;
+  @override
+  Future<String?> getApplicationSupportPath() async => root;
+  @override
+  Future<String?> getApplicationDocumentsPath() async => root;
+  @override
+  Future<String?> getTemporaryPath() async => root;
+}
+
+Future<void> _loadRealFonts() async {
+  final mono = FontLoader('packages/qfli_studio_core/RobotoMono');
+  for (final face in ['Regular', 'Bold', 'Italic', 'BoldItalic']) {
+    mono.addFont(
+      rootBundle.load('assets/fonts/roboto_mono/static/RobotoMono-$face.ttf'),
+    );
+  }
+  await mono.load();
+  await (FontLoader(
+    'MaterialIcons',
+  )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
+  await (FontLoader('packages/qfli_studio_core/GoogleSansFlex')..addFont(
+        rootBundle.load('assets/fonts/google_sans_flex/GoogleSansFlex.ttf'),
+      ))
+      .load();
+  // Regular and Bold, like the system fonts the app falls back to.
+  final faces = [
+    for (final weight in ['Regular', 'Bold'])
+      File('/usr/share/fonts/opentype/noto/NotoSansCJK-$weight.ttc'),
+  ];
+  for (final face in faces) {
+    if (!face.existsSync()) {
+      throw StateError('Install fonts-noto-cjk before screenshot capture');
+    }
+  }
+  for (final family in [
+    'Roboto',
+    'PingFang SC',
+    'HarmonyOS Sans SC',
+    'Microsoft YaHei',
+    'Noto Sans CJK SC',
+  ]) {
+    final loader = FontLoader(family);
+    for (final face in faces) {
+      loader.addFont(
+        face.readAsBytes().then((bytes) => ByteData.sublistView(bytes)),
+      );
+    }
+    await loader.load();
+  }
+}
