@@ -16,6 +16,7 @@ import 'package:qfli_studio_core/pages/git/git_push_permission.dart';
 import 'package:qfli_studio_core/shell/project_workbench_view.dart';
 import 'package:qfli_studio_core/theme/app_theme.dart';
 import 'package:qfli_studio_core/theme/qfli_tokens.dart';
+import 'package:qfli_studio_core/trellis/trellis_project.dart';
 import 'package:qfli_studio_core/workbench/account_project.dart';
 import 'package:qfli_studio_core/workbench/local_copy.dart';
 
@@ -619,6 +620,216 @@ void main() {
       expect(find.text('当前项目 1 个会话'), findsOneWidget);
     });
   });
+
+  group('Embedded editor inside desktop 「代码」 tab', () {
+    testWidgets(
+      'keeps outer project header and tabs persistently visible, preserves single editor instance across tab switches, and supports Editor/Git switch',
+      (tester) async {
+        tester.view.physicalSize = const Size(1200, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        final root = p.normalize(p.absolute('work/mint-embedded'));
+        final host = FakeHarnessHost(
+          id: 'local',
+          label: '本机',
+          kind: HarnessHostKind.local,
+          initialSessions: [
+            fakeSession(
+              hostId: 'local',
+              id: 's1',
+              title: '嵌入编辑器验证',
+              status: HarnessSessionStatus.working,
+              cwd: root,
+            ),
+          ],
+        );
+        final hub = HarnessHub(hosts: [host], desktop: true);
+        addTearDown(() async => hub.dispose());
+        final backend = _FakeGitBackend(
+          root: root,
+          snapshotValue: const GitSnapshot(
+            isRepository: true,
+            branch: 'main',
+            oid: 'abc1234',
+          ),
+        );
+        var openEditorCalls = 0;
+        final modes = <ProjectWorkbenchMode>[];
+        final openedFiles = <String>[];
+        final editorKey = GlobalKey<_KeepAliveEditorProbeState>();
+
+        await tester.pumpWidget(
+          _wrap(
+            ProjectWorkbenchView(
+              project: makeProject(path: root, name: 'MintEmbedded'),
+              hub: hub,
+              branch: 'main',
+              gitBackend: backend,
+              embeddedEditorHost: _KeepAliveEditorProbe(key: editorKey),
+              onBackProjects: () {},
+              onOpenFile: openedFiles.add,
+              onModeChanged: modes.add,
+              onStartConversation: (_) {},
+              onOpenEditor: () => openEditorCalls++,
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 200));
+
+        // Starts on 「事情」; embedded editor is mounted offstage (keep-alive).
+        expect(find.byType(_KeepAliveEditorProbe), findsNothing);
+        expect(
+          find.byType(_KeepAliveEditorProbe, skipOffstage: false),
+          findsOneWidget,
+        );
+        final initialState = editorKey.currentState!;
+        final initialInstanceId = initialState.instanceId;
+
+        // Tap 「代码」: embeds editor inside the Code tab without covering outer header/tabs.
+        await tester.tap(find.byKey(ProjectWorkbenchView.codeTabKey));
+        await tester.pumpAndSettle();
+        expect(openEditorCalls, 1);
+        expect(modes.last, ProjectWorkbenchMode.code);
+        expect(find.byType(_KeepAliveEditorProbe), findsOneWidget);
+        expect(find.byKey(ProjectWorkbenchView.openEditorKey), findsNothing);
+        expect(
+          find.byKey(ProjectWorkbenchView.codeViewEditorButtonKey),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(ProjectWorkbenchView.codeViewGitButtonKey),
+          findsOneWidget,
+        );
+
+        // Outer project header and all 4 tabs remain persistently visible.
+        expect(find.byKey(ProjectWorkbenchView.backKey), findsOneWidget);
+        expect(find.text('MintEmbedded'), findsOneWidget);
+        expect(find.byKey(ProjectWorkbenchView.thingsTabKey), findsOneWidget);
+        expect(find.byKey(ProjectWorkbenchView.codeTabKey), findsOneWidget);
+        expect(find.byKey(ProjectWorkbenchView.backupTabKey), findsOneWidget);
+        expect(find.byKey(ProjectWorkbenchView.runtimeTabKey), findsOneWidget);
+
+        // Toggle to Git sub-view inside 「代码」 tab: GitLocalRepositoryView appears
+        // while the embedded editor instance stays alive offstage.
+        await tester.tap(find.byKey(ProjectWorkbenchView.codeViewGitButtonKey));
+        await tester.pumpAndSettle();
+        expect(find.byType(GitLocalRepositoryView), findsOneWidget);
+        expect(find.byType(_KeepAliveEditorProbe), findsNothing);
+        expect(editorKey.currentState, same(initialState));
+
+        // Switch back to 「事情」 and 「备份」: editor stays alive, never recreated.
+        await tester.tap(find.byKey(ProjectWorkbenchView.thingsTabKey));
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(modes.last, ProjectWorkbenchMode.conversation);
+        expect(editorKey.currentState, same(initialState));
+
+        await tester.tap(find.byKey(ProjectWorkbenchView.backupTabKey));
+        await tester.pumpAndSettle();
+        expect(find.byKey(ProjectWorkbenchView.backupPanelKey), findsOneWidget);
+        expect(editorKey.currentState, same(initialState));
+
+        // Switch back to 「代码」: exact same editor instance is revealed.
+        await tester.tap(find.byKey(ProjectWorkbenchView.codeTabKey));
+        await tester.pumpAndSettle();
+        expect(openEditorCalls, 2);
+        expect(find.byType(_KeepAliveEditorProbe), findsOneWidget);
+        expect(editorKey.currentState, same(initialState));
+        expect(editorKey.currentState!.instanceId, initialInstanceId);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'works cleanly at 720px desktop threshold and switches to embedded Code tab when opening a file from 事情',
+      (tester) async {
+        tester.view.physicalSize = const Size(720, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        final root = p.normalize(p.absolute('work/mint-narrow-desktop'));
+        final host = FakeHarnessHost(
+          id: 'local',
+          label: '本机',
+          kind: HarnessHostKind.local,
+        );
+        final hub = HarnessHub(hosts: [host], desktop: true);
+        addTearDown(() async => hub.dispose());
+        final openedFiles = <String>[];
+
+        const trellis = TrellisProject(
+          root: 'work/mint-narrow-desktop',
+          developer: 'alice',
+          tasks: [
+            TrellisTask(
+              dirName: '01-doc',
+              id: '01-doc',
+              title: '查看设计稿',
+              description: '',
+              status: 'planning',
+              docs: [
+                TrellisTaskDoc(
+                  name: 'design.md',
+                  relativePath: '.trellis/tasks/01-doc/design.md',
+                  exists: true,
+                ),
+              ],
+            ),
+          ],
+          currentTask: null,
+          specIndexes: [],
+        );
+
+        await tester.pumpWidget(
+          _wrap(
+            ProjectWorkbenchView(
+              project: makeProject(path: root, name: 'NarrowDesk'),
+              hub: hub,
+              trellisProject: trellis,
+              embeddedEditorHost: const _KeepAliveEditorProbe(),
+              onBackProjects: () {},
+              onOpenFile: openedFiles.add,
+              onModeChanged: (_) {},
+              onStartConversation: (_) {},
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 200));
+
+        // Tapping design.md switches directly to 「代码」 with the embedded editor visible.
+        await tester.tap(find.text('design.md'));
+        await tester.pumpAndSettle();
+
+        expect(openedFiles, [p.join(root, '.trellis/tasks/01-doc/design.md')]);
+        expect(find.byType(_KeepAliveEditorProbe), findsOneWidget);
+        expect(find.text('NarrowDesk'), findsOneWidget);
+        expect(find.byKey(ProjectWorkbenchView.thingsTabKey), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  });
+}
+
+class _KeepAliveEditorProbe extends StatefulWidget {
+  const _KeepAliveEditorProbe({super.key});
+
+  @override
+  State<_KeepAliveEditorProbe> createState() => _KeepAliveEditorProbeState();
+}
+
+class _KeepAliveEditorProbeState extends State<_KeepAliveEditorProbe> {
+  static int _nextId = 1;
+  late final int instanceId = _nextId++;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = qfliTokens(context);
+    return Container(
+      color: tokens.card,
+      alignment: Alignment.center,
+      child: Text('Embedded Editor #$instanceId'),
+    );
+  }
 }
 
 MaterialApp _wrap(Widget home, {bool dark = false}) => MaterialApp(

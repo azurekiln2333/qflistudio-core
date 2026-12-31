@@ -64,6 +64,9 @@ class ProjectWorkbenchView extends StatefulWidget {
     this.onOpenEditor,
     this.onDownloadProject,
     this.onAuthorize,
+    this.embeddedEditorHost,
+    this.editorActive = false,
+    this.initialTab = ProjectWorkbenchTab.things,
   });
 
   final Project project;
@@ -110,6 +113,17 @@ class ProjectWorkbenchView extends StatefulWidget {
   /// failure inside [GitLocalRepositoryView].
   final VoidCallback? onAuthorize;
 
+  /// Optional kept-alive editor host (e.g. `RetainedEditorHost`) embedded
+  /// directly inside the desktop 「代码」 tab content area so the outer project
+  /// title header and tabs remain persistently visible.
+  final Widget? embeddedEditorHost;
+
+  /// Whether the single retained editor is currently active for this project.
+  final bool editorActive;
+
+  /// Initial tab selected when this view mounts (defaults to 「事情」).
+  final ProjectWorkbenchTab initialTab;
+
   static const ValueKey<String> backKey = ValueKey<String>(
     'project-workbench-back',
   );
@@ -151,6 +165,15 @@ class ProjectWorkbenchView extends StatefulWidget {
   );
   static const ValueKey<String> openEditorKey = ValueKey<String>(
     'project-workbench-open-editor',
+  );
+  static const ValueKey<String> embeddedEditorSlotKey = ValueKey<String>(
+    'project-workbench-embedded-editor-slot',
+  );
+  static const ValueKey<String> codeViewEditorButtonKey = ValueKey<String>(
+    'project-workbench-code-view-editor',
+  );
+  static const ValueKey<String> codeViewGitButtonKey = ValueKey<String>(
+    'project-workbench-code-view-git',
   );
   static const ValueKey<String> notDownloadedCodeKey = ValueKey<String>(
     'project-workbench-not-downloaded-code',
@@ -212,6 +235,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
   bool _completedExpanded = false;
   bool _mobileShowingConversation = false;
   bool _composeNew = false;
+  bool _codeShowingGit = false;
 
   Future<ProjectSession>? _history;
   ProjectSession? _session;
@@ -232,6 +256,10 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
   @override
   void initState() {
     super.initState();
+    _tab = widget.initialTab;
+    _mode = _tab == ProjectWorkbenchTab.code
+        ? ProjectWorkbenchMode.code
+        : ProjectWorkbenchMode.conversation;
     _startHistoryLoad();
     _startTrellisLoad();
     final expand = widget.expandSession;
@@ -241,7 +269,13 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
       _mobileShowingConversation = true;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) widget.onModeChanged(_mode);
+      if (!mounted) return;
+      widget.onModeChanged(_mode);
+      if (_tab == ProjectWorkbenchTab.code &&
+          widget.embeddedEditorHost != null &&
+          _isDownloaded) {
+        widget.onOpenEditor?.call();
+      }
     });
   }
 
@@ -260,6 +294,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
       _tab = ProjectWorkbenchTab.things;
       _splitEnabled = false;
       _completedExpanded = false;
+      _codeShowingGit = false;
       if (_mode != ProjectWorkbenchMode.conversation) {
         _mode = ProjectWorkbenchMode.conversation;
         modeChanged = true;
@@ -269,6 +304,18 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
       if (_trellisProject == null) _startTrellisLoad();
     } else if (oldWidget.gitBackend != widget.gitBackend) {
       _disposeOwnedGitBackend();
+    }
+    if (widget.editorActive &&
+        !oldWidget.editorActive &&
+        widget.embeddedEditorHost != null &&
+        _isDownloaded &&
+        _tab != ProjectWorkbenchTab.code) {
+      _tab = ProjectWorkbenchTab.code;
+      _codeShowingGit = false;
+      if (_mode != ProjectWorkbenchMode.code) {
+        _mode = ProjectWorkbenchMode.code;
+        modeChanged = true;
+      }
     }
     final expand = widget.expandSession;
     if (expand != null && expand.id != oldWidget.expandSession?.id) {
@@ -439,11 +486,29 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
     setState(() {
       _tab = tab;
       _mode = nextMode;
+      if (tab == ProjectWorkbenchTab.code) {
+        _codeShowingGit = false;
+      }
     });
     if (modeChanged) widget.onModeChanged(nextMode);
-    if (isMobile && tab == ProjectWorkbenchTab.code && _isDownloaded) {
+    if (tab == ProjectWorkbenchTab.code &&
+        _isDownloaded &&
+        (isMobile || widget.embeddedEditorHost != null)) {
       widget.onOpenEditor?.call();
     }
+  }
+
+  void _handleOpenFile(String path) {
+    if (widget.embeddedEditorHost != null && _isDownloaded) {
+      final modeChanged = _mode != ProjectWorkbenchMode.code;
+      setState(() {
+        _tab = ProjectWorkbenchTab.code;
+        _mode = ProjectWorkbenchMode.code;
+        _codeShowingGit = false;
+      });
+      if (modeChanged) widget.onModeChanged(ProjectWorkbenchMode.code);
+    }
+    widget.onOpenFile(path);
   }
 
   void _toggleSplit() {
@@ -542,6 +607,11 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
     HarnessSessionInfo? session,
     double totalWidth,
   ) {
+    final showEmbeddedEditor =
+        _tab == ProjectWorkbenchTab.code &&
+        _isDownloaded &&
+        !_codeShowingGit &&
+        widget.embeddedEditorHost != null;
     final bodyWidth = (totalWidth - 184).clamp(320.0, double.infinity);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -587,13 +657,53 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
               _desktopTopBar(context, tokens, sessions),
               Container(height: 1, color: tokens.line),
               Expanded(
-                child: _tabBody(
-                  context,
-                  tokens,
-                  sessions: sessions,
-                  selectedSession: session,
-                  isMobile: false,
-                  availableWidth: bodyWidth,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Offstage(
+                      offstage: showEmbeddedEditor,
+                      child: TickerMode(
+                        enabled: !showEmbeddedEditor,
+                        child: ExcludeFocus(
+                          excluding: showEmbeddedEditor,
+                          child: ExcludeSemantics(
+                            excluding: showEmbeddedEditor,
+                            child: IgnorePointer(
+                              ignoring: showEmbeddedEditor,
+                              child: _tabBody(
+                                context,
+                                tokens,
+                                sessions: sessions,
+                                selectedSession: session,
+                                isMobile: false,
+                                availableWidth: bodyWidth,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (widget.embeddedEditorHost case final editorHost?)
+                      KeyedSubtree(
+                        key: ProjectWorkbenchView.embeddedEditorSlotKey,
+                        child: Offstage(
+                          offstage: !showEmbeddedEditor,
+                          child: TickerMode(
+                            enabled: showEmbeddedEditor,
+                            child: ExcludeFocus(
+                              excluding: !showEmbeddedEditor,
+                              child: ExcludeSemantics(
+                                excluding: !showEmbeddedEditor,
+                                child: IgnorePointer(
+                                  ignoring: !showEmbeddedEditor,
+                                  child: editorHost,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ],
@@ -829,8 +939,14 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
     QfliTokens tokens,
     List<HarnessSessionInfo> sessions,
   ) {
+    final compactCodeBar =
+        _tab == ProjectWorkbenchTab.code &&
+        _isDownloaded &&
+        widget.embeddedEditorHost != null;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 10, 18, 10),
+      padding: compactCodeBar
+          ? const EdgeInsets.fromLTRB(16, 6, 16, 6)
+          : const EdgeInsets.fromLTRB(18, 10, 18, 10),
       child: Row(
         children: [
           Text(
@@ -845,9 +961,85 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
             _sessionControls(tokens, sessions),
             const SizedBox(width: 8),
             _splitToggleButton(context, tokens),
+          ] else if (compactCodeBar) ...[
+            _codeSubViewToggle(context, tokens),
           ] else if (_tab == ProjectWorkbenchTab.code && _isDownloaded) ...[
             _openEditorButton(tokens),
           ],
+        ],
+      ),
+    );
+  }
+
+  Widget _codeSubViewToggle(BuildContext context, QfliTokens tokens) {
+    Widget segment({
+      required Key key,
+      required String label,
+      required String icon,
+      required bool selected,
+      required VoidCallback onTap,
+    }) {
+      final bg = selected ? tokens.tonal : Colors.transparent;
+      final fg = selected ? tokens.onTonal : tokens.mute;
+      return Material(
+        color: bg,
+        borderRadius: QfliTokens.radiusAll,
+        child: InkWell(
+          key: key,
+          onTap: onTap,
+          borderRadius: QfliTokens.radiusAll,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SymbolIcon(icon, size: 15, color: fg),
+                const SizedBox(width: 5),
+                Text(
+                  label,
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: fg,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: tokens.sunk,
+        borderRadius: QfliTokens.radiusAll,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          segment(
+            key: ProjectWorkbenchView.codeViewEditorButtonKey,
+            label: '编辑器',
+            icon: MaterialSymbols.folderOpen,
+            selected: !_codeShowingGit,
+            onTap: () {
+              if (!_codeShowingGit) return;
+              setState(() => _codeShowingGit = false);
+              widget.onOpenEditor?.call();
+            },
+          ),
+          const SizedBox(width: 2),
+          segment(
+            key: ProjectWorkbenchView.codeViewGitButtonKey,
+            label: 'Git',
+            icon: MaterialSymbols.merge,
+            selected: _codeShowingGit,
+            onTap: () {
+              if (_codeShowingGit) return;
+              setState(() => _codeShowingGit = true);
+            },
+          ),
         ],
       ),
     );
@@ -1450,7 +1642,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
                   for (final doc in existingDocs)
                     InkWell(
                       borderRadius: QfliTokens.radiusAll,
-                      onTap: () => widget.onOpenFile(
+                      onTap: () => _handleOpenFile(
                         p.join(widget.project.path, doc.relativePath),
                       ),
                       child: Container(
@@ -2005,7 +2197,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
                     _RecentFileRow(
                       key: ProjectWorkbenchView.recentFileKey(index),
                       label: files[index],
-                      onTap: () => widget.onOpenFile(
+                      onTap: () => _handleOpenFile(
                         p.join(widget.project.path, files[index]),
                       ),
                     ),

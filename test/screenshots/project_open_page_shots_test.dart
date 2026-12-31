@@ -13,6 +13,7 @@ import 'package:qfli_studio_core/i18n/studio_localizations.dart';
 import 'package:qfli_studio_core/models/project.dart';
 import 'package:qfli_studio_core/shell/project_workbench_view.dart';
 import 'package:qfli_studio_core/theme/app_theme.dart';
+import 'package:qfli_studio_core/theme/qfli_tokens.dart';
 import 'package:qfli_studio_core/trellis/trellis_project.dart';
 import 'package:qfli_studio_core/workbench/account_project.dart';
 
@@ -36,16 +37,45 @@ void main() {
       addTearDown(tester.view.reset);
       tester.view.devicePixelRatio = 1;
 
-      const captures = <({String name, Size size, bool dark})>[
-        (
-          name: 'project-open-desktop-light',
-          size: Size(1200, 760),
-          dark: false,
-        ),
-        (name: 'project-open-desktop-dark', size: Size(1200, 760), dark: true),
-        (name: 'project-open-mobile-light', size: Size(390, 844), dark: false),
-        (name: 'project-open-mobile-dark', size: Size(390, 844), dark: true),
-      ];
+      const captures =
+          <({String name, Size size, bool dark, ProjectWorkbenchTab tab})>[
+            (
+              name: 'project-open-desktop-light',
+              size: Size(1200, 760),
+              dark: false,
+              tab: ProjectWorkbenchTab.things,
+            ),
+            (
+              name: 'project-open-desktop-dark',
+              size: Size(1200, 760),
+              dark: true,
+              tab: ProjectWorkbenchTab.things,
+            ),
+            (
+              name: 'project-open-code-desktop-light',
+              size: Size(1200, 760),
+              dark: false,
+              tab: ProjectWorkbenchTab.code,
+            ),
+            (
+              name: 'project-open-code-desktop-dark',
+              size: Size(1200, 760),
+              dark: true,
+              tab: ProjectWorkbenchTab.code,
+            ),
+            (
+              name: 'project-open-mobile-light',
+              size: Size(390, 844),
+              dark: false,
+              tab: ProjectWorkbenchTab.things,
+            ),
+            (
+              name: 'project-open-mobile-dark',
+              size: Size(390, 844),
+              dark: true,
+              tab: ProjectWorkbenchTab.things,
+            ),
+          ];
 
       final root = p.normalize(p.absolute('work/mint-studio'));
       final project = Project(
@@ -156,6 +186,10 @@ void main() {
                   project: project,
                   hub: hub,
                   branch: 'main',
+                  initialTab: cap.tab,
+                  embeddedEditorHost: cap.size.width >= 720
+                      ? const _EmbeddedEditorPreview()
+                      : null,
                   trellisProject: trellis,
                   accountProject: const AccountProjectContent(
                     name: '记账小本',
@@ -219,5 +253,125 @@ Future<void> _loadScreenshotFont() async {
     loader.addFont(Future.value(ByteData.sublistView(bytes)));
     await loader.load();
     return;
+  }
+}
+
+class _EmbeddedEditorPreview extends StatelessWidget {
+  const _EmbeddedEditorPreview();
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = qfliTokens(context);
+    final textTheme = Theme.of(context).textTheme;
+    const lines = <String>[
+      'import \'package:flutter/material.dart\';',
+      '',
+      'class LedgerSummary extends StatelessWidget {',
+      '  const LedgerSummary({super.key, required this.total});',
+      '  final double total;',
+      '',
+      '  @override',
+      '  Widget build(BuildContext context) {',
+      '    return Text(\'本月结余: ¥\${total.toStringAsFixed(2)}\');',
+      '  }',
+      '}',
+    ];
+    return ColoredBox(
+      color: tokens.card,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            height: 38,
+            decoration: BoxDecoration(
+              color: tokens.panel,
+              border: Border(bottom: BorderSide(color: tokens.line)),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  height: 38,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    color: tokens.card,
+                    border: Border(
+                      bottom: BorderSide(color: tokens.brand, width: 2),
+                    ),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    'main.dart',
+                    style: textTheme.labelLarge?.copyWith(color: tokens.ink),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Text(
+                    'ledger_summary.dart',
+                    style: textTheme.labelLarge?.copyWith(color: tokens.mute),
+                  ),
+                ),
+                const Spacer(),
+                Icon(Icons.play_arrow, size: 18, color: tokens.ink),
+                const SizedBox(width: 10),
+                Icon(Icons.more_vert, size: 18, color: tokens.mute),
+                const SizedBox(width: 10),
+              ],
+            ),
+          ),
+          Expanded(
+            child: ListView.builder(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              itemCount: lines.length,
+              itemBuilder: (context, index) => Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 28,
+                      child: Text(
+                        '${index + 1}',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: tokens.mute,
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: Text(
+                        lines[index],
+                        style: textTheme.bodyMedium?.copyWith(
+                          color: tokens.ink,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Container(
+            height: 24,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              color: tokens.panel,
+              border: Border(top: BorderSide(color: tokens.line)),
+            ),
+            child: Row(
+              children: [
+                Text(
+                  'main',
+                  style: textTheme.labelSmall?.copyWith(color: tokens.mute),
+                ),
+                const Spacer(),
+                Text(
+                  'Dart · UTF-8 · Ln 9, Col 12',
+                  style: textTheme.labelSmall?.copyWith(color: tokens.mute),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

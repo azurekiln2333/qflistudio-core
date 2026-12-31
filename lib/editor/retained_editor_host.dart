@@ -424,11 +424,17 @@ class RetainedEditorHost extends StatefulWidget {
     required this.controller,
     required this.child,
     this.showRestoreControl = true,
+    this.embedded = false,
   });
 
   final RetainedEditorController controller;
   final Widget child;
   final bool showRestoreControl;
+
+  /// When true, hosted [EditorPage] instances render in streamlined embedded
+  /// mode (no duplicate outer shell chrome or redundant right-hand sidebar) so
+  /// they integrate cleanly inside [ProjectWorkbenchView]'s Code tab.
+  final bool embedded;
 
   @override
   State<RetainedEditorHost> createState() => _RetainedEditorHostState();
@@ -439,6 +445,9 @@ class _RetainedEditorHostState extends State<RetainedEditorHost>
   final _motions = <String, AnimationController>{};
   final _targets = <String, bool>{};
   final _editorChildren = <String, Widget>{};
+  late final ValueNotifier<bool> _embeddedNotifier = ValueNotifier<bool>(
+    widget.embedded,
+  );
   bool _reduceMotion = false;
 
   RetainedEditorController get controller => widget.controller;
@@ -464,6 +473,9 @@ class _RetainedEditorHostState extends State<RetainedEditorHost>
   @override
   void didUpdateWidget(covariant RetainedEditorHost oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.embedded != widget.embedded) {
+      _embeddedNotifier.value = widget.embedded;
+    }
     if (oldWidget.controller != controller) {
       oldWidget.controller.removeListener(_syncSessions);
       _disposeMotions();
@@ -518,6 +530,7 @@ class _RetainedEditorHostState extends State<RetainedEditorHost>
                   controller: controller,
                   sessionKey: key,
                   session: session,
+                  embeddedListenable: _embeddedNotifier,
                 ),
               ),
             ),
@@ -537,6 +550,7 @@ class _RetainedEditorHostState extends State<RetainedEditorHost>
   @override
   void dispose() {
     controller.removeListener(_syncSessions);
+    _embeddedNotifier.dispose();
     _disposeMotions();
     super.dispose();
   }
@@ -687,12 +701,17 @@ class _RetainedEditorHostState extends State<RetainedEditorHost>
       interactive: visible,
       child: FadeTransition(
         opacity: eased,
-        child: SlideTransition(
-          position: eased.drive(
-            Tween<Offset>(begin: const Offset(0, 0.035), end: Offset.zero),
-          ),
-          child: child,
-        ),
+        child: widget.embedded
+            ? child
+            : SlideTransition(
+                position: eased.drive(
+                  Tween<Offset>(
+                    begin: const Offset(0, 0.035),
+                    end: Offset.zero,
+                  ),
+                ),
+                child: child,
+              ),
       ),
     );
   }
@@ -724,15 +743,17 @@ class _SessionEditor extends StatelessWidget {
     required this.controller,
     required this.sessionKey,
     required this.session,
+    required this.embeddedListenable,
   });
 
   final RetainedEditorController controller;
   final String sessionKey;
   final _EditorSession session;
+  final ValueNotifier<bool> embeddedListenable;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: controller,
+    listenable: Listenable.merge([controller, embeddedListenable]),
     builder: (context, child) => EditorPage(
       project: session.project,
       auth: session.auth,
@@ -747,6 +768,7 @@ class _SessionEditor extends StatelessWidget {
       // 外来 hub 归调用方释放；自己建的由页面释放。
       ownsHarnessHub: session.harnessHub == null,
       retainedVisibility: session.visible,
+      embedded: embeddedListenable.value,
       workspace: session.workspace,
       workspaceMembers: session.workspaceProjects,
       workspaceStore: session.workspaceStore,
