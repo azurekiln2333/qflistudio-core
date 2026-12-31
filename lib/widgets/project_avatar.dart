@@ -5,7 +5,10 @@
 // - 不带环：方形（统一圆角），字母 + 色相底。
 // - 带环：环形画布内放一个方形（环外径的 66%），外径减线宽的一半。
 // - 整体小于 30 时：静态仍只画方块；有环的只留字和环，不画方块，
-//   线宽 5。
+//   线宽按画布 56 取 5。
+//
+// 线宽和半径都以画布 56 为单位，随头像等比缩放（preview app.js 的 ring()
+// 用 viewBox 56 画，26 大的头像上线宽约 2.3）。
 //
 // 环只在项目跑着或有等待时出现；纯静态项目不画（「在动」是异常状态）。
 // 进行中那段呼吸：1.6 秒从实到 1/4 透明度回实，continuous。动画由
@@ -39,7 +42,7 @@ enum LoopStep {
   merge,
 }
 
-/// 环一段的状态。下载的项目复用「构建」槽位画连续进度条，见
+/// 环一段的状态。下载中的项目改画一整圈连续进度，见
 /// [ProjectAvatar.downloadProgress]。
 enum StepStatus {
   /// 完成：主色。
@@ -84,11 +87,12 @@ abstract final class RingGeometry {
   /// 带环时内嵌方形边长占外径比例。
   static const double innerRatio = 0.66;
 
-  /// 带环头像的线宽下限。「环超细时不要小于 3」。
-  static const double minStroke = 3;
-
-  /// 小尺寸头像（小于 30）的线宽。
+  /// 小尺寸头像（小于 30）的线宽，同样以画布 56 为单位。
   static const double smallStroke = 5;
+
+  /// 第一段的起点：十二点方向再让开一点，圆头不越过正上方
+  /// （preview app.js：-90 + 4.5 度）。
+  static const double startAngle = (-90 + 4.5) * math.pi / 180;
 
   /// 呼吸周期。
   static const Duration pulsePeriod = QfliMotion.pulse;
@@ -122,8 +126,8 @@ class ProjectAvatar extends StatelessWidget {
   /// 五个工步的状态，按 [LoopStep] 顺序。为 null 且不下载时不画环。
   final List<StepStatus>? steps;
 
-  /// 下载进度（0..1）。非空时复用「构建」槽位画连续进度条，
-  /// 其余段按 [steps] 显示；[steps] 为 null 时其余段为 pending。
+  /// 下载进度（0..1）。非空时不画五段，改画一整圈底轨加连续进度
+  /// （preview app.js 的 load()）。
   final double? downloadProgress;
 
   /// 呼吸相位驱动（取值 0..1 循环，周期 [RingGeometry.pulsePeriod]）。
@@ -137,14 +141,15 @@ class ProjectAvatar extends StatelessWidget {
   /// 不画内部方块，线宽取 [RingGeometry.smallStroke]。
   static const double smallSize = 30;
 
-  /// 带环时线宽随尺寸缩放：小于 [smallSize] 取 [RingGeometry.smallStroke]，
-  /// 否则按比例缩放且不小于 [RingGeometry.minStroke]。
-  static double strokeFor(double size) => size < smallSize
-      ? RingGeometry.smallStroke
-      : math.max(
-          RingGeometry.stroke * (size / RingGeometry.canvas),
-          RingGeometry.minStroke,
-        );
+  /// 带环时线宽随尺寸等比缩放：小于 [smallSize] 用
+  /// [RingGeometry.smallStroke]，否则用 [RingGeometry.stroke]。
+  static double strokeFor(double size) =>
+      (size < smallSize ? RingGeometry.smallStroke : RingGeometry.stroke) *
+      (size / RingGeometry.canvas);
+
+  /// 首字的字号：preview app.css .av b 取边长的 36%，26 大的小头像取 11.5。
+  static double letterSizeFor(double size) =>
+      size < smallSize ? size * 11.5 / 26 : size * 0.36;
 
   @override
   Widget build(BuildContext context) {
@@ -157,7 +162,8 @@ class ProjectAvatar extends StatelessWidget {
       name: name,
       size: small && showRing
           ? size
-          : (showRing ? _ringAvatarSize : size * 0.9),
+          : (showRing ? size * RingGeometry.innerRatio : size * 0.9),
+      letterSize: letterSizeFor(size),
       hueOverride: hueOverride,
       faceless: small && showRing,
     );
@@ -196,13 +202,6 @@ class ProjectAvatar extends StatelessWidget {
     assert(s.length == RingGeometry.count, 'steps 必须有 5 段');
     return s;
   }
-
-  /// 带环时内嵌方形边长：外径（减线宽一半）的 66%。
-  double get _ringAvatarSize {
-    final stroke = strokeFor(size);
-    final outerDiameter = size - stroke;
-    return outerDiameter * RingGeometry.innerRatio;
-  }
 }
 
 class _AvatarFace extends StatelessWidget {
@@ -210,6 +209,7 @@ class _AvatarFace extends StatelessWidget {
     required this.projectId,
     required this.name,
     required this.size,
+    required this.letterSize,
     this.hueOverride,
     this.faceless = false,
   });
@@ -217,6 +217,7 @@ class _AvatarFace extends StatelessWidget {
   final String projectId;
   final String name;
   final double size;
+  final double letterSize;
   final QfliAvatarHue? hueOverride;
 
   /// 只留字不画方块（小尺寸有环头像）。
@@ -233,7 +234,13 @@ class _AvatarFace extends StatelessWidget {
     final text = Text(
       letter,
       key: const ValueKey('project-avatar-letter'),
-      style: Theme.of(context).textTheme.titleMedium?.copyWith(color: hue.ink),
+      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+        color: hue.ink,
+        fontSize: letterSize,
+        height: 1.2,
+        letterSpacing: 0,
+        fontWeight: FontWeight.w600,
+      ),
     );
     if (faceless) {
       return SizedBox(
@@ -242,6 +249,7 @@ class _AvatarFace extends StatelessWidget {
         height: size,
         child: Center(
           child: FittedBox(
+            fit: BoxFit.scaleDown,
             child: Padding(padding: const EdgeInsets.all(2), child: text),
           ),
         ),
@@ -256,9 +264,7 @@ class _AvatarFace extends StatelessWidget {
         color: hue.bg,
         borderRadius: QfliTokens.radiusAll,
       ),
-      child: FittedBox(
-        child: Padding(padding: const EdgeInsets.all(2), child: text),
-      ),
+      child: FittedBox(fit: BoxFit.scaleDown, child: text),
     );
   }
 }
@@ -282,51 +288,40 @@ class _RingPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final stroke = ProjectAvatar.strokeFor(size.width);
     final center = size.center(Offset.zero);
-    // 环中心半径占可用半径（外径减线宽一半）的比例，由基准值换算。
-    const usable = RingGeometry.canvas / 2 - RingGeometry.stroke / 2;
-    final radius = (size.width - stroke) / 2 * (RingGeometry.radius / usable);
+    final radius = RingGeometry.radius * size.width / RingGeometry.canvas;
     final paint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke
       ..strokeCap = RingGeometry.cap;
 
     const full = math.pi * 2;
-    const slotAngle = full / RingGeometry.count;
-    const segAngle = full * RingGeometry.segment;
-    const padAngle = (slotAngle - segAngle) / 2;
-    final startBase = -math.pi / 2 - segAngle / 2;
     final rect = Rect.fromCircle(center: center, radius: radius);
 
+    final progress = downloadProgress;
+    if (progress != null) {
+      // 下载：一整圈底轨，进度从十二点方向顺时针画。
+      paint.color = trackColor;
+      canvas.drawCircle(center, radius, paint);
+      final sweep = full * progress.clamp(0.0, 1.0);
+      if (sweep > 0) {
+        paint.color = colors.brand;
+        canvas.drawArc(rect, -math.pi / 2, sweep, false, paint);
+      }
+      return;
+    }
+
+    const slotAngle = full / RingGeometry.count;
+    const segAngle = full * RingGeometry.segment;
     for (var i = 0; i < RingGeometry.count; i++) {
-      final start = startBase + i * slotAngle + padAngle;
+      final start = RingGeometry.startAngle + i * slotAngle;
       final status = steps[i];
-      final isDownloadSlot =
-          downloadProgress != null && i == LoopStep.build.index;
       paint.color = _colorFor(status);
       if (status == StepStatus.running && phase != null) {
         paint.color = paint.color.withValues(
           alpha: RingGeometry.opacityAt(phase!.value),
         );
       }
-      if (isDownloadSlot) {
-        // 下载复用「构建」槽位：连续进度条铺满该槽的进度部分，
-        // 剩余用 track 补满。
-        final progress = downloadProgress!.clamp(0.0, 1.0);
-        const slotSweep = slotAngle - padAngle * 2;
-        final drawn = slotSweep * progress;
-        paint.strokeCap = StrokeCap.butt;
-        paint.color = colors.brand;
-        if (drawn > 0) {
-          canvas.drawArc(rect, start, drawn, false, paint);
-        }
-        if (drawn < slotSweep) {
-          paint.color = trackColor;
-          canvas.drawArc(rect, start + drawn, slotSweep - drawn, false, paint);
-        }
-        paint.strokeCap = RingGeometry.cap;
-      } else {
-        canvas.drawArc(rect, start, segAngle, false, paint);
-      }
+      canvas.drawArc(rect, start, segAngle, false, paint);
     }
   }
 

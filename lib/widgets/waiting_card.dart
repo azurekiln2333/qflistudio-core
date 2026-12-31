@@ -44,6 +44,18 @@ enum WaitingCardContentKind {
   failureLog,
 }
 
+/// 首页「等你」卡的两套尺寸（preview app.css .ph .card 与 .pc .card）。
+///
+/// 给了尺寸就画成首页那种卡：头像、标题、一行「项目名，状态」，下面一排
+/// 等宽按钮；没有边框，底色跟所在的面拉开一档。
+enum WaitingCardDensity {
+  /// 手机：内边距 16、标题 16、按钮高 48，卡片底色是 card。
+  phone,
+
+  /// 电脑：内边距 12、标题 14、按钮高 32，卡片底色是 sunk。
+  desktop,
+}
+
 /// 一个可选项。
 class WaitingCardOption {
   const WaitingCardOption({required this.label, required this.onTap});
@@ -77,6 +89,9 @@ class WaitingCard extends StatelessWidget {
     this.leading,
     this.trailing,
     this.statusColor,
+    this.density,
+    this.status,
+    this.emphasized = false,
   });
 
   /// 等你什么：「等你试试」「选个方向」「构建没过」。
@@ -135,11 +150,23 @@ class WaitingCard extends StatelessWidget {
   /// 等你卡片区用 waitText / runningText / errorText。
   final Color? statusColor;
 
+  /// 首页卡的尺寸。null 时画原来的带边框卡。
+  final WaitingCardDensity? density;
+
+  /// 首页卡第二行末尾的状态字（用 [statusColor]），接在 [body] 后面。
+  final String? status;
+
+  /// 首页卡的第一个选项用主按钮色。一排卡里只有第一张给 true，免得到处
+  /// 都是亮色（preview 只有第一张卡的「试用」是主按钮）。
+  final bool emphasized;
+
   /// 撤销窗口秒数。
   static const int undoWindowSeconds = 6;
 
   @override
   Widget build(BuildContext context) {
+    final density = this.density;
+    if (density != null) return _homeCard(context, density);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final colors = workbenchColors(context);
@@ -306,6 +333,141 @@ class WaitingCard extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _homeCard(BuildContext context, WaitingCardDensity density) {
+    final tokens = qfliTokens(context);
+    final theme = Theme.of(context);
+    final phone = density == WaitingCardDensity.phone;
+    final enabled = state == WaitingCardState.waiting;
+    final gap = phone ? 13.0 : 11.0;
+    final subtitleStyle = theme.textTheme.bodySmall?.copyWith(
+      color: tokens.mute,
+      fontSize: phone ? 14 : 12.5,
+      height: 1.4,
+      fontWeight: phone ? FontWeight.w600 : FontWeight.w400,
+    );
+    final body = this.body;
+    final status = this.status;
+    final trailing = this.trailing;
+
+    Widget button(int index, WaitingCardOption option) {
+      final primary = emphasized && index == 0;
+      return Expanded(
+        child: SizedBox(
+          height: phone ? 48 : 32,
+          child: FilledButton(
+            onPressed: enabled ? option.onTap : null,
+            style: FilledButton.styleFrom(
+              backgroundColor: primary ? tokens.brand : tokens.tonal,
+              foregroundColor: primary ? tokens.onBrand : tokens.onTonal,
+              elevation: 0,
+              minimumSize: Size.zero,
+              padding: EdgeInsets.symmetric(horizontal: phone ? 12 : 8),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              textStyle: theme.textTheme.labelLarge?.copyWith(
+                fontSize: phone ? 16 : 13.5,
+                fontWeight: FontWeight.w600,
+              ),
+              shape: const RoundedRectangleBorder(
+                borderRadius: QfliTokens.radiusAll,
+              ),
+            ),
+            child: Text(
+              option.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return PressableScale(
+      child: Container(
+        key: const ValueKey('waiting-card'),
+        padding: EdgeInsets.all(phone ? 16 : 12),
+        decoration: BoxDecoration(
+          color: phone ? tokens.card : tokens.sunk,
+          borderRadius: QfliTokens.radiusAll,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                if (leading != null) ...[
+                  leading!,
+                  SizedBox(width: phone ? 12 : 10),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: phone ? 2 : 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: tokens.ink,
+                          fontSize: phone ? 16 : 14,
+                          height: 1.4,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if (body != null || status != null)
+                        Text.rich(
+                          TextSpan(
+                            children: [
+                              if (body != null) TextSpan(text: body),
+                              if (body != null && status != null)
+                                const TextSpan(text: '，'),
+                              if (status != null)
+                                TextSpan(
+                                  text: status,
+                                  style: TextStyle(
+                                    color: statusColor ?? tokens.waitText,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                            ],
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: subtitleStyle,
+                        ),
+                    ],
+                  ),
+                ),
+                if (trailing != null) ...[
+                  const SizedBox(width: 8),
+                  Text(
+                    trailing,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: tokens.mute,
+                      fontSize: phone ? 13 : 12,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            if (options.isNotEmpty) ...[
+              SizedBox(height: gap),
+              Row(
+                children: [
+                  for (final (index, option) in options.indexed) ...[
+                    if (index > 0) const SizedBox(width: 8),
+                    button(index, option),
+                  ],
+                ],
+              ),
+            ],
+          ],
         ),
       ),
     );

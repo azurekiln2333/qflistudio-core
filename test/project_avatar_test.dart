@@ -150,8 +150,7 @@ void main() {
     final face = tester.widget<Container>(
       find.byKey(const ValueKey('project-avatar-face')),
     );
-    final stroke = ProjectAvatar.strokeFor(size);
-    final expected = (size - stroke) * RingGeometry.innerRatio;
+    const expected = size * RingGeometry.innerRatio;
     expect(face.constraints!.maxWidth, closeTo(expected, 0.01));
   });
 
@@ -205,8 +204,11 @@ void main() {
       tester.widget(find.byKey(const ValueKey('project-avatar-face'))),
       isA<SizedBox>(),
     );
-    // 线宽为 5。
-    expect(ProjectAvatar.strokeFor(24), RingGeometry.smallStroke);
+    // 线宽按画布 56 取 5，随尺寸等比缩小。
+    expect(
+      ProjectAvatar.strokeFor(24),
+      closeTo(RingGeometry.smallStroke * 24 / RingGeometry.canvas, 0.01),
+    );
   });
 
   testWidgets('小于 30 的下载头像：保留环进度和首字，不画方块', (tester) async {
@@ -233,7 +235,7 @@ void main() {
     );
   });
 
-  testWidgets('下载进度复用「构建」槽位，其余段正常着色', (tester) async {
+  testWidgets('下载进度画一整圈连续进度环', (tester) async {
     await pump(
       tester,
       const ProjectAvatar(
@@ -253,13 +255,10 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('带环线宽：小于 30 取 5，其余随尺寸缩放且不小于 3', (tester) async {
+  test('带环线宽随尺寸等比缩放，小于 30 用更粗的一档', () {
     expect(ProjectAvatar.strokeFor(56), closeTo(RingGeometry.stroke, 0.01));
-    expect(ProjectAvatar.strokeFor(24), RingGeometry.smallStroke);
-    expect(
-      ProjectAvatar.strokeFor(30),
-      greaterThanOrEqualTo(RingGeometry.minStroke),
-    );
+    expect(ProjectAvatar.strokeFor(26), closeTo(5 * 26 / 56, 0.01));
+    expect(ProjectAvatar.strokeFor(36), closeTo(3.6 * 36 / 56, 0.01));
     expect(ProjectAvatar.strokeFor(120), greaterThan(RingGeometry.stroke));
   });
 

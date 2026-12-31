@@ -29,6 +29,7 @@ import 'package:path/path.dart' as p;
 import '../harness/harness_host.dart';
 import '../harness/hub/harness_hub.dart';
 import '../models/project.dart';
+import 'project_avatar.dart';
 import 'running_row.dart';
 import 'waiting_card.dart';
 
@@ -119,6 +120,26 @@ String? activityProjectLabel(
   final hit = projectForCwd(cwd, projects);
   if (hit != null) return hit.name;
   return p.basename(cwd);
+}
+
+/// 会话状态折算成头像外圈的五段环：需求、改代码、构建、试用、合并。
+///
+/// 只有在跑或等你的会话才有环。能开跑说明需求已经给到它了，所以第一段算
+/// 做完；它现在手上的是「改代码」。后面几段没有数据，留底轨，不编。
+List<StepStatus>? loopStepsForSession(HarnessSessionStatus? status) {
+  final current = switch (status) {
+    HarnessSessionStatus.working => StepStatus.running,
+    HarnessSessionStatus.blocked => StepStatus.waiting,
+    _ => null,
+  };
+  if (current == null) return null;
+  return [
+    StepStatus.done,
+    current,
+    StepStatus.pending,
+    StepStatus.pending,
+    StepStatus.pending,
+  ];
 }
 
 /// 找 [cwd] 命中的项目：相等，或在项目根目录下面。纯函数。
