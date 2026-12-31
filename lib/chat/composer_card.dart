@@ -210,7 +210,7 @@ class _ComposerCardState extends State<ComposerCard> {
             Container(
               decoration: BoxDecoration(
                 color: scheme.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: QfliTokens.radiusAll,
                 border: Border.all(color: scheme.outlineVariant),
               ),
               padding: const EdgeInsets.fromLTRB(10, 10, 8, 6),
@@ -381,7 +381,7 @@ class _ComposerCardState extends State<ComposerCard> {
       constraints: const BoxConstraints(maxHeight: 180),
       decoration: BoxDecoration(
         color: scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: QfliTokens.radiusAll,
         border: Border.all(color: scheme.outlineVariant),
       ),
       child: ListView.builder(
@@ -510,12 +510,15 @@ class _ComposerCardState extends State<ComposerCard> {
           backgroundColor: Colors.transparent,
           disabledBackgroundColor: Colors.transparent,
           splashFactory: InkSparkle.splashFactory,
-          shape: const CircleBorder(),
+          shape: QfliTokens.shape,
         ),
         icon: Container(
           width: _sendDiameter,
           height: _sendDiameter,
-          decoration: BoxDecoration(color: fill, shape: BoxShape.circle),
+          decoration: BoxDecoration(
+            color: fill,
+            borderRadius: QfliTokens.radiusAll,
+          ),
           child: Center(
             child: running
                 ? Icon(Icons.stop, size: 18, color: foreground)
@@ -806,7 +809,7 @@ class _ComposerCardState extends State<ComposerCard> {
       // 内边距 8 而不是 10：窄卡片下模型名能多看见两个字。
       padding: EdgeInsets.symmetric(horizontal: compact ? 0 : 8),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: QfliTokens.radiusAll,
         color: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
       ),
       child: Row(

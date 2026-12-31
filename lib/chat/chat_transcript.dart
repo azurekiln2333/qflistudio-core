@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import '../agent_ui/widgets/agent_conversation_event_tile.dart';
 import '../i18n/studio_localizations.dart';
+import '../theme/qfli_tokens.dart';
 import '../vibe_coding/vibe_agent_facade.dart';
 import '../vibe_coding/vibe_coding_widgets.dart';
 import 'agent_message_event.dart';
@@ -754,7 +755,7 @@ class _ChatTranscriptState extends State<ChatTranscript> {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: scheme.errorContainer,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: QfliTokens.radiusAll,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

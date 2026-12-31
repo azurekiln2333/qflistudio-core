@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../theme/qfli_tokens.dart';
 import 'vibe_coding_controller.dart';
 
 /// 计划列表：每项一行，状态用图标与文案区分，窄屏自动换行。
@@ -216,7 +217,7 @@ class VibeMessageTile extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(
             color: scheme.primaryContainer,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: QfliTokens.radiusAll,
           ),
           child: SelectableText(
             message.text,
@@ -235,7 +236,7 @@ class VibeMessageTile extends StatelessWidget {
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
           color: scheme.surfaceContainerHighest.withValues(alpha: 0.45),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: QfliTokens.radiusAll,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

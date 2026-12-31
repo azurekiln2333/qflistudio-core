@@ -1,4 +1,5 @@
 import '../theme/brand_fill.dart';
+import '../theme/qfli_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -419,7 +420,7 @@ class _VibeCodingPanelState extends State<VibeCodingPanel> {
                         vertical: 10,
                       ),
                       border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(20),
+                        borderRadius: QfliTokens.radiusAll,
                         borderSide: BorderSide.none,
                       ),
                       filled: true,

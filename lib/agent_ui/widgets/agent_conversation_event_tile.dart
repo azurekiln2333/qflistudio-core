@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../theme/qfli_tokens.dart';
 import '../models/agent_conversation_event.dart';
 import 'agent_conversation_text.dart';
 
@@ -156,7 +157,7 @@ class _AgentConversationEventTileState
       child: userMessage
           ? Material(
               color: Theme.of(context).colorScheme.primaryContainer,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: QfliTokens.radiusAll,
               clipBehavior: Clip.antiAlias,
               child: Padding(padding: const EdgeInsets.all(12), child: content),
             )
