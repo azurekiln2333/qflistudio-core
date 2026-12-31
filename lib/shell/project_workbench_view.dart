@@ -46,6 +46,8 @@ enum ProjectWorkbenchTab { things, code, backup, runtime }
 ///   kept-alive `RetainedEditorController` (via [onOpenEditor] / [onOpenFile]);
 ///   on mobile, tapping 「代码」 enters the editor when downloaded.
 /// - 「备份」 and 「在哪跑」 keep their existing partial data views.
+/// - On a phone the page is a route of its own ([phonePage]): one conversation
+///   takes the whole page, and Back leaves it before it leaves the project.
 /// - When not downloaded locally, 「事情」 stays viewable as normal while
 ///   「代码」 shows a clear download prompt/button.
 class ProjectWorkbenchView extends StatefulWidget {
@@ -70,6 +72,9 @@ class ProjectWorkbenchView extends StatefulWidget {
     this.editorActive = false,
     this.initialTab = ProjectWorkbenchTab.things,
     this.remotesInspector,
+    this.phonePage = false,
+    this.studioSessions = const [],
+    this.onOpenStudioSession,
   });
 
   final Project project;
@@ -130,6 +135,19 @@ class ProjectWorkbenchView extends StatefulWidget {
   /// Reads the Git remotes that 「备份」 shows when no [accountProject] is
   /// given (injected by tests).
   final RemoteSyncInspector? remotesInspector;
+
+  /// Whether this view is the phone's own project route. It then always uses
+  /// the mobile layout, handles the system Back gesture, and leaves the Git
+  /// view unbuilt while the editor covers it.
+  final bool phonePage;
+
+  /// Built-in Agent sessions of this project, listed in 「事情」 beside the
+  /// hub's. The editor's Agent pane draws them, so a tap goes to
+  /// [onOpenStudioSession] instead of the hub.
+  final List<HarnessSessionInfo> studioSessions;
+
+  /// Opens one of [studioSessions] in the editor's Agent pane.
+  final ValueChanged<HarnessSessionInfo>? onOpenStudioSession;
 
   static const ValueKey<String> backKey = ValueKey<String>(
     'project-workbench-back',
@@ -202,6 +220,9 @@ class ProjectWorkbenchView extends StatefulWidget {
   );
   static const ValueKey<String> sessionSwitcherKey = ValueKey<String>(
     'project-workbench-session-switcher',
+  );
+  static const ValueKey<String> conversationBackKey = ValueKey<String>(
+    'project-workbench-conversation-back',
   );
 
   static ValueKey<String> modeKey(ProjectWorkbenchMode mode) =>
@@ -342,6 +363,17 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
     } else if (oldWidget.gitBackend != widget.gitBackend) {
       _disposeOwnedGitBackend();
     }
+    if (widget.phonePage && widget.editorActive && !oldWidget.editorActive) {
+      // The Git view leaves the tree under the editor and disposes its backend.
+      // Coming back opens a new one, so it also shows what was just edited.
+      _ownedGitBackend = null;
+      _gitSetupError = null;
+    }
+    if (widget.phonePage && !widget.editorActive && oldWidget.editorActive) {
+      // Recent files and task cards may have changed in the editor.
+      _startHistoryLoad();
+      _startTrellisLoad();
+    }
     if (widget.editorActive &&
         !oldWidget.editorActive &&
         widget.embeddedEditorHost != null &&
@@ -478,26 +510,36 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
     );
   }
 
-  List<HarnessSessionInfo> _projectSessions() {
-    final sessions = [
-      for (final session in widget.hub.allSessions)
-        if (ProjectWorkbenchView.sessionInProject(
-          widget.project.path,
-          session.cwd,
-        ))
-          session,
-    ];
-    sessions.sort((a, b) {
-      final rank = _statusRank(a.status).compareTo(_statusRank(b.status));
-      if (rank != 0) return rank;
-      final at = a.updatedAt;
-      final bt = b.updatedAt;
-      if (at == null && bt == null) return 0;
-      if (at == null) return 1;
-      if (bt == null) return -1;
-      return bt.compareTo(at);
-    });
-    return sessions;
+  List<HarnessSessionInfo> _projectSessions() => [
+    for (final session in widget.hub.allSessions)
+      if (_sessionInThisProject(session)) session,
+  ]..sort(_compareSessions);
+
+  bool _sessionInThisProject(HarnessSessionInfo session) {
+    final project = widget.project;
+    if (ProjectWorkbenchView.sessionInProject(project.path, session.cwd)) {
+      return true;
+    }
+    // A project pulled from a paired computer lives in another folder there.
+    if (project.deviceHostId == null ||
+        session.hostId != project.deviceHostId) {
+      return false;
+    }
+    final deviceRoot = project.deviceRoot ?? '';
+    return session.id == project.deviceSessionId ||
+        (deviceRoot.trim().isNotEmpty &&
+            ProjectWorkbenchView.sessionInProject(deviceRoot, session.cwd));
+  }
+
+  static int _compareSessions(HarnessSessionInfo a, HarnessSessionInfo b) {
+    final rank = _statusRank(a.status).compareTo(_statusRank(b.status));
+    if (rank != 0) return rank;
+    final at = a.updatedAt;
+    final bt = b.updatedAt;
+    if (at == null && bt == null) return 0;
+    if (at == null) return 1;
+    if (bt == null) return -1;
+    return bt.compareTo(at);
   }
 
   static int _statusRank(HarnessSessionStatus status) => switch (status) {
@@ -535,6 +577,34 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
       }
     }
     return sessions.first;
+  }
+
+  /// Shows [session] from the 「事情」 list. Built-in sessions belong to the
+  /// editor's Agent pane; every other session opens on this page.
+  void _openListedSession(HarnessSessionInfo session) {
+    if (widget.studioSessions.any((item) => identical(item, session))) {
+      widget.onOpenStudioSession?.call(session);
+      return;
+    }
+    setState(() {
+      _selectedSessionId = session.id;
+      _composeNew = false;
+      _mobileShowingConversation = true;
+    });
+  }
+
+  /// Whether the narrow layout shows a conversation instead of the list.
+  bool _mobileConversationOpen(HarnessSessionInfo? session) =>
+      _tab == ProjectWorkbenchTab.things &&
+      _mobileShowingConversation &&
+      (session != null || _composeNew);
+
+  void _closeMobileConversation() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _mobileShowingConversation = false;
+      _composeNew = false;
+    });
   }
 
   void _selectTab(ProjectWorkbenchTab tab, {required bool isMobile}) {
@@ -606,6 +676,8 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
     final text = _sayController.text.trim();
     if (text.isEmpty) return;
     _sayController.clear();
+    // The phone comes back to the list, where the new conversation shows up.
+    if (widget.phonePage) _closeMobileConversation();
     widget.onStartConversation(text);
   }
 
@@ -630,12 +702,22 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
     ProjectWorkbenchTab.runtime => ProjectWorkbenchView.runtimeTabKey,
   };
 
+  /// Page margin of the plain content tabs (design.md 「间距」).
+  double get _pageInset => widget.phonePage ? 16 : 20;
+
   @override
   Widget build(BuildContext context) {
-    final tokens = qfliTokens(context);
+    final theme = qfliTokens(context);
+    // On a phone this is a page like the project list, with cards on the page
+    // colour. On a large screen it sits inside the shell's main card.
+    final tokens = widget.phonePage
+        ? theme.copyWith(card: theme.bg, panel: theme.card)
+        : theme;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isMobile = constraints.maxWidth < Breakpoints.sidebarPersistent;
+        final isMobile =
+            widget.phonePage ||
+            constraints.maxWidth < Breakpoints.sidebarPersistent;
         return Container(
           color: tokens.card,
           child: ListenableBuilder(
@@ -644,12 +726,22 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
               final sessions = _projectSessions();
               final session = _selectedSession(sessions);
               if (isMobile) {
-                return _mobileLayout(
+                final layout = _mobileLayout(
                   context,
                   tokens,
                   sessions,
                   session,
                   constraints.maxWidth,
+                );
+                if (!widget.phonePage) return layout;
+                return PopScope<Object?>(
+                  canPop: !_mobileConversationOpen(session),
+                  onPopInvokedWithResult: (didPop, _) {
+                    // The editor above this page takes Back for itself.
+                    if (didPop || widget.editorActive) return;
+                    _closeMobileConversation();
+                  },
+                  child: layout,
                 );
               }
               return _desktopLayout(
@@ -786,17 +878,40 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
     HarnessSessionInfo? session,
     double totalWidth,
   ) {
+    final phone = widget.phonePage;
+    if (phone && _mobileConversationOpen(session)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _phoneConversationHeader(context, tokens, session),
+          Container(height: 1, color: tokens.line),
+          Expanded(
+            child: _tabBody(
+              context,
+              tokens,
+              sessions: sessions,
+              selectedSession: session,
+              isMobile: true,
+              availableWidth: totalWidth,
+            ),
+          ),
+        ],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+          padding: phone
+              ? const EdgeInsets.fromLTRB(4, 4, 16, 4)
+              : const EdgeInsets.fromLTRB(12, 10, 12, 8),
           child: Row(
             children: [
               Expanded(
                 child: _projectTitleHeader(context, tokens, compact: false),
               ),
-              if (_tab == ProjectWorkbenchTab.things) ...[
+              // A phone has no room for the second pane.
+              if (_tab == ProjectWorkbenchTab.things && !phone) ...[
                 const SizedBox(width: 6),
                 _splitToggleButton(context, tokens),
               ],
@@ -804,9 +919,12 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+          padding: phone
+              ? const EdgeInsets.fromLTRB(0, 0, 0, 10)
+              : const EdgeInsets.fromLTRB(12, 0, 12, 8),
           child: SingleChildScrollView(
             key: ProjectWorkbenchView.mobileTabBarKey,
+            padding: phone ? const EdgeInsets.symmetric(horizontal: 16) : null,
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
@@ -842,6 +960,54 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
     );
   }
 
+  /// The phone's title row over one conversation: back to 「事情」, what it is
+  /// about, and the project it belongs to.
+  Widget _phoneConversationHeader(
+    BuildContext context,
+    QfliTokens tokens,
+    HarnessSessionInfo? session,
+  ) {
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 4, 16, 4),
+      child: Row(
+        children: [
+          IconButton(
+            key: ProjectWorkbenchView.conversationBackKey,
+            tooltip: '返回事情列表',
+            onPressed: _closeMobileConversation,
+            icon: const SymbolIcon(MaterialSymbols.arrowBack, size: 24),
+            constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  session?.title ?? '说件事',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: text.titleMedium?.copyWith(
+                    color: tokens.ink,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Text(
+                  widget.project.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: text.labelMedium?.copyWith(color: tokens.mute),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _projectTitleHeader(
     BuildContext context,
     QfliTokens tokens, {
@@ -849,6 +1015,8 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
   }) {
     final theme = Theme.of(context);
     final branch = widget.branch?.trim() ?? '';
+    // A finger needs 48 on a phone.
+    final phone = widget.phonePage;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -859,16 +1027,21 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
               key: ProjectWorkbenchView.backKey,
               tooltip: '返回项目列表',
               onPressed: widget.onBackProjects,
-              icon: const SymbolIcon(MaterialSymbols.arrowBack, size: 18),
-              constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+              icon: SymbolIcon(
+                MaterialSymbols.arrowBack,
+                size: phone ? 24 : 18,
+              ),
+              constraints: phone
+                  ? const BoxConstraints.tightFor(width: 48, height: 48)
+                  : const BoxConstraints.tightFor(width: 30, height: 30),
               padding: EdgeInsets.zero,
-              visualDensity: VisualDensity.compact,
+              visualDensity: phone ? null : VisualDensity.compact,
             ),
             const SizedBox(width: 4),
             ProjectAvatar(
               projectId: widget.project.id,
               name: widget.project.name,
-              size: 26,
+              size: phone ? 32 : 26,
               iconPath: widget.project.iconPath,
               projectPath: widget.project.path,
             ),
@@ -967,7 +1140,9 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
     required bool selected,
     required VoidCallback onTap,
   }) {
-    final bg = selected ? tokens.tonal : tokens.sunk;
+    // The phone's chips match the filter chips of its project list.
+    final idle = widget.phonePage ? Colors.transparent : tokens.sunk;
+    final bg = selected ? tokens.tonal : idle;
     final fg = selected ? tokens.onTonal : tokens.mute;
     return Material(
       color: bg,
@@ -1242,7 +1417,10 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
     final waitingSessions = <HarnessSessionInfo>[];
     final runningSessions = <HarnessSessionInfo>[];
     final completedSessions = <HarnessSessionInfo>[];
-    for (final s in sessions) {
+    final listed = widget.studioSessions.isEmpty
+        ? sessions
+        : ([...sessions, ...widget.studioSessions]..sort(_compareSessions));
+    for (final s in listed) {
       switch (_sessionBucket(s.status)) {
         case _ThingsBucket.waiting:
           waitingSessions.add(s);
@@ -1276,7 +1454,8 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
       waitingTasks: waitingTasks,
       runningTasks: runningTasks,
       completedTasks: completedTasks,
-      selectedSessionId: selectedSession?.id,
+      // The phone shows one thing at a time, so no card is the current one.
+      selectedSessionId: widget.phonePage ? null : selectedSession?.id,
       isMobile: isMobile,
     );
 
@@ -1286,11 +1465,14 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
             key: ValueKey('project-workbench-session-${selectedSession.id}'),
             hub: widget.hub,
             session: selectedSession,
+            // The phone's title row already names it and leads back.
+            compact: widget.phonePage,
+            embedded: widget.phonePage,
           );
 
     if (isMobile) {
-      if (_mobileShowingConversation &&
-          (selectedSession != null || _composeNew)) {
+      if (_mobileConversationOpen(selectedSession)) {
+        if (widget.phonePage) return conversation;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -1369,7 +1551,9 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
     return Container(
       color: tokens.card,
       child: ListView(
-        padding: const EdgeInsets.all(12),
+        padding: widget.phonePage
+            ? const EdgeInsets.all(16)
+            : const EdgeInsets.all(12),
         children: [
           if (isMobile) ...[
             FilledButton.icon(
@@ -1381,7 +1565,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
                 backgroundColor: tokens.brand,
                 foregroundColor: tokens.onBrand,
                 shape: QfliTokens.shape,
-                minimumSize: const Size.fromHeight(44),
+                minimumSize: Size.fromHeight(widget.phonePage ? 48 : 44),
               ),
               icon: SymbolIcon(
                 MaterialSymbols.addComment,
@@ -1411,11 +1595,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
                 session: session,
                 selected: session.id == selectedSessionId,
                 accent: tokens.waitText,
-                onTap: () => setState(() {
-                  _selectedSessionId = session.id;
-                  _composeNew = false;
-                  _mobileShowingConversation = true;
-                }),
+                onTap: () => _openListedSession(session),
               ),
             for (final task in waitingTasks)
               _trellisTaskCard(
@@ -1445,11 +1625,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
                 session: session,
                 selected: session.id == selectedSessionId,
                 accent: tokens.runningText,
-                onTap: () => setState(() {
-                  _selectedSessionId = session.id;
-                  _composeNew = false;
-                  _mobileShowingConversation = true;
-                }),
+                onTap: () => _openListedSession(session),
               ),
             for (final task in runningTasks)
               _trellisTaskCard(
@@ -1508,11 +1684,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
                   session: session,
                   selected: session.id == selectedSessionId,
                   accent: tokens.mute,
-                  onTap: () => setState(() {
-                    _selectedSessionId = session.id;
-                    _composeNew = false;
-                    _mobileShowingConversation = true;
-                  }),
+                  onTap: () => _openListedSession(session),
                 ),
               for (final task in completedTasks)
                 _trellisTaskCard(
@@ -1752,16 +1924,18 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 760),
         child: ListView(
-          padding: const EdgeInsets.all(20),
+          padding: EdgeInsets.all(_pageInset),
           children: [
-            Text(
-              '说件事',
-              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                color: tokens.ink,
-                fontWeight: FontWeight.w600,
+            if (!widget.phonePage) ...[
+              Text(
+                '说件事',
+                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  color: tokens.ink,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
-            ),
-            const SizedBox(height: 12),
+              const SizedBox(height: 12),
+            ],
             Container(
               decoration: BoxDecoration(
                 color: tokens.panel,
@@ -1775,6 +1949,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
                     child: TextField(
                       key: ProjectWorkbenchView.sayInputKey,
                       controller: _sayController,
+                      autofocus: widget.phonePage,
                       minLines: 1,
                       maxLines: 4,
                       textInputAction: TextInputAction.send,
@@ -1822,6 +1997,13 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
     if (!_isDownloaded) {
       return _notDownloadedCodeView(context, tokens);
     }
+    if (widget.phonePage && widget.editorActive) {
+      // Fully covered by the editor: reading the repository can wait.
+      return Container(
+        key: ProjectWorkbenchView.codePanelKey,
+        color: tokens.card,
+      );
+    }
     final gitBackend = _resolveGitBackend();
     return Container(
       key: ProjectWorkbenchView.codePanelKey,
@@ -1829,9 +2011,12 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (MediaQuery.sizeOf(context).width < Breakpoints.sidebarPersistent)
+          if (widget.phonePage ||
+              MediaQuery.sizeOf(context).width < Breakpoints.sidebarPersistent)
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+              padding: widget.phonePage
+                  ? const EdgeInsets.fromLTRB(16, 12, 16, 8)
+                  : const EdgeInsets.fromLTRB(12, 10, 12, 4),
               child: _openEditorButton(tokens),
             ),
           if (gitBackend != null)
@@ -1960,7 +2145,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 760),
           child: ListView(
-            padding: const EdgeInsets.all(20),
+            padding: EdgeInsets.all(_pageInset),
             children: [
               Text(
                 '备份和托管平台',
@@ -2100,7 +2285,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 760),
           child: ListView(
-            padding: const EdgeInsets.all(20),
+            padding: EdgeInsets.all(_pageInset),
             children: [
               Text(
                 '运行环境',
@@ -2221,7 +2406,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
   // ---------------------------------------------------------------------------
 
   Widget _recentFilesPanel(QfliTokens tokens, {bool fullPage = false}) {
-    final inset = fullPage ? 20.0 : 12.0;
+    final inset = fullPage ? _pageInset : 12.0;
     final content = ListView(
       padding: EdgeInsets.all(inset),
       children: [

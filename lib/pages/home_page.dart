@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
+import '../chat/composer_draft.dart';
 import '../content/asset_content_repository.dart';
 import '../content/content_repository.dart';
 import '../editor/retained_editor_host.dart';
@@ -59,6 +60,7 @@ import 'git/git_clone_dialog.dart';
 import 'git/github_repository_list.dart';
 import 'home_project_tabs.dart';
 import 'local_content_pages.dart';
+import 'project_open_page.dart';
 import 'quick_tools_page.dart';
 import 'terminax_terminal_page.dart';
 import '../i18n/studio_localizations.dart';
@@ -81,6 +83,7 @@ import '../workspace/saved_workspaces_tab.dart';
 import '../workspace/workspace_store.dart';
 import '../shell/desktop_home_view.dart';
 import '../shell/desktop_project_table.dart';
+import '../shell/project_workbench_view.dart';
 import '../services/file_service.dart';
 import '../shell/side_stack.dart';
 import '../shell/large_screen_controller.dart';
@@ -2913,7 +2916,9 @@ class _HomeTabState extends State<HomeTab>
           ? _localCopies?.statuses[project.id]
           : LocalCopyInspector.fromCloudCache(cache),
       sizeLabel: size > 0 ? formatDesktopProjectSize(size) : null,
-      onPush: () => unawaited(_openProject(context, project)),
+      onPush: () => unawaited(
+        _openProject(context, project, phoneTab: ProjectWorkbenchTab.code),
+      ),
       gitRefreshRevision: _gitRefreshRevision,
       selectionMode: selectionMode,
       selected: selected,
@@ -3597,10 +3602,15 @@ class _HomeTabState extends State<HomeTab>
     }
   }
 
+  /// Opens [project]: the project workbench on a large screen, the project
+  /// page on a phone, and the editor itself in the offline products.
+  ///
+  /// [phoneTab] is the page's first tab; unpushed commits land on 「代码」.
   Future<void> _openProject(
     BuildContext context,
     Project project, {
     String? initialOpenFile,
+    ProjectWorkbenchTab phoneTab = ProjectWorkbenchTab.things,
   }) async {
     OpenPerformance.beginOpen(project.name);
     // Captured before the await below: using the context after an async gap is
@@ -3655,6 +3665,77 @@ class _HomeTabState extends State<HomeTab>
       OpenPerformance.endOpen();
       return;
     }
+    if (!widget.embedded && StudioProfile.current?.offlineOnly != true) {
+      _showProjectPage(
+        context,
+        project,
+        tab: phoneTab,
+        openFile: initialOpenFile,
+      );
+      OpenPerformance.endOpen();
+      return;
+    }
+    await _openProjectEditor(
+      context,
+      project,
+      initialOpenFile: initialOpenFile,
+    );
+    largeScreen?.closeCenterOverlay();
+    largeScreen?.showFiles();
+    if (mounted) setState(() => _gitRefreshRevision++);
+    OpenPerformance.endOpen();
+  }
+
+  /// The project whose page is on screen, so a double tap pushes one page.
+  String? _shownProjectPageId;
+
+  /// Pushes the phone's project page. The editor stays the retained one: the
+  /// page opens it above itself, and Back from the editor lands on the page.
+  void _showProjectPage(
+    BuildContext context,
+    Project project, {
+    required ProjectWorkbenchTab tab,
+    String? openFile,
+  }) {
+    if (_shownProjectPageId == project.id) return;
+    _shownProjectPageId = project.id;
+    final hub = _ensureAgentsHub();
+    final closed = Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => ProjectOpenPage(
+          project: project,
+          store: widget.store,
+          hub: hub,
+          initialTab: openFile == null ? tab : ProjectWorkbenchTab.code,
+          openEditor: _openProjectEditor,
+        ),
+      ),
+    );
+    unawaited(
+      closed.then((_) {
+        if (_shownProjectPageId == project.id) _shownProjectPageId = null;
+        if (mounted) setState(() => _gitRefreshRevision++);
+      }),
+    );
+    if (openFile != null) {
+      unawaited(
+        _openProjectEditor(context, project, initialOpenFile: openFile),
+      );
+    }
+  }
+
+  /// Opens or resumes the editor of [project].
+  Future<void> _openProjectEditor(
+    BuildContext context,
+    Project project, {
+    String? initialOpenFile,
+    bool revealAgentPane = false,
+    HarnessSessionTarget? session,
+    ComposerDraft? composerPrefill,
+  }) async {
+    final largeScreen = widget.embedded
+        ? LargeScreenScope.maybeOf(context)
+        : null;
     final editors = largeScreen == null
         ? null
         : RetainedEditorScope.maybeOf(context);
@@ -3678,9 +3759,9 @@ class _HomeTabState extends State<HomeTab>
       // HarnessHubScope）里按归一化路径找 cwd 相同的会话，优先工作中/待
       // 处理，其次空闲。找不到就不带，编辑器照常打开。
       final hub = widget.harnessHub ?? HarnessHubScope.read(context);
-      final target = hub == null
-          ? null
-          : _sessionTargetForProject(hub, project);
+      final target = hub == null || revealAgentPane
+          ? session
+          : session ?? _sessionTargetForProject(hub, project);
       await openEditorPage(
         context,
         project: project,
@@ -3688,14 +3769,12 @@ class _HomeTabState extends State<HomeTab>
         store: widget.store,
         settings: widget.settings,
         initialOpenPath: initialOpenFile,
+        revealAgentPane: revealAgentPane,
         harnessSession: target,
         harnessHub: hub,
+        composerPrefill: composerPrefill,
       );
     }
-    largeScreen?.closeCenterOverlay();
-    largeScreen?.showFiles();
-    if (mounted) setState(() => _gitRefreshRevision++);
-    OpenPerformance.endOpen();
   }
 
   /// 按项目找共享 hub 里的会话：cwd 归一化后与项目路径一致即命中。
