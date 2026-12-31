@@ -828,13 +828,13 @@ abstract final class VibeProjectSnapshot {
   ///
   /// 整个走目录都在后台 isolate，每次发消息都要跑，不能占界面线程。
   /// [excludedDirs] 直接不进去。符号链接和根目录下的点开头项不参与。
-  static Future<Map<String, int>> sizes(String projectRoot) =>
-      Isolate.run(() => _sizes(projectRoot));
+  static Future<Map<String, int>> sizes(String projectRoot) async {
+    if (!Directory(projectRoot).existsSync()) return {};
+    return Isolate.run(() => _sizes(projectRoot));
+  }
 
   static Map<String, int> _sizes(String projectRoot) {
     final sizes = <String, int>{};
-    final root = Directory(projectRoot);
-    if (!root.existsSync()) return sizes;
     void walk(Directory directory, String prefix) {
       final List<FileSystemEntity> children;
       try {
@@ -858,7 +858,7 @@ abstract final class VibeProjectSnapshot {
       }
     }
 
-    walk(root, '');
+    walk(Directory(projectRoot), '');
     return sizes;
   }
 

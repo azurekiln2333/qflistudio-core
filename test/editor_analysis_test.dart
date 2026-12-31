@@ -333,6 +333,8 @@ void main() {
     expect(asked, [file.path, file.path]);
     final other = await open(tester, 'other.dart', 'x');
     provider.results.last.complete(const CodeAnalysisResult());
+    // 打开文件走的是真实时间，这里换回测试的假时间再等一次停顿。
+    analysis.requestAnalysis();
     await tester.pump(const Duration(milliseconds: 301));
     expect(asked.skip(2).toSet(), {file.path, other.path});
     provider.results.last.complete(const CodeAnalysisResult());

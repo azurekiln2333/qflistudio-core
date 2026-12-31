@@ -108,7 +108,8 @@ void main() {
         'src/.env': 3,
         'packages/app/lib/a.dart': 4,
       });
-      expect(seen.directories, isEmpty);
+      // 界面线程只看一眼项目还在不在。
+      expect(seen.directories, [root.path]);
     });
 
     test('is empty when the folder is gone', () async {
