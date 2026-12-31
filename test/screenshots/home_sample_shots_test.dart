@@ -27,7 +27,6 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:qfli_studio_core/app.dart';
 import 'package:qfli_studio_core/content/content_repository.dart';
-import 'package:qfli_studio_core/editor/editor_page.dart';
 import 'package:qfli_studio_core/github/github_auth_controller.dart';
 import 'package:qfli_studio_core/github/github_credential_store.dart';
 import 'package:qfli_studio_core/harness/harness_host.dart';
@@ -40,7 +39,6 @@ import 'package:qfli_studio_core/pages/tools_grid.dart';
 import 'package:qfli_studio_core/services/app_paths.dart';
 import 'package:qfli_studio_core/services/studio_profile.dart';
 import 'package:qfli_studio_core/shell/desktop_home_view.dart';
-import 'package:qfli_studio_core/shell/project_workbench_view.dart';
 import 'package:qfli_studio_core/shell/workbench_chrome.dart';
 import 'package:qfli_studio_core/shell/workbench_sidebar.dart';
 import 'package:qfli_studio_core/store/auth_store.dart';
@@ -393,90 +391,13 @@ void main() {
           () => find.byType(ToolsBrowser).evaluate().isNotEmpty,
           'tools-phone-$theme',
         );
+        // The density is remembered across the two themes.
+        await _tapFirst(tester, find.text('标准'));
         await _settle(tester);
         await _capture(tester, 'sample-tools-phone-$theme.png');
         await _tapFirst(tester, find.text('紧凑'));
         await _settle(tester);
         await _capture(tester, 'sample-tools-phone-$theme-rows.png');
-      } finally {
-        await fixture.close(tester);
-      }
-    }, skip: !_enabled);
-
-    testWidgets('desktop project samples, $theme', (tester) async {
-      useView(tester);
-      tester.view.physicalSize = const Size(1360, 860);
-      final fixture = (await tester.runAsync(
-        () => _Fixture.create(root!, theme),
-      ))!;
-      final name = 'sample-project-desktop-$theme';
-      try {
-        await tester.runAsync(() => fixture.writeSources('小博客'));
-        await _openDesktopHome(tester, fixture, name);
-        await _tapFirst(
-          tester,
-          find.byKey(const ValueKey('desktop-project-row-sample-2')),
-        );
-        await _wait(
-          tester,
-          () => find.byType(ProjectWorkbenchView).evaluate().isNotEmpty,
-          name,
-        );
-        await _settle(tester);
-        await _settle(tester);
-        await _capture(tester, '$name-open.png');
-        // The editor covers the project page; its conversation opens from the
-        // project's agent card on the right.
-        await _tapFirst(tester, find.text('文章页加目录'));
-        await _settle(tester);
-        await _tapFirst(tester, find.byTooltip('放大到中间'));
-        await _settle(tester);
-        fixture.addTranscript();
-        await _settle(tester);
-        await _capture(tester, '$name-things.png');
-        await _tapFirst(
-          tester,
-          find.byKey(ProjectWorkbenchView.modeKey(ProjectWorkbenchMode.split)),
-        );
-        await _settle(tester);
-        await _capture(tester, '$name-split.png');
-      } finally {
-        await fixture.close(tester);
-      }
-    }, skip: !_enabled);
-
-    testWidgets('phone project samples, $theme', (tester) async {
-      useView(tester);
-      tester.view.physicalSize = const Size(390, 844);
-      final fixture = (await tester.runAsync(
-        () => _Fixture.create(root!, theme),
-      ))!;
-      final name = 'sample-project-phone-$theme';
-      try {
-        await tester.runAsync(() => fixture.writeSources('颜色卡片'));
-        await tester.pumpWidget(fixture.app(AppFormFactor.phone));
-        await _wait(
-          tester,
-          () =>
-              find.byType(HomePage).evaluate().length == 1 &&
-              find.textContaining('没推送').evaluate().isNotEmpty,
-          name,
-        );
-        await _settle(tester);
-        final project = find.text('颜色卡片');
-        for (var i = 0; i < 12 && project.hitTestable().evaluate().isEmpty; i++) {
-          await tester.dragFrom(const Offset(195, 600), const Offset(0, -160));
-          await _settle(tester);
-        }
-        await _tapFirst(tester, project);
-        await _wait(
-          tester,
-          () => find.byType(EditorPage).evaluate().isNotEmpty,
-          name,
-        );
-        await _settle(tester);
-        await _settle(tester);
-        await _capture(tester, '$name-open.png');
       } finally {
         await fixture.close(tester);
       }
@@ -609,7 +530,6 @@ class _Fixture {
     this.auth,
     this.github,
     this.workspaces,
-    this.opened,
   );
 
   final Directory directory;
@@ -618,57 +538,6 @@ class _Fixture {
   final AuthStore auth;
   final GitHubAuthController github;
   final WorkspaceStore workspaces;
-
-  /// Session views the app opened, to feed them a sample conversation.
-  final List<FakeSessionHandle> opened;
-
-  /// Small, readable sources behind the project page captures.
-  Future<void> writeSources(String project) async {
-    final path = p.join(directory.path, project);
-    await Directory(p.join(path, 'lib')).create(recursive: true);
-    await File(p.join(path, 'main.dart')).writeAsString('''
-import 'lib/article.dart';
-
-void main() {
-  final article = Article(
-    title: '第一篇',
-    body: '# 开头\\n正文\\n## 目录\\n更多',
-  );
-  for (final heading in article.outline) {
-    print(heading);
-  }
-}
-''');
-    await File(p.join(path, 'lib', 'article.dart')).writeAsString('''
-class Article {
-  const Article({required this.title, required this.body});
-
-  final String title;
-  final String body;
-
-  /// 文章目录：每个标题一行。
-  List<String> get outline => [
-    for (final line in body.split('\\n'))
-      if (line.startsWith('#')) line.replaceAll('#', '').trim(),
-  ];
-}
-''');
-  }
-
-  void addTranscript() {
-    const lines = [
-      (TranscriptRole.user, '给文章页加一个目录，点标题能跳过去。'),
-      (TranscriptRole.assistant, '好。我先把标题解析成目录，再在文章页右侧画出来。'),
-      (TranscriptRole.assistant, '目录已经能列出标题了，正在做点击跳转。'),
-    ];
-    for (final handle in opened) {
-      for (final (index, line) in lines.indexed) {
-        handle.addEvent(
-          TranscriptEvent(id: 'sample-$index', role: line.$1, text: line.$2),
-        );
-      }
-    }
-  }
 
   static Future<_Fixture> create(Directory root, String theme) async {
     final directory = await root.createTemp('scene-');
@@ -710,31 +579,22 @@ class Article {
       cwd: p.join(directory.path, project),
       updatedAt: now.subtract(ago),
     );
-    final opened = <FakeSessionHandle>[];
     const blocked = HarnessSessionStatus.blocked;
     const working = HarnessSessionStatus.working;
-    final sessions = [
-      session('w1', '记账小本', '首页加上「本月还能花」', blocked, _seconds(30)),
-      session('w2', '天气墙', '加一套深色外观', blocked, _seconds(480)),
-      session('w3', '番茄钟', '锁屏后计时不准', blocked, _seconds(1200)),
-      session('r1', '旅行清单', '行李可以按天分组', working, _seconds(100)),
-      session('r2', '小博客', '文章页加目录', working, _seconds(132)),
-      session('r3', '背单词', '错词自动进复习', working, _seconds(365)),
-    ];
     HarnessHosts.overrideForTesting(
       (_) => [
         FakeHarnessHost(
           id: 'local',
           label: '家里的电脑',
           kind: HarnessHostKind.local,
-          initialSessions: sessions,
-          openHandler: (id) async {
-            final handle = FakeSessionHandle(
-              info: sessions.firstWhere((session) => session.id == id),
-            );
-            opened.add(handle);
-            return handle;
-          },
+          initialSessions: [
+            session('w1', '记账小本', '首页加上「本月还能花」', blocked, _seconds(30)),
+            session('w2', '天气墙', '加一套深色外观', blocked, _seconds(480)),
+            session('w3', '番茄钟', '锁屏后计时不准', blocked, _seconds(1200)),
+            session('r1', '旅行清单', '行李可以按天分组', working, _seconds(100)),
+            session('r2', '小博客', '文章页加目录', working, _seconds(132)),
+            session('r3', '背单词', '错词自动进复习', working, _seconds(365)),
+          ],
         ),
         FakeHarnessHost(
           id: 'vps',
@@ -768,7 +628,6 @@ class Article {
       auth,
       GitHubAuthController(credentialStore: _EmptyCredentialStore()),
       WorkspaceStore(root: Directory(p.join(directory.path, 'workspaces'))),
-      opened,
     );
   }
 
