@@ -5437,12 +5437,8 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
     final scheme = Theme.of(context).colorScheme;
     final tokens = Theme.of(context).extension<QfliTokens>();
     final open = _editor.current;
-    final height = widget.embedded
-        ? 38.0
-        : (LargeScreenScope.isDesktop(context) ? 40.0 : 48.0);
-    final buttonSize = widget.embedded
-        ? 30.0
-        : (LargeScreenScope.isDesktop(context) ? 32.0 : 48.0);
+    final height = LargeScreenScope.isDesktop(context) ? 40.0 : 48.0;
+    final buttonSize = LargeScreenScope.isDesktop(context) ? 32.0 : 48.0;
     final headerBg = widget.embedded && tokens != null
         ? tokens.panel
         : scheme.surfaceContainer;
