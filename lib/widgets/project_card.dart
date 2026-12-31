@@ -431,6 +431,8 @@ class _ProjectCardState extends State<ProjectCard> with WidgetsBindingObserver {
       message: cache == null
           ? project.path
           : _CloudCacheSummary.describe(StudioLocalizations.of(context), cache),
+      // 长按留给整行的多选；鼠标停上来照样显示。
+      triggerMode: TooltipTriggerMode.manual,
       waitDuration: const Duration(milliseconds: 500),
       child: Text(
         parts.isEmpty ? project.path : parts.join(' · '),
