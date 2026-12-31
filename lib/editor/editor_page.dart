@@ -4300,9 +4300,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
                 : (_largeScreen != null || widget.embedded)
                 ? PreferredSize(
                     preferredSize: Size.fromHeight(
-                      widget.embedded
-                          ? 38
-                          : (LargeScreenScope.isDesktop(context) ? 40 : 48),
+                      LargeScreenScope.isDesktop(context) ? 40 : 48,
                     ),
                     child: ListenableBuilder(
                       listenable: _editor,
