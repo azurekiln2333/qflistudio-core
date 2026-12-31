@@ -18,6 +18,7 @@ import 'package:qfli_studio_core/services/studio_profile.dart';
 import 'package:qfli_studio_core/store/auth_store.dart';
 import 'package:qfli_studio_core/store/project_store.dart';
 import 'package:qfli_studio_core/store/settings_store.dart';
+import 'package:qfli_studio_core/widgets/home_scope_bar.dart';
 import 'package:qfli_studio_core/workspace/workspace_store.dart';
 
 /// The Home search PopScope on the real phone shell, under the retained-editor
@@ -236,37 +237,37 @@ void main() {
   ) async {
     await _mountPhoneShell(tester, root);
 
-    // offline scopes order: 历史项目 / 全部项目 / 收藏项目 / Agents.
-    // The default selected tab is 历史项目 (index 0).
-    expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 0);
+    // offline scopes order: 全部 / 收藏 / 按名称 / Agents.
+    // The default selected tab is 全部 (index 0).
+    expect(tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller.index, 0);
 
-    // Leave the default 历史项目 tab: choose 全部项目 so there is a non-default
+    // Leave the default 全部 tab: choose 按名称 so there is a non-default
     // filter to restore.
     final allTab = find.descendant(
-      of: find.byType(TabBar),
-      matching: find.text('全部项目'),
+      of: find.byType(HomeScopeBar),
+      matching: find.text('按名称'),
     );
     await tester.ensureVisible(allTab);
     await tester.tap(allTab);
     await _settle(tester);
-    // 全部项目 is index 1, a non-default filter.
-    expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 1);
+    // 按名称 is index 2, a non-default filter.
+    expect(tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller.index, 2);
 
     await tester.tap(_searchButton());
     await _settle(tester);
     await tester.enterText(searchField, 'zzz-no-match');
     await _settle(tester);
     // While searching the pager is replaced by the flat result list.
-    expect(find.byType(TabBar), findsNothing);
+    expect(find.byType(HomeScopeBar), findsNothing);
     expect(find.text('Alpha'), findsNothing);
 
     await tester.binding.handlePopRoute();
     await _settle(tester);
 
-    // The pager is back and the previously chosen 全部项目 tab is still
+    // The pager is back and the previously chosen 按名称 tab is still
     // selected: closing search did not reset the scope filter.
-    expect(find.byType(TabBar), findsOneWidget);
-    expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 1);
+    expect(find.byType(HomeScopeBar), findsOneWidget);
+    expect(tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller.index, 2);
     expect(find.text('Alpha'), findsOneWidget);
 
     // The ordinary AppBar actions return with the closed search: the overflow
@@ -295,13 +296,13 @@ void main() {
       await _mountPhoneShell(tester, root);
       // Choose a non-default tab so the restored filter is observable.
       final allTab = find.descendant(
-        of: find.byType(TabBar),
-        matching: find.text('全部项目'),
+        of: find.byType(HomeScopeBar),
+        matching: find.text('按名称'),
       );
       await tester.ensureVisible(allTab);
       await tester.tap(allTab);
       await _settle(tester);
-      expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 1);
+      expect(tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller.index, 2);
 
       await tester.tap(_searchButton());
       await _settle(tester);
@@ -318,7 +319,7 @@ void main() {
       );
       await _settle(tester);
 
-      await _verifyClosedSearch(tester, scopeIndex: 1);
+      await _verifyClosedSearch(tester, scopeIndex: 2);
     },
   );
 
@@ -327,13 +328,13 @@ void main() {
   ) async {
     await _mountPhoneShell(tester, root);
     final allTab2 = find.descendant(
-      of: find.byType(TabBar),
-      matching: find.text('全部项目'),
+      of: find.byType(HomeScopeBar),
+      matching: find.text('按名称'),
     );
     await tester.ensureVisible(allTab2);
     await tester.tap(allTab2);
     await _settle(tester);
-    expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 1);
+    expect(tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller.index, 2);
 
     await tester.tap(_searchButton());
     await _settle(tester);
@@ -357,7 +358,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await _settle(tester);
 
-    await _verifyClosedSearch(tester, scopeIndex: 1);
+    await _verifyClosedSearch(tester, scopeIndex: 2);
   });
 
   testWidgets('Escape from a switched scope keeps that scope and focus', (
@@ -563,14 +564,14 @@ Future<void> _closeFromWorkspaceScope(
     () => empty.evaluate().isNotEmpty,
     'workspace segment',
   );
-  expect(find.byType(TabBar), findsNothing);
+  expect(find.byType(HomeScopeBar), findsNothing);
   expect(empty, findsOneWidget);
 
   await tester.tap(_searchButton());
   await _settle(tester);
   await tester.enterText(_searchField(), 'zzz-no-match');
   await _settle(tester);
-  expect(find.byType(TabBar), findsNothing);
+  expect(find.byType(HomeScopeBar), findsNothing);
   expect(empty, findsNothing);
   expect(find.byKey(const ValueKey('workspace-search-empty')), findsOneWidget);
 
@@ -581,7 +582,7 @@ Future<void> _closeFromWorkspaceScope(
     () => empty.evaluate().isNotEmpty,
     'workspace segment restored',
   );
-  expect(find.byType(TabBar), findsNothing);
+  expect(find.byType(HomeScopeBar), findsNothing);
   expect(empty, findsOneWidget);
   // Focus returned to the search button.
   final button = find.descendant(
@@ -612,7 +613,7 @@ Future<void> _verifyClosedSearch(
   expect(find.text('Alpha'), findsOneWidget);
   // The chosen scope filter was not reset.
   expect(
-    tester.widget<TabBar>(find.byType(TabBar)).controller!.index,
+    tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller.index,
     scopeIndex,
   );
   // Focus returned to the search button that opened the field.

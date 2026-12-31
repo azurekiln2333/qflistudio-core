@@ -28,7 +28,11 @@ import 'package:path/path.dart' as p;
 
 import '../harness/harness_host.dart';
 import '../harness/hub/harness_hub.dart';
+import '../harness/ui/hub_status.dart';
 import '../models/project.dart';
+import '../services/app_paths.dart';
+import '../theme/qfli_tokens.dart';
+import 'material_symbols.dart';
 import 'project_avatar.dart';
 import 'running_row.dart';
 import 'waiting_card.dart';
@@ -165,16 +169,37 @@ Project? projectForCwd(String cwd, List<Project> projects) {
   return best;
 }
 
-/// 首页「等你 / 在跑」两段。
+/// [hub] 里已经订阅的主机报出的「等你」和「在跑」。没在看的主机不去唤醒。
+ProjectActivitySplit projectActivityOf(HarnessHub hub) => splitProjectActivity({
+  for (final host in hub.hosts)
+    if (hub.isListening(host.id)) host.id: hub.sessionsOf(host.id),
+});
+
+/// 已经画在「等你」或「在跑」里的项目 id。「其他」不再重复列这些。
+Set<String> activeProjectIds(
+  ProjectActivitySplit split,
+  List<Project> projects,
+) => {
+  for (final session in [...split.waiting, ...split.running])
+    if (_projectOf(session, projects) case final project?) project.id,
+};
+
+Project? _projectOf(HarnessSessionInfo session, List<Project> projects) {
+  final cwd = session.cwd?.trim();
+  return cwd == null || cwd.isEmpty ? null : projectForCwd(cwd, projects);
+}
+
+/// 首页「等你 / 在跑」两段，加上「其他」的标题。
 ///
-/// 嵌在首页项目清单里，自己不滚：放在可滚动的父级里当一组子件。
-/// 跟随 [hub] 的通知重画；不主动订阅主机，所以只画「已经订阅并已报出」
-/// 的数据。两段都空时整组不占位。
+/// 嵌在首页项目清单里，自己不滚：放在可滚动的父级里当一组子件，左右边距
+/// 由父级给。跟随 [hub] 的通知重画；不主动订阅主机，所以只画「已经订阅并
+/// 已报出」的数据。两段都空时整组不占位，也不出「其他」标题。
 class ProjectActivitySections extends StatelessWidget {
   const ProjectActivitySections({
     super.key,
     required this.hub,
     this.projects = const [],
+    this.otherCount,
     this.onOpenSession,
     this.onOpenDetails,
   });
@@ -184,6 +209,9 @@ class ProjectActivitySections extends StatelessWidget {
 
   /// 项目清单：会话目录命中项目根时，卡上写项目名。
   final List<Project> projects;
+
+  /// 下面接着的「其他」有几个项目。null 不画这个标题。
+  final int? otherCount;
 
   /// 点一行或卡上的「去处理」：回到对应会话。为 null 时不提供该选项。
   final void Function(HarnessSessionInfo session)? onOpenSession;
@@ -197,13 +225,9 @@ class ProjectActivitySections extends StatelessWidget {
     return AnimatedBuilder(
       animation: hub,
       builder: (context, _) {
-        // 只画已订阅的主机：本组件不负责把没在看的主机唤醒。
-        final byHost = <String, List<HarnessSessionInfo>>{
-          for (final host in hub.hosts)
-            if (hub.isListening(host.id)) host.id: hub.sessionsOf(host.id),
-        };
-        final split = splitProjectActivity(byHost);
+        final split = projectActivityOf(hub);
         if (split.isEmpty) return const SizedBox.shrink();
+        final others = otherCount;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -217,23 +241,20 @@ class ProjectActivitySections extends StatelessWidget {
             if (split.running.isNotEmpty)
               _RunningSection(
                 sessions: split.running,
-                hostLabelOf: _hostLabel,
+                projects: projects,
+                hub: hub,
                 onOpen: onOpenSession,
               ),
+            if (others != null && others > 0)
+              _SectionHeader(title: '其他', count: others),
           ],
         );
       },
     );
   }
-
-  String _hostLabel(HarnessSessionInfo session) {
-    final host = hub.hostById(session.hostId);
-    final label = host?.label.trim() ?? '';
-    return label.isEmpty ? '本机' : label;
-  }
 }
 
-/// 段标题：「等你」「在跑」，右侧带数量。
+/// 段标题：「等你」「在跑」「其他」，右侧带数量。
 class _SectionHeader extends StatelessWidget {
   const _SectionHeader({required this.title, required this.count});
 
@@ -243,28 +264,53 @@ class _SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final tokens = qfliTokens(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+      padding: const EdgeInsets.fromLTRB(4, 20, 4, 10),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
         children: [
           Text(
             title,
-            style: theme.textTheme.titleSmall?.copyWith(
+            style: theme.textTheme.titleLarge?.copyWith(
+              color: tokens.ink,
+              fontSize: 22,
+              height: 1.27,
               fontWeight: FontWeight.w600,
             ),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 8),
           Text(
             '$count',
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: scheme.onSurfaceVariant,
+            style: theme.textTheme.titleMedium?.copyWith(
+              color: tokens.mute,
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ],
       ),
     );
   }
+}
+
+ProjectAvatar _avatarOf(
+  HarnessSessionInfo session,
+  Project? project,
+  String name,
+  double size,
+) => ProjectAvatar(
+  // 命中项目就用项目的头像，跟「其他」里那一行是同一个。
+  projectId: project?.id ?? session.id,
+  name: name,
+  size: size,
+  steps: loopStepsForSession(session.status),
+);
+
+String _titleOf(HarnessSessionInfo session) {
+  final title = session.title.trim();
+  return title.isEmpty ? '(未命名会话)' : title;
 }
 
 /// 「等你」段：每件一张 WaitingCard（kind: options）。
@@ -288,54 +334,66 @@ class _WaitingSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _SectionHeader(title: '等你', count: sessions.length),
-        for (final session in sessions)
+        for (final (index, session) in sessions.indexed)
           Padding(
-            padding: const EdgeInsets.fromLTRB(8, 2, 8, 2),
-            child: _waitingCard(session),
+            padding: EdgeInsets.only(
+              bottom: index == sessions.length - 1 ? 0 : 8,
+            ),
+            child: _waitingCard(session, emphasized: index == 0),
           ),
       ],
     );
   }
 
-  Widget _waitingCard(HarnessSessionInfo session) {
-    final title = session.title.trim().isEmpty
-        ? '(未命名会话)'
-        : session.title.trim();
+  Widget _waitingCard(HarnessSessionInfo session, {required bool emphasized}) {
+    final title = _titleOf(session);
     final projectLabel = activityProjectLabel(session, projects);
-    final options = <WaitingCardOption>[
-      if (onOpen != null)
-        WaitingCardOption(
-          label: kActivityWaitingPrimaryLabel,
-          onTap: () => onOpen!(session),
-        ),
-      if (onDetails != null)
-        WaitingCardOption(
-          label: kActivityWaitingDetailsLabel,
-          onTap: () => onDetails!(session),
-        ),
-    ];
+    final updatedAt = session.updatedAt;
     return KeyedSubtree(
       key: ValueKey('activity-waiting-${session.id}'),
       child: WaitingCard(
         title: title,
         kind: WaitingCardContentKind.options,
+        density: WaitingCardDensity.phone,
+        emphasized: emphasized,
+        leading: _avatarOf(
+          session,
+          _projectOf(session, projects),
+          projectLabel ?? title,
+          50,
+        ),
         body: projectLabel,
-        options: options,
+        status: harnessStatusLabel(session.status),
+        trailing: updatedAt == null ? null : harnessRelativeTime(updatedAt),
+        options: [
+          if (onOpen != null)
+            WaitingCardOption(
+              label: kActivityWaitingPrimaryLabel,
+              onTap: () => onOpen!(session),
+            ),
+          if (onDetails != null)
+            WaitingCardOption(
+              label: kActivityWaitingDetailsLabel,
+              onTap: () => onDetails!(session),
+            ),
+        ],
       ),
     );
   }
 }
 
-/// 「在跑」段：一行一个 RunningRow。
+/// 「在跑」段：一整块，一行一个 RunningRow，行间留 2。
 class _RunningSection extends StatelessWidget {
   const _RunningSection({
     required this.sessions,
-    required this.hostLabelOf,
+    required this.projects,
+    required this.hub,
     this.onOpen,
   });
 
   final List<HarnessSessionInfo> sessions;
-  final String Function(HarnessSessionInfo session) hostLabelOf;
+  final List<Project> projects;
+  final HarnessHub hub;
   final void Function(HarnessSessionInfo session)? onOpen;
 
   @override
@@ -345,27 +403,64 @@ class _RunningSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _SectionHeader(title: '在跑', count: sessions.length),
-        for (final session in sessions)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-            child: _runningRow(session),
+        ClipRRect(
+          borderRadius: QfliTokens.radiusAll,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (index, session) in sessions.indexed) ...[
+                if (index > 0) const SizedBox(height: 2),
+                _runningRow(session),
+              ],
+            ],
           ),
+        ),
       ],
     );
   }
 
   Widget _runningRow(HarnessSessionInfo session) {
-    final title = session.title.trim().isEmpty
-        ? '(未命名会话)'
-        : session.title.trim();
+    final title = _titleOf(session);
+    final projectLabel = activityProjectLabel(session, projects);
+    final updatedAt = session.updatedAt;
+    final elapsed = updatedAt == null
+        ? null
+        : DateTime.now().difference(updatedAt);
+    final host = hub.hostById(session.hostId);
+    final hostLabel = host?.label.trim() ?? '';
     return RunningRow(
       rowKey: session.id,
       title: title,
       status: session.status,
-      hostLabel: hostLabelOf(session),
+      avatar: _avatarOf(
+        session,
+        _projectOf(session, projects),
+        projectLabel ?? title,
+        44,
+      ),
+      projectLabel: projectLabel,
+      elapsed: elapsed == null || elapsed.isNegative
+          ? null
+          : formatActivityElapsed(elapsed),
+      hostLabel: hostLabel.isEmpty ? '本机' : hostLabel,
+      hostSymbol: switch (host?.kind) {
+        // 配对的另一台电脑；其余都在手上这台设备里跑。
+        HarnessHostKind.remote => MaterialSymbols.computer,
+        _ => AppPaths.isDesktop
+            ? MaterialSymbols.computer
+            : MaterialSymbols.mobile,
+      },
       directoryLabel: activityDirectoryLabel(session),
-      updatedAt: session.updatedAt,
+      updatedAt: updatedAt,
       onTap: onOpen == null ? null : () => onOpen!(session),
     );
   }
+}
+
+/// 格式化「已用时」为 `m:ss` 或 `h:mm`。
+String formatActivityElapsed(Duration value) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  final minutes = value.inMinutes % 60;
+  if (value.inHours > 0) return '${value.inHours}:${two(minutes)}';
+  return '$minutes:${two(value.inSeconds % 60)}';
 }

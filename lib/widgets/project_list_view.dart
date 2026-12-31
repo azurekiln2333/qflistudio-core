@@ -366,7 +366,7 @@ class ProjectListViewState extends State<ProjectListView> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.projects.isEmpty) {
+    if (widget.projects.isEmpty && widget.header == null) {
       return CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [

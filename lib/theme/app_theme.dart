@@ -23,8 +23,14 @@ abstract final class BrandFonts {
       base.copyWith(fontFamily: family, fontFamilyFallback: fallback);
 
   /// Applies the brand family and CJK fallback to every style in [theme].
+  ///
+  /// Material's default type scale adds tracking to the small roles, which
+  /// spreads CJK text and figures apart. The design sets none, so every role
+  /// without its own tracking gets zero.
   static TextTheme applyToTextTheme(TextTheme theme) {
-    TextStyle? style(TextStyle? value) => value == null ? null : apply(value);
+    TextStyle? style(TextStyle? value) => value == null
+        ? null
+        : apply(value).copyWith(letterSpacing: value.letterSpacing ?? 0);
     return TextTheme(
       displayLarge: style(theme.displayLarge),
       displayMedium: style(theme.displayMedium),
@@ -144,12 +150,18 @@ abstract final class AppTheme {
         backgroundColor: tokens.container,
         indicatorShape: QfliTokens.shape,
         indicatorColor: tokens.indicator,
-        labelTextStyle: WidgetStatePropertyAll(
-          TextStyle(
-            fontSize: 12,
-            height: 16 / 12,
-            fontWeight: FontWeight.w600,
-            color: scheme.onSurfaceVariant,
+        height: 68,
+        labelTextStyle: WidgetStateProperty.resolveWith(
+          (states) => BrandFonts.apply(
+            TextStyle(
+              fontSize: 12,
+              height: 16 / 12,
+              letterSpacing: 0,
+              fontWeight: FontWeight.w600,
+              color: states.contains(WidgetState.selected)
+                  ? tokens.ink
+                  : tokens.mute,
+            ),
           ),
         ),
       ),

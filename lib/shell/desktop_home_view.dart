@@ -148,73 +148,76 @@ class DesktopHomeView extends StatelessWidget {
     );
     final body = LayoutBuilder(
       builder: (context, viewport) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(padding: contentInset, child: _titleRow(context, tokens)),
-        const SizedBox(height: 16),
-        // 「等你」卡片区：无等你会话不占位。只在「项目」态显示。等你的事
-        // 很多时最多占一半高，区内自己滚，不把下面的表格挤没。
-        if (projectsMode)
-          ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: viewport.maxHeight / 2),
-            child: SingleChildScrollView(
-              primary: false,
-              padding: contentInset,
-              child: DesktopWaitingRow(
-                hub: hub,
-                projects: projects,
-                onOpenSession: onOpenSession,
-                onOpenDetails: onOpenSessionDetails,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(padding: contentInset, child: _titleRow(context, tokens)),
+          const SizedBox(height: 16),
+          // 「等你」卡片区：无等你会话不占位。只在「项目」态显示。等你的事
+          // 很多时最多占一半高，区内自己滚，不把下面的表格挤没。
+          if (projectsMode)
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: viewport.maxHeight / 2),
+              child: SingleChildScrollView(
+                primary: false,
+                padding: contentInset,
+                child: DesktopWaitingRow(
+                  hub: hub,
+                  projects: projects,
+                  onOpenSession: onOpenSession,
+                  onOpenDetails: onOpenSessionDetails,
+                ),
+              ),
+            ),
+          // 表格：主区宽 < 760 时项目表只留四列，项目/工作区切换淡入淡出。
+          Expanded(
+            child: Padding(
+              padding: tableInset,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  // 按行内容的宽算，两边的内缩不算。
+                  final compact =
+                      constraints.maxWidth -
+                          2 * desktopProjectTableHeaderPadding <
+                      desktopProjectTableWideMinWidth;
+                  return AnimatedSwitcher(
+                    duration: swapDuration,
+                    switchInCurve: swapCurve,
+                    switchOutCurve: swapCurve,
+                    child: projectsMode
+                        ? DesktopProjectTable(
+                            key: const ValueKey('desktop-home-projects-table'),
+                            projects: projects,
+                            currentId: currentId,
+                            openedIds: openedIds,
+                            onOpen: onOpenProject,
+                            menuBuilder: projectMenuBuilder,
+                            statuses: statuses,
+                            sessions: _sessions(),
+                            sizes: sizes,
+                            backupLabels: backupLabels,
+                            compact: compact,
+                            onOpenSession: onOpenSession,
+                            onDownload: onDownloadProject,
+                            onPush: onPushProject,
+                            sortField: sortField,
+                            sortAscending: sortAscending,
+                            onSort: onSort,
+                          )
+                        : DesktopWorkspaceTable(
+                            key: const ValueKey(
+                              'desktop-home-workspaces-table',
+                            ),
+                            workspaces: workspaces,
+                            onOpen: onOpenWorkspace,
+                            menuBuilder: workspaceMenuBuilder,
+                            sessions: _sessionsByPath(),
+                          ),
+                  );
+                },
               ),
             ),
           ),
-        // 表格：主区宽 < 760 时项目表只留四列，项目/工作区切换淡入淡出。
-        Expanded(
-          child: Padding(
-          padding: tableInset,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              // 按行内容的宽算，两边的内缩不算。
-              final compact =
-                  constraints.maxWidth - 2 * desktopProjectTableHeaderPadding <
-                  desktopProjectTableWideMinWidth;
-              return AnimatedSwitcher(
-                duration: swapDuration,
-                switchInCurve: swapCurve,
-                switchOutCurve: swapCurve,
-                child: projectsMode
-                    ? DesktopProjectTable(
-                        key: const ValueKey('desktop-home-projects-table'),
-                        projects: projects,
-                        currentId: currentId,
-                        openedIds: openedIds,
-                        onOpen: onOpenProject,
-                        menuBuilder: projectMenuBuilder,
-                        statuses: statuses,
-                        sessions: _sessions(),
-                        sizes: sizes,
-                        backupLabels: backupLabels,
-                        compact: compact,
-                        onOpenSession: onOpenSession,
-                        onDownload: onDownloadProject,
-                        onPush: onPushProject,
-                        sortField: sortField,
-                        sortAscending: sortAscending,
-                        onSort: onSort,
-                      )
-                    : DesktopWorkspaceTable(
-                        key: const ValueKey('desktop-home-workspaces-table'),
-                        workspaces: workspaces,
-                        onOpen: onOpenWorkspace,
-                        menuBuilder: workspaceMenuBuilder,
-                        sessions: _sessionsByPath(),
-                      ),
-              );
-            },
-          ),
-          ),
-        ),
-      ],
+        ],
       ),
     );
 

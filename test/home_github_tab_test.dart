@@ -21,6 +21,7 @@ import 'package:qfli_studio_core/services/studio_profile.dart';
 import 'package:qfli_studio_core/store/auth_store.dart';
 import 'package:qfli_studio_core/store/project_store.dart';
 import 'package:qfli_studio_core/store/settings_store.dart';
+import 'package:qfli_studio_core/widgets/home_scope_bar.dart';
 
 // Cloud CI only. The real HomeTab owns pagination, ordering and retention.
 void main() {
@@ -64,13 +65,13 @@ void main() {
     fixture.github.connect();
     await _settle(tester);
     expect(_tab('github'), findsOneWidget);
-    expect(find.byType(TabBar), findsOneWidget);
+    expect(find.byType(HomeScopeBar), findsOneWidget);
     expect(find.byType(TabBarView), findsOneWidget);
     expect(
       find.byType(GitHubRepositoryList, skipOffstage: false),
       findsNothing,
     );
-    final controller = tester.widget<TabBar>(find.byType(TabBar)).controller!;
+    final controller = tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller;
     expect(
       tester.widget<TabBarView>(find.byType(TabBarView)).controller,
       same(controller),
@@ -88,7 +89,7 @@ void main() {
     expect(tester.widget<TextField>(search).controller, same(searchController));
     expect(searchController!.text, 'hello');
     expect(
-      tester.widget<TabBar>(find.byType(TabBar)).controller,
+      tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller,
       same(controller),
     );
     expect(tester.takeException(), isNull);
@@ -123,7 +124,7 @@ void main() {
         _order(tester),
         rendered.where((value) => value != 'github').toList(),
       );
-      final controller = tester.widget<TabBar>(find.byType(TabBar)).controller!;
+      final controller = tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller;
       expect(_order(tester)[controller.index], 'history');
       expect(fixture.projects.projects.single.id, fixture.project.id);
       expect(Directory(fixture.project.path).existsSync(), isTrue);
@@ -161,7 +162,7 @@ Finder _tab(String scope) => find.byKey(ValueKey('home-scope-tab-$scope'));
 
 List<String> _order(WidgetTester tester) => [
   for (final tab in tester.widgetList<Tab>(
-    find.descendant(of: find.byType(TabBar), matching: find.byType(Tab)),
+    find.descendant(of: find.byType(HomeScopeBar), matching: find.byType(Tab)),
   ))
     ((tab.key! as ValueKey<String>).value).replaceFirst('home-scope-tab-', ''),
 ];

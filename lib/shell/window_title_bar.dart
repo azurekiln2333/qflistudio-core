@@ -211,7 +211,9 @@ class _WindowTitleBarState extends State<WindowTitleBar> {
         if (!isMac) ...[
           SizedBox(width: buttonsLeft ? 12 : 18),
           // 标志不收指针，按在它上面也能拖动窗口。
-          Flexible(child: IgnorePointer(child: _Logo(tokens: tokens))),
+          Flexible(
+            child: IgnorePointer(child: _Logo(tokens: tokens)),
+          ),
         ],
       ],
     );
@@ -348,9 +350,7 @@ class _DefaultCenterSlot extends StatelessWidget {
 
 /// 空白处拖动窗口、双击最大化或还原。
 class _DragArea extends StatefulWidget {
-  const _DragArea({this.child});
-
-  final Widget? child;
+  const _DragArea();
 
   @override
   State<_DragArea> createState() => _DragAreaState();
@@ -380,7 +380,6 @@ class _DragAreaState extends State<_DragArea> {
             await windowManager.maximize();
           }
         },
-        child: widget.child,
       ),
     );
   }
@@ -396,26 +395,29 @@ class _Logo extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Image.asset(
-          'assets/product_icons/studio.png',
-          package: 'qfli_studio_core',
-          width: 26,
-          height: 26,
-          errorBuilder: (context, error, stackTrace) => Container(
+        ClipRRect(
+          borderRadius: QfliTokens.radiusAll,
+          child: Image.asset(
+            'assets/product_icons/studio.png',
+            package: 'qfli_studio_core',
             width: 26,
             height: 26,
-            decoration: BoxDecoration(
-              color: tokens.brand,
-              borderRadius: QfliTokens.radiusAll,
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              'Q',
-              style: TextStyle(
-                color: tokens.onBrand,
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                height: 1,
+            errorBuilder: (context, error, stackTrace) => Container(
+              width: 26,
+              height: 26,
+              decoration: BoxDecoration(
+                color: tokens.brand,
+                borderRadius: QfliTokens.radiusAll,
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                'Q',
+                style: TextStyle(
+                  color: tokens.onBrand,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  height: 1,
+                ),
               ),
             ),
           ),

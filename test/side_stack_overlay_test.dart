@@ -8,7 +8,6 @@ import 'package:qfli_studio_core/layout/app_form_factor.dart';
 import 'package:qfli_studio_core/shell/side_stack.dart';
 import 'package:qfli_studio_core/shell/workbench_theme.dart';
 
-
 import 'support/fake_harness_host.dart';
 
 Widget _host(Widget child, {Size size = const Size(1200, 800)}) => MaterialApp(

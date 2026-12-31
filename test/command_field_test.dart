@@ -21,10 +21,7 @@ Widget _host(Widget child, {Size size = const Size(1200, 800)}) => MaterialApp(
     GlobalCupertinoLocalizations.delegate,
   ],
   supportedLocales: StudioLocalizations.supportedLocales,
-  theme: WorkbenchTheme.from(
-    AppTheme.light,
-    formFactor: AppFormFactor.desktop,
-  ),
+  theme: WorkbenchTheme.from(AppTheme.light, formFactor: AppFormFactor.desktop),
   home: Scaffold(
     body: MediaQuery(
       data: MediaQueryData(size: size),

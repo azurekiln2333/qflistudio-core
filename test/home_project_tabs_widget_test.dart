@@ -19,6 +19,7 @@ import 'package:qfli_studio_core/store/auth_store.dart';
 import 'package:qfli_studio_core/store/project_store.dart';
 import 'package:qfli_studio_core/store/settings_store.dart';
 import 'package:qfli_studio_core/theme/app_theme.dart';
+import 'package:qfli_studio_core/widgets/home_scope_bar.dart';
 
 /// Home project tabs: default order, drag reorder, persistence and the removal
 /// of the cloud project entry the overflow menu used to carry (R2, R3, R4).
@@ -55,12 +56,12 @@ void main() {
     tester,
   ) async {
     await _mount(tester, _Fixture.create(root));
-    expect(_tabLabels(tester), ['历史项目', '全部项目', '收藏项目', '云端项目', 'Agents']);
+    expect(_tabLabels(tester), ['全部', '收藏', '按语言', '云项目', 'Agents']);
   });
 
   testWidgets('launch opens the first tab of that order', (tester) async {
     await _mount(tester, _Fixture.create(root));
-    expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 0);
+    expect(tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller.index, 0);
     expect(
       find.byKey(const ValueKey('home-scope-page-history')).hitTestable(),
       findsOneWidget,
@@ -79,26 +80,26 @@ void main() {
         return const _AgentsNavigationProbe();
       },
     );
-    final bar = tester.widget<TabBar>(find.byType(TabBar));
+    final bar = tester.widget<HomeScopeBar>(find.byType(HomeScopeBar));
     final pager = tester.widget<TabBarView>(find.byType(TabBarView));
     expect(pager.controller, same(bar.controller));
     expect(builds, 0);
 
     await tester.tap(_tabFinder('Agents'));
     await _settle(tester);
-    expect(bar.controller!.index, 4);
+    expect(bar.controller.index, 4);
     expect(find.text('Session 0').hitTestable(), findsOneWidget);
     await tester.tap(find.text('Advance session'));
     await tester.pump();
 
     await tester.tap(_tabFinder('Agents'));
     await _settle(tester);
-    expect(bar.controller!.index, 4);
+    expect(bar.controller.index, 4);
     expect(find.text('Session 1').hitTestable(), findsOneWidget);
 
-    await tester.tap(_tabFinder('历史项目'));
+    await tester.tap(_tabFinder('全部'));
     await _settle(tester);
-    expect(bar.controller!.index, 0);
+    expect(bar.controller.index, 0);
     expect(find.text('Session 1').hitTestable(), findsNothing);
     expect(
       find.byKey(const ValueKey('home-scope-page-history')).hitTestable(),
@@ -131,7 +132,7 @@ void main() {
         return const _AgentsNavigationProbe();
       },
     );
-    final controller = tester.widget<TabBar>(find.byType(TabBar)).controller!;
+    final controller = tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller;
     expect(builds, 0, reason: 'An adjacent Agents page must not start hosts.');
 
     await _swipeScope(tester, const Offset(-600, 0));
@@ -174,17 +175,17 @@ void main() {
       await tester.tap(find.text('Advance session'));
       await tester.pump();
 
-      await _dragTab(tester, from: 'Agents', to: '历史项目');
+      await _dragTab(tester, from: 'Agents', to: '全部');
       expect(_tabLabels(tester).first, 'Agents');
-      expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 0);
+      expect(tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller.index, 0);
       expect(find.text('Session 1').hitTestable(), findsOneWidget);
       final payload = jsonDecode(backend.payload!) as Map<String, dynamic>;
       expect(payload['order'], [
         'agents',
         'history',
         'workspace',
-        'all',
         'favorite',
+        'all',
         'cloud',
       ]);
 
@@ -197,14 +198,14 @@ void main() {
         agentsTabBuilder: (_) => const _AgentsNavigationProbe(),
       );
       expect(_tabLabels(tester).first, 'Agents');
-      expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 1);
+      expect(tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller.index, 1);
       expect(
         find.byKey(const ValueKey('home-scope-page-history')).hitTestable(),
         findsOneWidget,
       );
       await tester.tap(_tabFinder('Agents'));
       await _settle(tester);
-      expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 0);
+      expect(tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller.index, 0);
       expect(find.text('Session 0').hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
@@ -224,8 +225,8 @@ void main() {
     await tester.tap(_tabFinder('Agents'));
     await _settle(tester);
     expect(find.text('Session 0').hitTestable(), findsOneWidget);
-    await tester.ensureVisible(_tabFinder('全部项目'));
-    await tester.tap(_tabFinder('全部项目'));
+    await tester.ensureVisible(_tabFinder('按语言'));
+    await tester.tap(_tabFinder('按语言'));
     await _settle(tester);
     expect(
       find.byKey(const ValueKey('home-scope-page-all')).hitTestable(),
@@ -270,7 +271,7 @@ void main() {
   ) async {
     StudioProfile.current = _profile(offlineOnly: true);
     await _mount(tester, _Fixture.create(root));
-    expect(_tabLabels(tester), ['历史项目', '全部项目', '收藏项目', 'Agents']);
+    expect(_tabLabels(tester), ['全部', '收藏', '按语言', 'Agents']);
   });
 
   testWidgets('a saved order is applied on the next build', (tester) async {
@@ -281,7 +282,7 @@ void main() {
       }),
     );
     await _mount(tester, _Fixture.create(root), backend: backend);
-    expect(_tabLabels(tester), ['云端项目', '收藏项目', '历史项目', '全部项目', 'Agents']);
+    expect(_tabLabels(tester), ['云项目', '收藏', '全部', '按语言', 'Agents']);
   });
 
   testWidgets(
@@ -296,7 +297,7 @@ void main() {
       await _mount(tester, _Fixture.create(root), backend: backend);
       // Unknown and duplicate entries are dropped; the workspace entry is no
       // longer a tab; the rest is appended in default order.
-      expect(_tabLabels(tester), ['云端项目', '历史项目', '全部项目', '收藏项目', 'Agents']);
+      expect(_tabLabels(tester), ['云项目', '全部', '收藏', '按语言', 'Agents']);
       expect(tester.takeException(), isNull);
     },
   );
@@ -307,10 +308,10 @@ void main() {
     final fixture = _Fixture.create(root);
     final backend = LocalMemoryBackend();
     await _mount(tester, fixture, backend: backend);
-    expect(_tabLabels(tester), ['历史项目', '全部项目', '收藏项目', '云端项目', 'Agents']);
+    expect(_tabLabels(tester), ['全部', '收藏', '按语言', '云项目', 'Agents']);
 
-    await _dragTab(tester, from: '全部项目', to: '收藏项目');
-    expect(_tabLabels(tester), ['历史项目', '收藏项目', '全部项目', '云端项目', 'Agents']);
+    await _dragTab(tester, from: '按语言', to: '收藏');
+    expect(_tabLabels(tester), ['全部', '按语言', '收藏', '云项目', 'Agents']);
 
     // The persisted order keeps the workspace scope in its old slot (after
     // history): it is no longer a tab, but its place in the saved order is
@@ -319,8 +320,8 @@ void main() {
     expect(payload['order'], [
       'history',
       'workspace',
-      'favorite',
       'all',
+      'favorite',
       'cloud',
       'agents',
     ]);
@@ -329,22 +330,22 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await _settle(tester);
     await _mount(tester, fixture, backend: backend);
-    expect(_tabLabels(tester), ['历史项目', '收藏项目', '全部项目', '云端项目', 'Agents']);
+    expect(_tabLabels(tester), ['全部', '按语言', '收藏', '云项目', 'Agents']);
   });
 
   testWidgets('dragging a tab in front of the selected one keeps it selected', (
     tester,
   ) async {
     await _mount(tester, _Fixture.create(root));
-    await tester.tap(_tabFinder('全部项目'));
+    await tester.tap(_tabFinder('按语言'));
     await _settle(tester);
-    expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 1);
+    expect(tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller.index, 2);
 
-    // 收藏项目 moves in front of the selected tab, so the selected scope stays
+    // 云项目 moves in front of the selected tab, so the selected scope stays
     // selected at the index it moved to rather than at the old index.
-    await _dragTab(tester, from: '收藏项目', to: '历史项目');
-    expect(_tabLabels(tester), ['收藏项目', '历史项目', '全部项目', '云端项目', 'Agents']);
-    expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 2);
+    await _dragTab(tester, from: '云项目', to: '全部');
+    expect(_tabLabels(tester), ['云项目', '全部', '收藏', '按语言', 'Agents']);
+    expect(tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller.index, 3);
     expect(
       find.byKey(const ValueKey('home-scope-page-all')).hitTestable(),
       findsOneWidget,
@@ -383,23 +384,23 @@ void main() {
     final backend = _DeferredBackend(
       jsonEncode({
         'version': 1,
-        'order': ['cloud', 'favorite', 'history', 'workspace', 'all'],
+        'order': ['cloud', 'all', 'history', 'workspace', 'favorite'],
       }),
     );
     await _mount(tester, _Fixture.create(root), backend: backend);
     // The store could not read yet, so the default order is what is shown.
-    expect(_tabLabels(tester), ['历史项目', '全部项目', '收藏项目', '云端项目', 'Agents']);
+    expect(_tabLabels(tester), ['全部', '收藏', '按语言', '云项目', 'Agents']);
 
     backend.release();
-    await _dragTab(tester, from: '全部项目', to: '收藏项目');
+    await _dragTab(tester, from: '收藏', to: '按语言');
 
-    // 全部项目 moves behind 收藏项目; the untouched tabs keep the saved order
-    // (云端项目 first) instead of snapping back to the default.
+    // 收藏 moves behind 按语言; the untouched tabs keep the saved order
+    // (云项目 first) instead of snapping back to the default.
     final payload = jsonDecode(backend.payload!) as Map<String, dynamic>;
     expect(payload['order'], [
       'cloud',
-      'favorite',
       'all',
+      'favorite',
       'history',
       'workspace',
       'agents',
@@ -407,7 +408,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await _settle(tester);
     await _mount(tester, _Fixture.create(root), backend: backend);
-    expect(_tabLabels(tester), ['云端项目', '收藏项目', '全部项目', '历史项目', 'Agents']);
+    expect(_tabLabels(tester), ['云项目', '按语言', '收藏', '全部', 'Agents']);
   });
 
   testWidgets('the overflow menu no longer offers a new cloud project', (
@@ -420,7 +421,7 @@ void main() {
 
     // The cloud scope exists, so this is a real absence rather than a product
     // without the feature.
-    expect(find.text('云端项目'), findsWidgets);
+    expect(find.text('云项目'), findsWidgets);
     expect(find.text('新建云端项目'), findsNothing);
     // The remaining entries are untouched.
     expect(find.text('导入项目（.qsz）'), findsOneWidget);
@@ -440,11 +441,15 @@ StudioProfile _profile({bool offlineOnly = false}) => StudioProfile(
 
 /// Tab labels left to right.
 ///
-/// The tab entries are drag targets, not `Tab` widgets, so the order is read
-/// from the rendered positions of the labels inside the bar.
+/// The entries are drag targets, so the order is read from the rendered
+/// positions of the labels inside the bar.
 List<String> _tabLabels(WidgetTester tester) {
+  // Only the scopes are `Tab`s; the status filters share the strip.
   final labels = find.descendant(
-    of: find.byType(TabBar),
+    of: find.descendant(
+      of: find.byType(HomeScopeBar),
+      matching: find.byType(Tab),
+    ),
     matching: find.byType(Text),
   );
   final entries = [
@@ -458,7 +463,7 @@ List<String> _tabLabels(WidgetTester tester) {
 }
 
 Finder _tabFinder(String label) =>
-    find.descendant(of: find.byType(TabBar), matching: find.text(label));
+    find.descendant(of: find.byType(HomeScopeBar), matching: find.text(label));
 
 Future<void> _mount(
   WidgetTester tester,
@@ -539,11 +544,11 @@ Future<void> _dragTab(
 }
 
 String _scopeKeyOf(String label) => switch (label) {
-  '全部项目' => 'all',
-  '历史项目' => 'history',
-  '收藏项目' => 'favorite',
+  '按语言' => 'all',
+  '全部' => 'history',
+  '收藏' => 'favorite',
   '工作区' => 'workspace',
-  '云端项目' => 'cloud',
+  '云项目' => 'cloud',
   'Agents' => 'agents',
   _ => label,
 };

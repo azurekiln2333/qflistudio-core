@@ -20,6 +20,7 @@
 // （auth sessionGeneration 变化）或 revision 前进时丢弃旧缓存重新后台加载，
 // 期间 chips 按「未知」处理——不显示，而不是显示一个假的空结果。
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../host/remote_identity.dart';
@@ -52,6 +53,72 @@ class HomeProjectFilter {
 
   /// 仅 [HomeProjectFilterId.account]：这个筛选条对应的 GitHub 登录名。
   final String? accountLogin;
+
+  @override
+  bool operator ==(Object other) =>
+      other is HomeProjectFilter &&
+      other.id == id &&
+      other.label == label &&
+      other.count == count &&
+      other.accountLogin == accountLogin;
+
+  @override
+  int get hashCode => Object.hash(id, label, count, accountLogin);
+}
+
+/// 筛选条画在别处时，两边用它对话：[HomeProjectFilters] 报出现在有哪些条件，
+/// 画筛选条的一方改选中项。
+class HomeProjectFilterController extends ChangeNotifier {
+  List<HomeProjectFilter> _filters = const [];
+  HomeProjectFilterId? _selected;
+  String? _selectedAccountLogin;
+  bool _disposed = false;
+
+  /// 现在有数的筛选条件，按显示顺序。
+  List<HomeProjectFilter> get filters => _filters;
+
+  /// 有没有选中某个状态筛选。
+  bool get active => _selected != null;
+
+  bool isSelected(HomeProjectFilter filter) =>
+      _selected == filter.id && _selectedAccountLogin == filter.accountLogin;
+
+  /// 选中 [filter]；已经选中就取消。
+  void toggle(HomeProjectFilter filter) {
+    if (isSelected(filter)) {
+      clear();
+      return;
+    }
+    _selected = filter.id;
+    _selectedAccountLogin = filter.accountLogin;
+    notifyListeners();
+  }
+
+  void clear() {
+    if (_selected == null) return;
+    _selected = null;
+    _selectedAccountLogin = null;
+    notifyListeners();
+  }
+
+  /// 换成新算出来的条件。选中的那条没有了就一起取消。
+  void _publish(List<HomeProjectFilter> next) {
+    if (_disposed) return;
+    final lost = active && !next.any(isSelected);
+    if (!lost && listEquals(next, _filters)) return;
+    _filters = List.unmodifiable(next);
+    if (lost) {
+      _selected = null;
+      _selectedAccountLogin = null;
+    }
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
 }
 
 /// 首页项目筛选条。
@@ -74,6 +141,8 @@ class HomeProjectFilters extends StatefulWidget {
     this.accountStore,
     this.cloudActions,
     this.inspector,
+    this.statuses,
+    this.controller,
   });
 
   final List<Project> projects;
@@ -95,6 +164,12 @@ class HomeProjectFilters extends StatefulWidget {
   /// 本地项目状态读取器；测试可注入假实现。默认 [LocalCopyInspector]。
   final LocalCopyInspector? inspector;
 
+  /// 外层已经读好的本机状态。给了就直接用，不再自己读一遍盘。
+  final Map<String, LocalCopyStatus>? statuses;
+
+  /// 给了就不在这里画筛选条：条件报给它，选中哪条也听它的。
+  final HomeProjectFilterController? controller;
+
   @override
   State<HomeProjectFilters> createState() => _HomeProjectFiltersState();
 }
@@ -111,9 +186,10 @@ class _HomeProjectFiltersState extends State<HomeProjectFilters> {
   int _generation = 0;
   final _inspected = <String>{};
 
-  /// 选中的筛选 id。account 用 login 细分，单独记。
-  HomeProjectFilterId? _selected;
-  String? _selectedAccountLogin;
+  /// 筛选条画在这里时用自己的一份选中状态。
+  final HomeProjectFilterController _own = HomeProjectFilterController();
+
+  HomeProjectFilterController get _filters => widget.controller ?? _own;
 
   LocalCopyInspector get _inspector =>
       widget.inspector ?? const LocalCopyInspector();
@@ -124,11 +200,16 @@ class _HomeProjectFiltersState extends State<HomeProjectFilters> {
     widget.auth?.addListener(_onSourceChanged);
     widget.github?.addListener(_onSourceChanged);
     widget.accountStore?.addListener(_onSourceChanged);
+    _filters.addListener(_onSourceChanged);
   }
 
   @override
   void didUpdateWidget(covariant HomeProjectFilters oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      (oldWidget.controller ?? _own).removeListener(_onSourceChanged);
+      _filters.addListener(_onSourceChanged);
+    }
     if (oldWidget.auth != widget.auth) {
       oldWidget.auth?.removeListener(_onSourceChanged);
       widget.auth?.addListener(_onSourceChanged);
@@ -148,6 +229,8 @@ class _HomeProjectFiltersState extends State<HomeProjectFilters> {
     widget.auth?.removeListener(_onSourceChanged);
     widget.github?.removeListener(_onSourceChanged);
     widget.accountStore?.removeListener(_onSourceChanged);
+    _filters.removeListener(_onSourceChanged);
+    _own.dispose();
     super.dispose();
   }
 
@@ -173,6 +256,7 @@ class _HomeProjectFiltersState extends State<HomeProjectFilters> {
   }
 
   void _ensureStatuses() {
+    if (widget.statuses != null) return;
     final pending = [
       for (final project in widget.projects)
         if (!project.isCloud && _inspected.add(project.id)) project,
@@ -198,7 +282,7 @@ class _HomeProjectFiltersState extends State<HomeProjectFilters> {
       if (actions == null) return null;
       return LocalCopyInspector.fromCloudCache(actions.status(project));
     }
-    return _statuses[project.id];
+    return _localStatuses[project.id];
   }
 
   /// 项目在本组件语义下是否「没推送」：本地仓库、已下载、已知 unpushed>0。
@@ -222,7 +306,10 @@ class _HomeProjectFiltersState extends State<HomeProjectFilters> {
   /// 本地项目的 origin 远端身份是 catalog 把本地目录关联到账号项的唯一键，
   /// 所以这里必须带上完整的 status（含 origin），不能只给 phase。
   Map<String, LocalCopyStatus> _knownStatuses() =>
-      Map<String, LocalCopyStatus>.of(_statuses);
+      Map<String, LocalCopyStatus>.of(_localStatuses);
+
+  Map<String, LocalCopyStatus> get _localStatuses =>
+      widget.statuses ?? _statuses;
 
   /// 跑一遍 catalog，把本地项目 id 关联到它的账号项 content（forkOf /
   /// mirrors 的来源）。没有账号数据或关联不上时该项目不在结果里。
@@ -245,7 +332,7 @@ class _HomeProjectFiltersState extends State<HomeProjectFilters> {
     final locals = <RemoteIdentity, Set<String>>{};
     for (final project in widget.projects) {
       if (project.isCloud) continue;
-      final origin = _statuses[project.id]?.origin;
+      final origin = _localStatuses[project.id]?.origin;
       if (origin != null) {
         locals.putIfAbsent(origin, () => <String>{}).add(project.id);
       }
@@ -290,8 +377,8 @@ class _HomeProjectFiltersState extends State<HomeProjectFilters> {
     }
 
     add(HomeProjectFilterId.unpushed, '没推送', unpushed);
-    add(HomeProjectFilterId.notDownloaded, '没下载', notDownloaded);
     add(HomeProjectFilterId.notBackedUp, '没备份', notBackedUp);
+    add(HomeProjectFilterId.notDownloaded, '没下载', notDownloaded);
     add(HomeProjectFilterId.fork, '复刻来的', forks);
     for (final account in accounts.entries) {
       add(HomeProjectFilterId.account, account.key, account.value);
@@ -299,37 +386,22 @@ class _HomeProjectFiltersState extends State<HomeProjectFilters> {
     return filters;
   }
 
-  void _toggle(HomeProjectFilter filter) {
-    setState(() {
-      if (_selected == filter.id &&
-          _selectedAccountLogin == filter.accountLogin) {
-        _selected = null;
-        _selectedAccountLogin = null;
-      } else {
-        _selected = filter.id;
-        _selectedAccountLogin = filter.accountLogin;
-      }
-    });
-  }
-
-  bool _isSelected(HomeProjectFilter filter) =>
-      _selected == filter.id && _selectedAccountLogin == filter.accountLogin;
-
   @override
   Widget build(BuildContext context) {
     _invalidateIfStale();
     _ensureStatuses();
     final matches = _availableFilters();
-    final filters = matches.keys;
-    final selected = filters.where(_isSelected).firstOrNull;
-    if (selected == null) {
-      _selected = null;
-      _selectedAccountLogin = null;
-    }
-    final ids = matches[selected];
+    final filters = matches.keys.toList(growable: false);
+    // 报数和取消失效的选中项会通知别处重建，等这一帧画完再说。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _filters._publish(filters);
+    });
+    final ids = matches[filters.where(_filters.isSelected).firstOrNull];
     final output = ids == null
         ? widget.projects
         : widget.projects.where((p) => ids.contains(p.id)).toList();
+    final list = widget.builder(context, output);
+    if (widget.controller != null) return list;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -346,16 +418,16 @@ class _HomeProjectFiltersState extends State<HomeProjectFilters> {
                     padding: const EdgeInsets.only(right: 4),
                     child: FilterChip(
                       label: Text('${filter.label} ${filter.count}'),
-                      selected: _isSelected(filter),
+                      selected: _filters.isSelected(filter),
                       visualDensity: VisualDensity.compact,
                       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      onSelected: (_) => _toggle(filter),
+                      onSelected: (_) => _filters.toggle(filter),
                     ),
                   ),
               ],
             ),
           ),
-        Expanded(child: widget.builder(context, output)),
+        Expanded(child: list),
       ],
     );
   }

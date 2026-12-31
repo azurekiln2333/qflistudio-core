@@ -24,6 +24,7 @@ import '../widgets/material_symbols.dart';
 import '../widgets/project_activity_sections.dart';
 import '../widgets/project_avatar.dart';
 import '../workbench/local_copy.dart';
+import '../workbench/local_copy_labels.dart';
 import '../workspace/saved_workspace.dart';
 
 /// 主区可用宽度低于此值时，项目表只留四列（owner 第 14 条：不到 760）。
@@ -141,15 +142,7 @@ String _sessionLiveLabel(HarnessSessionStatus status) => switch (status) {
 };
 
 /// 格式化「已用时」为 `m:ss` 或 `h:mm`。
-String formatDesktopDoingElapsed(Duration value) {
-  final totalSeconds = value.inSeconds;
-  final hours = totalSeconds ~/ 3600;
-  final minutes = (totalSeconds % 3600) ~/ 60;
-  final seconds = totalSeconds % 60;
-  String two(int n) => n.toString().padLeft(2, '0');
-  if (hours > 0) return '$hours:${two(minutes)}';
-  return '$minutes:${two(seconds)}';
-}
+String formatDesktopDoingElapsed(Duration value) => formatActivityElapsed(value);
 
 /// 把字节数格式化成「19 MB」「不到 1 MB」这样的短标签。
 String formatDesktopProjectSize(int bytes) {
@@ -441,7 +434,9 @@ class _DesktopProjectHeader extends StatelessWidget {
       bool end = false,
       ProjectSortField? field,
     }) {
-      final active = field != null && field == sortField;
+      // 默认就是按最近从新到旧排，不标箭头；改过排序才标出来。
+      final sorted = sortField != ProjectSortField.recent || ascending;
+      final active = sorted && field != null && field == sortField;
       final child = Row(
         mainAxisAlignment: end
             ? MainAxisAlignment.end
@@ -754,7 +749,6 @@ class _DesktopProjectTableRowState extends State<DesktopProjectTableRow> {
                         Expanded(
                           flex: DesktopProjectTableColumns.device,
                           child: _DesktopDeviceCell(
-                            project: project,
                             status: status,
                             mutedStyle: mutedStyle,
                             inkStyle: mutedStyle?.copyWith(color: tokens.ink),
@@ -860,7 +854,6 @@ class _DesktopProjectTableRowState extends State<DesktopProjectTableRow> {
 /// 「这台电脑」列。
 class _DesktopDeviceCell extends StatelessWidget {
   const _DesktopDeviceCell({
-    required this.project,
     required this.status,
     required this.mutedStyle,
     required this.inkStyle,
@@ -868,7 +861,6 @@ class _DesktopDeviceCell extends StatelessWidget {
     this.onPush,
   });
 
-  final Project project;
   final LocalCopyStatus? status;
   final TextStyle? mutedStyle;
 
@@ -883,7 +875,10 @@ class _DesktopDeviceCell extends StatelessWidget {
     final status = this.status;
     if (status == null) return const SizedBox.shrink();
     final unpushed = status.unpushed;
-    if (unpushed != null && unpushed > 0 && onPush != null) {
+    if (unpushed != null &&
+        unpushed > 0 &&
+        onPush != null &&
+        !localCopyOnlyHere(status)) {
       return Align(
         alignment: Alignment.centerLeft,
         child: FittedBox(
@@ -932,29 +927,7 @@ class _DesktopDeviceCell extends StatelessWidget {
         ),
       );
     }
-    final behind = status.behind;
-    String label;
-    var attention = true;
-    if (behind != null && behind > 0) {
-      label = '落后 $behind 个提交';
-    } else if (unpushed != null && unpushed > 0) {
-      label = '$unpushed 个提交没推送';
-    } else if (status.phase == LocalCopyPhase.complete &&
-        status.isRepository &&
-        status.origin == null &&
-        unpushed == null) {
-      // 本地仓库没有远端：别的设备上没有这一份。
-      label = '只在这台设备';
-    } else {
-      attention = status.phase == LocalCopyPhase.failed;
-      label = switch (status.phase) {
-        LocalCopyPhase.notDownloaded => project.isCloud ? '没下载' : '只在这台设备',
-        LocalCopyPhase.downloading => '下载中',
-        LocalCopyPhase.partial => '只有近期历史',
-        LocalCopyPhase.complete => '已下载',
-        LocalCopyPhase.failed => '没下完',
-      };
-    }
+    final (label, attention) = localCopyLabel(status);
     return Text(
       label,
       maxLines: 1,

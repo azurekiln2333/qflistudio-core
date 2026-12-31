@@ -918,11 +918,7 @@ class _HostRow extends StatelessWidget {
         children: [
           // 一行至少 44 高；文字放大时跟着长高。
           const SizedBox(height: 44),
-          SymbolIcon(
-            _icon,
-            size: 19,
-            color: tokens?.ink ?? scheme.onSurface,
-          ),
+          SymbolIcon(_icon, size: 19, color: tokens?.ink ?? scheme.onSurface),
           const SizedBox(width: 11),
           Expanded(
             child: Column(

@@ -1007,18 +1007,6 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
                 sideStackFraction: inSideBand ? widthT : 0.0,
               ),
             ),
-            // 右栏与主区之间的分隔线：向左拖右栏变宽。只在常驻档渲染。
-            if (showSlot)
-              Positioned(
-                key: const ValueKey('workbench-side-divider'),
-                right: inset - Breakpoints.paneDividerHitWidth / 2,
-                top: 0,
-                bottom: 0,
-                child: PaneDivider(
-                  onDragBy: (dx) => _paneLayout.dragRightBy(-dx),
-                  onReset: _paneLayout.resetRight,
-                ),
-              ),
             if (showSlot)
               Positioned(
                 key: const ValueKey('workbench-side-stack-slot'),
@@ -1066,6 +1054,19 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
                           ),
                         ),
                       ),
+              ),
+            // 右栏与主区之间的分隔线：向左拖右栏变宽。只在常驻档渲染；
+            // 叠在右栏上面，缝两边各一半都能抓住。
+            if (showSlot)
+              Positioned(
+                key: const ValueKey('workbench-side-divider'),
+                right: inset - Breakpoints.paneDividerHitWidth / 2,
+                top: 0,
+                bottom: 0,
+                child: PaneDivider(
+                  onDragBy: (dx) => _paneLayout.dragRightBy(-dx),
+                  onReset: _paneLayout.resetRight,
+                ),
               ),
             // 1100–1280 或右栏收起时：桌面版由顶部标题栏按钮呼出浮层面板，不压住
             // 主区「说件事」按钮；平板无自绘标题栏，沿用内置右上角按钮（编辑器
@@ -1293,15 +1294,19 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
       // 桌面主区统一套一层顶部圆角卡片（.sheet，圆角全 app 只有 8 一个数），
       // 所有页面共享同一轮廓。右栏展开/收起动画期间右边距随宽度同步变化，
       // 不闪跳。保持不透明。
-      return Container(
-        margin: EdgeInsets.only(right: 12 * (1 - sideStackFraction)),
-        decoration: BoxDecoration(
-          color: sheetColor,
-          borderRadius: QfliTokens.radiusTop,
-          border: Border.all(color: tokens.line, width: 0.75),
+      // 圆角外面那一小块和右边距要自己铺桌面底色，不然会透出窗口底。
+      return ColoredBox(
+        color: tokens.bgDesktop,
+        child: Container(
+          margin: EdgeInsets.only(right: 12 * (1 - sideStackFraction)),
+          decoration: BoxDecoration(
+            color: sheetColor,
+            borderRadius: QfliTokens.radiusTop,
+            border: Border.all(color: tokens.line, width: 0.75),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: scaffold,
         ),
-        clipBehavior: Clip.antiAlias,
-        child: scaffold,
       );
     },
   );

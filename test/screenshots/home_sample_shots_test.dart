@@ -7,7 +7,7 @@
 // unpushed and missing commits), and deterministic harness hosts.
 //
 //   sample-desktop-{light,dark}-{900x560,1100x700,1200x860,1360x860,1920x1080}
-//   sample-phone-{light,dark}[-scrolled]   390x844
+//   sample-phone-{light,dark}[-running|-scrolled]   390x844
 
 import 'dart:convert';
 import 'dart:io';
@@ -244,21 +244,38 @@ void main() {
               find.text('旅行清单').evaluate().isNotEmpty,
           name,
         );
+        // Sessions show once a host is connected, which opening Agents does.
+        await _tapScope(tester, 'agents');
+        await _settle(tester);
+        await _tapScope(tester, 'history');
+        await _wait(
+          tester,
+          () =>
+              find.text('去处理').evaluate().isNotEmpty &&
+              find.textContaining('没推送').evaluate().isNotEmpty,
+          name,
+        );
         await _settle(tester);
         await _capture(tester, '$name.png');
-        final list = find.byType(Scrollable).evaluate().isEmpty
-            ? null
-            : find.byType(HomePage);
-        if (list != null) {
-          await tester.dragFrom(const Offset(195, 600), const Offset(0, -420));
-          await _settle(tester);
-          await _capture(tester, '$name-scrolled.png');
-        }
+        await tester.dragFrom(const Offset(195, 600), const Offset(0, -560));
+        await _settle(tester);
+        await _capture(tester, '$name-running.png');
+        await tester.dragFrom(const Offset(195, 600), const Offset(0, -420));
+        await _settle(tester);
+        await _capture(tester, '$name-scrolled.png');
       } finally {
         await fixture.close(tester);
       }
     }, skip: !_enabled);
   }
+}
+
+Future<void> _tapScope(WidgetTester tester, String scope) async {
+  final tab = find.byKey(ValueKey('home-scope-tab-$scope'));
+  await tester.ensureVisible(tab);
+  await tester.pump();
+  await tester.tap(tab);
+  await tester.pump();
 }
 
 /// Bounded pump loop: the breathing ring keeps the tree alive, so settle with

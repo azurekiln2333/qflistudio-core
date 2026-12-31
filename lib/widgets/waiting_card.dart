@@ -46,10 +46,10 @@ enum WaitingCardContentKind {
 
 /// 首页「等你」卡的两套尺寸（preview app.css .ph .card 与 .pc .card）。
 ///
-/// 给了尺寸就画成首页那种卡：头像、标题、一行「项目名，状态」，下面一排
-/// 等宽按钮；没有边框，底色跟所在的面拉开一档。
+/// 给了尺寸就画成首页那种卡：头像、事情、项目名和状态，下面一排等宽按钮；
+/// 没有边框，底色跟所在的面拉开一档。
 enum WaitingCardDensity {
-  /// 手机：内边距 16、标题 16、按钮高 48，卡片底色是 card。
+  /// 手机：内边距 16、项目名 16、事情 20、按钮高 48，卡片底色是 card。
   phone,
 
   /// 电脑：内边距 12、标题 14、按钮高 32，卡片底色是 sunk。
@@ -350,6 +350,12 @@ class WaitingCard extends StatelessWidget {
       height: 1.4,
       fontWeight: phone ? FontWeight.w600 : FontWeight.w400,
     );
+    final nameStyle = theme.textTheme.titleSmall?.copyWith(
+      color: tokens.ink,
+      fontSize: phone ? 16 : 14,
+      height: 1.4,
+      fontWeight: FontWeight.w600,
+    );
     final body = this.body;
     final status = this.status;
     final trailing = this.trailing;
@@ -399,63 +405,109 @@ class WaitingCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
+              // 手机的时间贴着上沿，头像和两行字靠最小高对齐居中。
+              crossAxisAlignment: phone
+                  ? CrossAxisAlignment.start
+                  : CrossAxisAlignment.center,
               children: [
                 if (leading != null) ...[
                   leading!,
                   SizedBox(width: phone ? 12 : 10),
                 ],
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        maxLines: phone ? 2 : 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          color: tokens.ink,
-                          fontSize: phone ? 16 : 14,
-                          height: 1.4,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      if (body != null || status != null)
-                        Text.rich(
-                          TextSpan(
-                            children: [
-                              if (body != null) TextSpan(text: body),
-                              if (body != null && status != null)
-                                const TextSpan(text: '，'),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: phone && leading != null ? 50 : 0,
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: phone
+                          // 手机：项目名在上，状态在下，事情单独一行大字。
+                          ? [
+                              if (body != null)
+                                Text(
+                                  body,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: nameStyle,
+                                ),
                               if (status != null)
-                                TextSpan(
-                                  text: status,
-                                  style: TextStyle(
+                                Text(
+                                  status,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: subtitleStyle?.copyWith(
                                     color: statusColor ?? tokens.waitText,
-                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
+                            ]
+                          : [
+                              Text(
+                                title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: nameStyle,
+                              ),
+                              if (body != null || status != null)
+                                Text.rich(
+                                  TextSpan(
+                                    children: [
+                                      if (body != null) TextSpan(text: body),
+                                      if (body != null && status != null)
+                                        const TextSpan(text: '，'),
+                                      if (status != null)
+                                        TextSpan(
+                                          text: status,
+                                          style: TextStyle(
+                                            color:
+                                                statusColor ?? tokens.waitText,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: subtitleStyle,
+                                ),
                             ],
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: subtitleStyle,
-                        ),
-                    ],
+                    ),
                   ),
                 ),
                 if (trailing != null) ...[
                   const SizedBox(width: 8),
-                  Text(
-                    trailing,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: tokens.mute,
-                      fontSize: phone ? 13 : 12,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+                  Padding(
+                    padding: EdgeInsets.only(top: phone ? 5 : 0),
+                    child: Text(
+                      trailing,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: tokens.mute,
+                        fontSize: phone ? 13 : 12,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
                   ),
                 ],
               ],
             ),
+            if (phone) ...[
+              SizedBox(height: gap),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    color: tokens.ink,
+                    fontSize: 20,
+                    height: 1.35,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
             if (options.isNotEmpty) ...[
               SizedBox(height: gap),
               Row(

@@ -73,24 +73,28 @@ class DesktopWaitingRow extends StatelessWidget {
             if (width <= 0 || !width.isFinite) return const SizedBox.shrink();
             final perRow = _cardsPerRow(width, waiting.length);
             final cardWidth = _cardWidth(width, perRow);
-            return Wrap(
-              key: const ValueKey('desktop-waiting-row'),
-              spacing: kDesktopWaitingCardGap,
-              runSpacing: kDesktopWaitingCardGap,
-              children: [
-                for (final (index, session) in waiting.indexed)
-                  SizedBox(
-                    key: ValueKey('desktop-waiting-${session.id}'),
-                    width: cardWidth,
-                    child: _WaitingCardTile(
-                      session: session,
-                      projects: projects,
-                      emphasized: index == 0,
-                      onOpen: onOpenSession,
-                      onDetails: onOpenDetails,
+            return Padding(
+              // 跟下面的表头拉开（preview .gd 下边距）。
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Wrap(
+                key: const ValueKey('desktop-waiting-row'),
+                spacing: kDesktopWaitingCardGap,
+                runSpacing: kDesktopWaitingCardGap,
+                children: [
+                  for (final (index, session) in waiting.indexed)
+                    SizedBox(
+                      key: ValueKey('desktop-waiting-${session.id}'),
+                      width: cardWidth,
+                      child: _WaitingCardTile(
+                        session: session,
+                        projects: projects,
+                        emphasized: index == 0,
+                        onOpen: onOpenSession,
+                        onDetails: onOpenDetails,
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             );
           },
         );
