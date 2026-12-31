@@ -171,12 +171,15 @@ void main() {
     expect(find.text('Chapter 0'), findsOneWidget);
     await tester.pumpAndSettle();
 
+    // 筛选栏里也有能滚的东西，要的是最外面的整页滚动。
     final position = tester
         .state<ScrollableState>(
-          find.descendant(
-            of: find.byType(CustomScrollView),
-            matching: find.byType(Scrollable),
-          ),
+          find
+              .descendant(
+                of: find.byType(CustomScrollView),
+                matching: find.byType(Scrollable),
+              )
+              .first,
         )
         .position;
     var slowest = 0;
