@@ -320,6 +320,35 @@ void main() {
       );
     }
 
+    testWidgets('keeps the corner free for a button of the shell', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(972, 700);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      final hub = HarnessHub(hosts: const [], desktop: true);
+      addTearDown(() async => hub.dispose());
+
+      await tester.pumpWidget(
+        _wrap(
+          ProjectWorkbenchView(
+            project: makeProject(path: p.absolute('work/mint-corner')),
+            hub: hub,
+            topBarInset: 68,
+            onBackProjects: () {},
+            onOpenFile: (_) {},
+            onModeChanged: (_) {},
+            onStartConversation: (_) {},
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(
+        tester.getRect(find.byKey(ProjectWorkbenchView.splitToggleKey)).right,
+        972 - 68,
+      );
+    });
+
     testWidgets('reads the branch itself when the shell passes none', (
       tester,
     ) async {

@@ -76,6 +76,7 @@ class ProjectWorkbenchView extends StatefulWidget {
     this.initialTab = ProjectWorkbenchTab.things,
     this.remotesInspector,
     this.phonePage = false,
+    this.topBarInset = 0,
     this.studioSessions = const [],
     this.onOpenStudioSession,
   });
@@ -143,6 +144,10 @@ class ProjectWorkbenchView extends StatefulWidget {
   /// the mobile layout, handles the system Back gesture, and leaves the Git
   /// view unbuilt while the editor covers it.
   final bool phonePage;
+
+  /// Room the large layout keeps free at the right end of its first row, for a
+  /// button that the shell floats in that corner.
+  final double topBarInset;
 
   /// Built-in Agent sessions of this project, listed in 「事情」 beside the
   /// hub's. The editor's Agent pane draws them, so a tap goes to
@@ -1183,7 +1188,12 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
       // One height for every tab, so the tabs below never move.
       constraints: const BoxConstraints(minHeight: 52),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 2, 16, 2),
+        padding: EdgeInsets.fromLTRB(
+          12,
+          2,
+          math.max(16, widget.topBarInset),
+          2,
+        ),
         child: Row(
           children: [
             Expanded(
