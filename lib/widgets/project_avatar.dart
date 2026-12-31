@@ -374,6 +374,7 @@ class _LanguageMascotBadge extends StatelessWidget {
               height: size,
               child: Image.asset(
                 assetPath,
+                package: 'qfli_studio_core',
                 width: size,
                 height: size,
                 fit: BoxFit.contain,
@@ -386,6 +387,7 @@ class _LanguageMascotBadge extends StatelessWidget {
             ),
           Image.asset(
             assetPath,
+            package: 'qfli_studio_core',
             width: size,
             height: size,
             fit: BoxFit.contain,
