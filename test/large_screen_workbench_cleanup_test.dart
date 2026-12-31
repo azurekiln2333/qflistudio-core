@@ -742,32 +742,32 @@ void main() {
     tester,
   ) async {
     final fixture = await mount(tester);
-    // 1400x800 桌面窗口反复切左侧栏：项目 → 工具 → 设置 → 项目。
+    // 1400x800 桌面窗口反复切左侧栏：工具 → 设置 → 项目。
     tester.view.physicalSize = const Size(1400, 800);
     await tester.pump();
-    await tester.tap(
-      find.byKey(WorkbenchSidebar.itemKey(WorkbenchActivity.tools)),
+    // 直接看主区外面那一层。Theme.of 会经过一个只有 20 格的缓存，缓存满了
+    // 就换一个相等的新对象，拿它比引用会误报。
+    T above<T extends Widget>() => tester.widget<T>(
+      find
+          .ancestor(
+            of: find.byKey(const ValueKey('workbench-center-scaffold')),
+            matching: find.byType(T),
+          )
+          .first,
     );
-    await tester.pump();
-    final toolsElement = tester.element(
-      find.byType(FunctionsTab, skipOffstage: false),
-    );
-    final toolsTheme = Theme.of(toolsElement);
-    final toolsMedia = MediaQuery.of(toolsElement);
-    await tester.tap(
-      find.byKey(WorkbenchSidebar.itemKey(WorkbenchActivity.settings)),
-    );
-    await tester.pump();
-    final settingsElement = tester.element(
-      find.byType(SettingsPage, skipOffstage: false),
-    );
-    final settingsTheme = Theme.of(settingsElement);
-    final settingsMedia = MediaQuery.of(settingsElement);
-    await tester.tap(
-      find.byKey(WorkbenchSidebar.itemKey(WorkbenchActivity.explorer)),
-    );
-    await tester.pump();
-    // 再触发一次 store 通知：_center 的继承数据同样不许重算。
+    Future<void> open(WorkbenchActivity activity) async {
+      await tester.tap(find.byKey(WorkbenchSidebar.itemKey(activity)));
+      await tester.pump();
+    }
+
+    await open(WorkbenchActivity.tools);
+    final theme = above<Theme>().data;
+    final media = above<MediaQuery>().data;
+    await open(WorkbenchActivity.settings);
+    expect(above<Theme>().data, same(theme));
+    expect(above<MediaQuery>().data, same(media));
+    await open(WorkbenchActivity.explorer);
+    // 再触发一次 store 通知：主区的继承数据同样不许重算。
     final home = tester.widget<HomeTab>(
       find.byType(HomeTab, skipOffstage: false),
     );
@@ -775,12 +775,8 @@ void main() {
       home.store.projects.firstWhere((project) => project.name == 'Alpha'),
     );
     await tester.pump();
-    // 已被 Offstage 保活的隐藏页看到的 ThemeData / MediaQueryData 引用恒等：
-    // 切页与 store 通知都不重建保活页，build 次数也就不随切页暴增。
-    expect(Theme.of(toolsElement), same(toolsTheme));
-    expect(MediaQuery.of(toolsElement), same(toolsMedia));
-    expect(Theme.of(settingsElement), same(settingsTheme));
-    expect(MediaQuery.of(settingsElement), same(settingsMedia));
+    expect(above<Theme>().data, same(theme));
+    expect(above<MediaQuery>().data, same(media));
     expect(fixture.layout.activity, WorkbenchActivity.explorer);
     expect(tester.takeException(), isNull);
   });
