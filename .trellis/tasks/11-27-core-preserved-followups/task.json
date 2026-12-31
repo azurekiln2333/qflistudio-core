@@ -3,7 +3,7 @@
   "name": "core-preserved-followups",
   "title": "Review preserved core feature and diagnostic variants",
   "description": "Plan future review of safe historical account-binding, project-config protection, harness/UI and diagnostic variants preserved during migration; do not activate these features as migration work.",
-  "status": "planning",
+  "status": "completed",
   "dev_type": null,
   "scope": null,
   "package": null,
@@ -11,7 +11,7 @@
   "creator": "lichengyu",
   "assignee": "lichengyu",
   "createdAt": "2026-11-27",
-  "completedAt": null,
+  "completedAt": "2027-01-01",
   "branch": null,
   "base_branch": "main",
   "worktree_path": null,
@@ -21,6 +21,6 @@
   "children": [],
   "parent": null,
   "relatedFiles": [],
-  "notes": "",
+  "notes": "Superseded by qflistudio-next .trellis/tasks/12-26-workbench-p2-devices.",
   "meta": {}
 }
