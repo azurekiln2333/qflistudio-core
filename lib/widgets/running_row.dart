@@ -20,7 +20,10 @@ import 'package:flutter/material.dart';
 
 import '../harness/harness_host.dart';
 import '../harness/ui/hub_status.dart';
+import '../theme/qfli_tokens.dart';
+import 'material_symbols.dart';
 import 'pressable_scale.dart';
+import 'project_row.dart';
 import 'workbench_tokens.dart';
 
 /// 在跑行。
@@ -39,6 +42,10 @@ class RunningRow extends StatelessWidget {
     this.onStop,
     this.onReconnect,
     this.onDetails,
+    this.avatar,
+    this.projectLabel,
+    this.elapsed,
+    this.hostSymbol = MaterialSymbols.computer,
   });
 
   /// 行键：状态圆点与详情按钮的键都带上它，避免跨行重复。
@@ -63,6 +70,19 @@ class RunningRow extends StatelessWidget {
   /// 最近更新时间：副标题里给相对时间。
   final DateTime? updatedAt;
 
+  /// 项目头像。给了就画成首页「在跑」那种行：头像、项目名、正在做的事和
+  /// 用时，行尾是在哪台机器的图标；[hostLabel] 变成图标的说明。
+  final Widget? avatar;
+
+  /// 首页行：项目名。null 时用 [title] 当名字，第二行写状态字。
+  final String? projectLabel;
+
+  /// 首页行：已经跑了多久，写好的「1:40」。
+  final String? elapsed;
+
+  /// 首页行：行尾的机器图标，[MaterialSymbols] 里的名字。
+  final String hostSymbol;
+
   /// 紧凑行高（电脑端侧栏 32；默认手机 48）。
   final bool dense;
 
@@ -78,8 +98,107 @@ class RunningRow extends StatelessWidget {
   /// 详情：打开会话详情。始终显示（若提供）。
   final VoidCallback? onDetails;
 
+  Widget _homeRow(BuildContext context, Widget avatar) {
+    final theme = Theme.of(context);
+    final tokens = qfliTokens(context);
+    const metrics = ProjectRowMetrics.home;
+    final host = hostLabel;
+    return PressableScale(
+      child: Material(
+        key: ValueKey('running-row-$rowKey'),
+        color: tokens.card,
+        child: InkWell(
+          onTap: onTap,
+          overlayColor: workbenchColors(context).stateLayerOverlay,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minHeight: ProjectRow.minRowHeight,
+            ),
+            child: Padding(
+              padding: metrics.padding,
+              child: Row(
+                children: [
+                  ExcludeSemantics(child: avatar),
+                  SizedBox(width: metrics.avatarGap),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          projectLabel ?? title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall
+                              ?.copyWith(color: tokens.ink)
+                              .merge(metrics.nameStyle),
+                        ),
+                        SizedBox(height: metrics.textGap),
+                        _doing(theme, tokens, metrics),
+                      ],
+                    ),
+                  ),
+                  SizedBox(
+                    width: 44,
+                    child: Center(
+                      child: host == null
+                          ? null
+                          : Tooltip(
+                              message: host,
+                              child: SymbolIcon(
+                                hostSymbol,
+                                key: ValueKey('running-row-host-$rowKey'),
+                                size: 20,
+                                color: tokens.mute,
+                              ),
+                            ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 首页行第二行：正在做的事，后面跟用时。事情太长时截事情，用时总在。
+  Widget _doing(ThemeData theme, QfliTokens tokens, ProjectRowMetrics metrics) {
+    final style = theme.textTheme.bodySmall
+        ?.copyWith(color: tokens.runningText)
+        .merge(metrics.statusStyle);
+    final elapsed = this.elapsed;
+    return Row(
+      children: [
+        Flexible(
+          child: Text(
+            projectLabel == null ? detail ?? harnessStatusLabel(status) : title,
+            key: ValueKey('running-row-subtitle-$rowKey'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: style,
+          ),
+        ),
+        if (elapsed != null) ...[
+          const SizedBox(width: 7),
+          Text(
+            elapsed,
+            key: ValueKey('running-row-elapsed-$rowKey'),
+            maxLines: 1,
+            style: style?.copyWith(
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final avatar = this.avatar;
+    if (avatar != null) return _homeRow(context, avatar);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final height = dense ? 32.0 : 48.0;

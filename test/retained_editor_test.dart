@@ -34,6 +34,7 @@ import 'package:qfli_studio_core/shell/workbench_chrome.dart';
 import 'package:qfli_studio_core/shell/workbench_sidebar.dart';
 import 'package:qfli_studio_core/editor/file_explorer.dart';
 import 'package:qfli_studio_core/shell/large_screen_controller.dart';
+import 'package:qfli_studio_core/widgets/material_symbols.dart';
 import 'package:re_editor/re_editor.dart';
 
 const _sample =
@@ -904,21 +905,30 @@ Future<void> _workbenchClose(WidgetTester tester) async {
 
 /// 点一个页签切到某页（工具/教程）。
 ///
-/// 桌面工作台用 [WorkbenchSidebar.itemKey] 定位（图标是 Material Symbols
-/// 自绘 [SymbolIcon]，不能按内置 [Icons] 找）；手机布局的 NavigationBar
-/// 仍是内置 [Icons]，按图标找。
+/// 图标都是 Material Symbols 自绘 [SymbolIcon]，不能按内置 [Icons] 找：
+/// 桌面工作台用 [WorkbenchSidebar.itemKey] 定位；手机布局按导航里的符号找，
+/// 窗口窄时是 [NavigationBar]，宽时是 [NavigationRail]。
 Future<void> _tab(WidgetTester tester, WorkbenchActivity activity) async {
   if (find.byType(LargeScreenWorkbench).evaluate().isNotEmpty) {
     await tester.tap(find.byKey(WorkbenchSidebar.itemKey(activity)).first);
     await _pumpFrames(tester);
     return;
   }
-  final icon = switch (activity) {
-    WorkbenchActivity.tools => Icons.apps_outlined,
-    WorkbenchActivity.tutorial => Icons.menu_book_outlined,
+  final symbol = switch (activity) {
+    WorkbenchActivity.tools => MaterialSymbols.construction,
+    WorkbenchActivity.tutorial => MaterialSymbols.menuBook,
     _ => throw ArgumentError('phone 布局不支持的页签: $activity'),
   };
-  await tester.tap(find.byIcon(icon).first);
+  await tester.tap(
+    find.descendant(
+      of: find.byWidgetPredicate(
+        (widget) => widget is NavigationBar || widget is NavigationRail,
+      ),
+      matching: find.byWidgetPredicate(
+        (widget) => widget is SymbolIcon && widget.symbol == symbol,
+      ),
+    ),
+  );
   await _pumpFrames(tester);
 }
 

@@ -235,10 +235,14 @@ Future<void> _tierConfiguration(
       );
       expect(tester.getSize(sideStack).width, SideStack.width);
       await _capture(tester, '$stem-sidestack-expanded.png');
-      // 收起右栏：按收起按钮（chevronRight，Material Symbols 自绘）而非内置
-      // Icons 或笼统的 byType（画面里不止一个 SymbolIcon，byType 会点错）。
-      await tester.ensureVisible(findSymbol(MaterialSymbols.chevronRight));
-      await tester.tap(findSymbol(MaterialSymbols.chevronRight));
+      // 收起右栏：右栏里的收起按钮（标题栏上那个按钮用的是同一个图标，所以
+      // 限定在右栏里找）。
+      final collapse = find.descendant(
+        of: sideStack,
+        matching: findSymbol(MaterialSymbols.viewSidebar),
+      );
+      await tester.ensureVisible(collapse);
+      await tester.tap(collapse);
       await _settle(tester);
       expect(
         sideStack,

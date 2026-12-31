@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../editor/editor_fonts.dart';
+import '../../theme/qfli_tokens.dart';
 import '../shell/ansi.dart';
 
 /// Material 3 theming for Terminax.
@@ -13,13 +14,13 @@ class AppTheme {
   /// Seeds offered in the appearance sheet.
   static const List<({String label, Color color})> seeds =
       <({String label, Color color})>[
-    (label: '终端绿', color: Color(0xFF0F9D58)),
-    (label: '靛蓝', color: Color(0xFF3D5AFE)),
-    (label: '青色', color: Color(0xFF00838F)),
-    (label: '紫罗兰', color: Color(0xFF7C4DFF)),
-    (label: '琥珀', color: Color(0xFFB26A00)),
-    (label: '石墨', color: Color(0xFF4A5568)),
-  ];
+        (label: '终端绿', color: Color(0xFF0F9D58)),
+        (label: '靛蓝', color: Color(0xFF3D5AFE)),
+        (label: '青色', color: Color(0xFF00838F)),
+        (label: '紫罗兰', color: Color(0xFF7C4DFF)),
+        (label: '琥珀', color: Color(0xFFB26A00)),
+        (label: '石墨', color: Color(0xFF4A5568)),
+      ];
 
   /// Monospace text style used by the terminal canvas.
   static TextStyle mono(
@@ -52,6 +53,9 @@ class AppTheme {
       brightness: brightness,
     );
     final base = ThemeData(colorScheme: scheme, useMaterial3: true);
+    final tokens = brightness == Brightness.light
+        ? const QfliTokens.light()
+        : const QfliTokens.dark();
 
     return base.copyWith(
       scaffoldBackgroundColor: scheme.surface,
@@ -99,9 +103,7 @@ class AppTheme {
         contentTextStyle: base.textTheme.bodyMedium?.copyWith(
           color: scheme.onInverseSurface,
         ),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: scheme.surfaceContainerLow,
@@ -115,9 +117,7 @@ class AppTheme {
         color: scheme.surfaceContainerHigh,
         surfaceTintColor: Colors.transparent,
         elevation: 3,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(
@@ -134,14 +134,15 @@ class AppTheme {
         inactiveTrackColor: scheme.surfaceContainerHighest,
       ),
       switchTheme: SwitchThemeData(
+        // Same rule as the app theme: a white thumb on the solid green.
         thumbColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.selected)
-              ? scheme.onPrimary
+              ? tokens.onBrand
               : scheme.outline,
         ),
         trackColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.selected)
-              ? scheme.primary
+              ? tokens.brand
               : scheme.surfaceContainerHighest,
         ),
       ),

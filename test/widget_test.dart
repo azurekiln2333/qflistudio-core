@@ -29,6 +29,7 @@ import 'package:qfli_studio_core/services/task_activity_service.dart';
 import 'package:qfli_studio_core/store/auth_store.dart';
 import 'package:qfli_studio_core/store/project_store.dart';
 import 'package:qfli_studio_core/store/settings_store.dart';
+import 'package:qfli_studio_core/widgets/material_symbols.dart';
 import 'package:qfli_studio_core/widgets/project_card.dart';
 import 'package:qfli_studio_core/widgets/tool_widgets.dart';
 import 'package:re_editor/re_editor.dart';
@@ -241,7 +242,7 @@ void main() {
     );
     expect(find.text(l10n.noProjects), findsOneWidget);
 
-    await tester.tap(find.byIcon(Icons.apps_outlined));
+    await tester.tap(_symbol(MaterialSymbols.construction));
     await tester.pumpAndSettle(
       const Duration(milliseconds: 100),
       EnginePhase.sendSemanticsUpdate,
@@ -250,7 +251,7 @@ void main() {
     expect(find.text(l10n.tools), findsWidgets);
     expect(find.widgetWithText(ToolCard, '终端'), findsOneWidget);
 
-    await tester.tap(find.byIcon(Icons.menu_book_outlined));
+    await tester.tap(_symbol(MaterialSymbols.menuBook));
     await tester.pumpAndSettle(
       const Duration(milliseconds: 100),
       EnginePhase.sendSemanticsUpdate,
@@ -276,7 +277,7 @@ void main() {
     expect(find.text(l10n.examples), findsWidgets);
     expect(find.text(l10n.localExamplesMissing), findsOneWidget);
 
-    await tester.tap(find.byIcon(Icons.person_outline));
+    await tester.tap(_symbol(MaterialSymbols.person));
     await tester.pumpAndSettle(
       const Duration(milliseconds: 100),
       EnginePhase.sendSemanticsUpdate,
@@ -285,7 +286,7 @@ void main() {
     expect(find.byType(ProfileTab), findsOneWidget);
     expect(find.text('未登录'), findsNothing);
 
-    await tester.tap(find.byIcon(Icons.home_outlined));
+    await tester.tap(_symbol(MaterialSymbols.gridView));
     await tester.pumpAndSettle(
       const Duration(milliseconds: 100),
       EnginePhase.sendSemanticsUpdate,
@@ -902,3 +903,8 @@ class _EmptyContentRepository implements ContentRepository {
     ContentFilter filter = const ContentFilter(),
   }) async => const [];
 }
+
+/// 底部导航的图标是自绘的 [SymbolIcon]。
+Finder _symbol(String name) => find.byWidgetPredicate(
+  (widget) => widget is SymbolIcon && widget.symbol == name,
+);

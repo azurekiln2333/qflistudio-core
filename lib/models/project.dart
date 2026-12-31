@@ -19,6 +19,7 @@ class Project {
     this.favorite = false,
     this.language = '',
     this.type = '',
+    this.iconPath,
     this.externalFolderId,
     this.deviceHostId,
     this.deviceSessionId,
@@ -54,6 +55,9 @@ class Project {
 
   /// Stable source-language discriminator, for example `cpp` or `python`.
   String type;
+
+  /// 用户为项目选择的自定义图标文件路径；未选择时为 null。
+  String? iconPath;
 
   /// 外部文件夹的书签 id；应用沙箱内的项目为 null。
   ///
@@ -105,6 +109,7 @@ class Project {
     bool favorite = false,
     String language = '',
     String type = '',
+    String? iconPath,
     String? externalFolderId,
   }) {
     final now = DateTime.now();
@@ -120,6 +125,7 @@ class Project {
       favorite: favorite,
       language: language,
       type: type,
+      iconPath: iconPath,
       externalFolderId: externalFolderId,
     );
   }
@@ -136,6 +142,7 @@ class Project {
     'favorite': favorite,
     'language': language,
     'type': type,
+    if (iconPath != null && iconPath!.isNotEmpty) 'iconPath': iconPath,
     'externalFolderId': externalFolderId,
     // 设备字段仅在有时写出，旧版读到未知键会忽略。
     if (deviceHostId != null) 'deviceHostId': deviceHostId,
@@ -166,6 +173,7 @@ class Project {
       favorite: json['favorite'] as bool? ?? false,
       language: json['language'] as String? ?? '',
       type: json['type'] as String? ?? '',
+      iconPath: json['iconPath'] as String?,
       externalFolderId: json['externalFolderId'] as String?,
       deviceHostId: json['deviceHostId'] as String?,
       deviceSessionId: json['deviceSessionId'] as String?,

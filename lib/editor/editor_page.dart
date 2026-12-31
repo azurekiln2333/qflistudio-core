@@ -6464,7 +6464,8 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
           style: Theme.of(context).textTheme.bodySmall,
         ),
         contentPadding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-        actionsPadding: const EdgeInsets.only(bottom: 8),
+        // 按钮区与内容间距 ≥16（间距表）。
+        actionsPadding: const EdgeInsets.only(top: 16, bottom: 8),
         actions: [
           for (final name in TextCodec.names)
             ListTile(

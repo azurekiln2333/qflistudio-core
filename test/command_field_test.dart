@@ -8,6 +8,9 @@ import 'package:qfli_studio_core/models/project.dart';
 import 'package:qfli_studio_core/shell/command_bar.dart';
 import 'package:qfli_studio_core/shell/command_field.dart';
 import 'package:qfli_studio_core/shell/workbench_theme.dart';
+import 'package:qfli_studio_core/theme/app_theme.dart';
+import 'package:qfli_studio_core/theme/qfli_popup_glass.dart';
+import 'package:qfli_studio_core/theme/qfli_tokens.dart';
 import 'package:qfli_studio_core/widgets/material_symbols.dart';
 
 Widget _host(Widget child, {Size size = const Size(1200, 800)}) => MaterialApp(
@@ -18,10 +21,7 @@ Widget _host(Widget child, {Size size = const Size(1200, 800)}) => MaterialApp(
     GlobalCupertinoLocalizations.delegate,
   ],
   supportedLocales: StudioLocalizations.supportedLocales,
-  theme: WorkbenchTheme.from(
-    ThemeData(useMaterial3: true),
-    formFactor: AppFormFactor.desktop,
-  ),
+  theme: WorkbenchTheme.from(AppTheme.light, formFactor: AppFormFactor.desktop),
   home: Scaffold(
     body: MediaQuery(
       data: MediaQueryData(size: size),
@@ -157,18 +157,40 @@ void main() {
       expect(submitted, 'zzz-nomatch');
     });
 
-    testWidgets('uses the 8 radius and no gradient', (tester) async {
-      final runs = <String, int>{};
-      await tester.pumpWidget(_host(CommandField(actions: actions(runs))));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(CommandField.fieldKey));
-      await tester.pump();
-      final overlay = tester.widget<Container>(
-        find.byKey(CommandField.overlayKey),
-      );
-      final decoration = overlay.decoration as BoxDecoration;
-      expect(decoration.gradient, isNull);
-      expect(decoration.borderRadius, BorderRadius.circular(8));
-    });
+    testWidgets(
+      'uses the 8 radius and no gradient',
+      (tester) async {
+        final runs = <String, int>{};
+        await tester.pumpWidget(_host(CommandField(actions: actions(runs))));
+        await tester.pumpAndSettle();
+        // 点字段聚焦打开浮层（与「focusing lists the actions」同路径；
+        // 结果列表为空时浮层不展示，所以必须靠聚焦而不是输入字符）。
+        await tester.tap(find.byKey(CommandField.fieldKey));
+        await tester.pumpAndSettle();
+        expect(find.byKey(CommandField.overlayKey), findsOneWidget);
+        // 桌面浮层的底色/描边/圆角由 QfliPopupGlass 统一给。
+        expect(find.byType(QfliPopupGlass), findsOneWidget);
+        final glass = tester.widget<QfliPopupGlass>(
+          find.byType(QfliPopupGlass),
+        );
+        expect(glass.borderRadius, QfliTokens.radiusAll);
+        final box = tester.widget<DecoratedBox>(
+          find
+              .descendant(
+                of: find.byType(QfliPopupGlass),
+                matching: find.byType(DecoratedBox),
+              )
+              .first,
+        );
+        final decoration = box.decoration as BoxDecoration;
+        expect(decoration.gradient, isNull);
+        expect(decoration.borderRadius, QfliTokens.radiusAll);
+        // 「降低透明度」探针有超时计时器，等它走完再收尾。
+        await tester.pump(const Duration(seconds: 5));
+      },
+      // flutter_tester 上 Platform.is* 不等于目标平台：声明桌面平台让浮层
+      // 走 QfliPopupGlass 分支。
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+    );
   });
 }

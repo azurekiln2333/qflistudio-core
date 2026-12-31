@@ -73,23 +73,28 @@ class DesktopWaitingRow extends StatelessWidget {
             if (width <= 0 || !width.isFinite) return const SizedBox.shrink();
             final perRow = _cardsPerRow(width, waiting.length);
             final cardWidth = _cardWidth(width, perRow);
-            return Wrap(
-              key: const ValueKey('desktop-waiting-row'),
-              spacing: kDesktopWaitingCardGap,
-              runSpacing: kDesktopWaitingCardGap,
-              children: [
-                for (final session in waiting)
-                  SizedBox(
-                    key: ValueKey('desktop-waiting-${session.id}'),
-                    width: cardWidth,
-                    child: _WaitingCardTile(
-                      session: session,
-                      projects: projects,
-                      onOpen: onOpenSession,
-                      onDetails: onOpenDetails,
+            return Padding(
+              // 跟下面的表头拉开（preview .gd 下边距）。
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Wrap(
+                key: const ValueKey('desktop-waiting-row'),
+                spacing: kDesktopWaitingCardGap,
+                runSpacing: kDesktopWaitingCardGap,
+                children: [
+                  for (final (index, session) in waiting.indexed)
+                    SizedBox(
+                      key: ValueKey('desktop-waiting-${session.id}'),
+                      width: cardWidth,
+                      child: _WaitingCardTile(
+                        session: session,
+                        projects: projects,
+                        emphasized: index == 0,
+                        onOpen: onOpenSession,
+                        onDetails: onOpenDetails,
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             );
           },
         );
@@ -121,12 +126,16 @@ class _WaitingCardTile extends StatelessWidget {
   const _WaitingCardTile({
     required this.session,
     required this.projects,
+    required this.emphasized,
     this.onOpen,
     this.onDetails,
   });
 
   final HarnessSessionInfo session;
   final List<Project> projects;
+
+  /// 只有第一张卡的「去处理」用主按钮色。
+  final bool emphasized;
   final void Function(HarnessSessionInfo session)? onOpen;
   final void Function(HarnessSessionInfo session)? onDetails;
 
@@ -137,6 +146,10 @@ class _WaitingCardTile extends StatelessWidget {
     final title = session.title.trim().isEmpty
         ? '(未命名会话)'
         : session.title.trim();
+    final cwd = session.cwd?.trim();
+    final matchedProject = cwd == null || cwd.isEmpty
+        ? null
+        : projectForCwd(cwd, projects);
     final projectLabel = activityProjectLabel(session, projects);
     final statusColor = switch (session.status) {
       HarnessSessionStatus.blocked => colors.waitText,
@@ -144,24 +157,25 @@ class _WaitingCardTile extends StatelessWidget {
       HarnessSessionStatus.exited => colors.errorText,
       _ => theme.colorScheme.onSurfaceVariant,
     };
-    final statusLabel = harnessStatusLabel(session.status);
     final updatedAt = session.updatedAt;
-
-    final subtitle = <String>[
-      if (projectLabel != null) projectLabel,
-      statusLabel,
-    ].join('，');
 
     return WaitingCard(
       title: title,
       kind: WaitingCardContentKind.options,
+      density: WaitingCardDensity.desktop,
+      emphasized: emphasized,
+      // 命中项目就用项目的头像，跟下面表格里那一行是同一个。
       leading: ProjectAvatar(
-        projectId: session.id,
-        name: title,
+        projectId: matchedProject?.id ?? session.id,
+        name: matchedProject?.name ?? projectLabel ?? title,
         size: 36,
-        steps: _waitingSteps(session.status),
+        steps: loopStepsForSession(session.status),
+        iconPath: matchedProject?.iconPath,
+        projectPath: matchedProject?.path,
+        language: matchedProject?.language,
       ),
-      body: subtitle,
+      body: projectLabel,
+      status: harnessStatusLabel(session.status),
       trailing: updatedAt == null ? null : harnessRelativeTime(updatedAt),
       statusColor: statusColor,
       options: [
@@ -177,20 +191,5 @@ class _WaitingCardTile extends StatelessWidget {
           ),
       ],
     );
-  }
-
-  /// 等你卡的环：停在「试用」槽位等待。其余槽位未到达。
-  static List<StepStatus> _waitingSteps(HarnessSessionStatus status) {
-    final steps = List<StepStatus>.filled(
-      RingGeometry.count,
-      StepStatus.pending,
-    );
-    steps[LoopStep.tryout.index] = switch (status) {
-      HarnessSessionStatus.blocked => StepStatus.waiting,
-      HarnessSessionStatus.working => StepStatus.running,
-      HarnessSessionStatus.exited => StepStatus.failed,
-      _ => StepStatus.pending,
-    };
-    return steps;
   }
 }

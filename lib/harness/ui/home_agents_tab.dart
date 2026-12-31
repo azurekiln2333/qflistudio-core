@@ -1016,7 +1016,7 @@ class _MasterSessionRow extends StatelessWidget {
           color: selected ? tokens.sunk : null,
           border: Border(
             left: BorderSide(
-              color: selected ? tokens.brand : Colors.transparent,
+              color: selected ? tokens.brandGraphic : Colors.transparent,
               width: 3,
             ),
           ),

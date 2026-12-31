@@ -5,6 +5,7 @@ import '../layout/app_form_factor.dart';
 import '../models/project.dart';
 import '../services/app_paths.dart';
 import '../layout/breakpoints.dart';
+import '../workbench/local_copy.dart';
 import 'workbench_chrome.dart';
 
 enum ExplorerPage { projects, files }
@@ -37,6 +38,12 @@ class LargeScreenController extends ChangeNotifier {
   bool get sidebarVisible => _sidebarVisible;
   bool get compact => _compact;
   double get sidebarWidth => _sidebarWidth;
+
+  /// 首页已经读到的本机状态（项目 id → 状态），给左栏收藏行尾的「没推送」
+  /// 数用。单独一个通知源：状态一批批回来时不带着整个外壳重建。
+  final ValueNotifier<Map<String, LocalCopyStatus>> localCopies = ValueNotifier(
+    const {},
+  );
 
   Object? _projectActionsOwner;
   VoidCallback? _createProject;
@@ -79,6 +86,10 @@ class LargeScreenController extends ChangeNotifier {
   Project? _activeProject;
   Project? _workbenchProject;
   HarnessSessionInfo? _selectedProjectSession;
+  // t1h 右栏对话态记忆：每个项目各自记住右栏停在哪（卡片态还是某个
+  // 会话的对话态）。挂在 t9 的选中态上：setActiveProject /
+  // openProjectWorkbench 切换前把当前选中存回旧项目，切后从新项目读回。
+  final Map<String, HarnessSessionInfo> _projectSessionSelections = {};
   ProjectWorkspaceMode _projectWorkspaceMode =
       ProjectWorkspaceMode.conversation;
   Object? _projectFileOpenerOwner;
@@ -99,14 +110,16 @@ class LargeScreenController extends ChangeNotifier {
 
   void setActiveProject(Project? project) {
     if (identical(project, _activeProject)) return;
+    _rememberSessionSelection();
     _activeProject = project;
     _workbenchProject = project;
-    if (project == null) _selectedProjectSession = null;
+    _restoreSessionSelection();
     notifyListeners();
   }
 
   /// Opens the project workbench on the default 「事情」 tab.
   void openProjectWorkbench(Project project) {
+    _rememberSessionSelection();
     _activity = WorkbenchActivity.explorer;
     _explorerPage = ExplorerPage.projects;
     _workbenchProject = project;
@@ -114,7 +127,26 @@ class LargeScreenController extends ChangeNotifier {
     _selectedProjectSession = null;
     _projectWorkspaceMode = ProjectWorkspaceMode.conversation;
     _sidebarVisible = true;
+    _restoreSessionSelection();
     notifyListeners();
+  }
+
+  /// 切换前把当前项目的右栏选中存回记忆表（t1h）。
+  void _rememberSessionSelection() {
+    final oldId = _activeProject?.id;
+    if (oldId == null) return;
+    final session = _selectedProjectSession;
+    if (session == null) {
+      _projectSessionSelections.remove(oldId);
+    } else {
+      _projectSessionSelections[oldId] = session;
+    }
+  }
+
+  /// 切换后从新项目的记忆表读回右栏选中；没有则回到卡片态（t1h）。
+  void _restoreSessionSelection() {
+    final id = _activeProject?.id;
+    _selectedProjectSession = id == null ? null : _projectSessionSelections[id];
   }
 
   /// 右栏「⤢ 放大到中间」：把会话切进打开中的项目工作台中间主区。
@@ -299,6 +331,7 @@ class LargeScreenController extends ChangeNotifier {
       unbindProjectFileOpener(owner);
     }
     _files.clear();
+    localCopies.dispose();
     super.dispose();
   }
 }

@@ -803,6 +803,8 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
               projectId: widget.project.id,
               name: widget.project.name,
               size: 26,
+              iconPath: widget.project.iconPath,
+              projectPath: widget.project.path,
             ),
             const SizedBox(width: 8),
             Expanded(

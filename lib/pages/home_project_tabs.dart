@@ -18,8 +18,9 @@ enum ProjectScope { all, history, favorite, workspace, cloud, agents, github }
 
 /// The scopes a product offers, in the order Home sorts them by default.
 ///
-/// This is the order the user asked for: history, workspace, all, favorite,
-/// cloud, followed by Agents. History remains the first page at launch.
+/// This is the order the user asked for, then matched to the design preview:
+/// history (shown as 全部), workspace, favorite, all (shown as 按语言), cloud,
+/// followed by Agents. History remains the first page at launch.
 /// The cloud scope is a server feature, so it follows the same switch that hides
 /// the server surfaces in general; workspaces are purely local and follow their
 /// own opt-out.
@@ -30,8 +31,8 @@ List<ProjectScope> defaultProjectScopes(
 }) => [
   ProjectScope.history,
   if (profile?.supportsSavedWorkspaces ?? true) ProjectScope.workspace,
-  ProjectScope.all,
   ProjectScope.favorite,
+  ProjectScope.all,
   // The scope only appears for networked products, matching the old rule that
   // kept it out of offline-only builds.
   if (profile?.offlineOnly != true) ProjectScope.cloud,

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../theme/brand_fill.dart';
 import '../models/protocol.dart';
 import '../state/codex_thread_view.dart';
 import '../state/remote_controller.dart';
@@ -274,6 +275,7 @@ class _CodexScreenState extends State<CodexScreen> {
                         ValueListenableBuilder<TextEditingValue>(
                           valueListenable: _input,
                           builder: (context, value, _) => IconButton.filled(
+                            style: brandIconButtonStyle(context),
                             tooltip: '发送给 Codex',
                             onPressed: _acting || value.text.trim().isEmpty
                                 ? null

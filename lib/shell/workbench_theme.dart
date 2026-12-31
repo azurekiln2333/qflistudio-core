@@ -95,7 +95,7 @@ abstract final class WorkbenchTheme {
           color: scheme.onSurfaceVariant,
         ),
       ),
-      hoverColor: scheme.onSurface.withValues(alpha: 0.08),
+      hoverColor: scheme.onSurface.withValues(alpha: 0.06),
       focusColor: scheme.onSurface.withValues(alpha: 0.10),
       highlightColor: scheme.onSurface.withValues(alpha: 0.10),
       menuButtonTheme: MenuButtonThemeData(
@@ -124,7 +124,7 @@ abstract final class WorkbenchTheme {
               return scheme.onSurface.withValues(alpha: 0.10);
             }
             if (states.contains(WidgetState.hovered)) {
-              return scheme.onSurface.withValues(alpha: 0.08);
+              return scheme.onSurface.withValues(alpha: 0.06);
             }
             return null;
           }),
@@ -137,24 +137,30 @@ abstract final class WorkbenchTheme {
       ),
       menuTheme: MenuThemeData(
         style: MenuStyle(
-          backgroundColor: WidgetStatePropertyAll(scheme.surfaceContainer),
+          // 桌面弹出菜单走弹出层表面：不透明 card + 1px line（Step 2）；
+          // 半透明只配模糊，菜单不对背景采样就不透。
+          backgroundColor: WidgetStatePropertyAll(tokens.card),
           surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
-          padding: const WidgetStatePropertyAll(
-            EdgeInsets.symmetric(vertical: 4),
+          padding: WidgetStatePropertyAll(
+            // hover 底色与面板边缘至少留 8（工单·间距标准，仅桌面档调整）。
+            desktop
+                ? const EdgeInsets.symmetric(vertical: 8, horizontal: 8)
+                : const EdgeInsets.symmetric(vertical: 8),
           ),
           shape: const WidgetStatePropertyAll(QfliTokens.shape),
           // 1px hairline so the desktop menu reads crisp against the surface.
           side: desktop
-              ? WidgetStatePropertyAll(
-                  BorderSide(color: scheme.outlineVariant, width: 1),
-                )
+              ? WidgetStatePropertyAll(BorderSide(color: tokens.line))
               : null,
         ),
       ),
       popupMenuTheme: base.popupMenuTheme.copyWith(
-        color: scheme.surfaceContainer,
+        color: tokens.card,
         surfaceTintColor: Colors.transparent,
-        menuPadding: const EdgeInsets.symmetric(vertical: 4),
+        // hover 底色与面板边缘至少留 8（工单·间距标准，仅桌面档调整）。
+        menuPadding: desktop
+            ? const EdgeInsets.symmetric(vertical: 8, horizontal: 8)
+            : const EdgeInsets.symmetric(vertical: 8),
         shape: QfliTokens.shape,
       ),
       tooltipTheme: base.tooltipTheme.copyWith(

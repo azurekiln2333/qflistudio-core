@@ -22,6 +22,52 @@ class ProjectRowAction {
   final VoidCallback? onTap;
 }
 
+/// 项目行的尺寸。
+@immutable
+class ProjectRowMetrics {
+  const ProjectRowMetrics({
+    required this.avatarSize,
+    required this.avatarGap,
+    required this.padding,
+    required this.textGap,
+    this.nameStyle,
+    this.statusStyle,
+  });
+
+  /// 默认尺寸。
+  static const standard = ProjectRowMetrics(
+    avatarSize: 40,
+    avatarGap: 16,
+    padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+    textGap: 4,
+  );
+
+  /// 手机首页：头像 44、名字 16、第二行 14（preview .rw）。行尾图标自己带
+  /// 点按留白，所以右边只留 6。
+  static const home = ProjectRowMetrics(
+    avatarSize: 44,
+    avatarGap: 14,
+    padding: EdgeInsets.fromLTRB(14, 10, 6, 10),
+    textGap: 1,
+    nameStyle: TextStyle(
+      fontSize: 16,
+      height: 1.45,
+      fontWeight: FontWeight.w600,
+      letterSpacing: 0,
+    ),
+    statusStyle: TextStyle(fontSize: 14, height: 1.4),
+  );
+
+  final double avatarSize;
+  final double avatarGap;
+  final EdgeInsets padding;
+  final double textGap;
+
+  /// 叠在主题字样上的名字、第二行字样。null 用主题原样。
+  final TextStyle? nameStyle;
+  final TextStyle? statusStyle;
+}
+
 /// 项目行。
 ///
 /// 三个内容态由调用方给的数据决定，组件内部不派生：
@@ -47,10 +93,28 @@ class ProjectRow extends StatelessWidget {
     this.subtitle,
     this.leading,
     this.nameKey,
+    this.iconPath,
+    this.projectPath,
+    this.iconImage,
+    this.language,
+    this.nameTrailing,
+    this.metrics = ProjectRowMetrics.standard,
   });
 
   final String projectId;
   final String name;
+
+  /// 用户为该项目选择的图标路径。
+  final String? iconPath;
+
+  /// 项目根目录路径，用于探测项目内应用图标。
+  final String? projectPath;
+
+  /// 直接传入的图标图片。
+  final ImageProvider? iconImage;
+
+  /// 项目主语言，用于在头像右下角贴语言吉祥物贴纸。
+  final String? language;
 
   /// 状态字。必填；空态传空串。截断成一行。
   final String statusLabel;
@@ -64,6 +128,11 @@ class ProjectRow extends StatelessWidget {
 
   /// 名称 Text 的键覆写。默认 `project-row-name-$projectId`。
   final Key? nameKey;
+
+  /// 紧跟在名字后面的小标记（例如收藏星）。名字太长时先截名字。
+  final Widget? nameTrailing;
+
+  final ProjectRowMetrics metrics;
 
   /// 五环。null → 静态无环。空 / 运行 / 失败三态由这份数据决定。
   final List<StepStatus>? steps;
@@ -102,13 +171,12 @@ class ProjectRow extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
 
-    final nameStyle = textTheme.titleSmall?.copyWith(
-      fontWeight: FontWeight.w600,
-      letterSpacing: 0.1,
-    );
-    final statusStyle = textTheme.bodySmall?.copyWith(
-      color: scheme.onSurfaceVariant,
-    );
+    final nameStyle = textTheme.titleSmall
+        ?.copyWith(fontWeight: FontWeight.w600, letterSpacing: 0.1)
+        .merge(metrics.nameStyle);
+    final statusStyle = textTheme.bodySmall
+        ?.copyWith(color: scheme.onSurfaceVariant)
+        .merge(metrics.statusStyle);
 
     final trailingChild = _buildTrailing();
     final wrapActions =
@@ -141,10 +209,9 @@ class ProjectRow extends StatelessWidget {
                   borderRadius: QfliTokens.radiusAll,
                 ),
                 child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: dense ? 8 : 12,
-                  ),
+                  padding: dense
+                      ? metrics.padding.copyWith(top: 8, bottom: 8)
+                      : metrics.padding,
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -157,33 +224,49 @@ class ProjectRow extends StatelessWidget {
                                 child: ProjectAvatar(
                                   projectId: projectId,
                                   name: name,
-                                  size: 40,
+                                  size: metrics.avatarSize,
                                   steps: steps,
                                   downloadProgress: downloadProgress,
                                   repaint: pulseRepaint,
+                                  iconPath: iconPath,
+                                  projectPath: projectPath,
+                                  iconImage: iconImage,
+                                  language: language,
+                                  badgeGapColor: selected
+                                      ? scheme.secondaryContainer
+                                      : qfliTokens(context).card,
                                 ),
                               ),
-                          const SizedBox(width: 16),
+                          SizedBox(width: metrics.avatarGap),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               mainAxisAlignment: MainAxisAlignment.center,
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Text(
-                                  name,
-                                  key:
-                                      nameKey ??
-                                      ValueKey('project-row-name-$projectId'),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: nameStyle,
+                                Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        name,
+                                        key:
+                                            nameKey ??
+                                            ValueKey(
+                                              'project-row-name-$projectId',
+                                            ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: nameStyle,
+                                      ),
+                                    ),
+                                    ?nameTrailing,
+                                  ],
                                 ),
                                 if (subtitle != null) ...[
-                                  const SizedBox(height: 4),
+                                  SizedBox(height: metrics.textGap),
                                   subtitle!,
                                 ] else if (statusLabel.isNotEmpty) ...[
-                                  const SizedBox(height: 4),
+                                  SizedBox(height: metrics.textGap),
                                   Text(
                                     statusLabel,
                                     key: ValueKey(

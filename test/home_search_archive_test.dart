@@ -22,6 +22,7 @@ import 'package:qfli_studio_core/store/auth_store.dart';
 import 'package:qfli_studio_core/store/project_store.dart';
 import 'package:qfli_studio_core/store/settings_store.dart';
 import 'package:qfli_studio_core/theme/app_theme.dart';
+import 'package:qfli_studio_core/widgets/home_scope_bar.dart';
 import 'package:qfli_studio_core/widgets/project_card.dart';
 
 void main() {
@@ -108,8 +109,8 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('home-search-close')));
       await _settle(tester);
       expect(field, findsNothing);
-      // 关搜索回到分段首页：分段按钮与「全部项目」scope 页签都显示该文案。
-      expect(find.text('全部项目'), findsWidgets);
+      // 关搜索回到分段首页：筛选条回来了。
+      expect(find.text('按名称'), findsWidgets);
       // 左箭头同样关闭搜索：重开后点箭头回到首页。
       await tester.tap(find.byIcon(Icons.search));
       await _settle(tester);
@@ -117,7 +118,7 @@ void main() {
       await tester.tap(find.byIcon(Icons.arrow_back));
       await _settle(tester);
       expect(field, findsNothing);
-      expect(find.text('全部项目'), findsWidgets);
+      expect(find.text('按名称'), findsWidgets);
       expect(tester.takeException(), isNull);
     },
   );
@@ -193,9 +194,14 @@ void main() {
           if (call.method == 'readUri') return bytes;
           return null;
         });
-        // 收藏项目 is not the first tab, so this also proves the jump after an
+        // 收藏 is not the first tab, so this also proves the jump after an
         // import is a scope lookup rather than "go to the first tab".
-        await tester.tap(find.text('收藏项目'));
+        await tester.tap(
+          find.descendant(
+            of: find.byType(HomeScopeBar),
+            matching: find.text('收藏'),
+          ),
+        );
         await _settle(tester);
         await _import(tester);
         await _waitFor(tester, () => fixture.projects.projects.length == 2);
@@ -211,9 +217,14 @@ void main() {
         expect(find.text('Imported').hitTestable(), findsOneWidget);
         // The imported project is unstarred, so it can only be on screen if the
         // flow really switched to the all-projects scope. 工作区已拆成独立分段，
-        // TabBar 不再有重复的 workspace，默认历史=0、全部项目=1（见
-        // screens.md §1）：全部项目 scope 现在在 index 1。
-        expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 1);
+        // 筛选条里没有重复的 workspace：全部=0、收藏=1、按名称=2。
+        expect(
+          tester
+              .widget<HomeScopeBar>(find.byType(HomeScopeBar))
+              .controller
+              .index,
+          2,
+        );
         expect(
           find.byKey(const ValueKey('home-scope-page-all')).hitTestable(),
           findsOneWidget,
