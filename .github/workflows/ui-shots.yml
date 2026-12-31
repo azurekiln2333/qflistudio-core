@@ -1,0 +1,115 @@
+name: ui-shots
+
+on:
+  push:
+    branches: ['fix/ui-match-preview-5140u9']
+
+concurrency:
+  group: ui-shots-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_OHOS_TAG: 3.41.10-ohos-1.0.1
+  FLUTTER_OHOS_REVISION: adaf911c35c9136a7d18fc424d714c9ec7724e60
+  APP_REF: 69656b4ab14e706e85907ef4c4205d8cd35a1338
+
+jobs:
+  shots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+        working-directory: qfli_studio_core
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: qfli_studio_core
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: azurekiln2333/qflistudio-next
+          ref: ${{ env.APP_REF }}
+          path: qflistudio
+          persist-credentials: false
+      - name: Install fonts
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q fonts-noto-cjk
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ${{ runner.temp }}/flutter_ohos
+            ~/.pub-cache
+          key: core-ohos-${{ env.FLUTTER_OHOS_REVISION }}-${{ hashFiles('qfli_studio_core/pubspec.lock') }}
+          restore-keys: core-ohos-${{ env.FLUTTER_OHOS_REVISION }}-
+      - name: Install the pinned OHOS Flutter SDK
+        run: |
+          bash ../qflistudio/tool/ci/setup_flutter.sh "$RUNNER_TEMP/flutter_ohos" "$FLUTTER_OHOS_TAG" "$FLUTTER_OHOS_REVISION" --ohos
+          echo "$RUNNER_TEMP/flutter_ohos/bin" >> "$GITHUB_PATH"
+      - name: Resolve packages
+        run: |
+          flutter config --no-analytics
+          flutter config --no-enable-ohos
+          flutter pub get
+      - name: Format, analyze, capture, test
+        env:
+          QFLI_SCREENSHOTS: '1'
+        run: |
+          set +e
+          mkdir -p "$RUNNER_TEMP/out"
+          git diff --name-only --diff-filter=ACMR -z origin/main...HEAD -- '*.dart' | xargs -0 dart format > "$RUNNER_TEMP/out/format.log" 2>&1
+          git diff --binary > "$RUNNER_TEMP/out/format.patch"
+          flutter analyze --no-pub --no-fatal-infos > "$RUNNER_TEMP/out/analyze.log" 2>&1
+          flutter test --no-pub test/screenshots/home_sample_shots_test.dart --reporter expanded > "$RUNNER_TEMP/out/shots.log" 2>&1
+          QFLI_SCREENSHOTS= flutter test --no-pub --reporter json > "$RUNNER_TEMP/tests.json" 2>&1
+          python3 - "$RUNNER_TEMP/tests.json" > "$RUNNER_TEMP/out/tests.log" <<'PY'
+          import json, sys
+          tests, suites, errors, prints, failed, count = {}, {}, {}, {}, [], 0
+          for line in open(sys.argv[1], encoding='utf-8', errors='replace'):
+              line = line.strip()
+              if not line.startswith('{'):
+                  if line: print('raw', line[:300])
+                  continue
+              try: e = json.loads(line)
+              except ValueError: continue
+              k = e.get('type')
+              if k == 'suite': suites[e['suite']['id']] = e['suite'].get('path')
+              elif k == 'testStart': tests[e['test']['id']] = (suites.get(e['test'].get('suiteID')), e['test']['name'])
+              elif k == 'error': errors.setdefault(e['testID'], []).append((e.get('error') or '')[:1500] + '\n' + (e.get('stackTrace') or '')[:1200])
+              elif k == 'print': prints.setdefault(e.get('testID'), []).append((e.get('message') or '')[:2500])
+              elif k == 'testDone' and not e.get('hidden'):
+                  count += 1
+                  if e.get('result') in ('failure', 'error'): failed.append(e['testID'])
+          print('total', count, 'failed', len(failed))
+          for t in failed:
+              print('=' * 30, *tests.get(t, ('?', '?')))
+              print('\n'.join(prints.get(t, []))[:5000])
+              print('\n'.join(errors.get(t, []))[:4000])
+          PY
+          find build/screenshots -name 'sample-*.png' -exec cp {} "$RUNNER_TEMP/out/" \;
+          ls -la "$RUNNER_TEMP/out"
+          exit 0
+      - name: Store the results as Git objects
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - "$RUNNER_TEMP/out" <<'PY'
+          import base64, json, os, subprocess, sys
+          repo, out = os.environ['GITHUB_REPOSITORY'], sys.argv[1]
+          def api(path, body):
+              r = subprocess.run(['gh', 'api', f'repos/{repo}/git/{path}', '--input', '-'], input=json.dumps(body).encode(), capture_output=True)
+              if r.returncode: raise SystemExit(r.stderr.decode())
+              return json.loads(r.stdout)['sha']
+          tree = []
+          for name in sorted(os.listdir(out)):
+              data = open(os.path.join(out, name), 'rb').read()
+              if not data: continue
+              sha = api('blobs', {'content': base64.b64encode(data).decode(), 'encoding': 'base64'})
+              tree.append({'path': name, 'mode': '100644', 'type': 'blob', 'sha': sha})
+          print('::notice title=results::' + api('trees', {'tree': tree}))
+          PY
