@@ -30,7 +30,7 @@ import '../github/github_auth_controller.dart';
 import '../workbench/account_project.dart';
 import '../workbench/account_project_store.dart';
 import '../workbench/local_copy.dart';
-import '../workbench/project_catalog.dart';
+import '../workbench/project_origin_labels.dart';
 
 /// 筛选条的 id。各 id 的语义见 [HomeProjectFilters]。
 enum HomeProjectFilterId { unpushed, notDownloaded, notBackedUp, fork, account }
@@ -231,24 +231,12 @@ class _HomeProjectFiltersState extends State<HomeProjectFilters> {
   /// 的身份做等值连接（RemoteIdentity 按 host+path 判等）。因此只在已读到
   /// 带 origin 的 status 时才关联得上；读不到的项目不出现在结果中，对应
   /// 的 fork / 备份条件按「未知」处理，不显示、不命中。
-  Map<String, AccountProjectContent> _accountContentByProject() {
-    final store = widget.accountStore;
-    if (store == null) return const {};
-    final catalog = buildProjectCatalog(
-      account: store.projects,
-      projects: widget.projects,
-      statuses: _knownStatuses(),
-    );
-    final result = <String, AccountProjectContent>{};
-    for (final entry in catalog) {
-      final content = entry.account?.content;
-      if (content == null) continue;
-      for (final copy in entry.locals) {
-        result[copy.project.id] = content;
-      }
-    }
-    return result;
-  }
+  Map<String, AccountProjectContent> _accountContentByProject() =>
+      accountContentByProject(
+        store: widget.accountStore,
+        projects: widget.projects,
+        statuses: _knownStatuses(),
+      );
 
   /// 用远端身份关联本地副本。一个仓库可有多份本地副本。
   Map<String, Set<String>> _accountProjects(Set<String> forks) {
