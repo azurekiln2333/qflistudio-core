@@ -287,6 +287,58 @@ void main() {
     },
   );
 
+  testWidgets('typing and repeated problems do not ask the disk again', (
+    tester,
+  ) async {
+    final file = await open(tester, 'main.dart', 'bad');
+    final provider = _Analyzer();
+    final asked = <String>[];
+    final analysis = EditorAnalysisController(
+      editor: editor,
+      analyzer: provider,
+      ownershipProbe: (root, path) {
+        asked.add(path);
+        return p.isWithin(root, path);
+      },
+    );
+    addTearDown(analysis.dispose);
+    await tester.pump(const Duration(milliseconds: 301));
+    for (final text in ['bad 1', 'bad 2', 'bad 3']) {
+      provider.results.last.complete(
+        CodeAnalysisResult(
+          diagnostics: [
+            for (var i = 0; i < 200; i++)
+              CodeDiagnostic(
+                filePath: file.path,
+                startOffset: 0,
+                endOffset: 3,
+                message: 'problem $i',
+              ),
+          ],
+        ),
+      );
+      await tester.pump();
+      expect(analysis.problems, hasLength(200));
+      file.controller.text = text;
+      await tester.pump(const Duration(milliseconds: 301));
+    }
+    expect(provider.requests, hasLength(4));
+    expect(asked, [file.path]);
+
+    // 换了页签或点了重新检查，就重新问一次磁盘。
+    provider.results.last.complete(const CodeAnalysisResult());
+    await tester.pump();
+    analysis.requestAnalysis(immediate: true);
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(asked, [file.path, file.path]);
+    final other = await open(tester, 'other.dart', 'x');
+    provider.results.last.complete(const CodeAnalysisResult());
+    await tester.pump(const Duration(milliseconds: 301));
+    expect(asked.skip(2).toSet(), {file.path, other.path});
+    provider.results.last.complete(const CodeAnalysisResult());
+    await tester.pump();
+  });
+
   testWidgets(
     'read-only history and missing analyzers never claim successful checks',
     (tester) async {

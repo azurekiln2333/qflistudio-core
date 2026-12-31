@@ -18,7 +18,8 @@ class EditorAnalysisController extends ChangeNotifier {
     this.formatFailure,
     this.debounce = const Duration(milliseconds: 300),
     this.timeout = const Duration(seconds: 12),
-  }) {
+    @visibleForTesting bool Function(String root, String file)? ownershipProbe,
+  }) : _probeOwnership = ownershipProbe ?? _ownedOnDisk {
     editor.addListener(_synchronize);
     _synchronize();
   }
@@ -46,6 +47,11 @@ class EditorAnalysisController extends ChangeNotifier {
   List<CodeDiagnostic> problems = const [];
   Map<String, CodeDocumentSnapshot> _accepted = const {};
 
+  /// 「这个文件在不在项目里」要问三次磁盘。答案记到打开的文件或当前页签
+  /// 变化为止：打字停顿不再逐个文件问，同一文件的上千条问题也只问一次。
+  final bool Function(String root, String file) _probeOwnership;
+  final _ownership = <(String, String), bool>{};
+
   String location(CodeDiagnostic problem) {
     final path = _path(problem.filePath);
     final active = editor.current;
@@ -63,15 +69,18 @@ class EditorAnalysisController extends ChangeNotifier {
     if (_disposed) return;
     var changed = !identical(_active, editor.current);
     _active = editor.current;
+    var tabsChanged = changed;
     for (final file in _observed.keys.toList()) {
       if (editor.files.contains(file)) continue;
       file.controller.removeListener(_listeners.remove(file)!);
       _observed.remove(file);
       changed = true;
+      tabsChanged = true;
     }
     for (final file in editor.files) {
       final previous = _observed[file];
       if (previous == null) {
+        tabsChanged = true;
         void listener() => _synchronize();
         file.controller.addListener(listener);
         _listeners[file] = listener;
@@ -83,11 +92,14 @@ class EditorAnalysisController extends ChangeNotifier {
         _observed[file] = (lines: file.controller.codeLines, text: text);
       }
     }
+    if (tabsChanged) _ownership.clear();
     if (changed) requestAnalysis();
   }
 
   void requestAnalysis({bool immediate = false}) {
     if (_disposed) return;
+    // 用户点了重新检查：磁盘上的情况也重新问。
+    if (immediate) _ownership.clear();
     final generation = ++_generation;
     _timer?.cancel();
     _watchdog?.cancel();
@@ -132,7 +144,10 @@ class EditorAnalysisController extends ChangeNotifier {
     return Platform.isWindows ? normalized.toLowerCase() : normalized;
   }
 
-  static bool _owned(String root, String file) {
+  bool _owned(String root, String file) =>
+      _ownership[(root, file)] ??= _probeOwnership(root, file);
+
+  static bool _ownedOnDisk(String root, String file) {
     if (!p.isWithin(root, file)) return false;
     try {
       return !File(file).existsSync() ||
