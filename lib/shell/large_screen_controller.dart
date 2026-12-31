@@ -5,6 +5,7 @@ import '../layout/app_form_factor.dart';
 import '../models/project.dart';
 import '../services/app_paths.dart';
 import '../layout/breakpoints.dart';
+import '../workbench/local_copy.dart';
 import 'workbench_chrome.dart';
 
 enum ExplorerPage { projects, files }
@@ -37,6 +38,12 @@ class LargeScreenController extends ChangeNotifier {
   bool get sidebarVisible => _sidebarVisible;
   bool get compact => _compact;
   double get sidebarWidth => _sidebarWidth;
+
+  /// 首页已经读到的本机状态（项目 id → 状态），给左栏收藏行尾的「没推送」
+  /// 数用。单独一个通知源：状态一批批回来时不带着整个外壳重建。
+  final ValueNotifier<Map<String, LocalCopyStatus>> localCopies = ValueNotifier(
+    const {},
+  );
 
   Object? _projectActionsOwner;
   VoidCallback? _createProject;
@@ -325,6 +332,7 @@ class LargeScreenController extends ChangeNotifier {
       unbindProjectFileOpener(owner);
     }
     _files.clear();
+    localCopies.dispose();
     super.dispose();
   }
 }

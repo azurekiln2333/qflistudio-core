@@ -44,26 +44,44 @@ Widget _host(Widget child) => MaterialApp(
 );
 
 void main() {
-  testWidgets('主页态：左栏留空，不显示任何项目列表或收藏标题', (tester) async {
+  testWidgets('主页态：主菜单下面是收藏，点一下打开，没推送的数在行尾', (tester) async {
     final favorites = [_project('a', '记账小本', favorite: true)];
+    String? opened;
     await tester.pumpWidget(
       _host(
         WorkbenchSidebar(
           selected: WorkbenchActivity.explorer,
           onSelected: (_) {},
           favorites: favorites,
-          onOpenFavorite: (_) {},
+          onOpenFavorite: (project) => opened = project.id,
+          unpushedCounts: const {'a': 2},
         ),
       ),
     );
     await tester.pumpAndSettle();
-    // 主页态左栏不放和主区重复的项目列表（含收藏），收藏入口靠主区筛选。
-    expect(find.text('Favorites'), findsNothing);
-    expect(find.text('记账小本'), findsNothing);
+    expect(find.text('Favorites'), findsOneWidget);
+    expect(find.text('记账小本'), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
     expect(find.text('Switch project'), findsNothing);
+    await tester.tap(find.text('记账小本'));
+    expect(opened, 'a');
     // 主菜单仍在。
     expect(find.text('Projects'), findsOneWidget);
     expect(find.text('Sessions'), findsOneWidget);
+  });
+
+  testWidgets('主页态没有收藏时整段不显示', (tester) async {
+    await tester.pumpWidget(
+      _host(
+        WorkbenchSidebar(
+          selected: WorkbenchActivity.explorer,
+          onSelected: (_) {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Favorites'), findsNothing);
+    expect(find.byKey(WorkbenchSidebar.favoriteSectionKey), findsNothing);
   });
 
   testWidgets('项目态：显示切换项目列表并高亮当前，不显示主页收藏列表', (tester) async {

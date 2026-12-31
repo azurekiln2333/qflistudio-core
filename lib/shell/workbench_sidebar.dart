@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../i18n/studio_localizations.dart';
+import '../harness/harness_host.dart';
 import '../layout/breakpoints.dart';
 import '../models/project.dart';
 import '../theme/qfli_motion.dart';
 import '../theme/qfli_tokens.dart';
 import '../widgets/material_symbols.dart';
+import '../widgets/project_activity_sections.dart';
+import '../widgets/project_avatar.dart';
 import 'workbench_chrome.dart';
 
 /// 侧栏「会话」菜单项的徽标计数。
@@ -50,14 +53,15 @@ class WorkbenchSidebar extends StatelessWidget {
     this.projectList = const <Project>[],
     this.currentProjectId,
     this.onOpenProject,
+    this.projectSessions = const <String, HarnessSessionStatus>{},
+    this.unpushedCounts = const <String, int>{},
   });
 
   final WorkbenchActivity selected;
   final ValueChanged<WorkbenchActivity> onSelected;
 
-  /// 收藏项目列表。已不在侧栏展示：主页态左栏留空，项目态由
-  /// [projectList] 切换列表取代。保留此参数仅为兼容旧签名，不再渲染。
-  /// 收藏功能不删：主区项目表的「收藏」筛选仍可进入。
+  /// 收藏项目列表。主页态画在四个主菜单下面（reference/desktop-home.png）；
+  /// 项目态换成 [projectList] 切换列表。没有收藏时整段不显示。
   final List<Project> favorites;
 
   /// 打开收藏 / 切换列表里一个项目。
@@ -82,6 +86,12 @@ class WorkbenchSidebar extends StatelessWidget {
 
   /// 打开切换列表里一个项目。null 时退回 [onOpenFavorite]。
   final ValueChanged<Project>? onOpenProject;
+
+  /// 项目 id → 它最近一条会话的状态，用来画头像外圈的环。没有就不画环。
+  final Map<String, HarnessSessionStatus> projectSessions;
+
+  /// 项目 id → 没推送的提交数，显示在行尾。没有或为 0 就不显示。
+  final Map<String, int> unpushedCounts;
 
   static const ValueKey<String> sidebarKey = ValueKey<String>(
     'workbench-sidebar',
@@ -108,8 +118,8 @@ class WorkbenchSidebar extends StatelessWidget {
     WorkbenchActivity.tutorial,
   ];
 
-  // 间距按 design.md 电脑列：列表行高 42（原 34，现值小于表值补齐）。
-  static const double _itemHeight = 42;
+  // preview app.css aside nav button：行高 34、行距 2。
+  static const double _itemHeight = 34;
   static const double _itemGap = 2;
   static const double _iconItemHeight = 44;
 
@@ -170,11 +180,12 @@ class WorkbenchSidebar extends StatelessWidget {
         borderRadius: QfliTokens.radiusAll,
       );
     }
-    // 选中项是白色圆角胶囊（夜间黑），右侧灰色计数，层次靠 1px 细描边（t15）。
+    // preview aside .on：浅色是 78% 的卡片白，深色是 9% 的白，都没有描边。
     return BoxDecoration(
-      color: tokens.card,
+      color: Theme.of(context).brightness == Brightness.dark
+          ? const Color(0x17FFFFFF)
+          : tokens.card.withValues(alpha: 0.78),
       borderRadius: QfliTokens.radiusAll,
-      border: Border.all(color: tokens.line, width: 0.75),
     );
   }
 
@@ -184,8 +195,7 @@ class WorkbenchSidebar extends StatelessWidget {
     final tokens = Theme.of(context).extension<QfliTokens>();
     final l = StudioLocalizations.of(context);
     final iconOnly = _iconOnly;
-    // 项目态（有切换列表）隐藏主页的收藏列表，换成精简的切换项目列表；
-    // 收藏功能不删，主区项目表的「收藏」筛选仍可进入。
+    // 项目态（有切换列表）把主页的收藏列表换成精简的切换项目列表。
     final projectMode = projectList.isNotEmpty;
     final topIndex = _top.indexOf(selected);
     const slideDuration = WorkbenchSidebar.pillSlideDuration;
@@ -204,9 +214,9 @@ class WorkbenchSidebar extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (showBrand)
-                _brand(scheme, iconOnly)
+                _brand(scheme, tokens, iconOnly)
               else
-                const SizedBox(height: 2),
+                const SizedBox(height: 4),
               Expanded(
                 child: ScrollConfiguration(
                   behavior: ScrollConfiguration.of(
@@ -225,43 +235,28 @@ class WorkbenchSidebar extends StatelessWidget {
                         slideDuration: slideDuration,
                         slideCurve: slideCurve,
                       ),
-                      // 主页态四个主菜单下面留空：左栏不放任何项目列表（含
-                      // 收藏），避免和主区重复；收藏入口靠主区项目表的
-                      // 「收藏」筛选。项目态才显示「切换项目」列表。
-                      if (!iconOnly && projectMode) ...[
-                        const SizedBox(height: 18),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 20),
-                          child: Text(
-                            l.isEnglish ? 'Switch project' : '切换项目',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.labelSmall
-                                ?.copyWith(
-                                  color:
-                                      tokens?.mute ?? scheme.onSurfaceVariant,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Column(
+                      // 主页态放收藏；项目态换成「切换项目」列表。
+                      if (!iconOnly && projectMode)
+                        ..._projectSection(
+                          context,
                           key: switchSectionKey,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (final project in projectList)
-                              _favoriteEntry(
-                                context,
-                                project,
-                                scheme,
-                                tokens,
-                                selected: project.id == currentProjectId,
-                                onTap: () => _openProject(project),
-                              ),
-                          ],
+                          title: l.isEnglish ? 'Switch project' : '切换项目',
+                          projects: projectList,
+                          scheme: scheme,
+                          tokens: tokens,
+                          currentId: currentProjectId,
+                          onOpen: _openProject,
+                        )
+                      else if (!iconOnly && favorites.isNotEmpty)
+                        ..._projectSection(
+                          context,
+                          key: favoriteSectionKey,
+                          title: l.isEnglish ? 'Favorites' : '收藏',
+                          projects: favorites,
+                          scheme: scheme,
+                          tokens: tokens,
+                          onOpen: (project) => onOpenFavorite?.call(project),
                         ),
-                      ],
                     ],
                   ),
                 ),
@@ -290,8 +285,7 @@ class WorkbenchSidebar extends StatelessWidget {
               ),
               const SizedBox(height: _itemGap),
               _avatarEntry(context, l, scheme, tokens, iconOnly),
-              // 底部外边距补到基数 4 的倍数（原 10 → 12），与卡间距对齐。
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
             ],
           ),
         ),
@@ -365,7 +359,51 @@ class WorkbenchSidebar extends StatelessWidget {
     );
   }
 
-  Widget _brand(ColorScheme scheme, bool iconOnly) {
+  /// 一段带标题的项目列表：收藏，或「切换项目」。
+  List<Widget> _projectSection(
+    BuildContext context, {
+    required Key key,
+    required String title,
+    required List<Project> projects,
+    required ColorScheme scheme,
+    required QfliTokens? tokens,
+    required ValueChanged<Project> onOpen,
+    String? currentId,
+  }) => [
+    Padding(
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 6),
+      child: Text(
+        title,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+          color: tokens?.mute ?? scheme.onSurfaceVariant,
+          fontSize: 12,
+          height: 1.45,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    ),
+    Column(
+      key: key,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (index, project) in projects.indexed) ...[
+          if (index > 0) const SizedBox(height: _itemGap),
+          _favoriteEntry(
+            context,
+            project,
+            scheme,
+            tokens,
+            selected: currentId != null && project.id == currentId,
+            onTap: () => onOpen(project),
+          ),
+        ],
+      ],
+    ),
+  ];
+
+  Widget _brand(ColorScheme scheme, QfliTokens? tokens, bool iconOnly) {
     if (iconOnly) {
       return SizedBox(
         key: brandKey,
@@ -375,14 +413,14 @@ class WorkbenchSidebar extends StatelessWidget {
             width: 28,
             height: 28,
             decoration: BoxDecoration(
-              color: scheme.primary,
+              color: tokens?.brand ?? scheme.primary,
               borderRadius: QfliTokens.radiusAll,
             ),
             alignment: Alignment.center,
             child: Text(
               'Q',
               style: TextStyle(
-                color: scheme.onPrimary,
+                color: tokens?.onBrand ?? scheme.onPrimary,
                 fontWeight: FontWeight.w700,
                 fontSize: 15,
               ),
@@ -402,14 +440,14 @@ class WorkbenchSidebar extends StatelessWidget {
               width: 26,
               height: 26,
               decoration: BoxDecoration(
-                color: scheme.primary,
+                color: tokens?.brand ?? scheme.primary,
                 borderRadius: QfliTokens.radiusAll,
               ),
               alignment: Alignment.center,
               child: Text(
                 'Q',
                 style: TextStyle(
-                  color: scheme.onPrimary,
+                  color: tokens?.onBrand ?? scheme.onPrimary,
                   fontWeight: FontWeight.w700,
                   fontSize: 14,
                 ),
@@ -425,7 +463,6 @@ class WorkbenchSidebar extends StatelessWidget {
                   color: scheme.onSurface,
                   fontWeight: FontWeight.w700,
                   fontSize: 15,
-                  letterSpacing: 0.2,
                 ),
               ),
             ),
@@ -443,8 +480,7 @@ class WorkbenchSidebar extends StatelessWidget {
     bool selected = false,
     VoidCallback? onTap,
   }) {
-    final resolvedTokens = tokens ?? qfliTokens(context);
-    final hue = resolvedTokens.avatarHueForProject(project.id.hashCode.abs());
+    final unpushed = unpushedCounts[project.id] ?? 0;
     return _SidebarHoverTile(
       key: favoriteKey(project.id),
       height: _itemHeight,
@@ -457,22 +493,19 @@ class WorkbenchSidebar extends StatelessWidget {
       onTap: onTap ?? () => _openProject(project),
       child: Row(
         children: [
-          Container(
+          // 头像 24，左边比图标多出 2，字才跟上面的菜单对齐
+          // （preview aside .av.s{margin-left:-2px}）。
+          SizedBox(
             width: 22,
-            height: 22,
-            decoration: BoxDecoration(
-              color: hue.bg,
-              borderRadius: QfliTokens.radiusAll,
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              project.name.isEmpty
-                  ? '?'
-                  : project.name.characters.first.toUpperCase(),
-              style: TextStyle(
-                color: hue.ink,
-                fontSize: 10.5,
-                fontWeight: FontWeight.w600,
+            height: 24,
+            child: OverflowBox(
+              maxWidth: 24,
+              alignment: Alignment.centerRight,
+              child: ProjectAvatar(
+                projectId: project.id,
+                name: project.name,
+                size: 24,
+                steps: loopStepsForSession(projectSessions[project.id]),
               ),
             ),
           ),
@@ -489,6 +522,17 @@ class WorkbenchSidebar extends StatelessWidget {
               ),
             ),
           ),
+          if (unpushed > 0) ...[
+            const SizedBox(width: 8),
+            Text(
+              '$unpushed',
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: tokens?.mute ?? scheme.onSurfaceVariant,
+                fontSize: 12,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -503,30 +547,25 @@ class WorkbenchSidebar extends StatelessWidget {
   ) {
     final selected = this.selected == WorkbenchActivity.profile;
     final label = l.profile;
-    final initial = (accountLabel ?? '').trim();
     final avatar = avatarImage;
-    Widget circle() => Container(
-      width: 22,
-      height: 22,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(
-          color: selected
-              ? scheme.primary
-              : (tokens?.outline ?? scheme.outlineVariant),
-        ),
-        color: tokens?.panel ?? scheme.surfaceContainerHigh,
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: avatar != null
-          ? Image(
-              image: avatar,
-              fit: BoxFit.cover,
-              errorBuilder: (context, error, stack) =>
-                  _avatarFallback(scheme, initial),
-            )
-          : _avatarFallback(scheme, initial),
+    final personIcon = SymbolIcon(
+      _iconFor(WorkbenchActivity.profile, selected: selected),
+      size: 19,
+      color: tokens?.ink ?? scheme.onSurface,
     );
+    // 有头像图就用头像图，没有就用人形图标（preview 底部「我的」）。
+    final leading = avatar == null
+        ? personIcon
+        : ClipRRect(
+            borderRadius: QfliTokens.radiusAll,
+            child: Image(
+              image: avatar,
+              width: 19,
+              height: 19,
+              fit: BoxFit.cover,
+              errorBuilder: (context, error, stack) => personIcon,
+            ),
+          );
     if (iconOnly) {
       return SizedBox(
         width: width,
@@ -537,7 +576,7 @@ class WorkbenchSidebar extends StatelessWidget {
             key: itemKey(WorkbenchActivity.profile),
             borderRadius: QfliTokens.radiusAll,
             onTap: () => onSelected(WorkbenchActivity.profile),
-            child: Center(child: circle()),
+            child: Center(child: leading),
           ),
         ),
       );
@@ -552,7 +591,7 @@ class WorkbenchSidebar extends StatelessWidget {
       onTap: () => onSelected(WorkbenchActivity.profile),
       child: Row(
         children: [
-          circle(),
+          leading,
           const SizedBox(width: 10),
           Expanded(
             child: Text(
@@ -567,22 +606,6 @@ class WorkbenchSidebar extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _avatarFallback(ColorScheme scheme, String initial) {
-    if (initial.isEmpty) {
-      return SymbolIcon(
-        MaterialSymbols.person,
-        size: 14,
-        color: scheme.onSurfaceVariant,
-      );
-    }
-    return Center(
-      child: Text(
-        initial.characters.first.toUpperCase(),
-        style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
       ),
     );
   }
@@ -652,13 +675,10 @@ class _SidebarEntryState extends State<_SidebarEntry> {
     final tokens = widget.tokens;
     final scheme = widget.scheme;
     final selected = widget.selected;
-    final activeFg = tokens?.ink ?? scheme.onSecondaryContainer;
-    final normalFg = tokens?.ink ?? scheme.onSurface;
-    final iconColor = selected
-        ? activeFg
-        : (tokens?.mute ?? scheme.onSurfaceVariant);
+    // 选中不选中图标和字都是正文色，只靠底色和字重分（preview aside nav）。
+    final foreground = tokens?.ink ?? scheme.onSurface;
     final hoverColor = (tokens?.ink ?? scheme.onSurface).withValues(
-      alpha: 0.05,
+      alpha: 0.06,
     );
     final tapDuration = QfliMotion.duration(context, QfliMotion.tap);
 
@@ -689,7 +709,7 @@ class _SidebarEntryState extends State<_SidebarEntry> {
                               : Colors.transparent,
                           borderRadius: QfliTokens.radiusAll,
                         ),
-                  child: SymbolIcon(widget.icon, size: 19, color: iconColor),
+                  child: SymbolIcon(widget.icon, size: 19, color: foreground),
                 ),
               ),
             ),
@@ -723,7 +743,7 @@ class _SidebarEntryState extends State<_SidebarEntry> {
                     ),
               child: Row(
                 children: [
-                  SymbolIcon(widget.icon, size: 16, color: iconColor),
+                  SymbolIcon(widget.icon, size: 19, color: foreground),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
@@ -731,7 +751,7 @@ class _SidebarEntryState extends State<_SidebarEntry> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: selected ? activeFg : normalFg,
+                        color: foreground,
                         fontSize: 13.5,
                         fontWeight: selected
                             ? FontWeight.w600
@@ -739,7 +759,10 @@ class _SidebarEntryState extends State<_SidebarEntry> {
                       ),
                     ),
                   ),
-                  if (widget.count != null && widget.count! > 0) ...[
+                  // 有徽标（等你、在跑）时只显示徽标，不再叠一个总数。
+                  if ((widget.badge?.isEmpty ?? true) &&
+                      widget.count != null &&
+                      widget.count! > 0) ...[
                     const SizedBox(width: 8),
                     Text(
                       '${widget.count}',
@@ -847,7 +870,7 @@ class _SidebarHoverTileState extends State<_SidebarHoverTile> {
   @override
   Widget build(BuildContext context) {
     final hoverColor = (widget.tokens?.ink ?? widget.scheme.onSurface)
-        .withValues(alpha: 0.05);
+        .withValues(alpha: 0.06);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10),
       child: MouseRegion(

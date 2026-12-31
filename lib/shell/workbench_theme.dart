@@ -95,7 +95,7 @@ abstract final class WorkbenchTheme {
           color: scheme.onSurfaceVariant,
         ),
       ),
-      hoverColor: scheme.onSurface.withValues(alpha: 0.08),
+      hoverColor: scheme.onSurface.withValues(alpha: 0.06),
       focusColor: scheme.onSurface.withValues(alpha: 0.10),
       highlightColor: scheme.onSurface.withValues(alpha: 0.10),
       menuButtonTheme: MenuButtonThemeData(
@@ -124,7 +124,7 @@ abstract final class WorkbenchTheme {
               return scheme.onSurface.withValues(alpha: 0.10);
             }
             if (states.contains(WidgetState.hovered)) {
-              return scheme.onSurface.withValues(alpha: 0.08);
+              return scheme.onSurface.withValues(alpha: 0.06);
             }
             return null;
           }),
