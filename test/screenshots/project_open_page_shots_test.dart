@@ -239,20 +239,38 @@ Future<void> _capture(WidgetTester tester, String fileName) async {
 }
 
 Future<void> _loadScreenshotFont() async {
-  const candidates = [
-    '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc',
-    '/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc',
-    '/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc',
-    '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+  await (FontLoader(
+    'MaterialIcons',
+  )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
+  await (FontLoader('packages/qfli_studio_core/GoogleSansFlex')..addFont(
+        rootBundle.load('assets/fonts/google_sans_flex/GoogleSansFlex.ttf'),
+      ))
+      .load();
+  // Every family the app falls back to, so Chinese text never renders as
+  // boxes. Regular and Bold, like the system fonts.
+  final faces = [
+    for (final weight in ['Regular', 'Bold'])
+      File('/usr/share/fonts/opentype/noto/NotoSansCJK-$weight.ttc'),
   ];
-  for (final path in candidates) {
-    final file = File(path);
-    if (!file.existsSync()) continue;
-    final loader = FontLoader('Roboto');
-    final bytes = await file.readAsBytes();
-    loader.addFont(Future.value(ByteData.sublistView(bytes)));
+  for (final face in faces) {
+    if (!face.existsSync()) {
+      throw StateError('Install fonts-noto-cjk before screenshot capture');
+    }
+  }
+  for (final family in [
+    'Roboto',
+    'PingFang SC',
+    'HarmonyOS Sans SC',
+    'Microsoft YaHei',
+    'Noto Sans CJK SC',
+  ]) {
+    final loader = FontLoader(family);
+    for (final face in faces) {
+      loader.addFont(
+        face.readAsBytes().then((bytes) => ByteData.sublistView(bytes)),
+      );
+    }
     await loader.load();
-    return;
   }
 }
 
