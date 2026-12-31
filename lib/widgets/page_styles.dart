@@ -10,6 +10,12 @@ abstract final class PageText {
   static bool _desktop(BuildContext context) =>
       LargeScreenScope.maybeOf(context) != null;
 
+  /// 页面标题：电脑 23/28，跟首页的「项目」一样。
+  static TextStyle? title(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return text.titleLarge?.copyWith(color: qfliTokens(context).ink);
+  }
+
   /// 分组标题：手机 22/28，电脑是 12/17 的灰字。
   static TextStyle? group(BuildContext context) {
     final text = Theme.of(context).textTheme;
@@ -44,6 +50,7 @@ abstract final class PageText {
 class PageChipStyle {
   const PageChipStyle._({
     required this.label,
+    required this.background,
     required this.selectedColor,
     required this.side,
     required this.padding,
@@ -62,6 +69,7 @@ class PageChipStyle {
           fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
           color: selected ? tokens.ink : tokens.mute,
         ),
+        background: tokens.card,
         selectedColor: tokens.sunk,
         side: BorderSide.none,
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
@@ -76,6 +84,7 @@ class PageChipStyle {
         fontWeight: FontWeight.w600,
         color: selected ? tokens.onTonal : tokens.mute,
       ),
+      background: tokens.bg,
       selectedColor: tokens.tonal,
       side: BorderSide(color: selected ? Colors.transparent : tokens.outline),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
@@ -89,6 +98,10 @@ class PageChipStyle {
       LargeScreenScope.maybeOf(context) != null ? 2 : 8;
 
   final TextStyle? label;
+
+  /// 页面自己的底色。写成透明的话，芯片会露出主题的画布色，电脑白卡上就
+  /// 多出一块灰底。
+  final Color background;
   final Color selectedColor;
   final BorderSide side;
   final EdgeInsets padding;

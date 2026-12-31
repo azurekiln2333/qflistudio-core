@@ -513,7 +513,7 @@ class _ToolsBrowserHeader extends StatelessWidget {
         labelPadding: const EdgeInsets.symmetric(horizontal: 7),
         padding: style.padding,
         selectedColor: style.selectedColor,
-        backgroundColor: Colors.transparent,
+        backgroundColor: style.background,
         side: style.side,
         shape: QfliTokens.shape,
         visualDensity: VisualDensity.compact,

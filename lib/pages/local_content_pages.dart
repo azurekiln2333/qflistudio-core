@@ -1409,7 +1409,7 @@ ChoiceChip _filterChip(
     labelPadding: const EdgeInsets.symmetric(horizontal: 7),
     padding: style.padding,
     selectedColor: style.selectedColor,
-    backgroundColor: Colors.transparent,
+    backgroundColor: style.background,
     surfaceTintColor: Colors.transparent,
     side: style.side,
     shape: QfliTokens.shape,
@@ -1893,7 +1893,7 @@ class _LargeScreenTutorialHeader extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(22, 16, 22, 12),
     child: Row(
       children: [
-        Text(title, style: Theme.of(context).textTheme.titleLarge),
+        Text(title, style: PageText.title(context)),
         const SizedBox(width: 16),
         _SectionCapsule(
           tutorialLabel: tutorialLabel,
@@ -1998,7 +1998,7 @@ class _LargeScreenPageHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(22, 16, 22, 12),
-    child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+    child: Text(title, style: PageText.title(context)),
   );
 }
 
@@ -2108,6 +2108,7 @@ class _LargeScreenContentGridCard extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.titleSmall?.copyWith(
                   fontWeight: FontWeight.w600,
+                  color: tokens.ink,
                 ),
               ),
               const SizedBox(height: 4),

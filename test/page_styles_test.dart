@@ -45,6 +45,7 @@ void main() {
       expect(on.label?.color, tokens.onTonal);
       expect(on.showCheckmark, isTrue);
       final off = PageChipStyle.of(context, selected: false);
+      expect(off.background, tokens.bg);
       expect(off.side.color, tokens.outline);
       expect(off.label?.color, tokens.mute);
       expect(off.showCheckmark, isFalse);
@@ -64,6 +65,7 @@ void main() {
       expect(on.label?.color, tokens.ink);
       expect(on.showCheckmark, isFalse);
       final off = PageChipStyle.of(context, selected: false);
+      expect(off.background, tokens.card);
       expect(off.side, BorderSide.none);
       expect(off.label?.color, tokens.mute);
     });
