@@ -262,6 +262,7 @@ class ProjectAvatar extends StatelessWidget {
     assert(s.length == RingGeometry.count, 'steps 必须有 5 段');
     return s;
   }
+
   /// 带环时内嵌方形边长：外径（减线宽）的 66%。
   double get _ringAvatarSize {
     final stroke = strokeFor(size);
