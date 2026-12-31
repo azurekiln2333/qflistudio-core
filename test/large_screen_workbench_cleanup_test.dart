@@ -254,6 +254,13 @@ void main() {
     }
     await tester.pump(const Duration(milliseconds: 50));
     final codeTab = find.byKey(ProjectWorkbenchView.codeTabKey);
+    for (var i = 0; i < 12; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 25));
+      if (codeTab.evaluate().isNotEmpty) break;
+    }
     if (codeTab.evaluate().isNotEmpty) {
       await tester.tap(codeTab);
       await tester.pump(const Duration(milliseconds: 50));
@@ -262,12 +269,12 @@ void main() {
         await tester.tap(openEditor);
         await tester.pump(const Duration(milliseconds: 50));
       }
-    }
-    for (var i = 0; i < 12; i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 10)),
-      );
-      await tester.pump(const Duration(milliseconds: 25));
+      for (var i = 0; i < 12; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 25));
+      }
     }
   }
 

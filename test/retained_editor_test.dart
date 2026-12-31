@@ -1163,8 +1163,13 @@ class _Fixture {
       }
       await tester.ensureVisible(label);
       await tester.tap(label);
-      await _pumpFrames(tester);
       final codeTab = find.byKey(ProjectWorkbenchView.codeTabKey);
+      await _pumpIoUntil(
+        tester,
+        () =>
+            codeTab.evaluate().isNotEmpty ||
+            find.byType(EditorPage).evaluate().isNotEmpty,
+      );
       if (codeTab.evaluate().isNotEmpty) {
         await tester.tap(codeTab);
         await _pumpFrames(tester);
