@@ -39,13 +39,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, '新名字');
     await tester.tap(find.widgetWithText(FilledButton, '保存'));
-    for (var attempt = 0; attempt < 60; attempt++) {
-      if (fixture.workspaceStore.byId(workspace.id)?.name == '新名字') break;
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 5)),
-      );
-      await tester.pump(const Duration(milliseconds: 20));
-    }
+    await _waitForWrite(
+      tester,
+      () => fixture.workspaceStore.byId(workspace.id)?.name == '新名字',
+    );
     expect(fixture.workspaceStore.byId(workspace.id)!.name, '新名字');
   });
 
@@ -58,14 +55,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('cpp').last);
     await tester.pumpAndSettle();
-    for (var attempt = 0; attempt < 60; attempt++) {
-      final current = fixture.workspaceStore.byId(workspace.id);
-      if (current?.primaryMember?.name == 'cpp') break;
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 5)),
-      );
-      await tester.pump(const Duration(milliseconds: 20));
-    }
+    await _waitForWrite(
+      tester,
+      () =>
+          fixture.workspaceStore.byId(workspace.id)?.primaryMember?.name ==
+          'cpp',
+    );
     expect(
       fixture.workspaceStore.byId(workspace.id)!.primaryMember!.name,
       'cpp',
@@ -83,14 +78,10 @@ void main() {
     await tester.tap(find.text('cpp'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, '应用'));
-    for (var attempt = 0; attempt < 60; attempt++) {
-      final current = fixture.workspaceStore.byId(workspace.id);
-      if (current != null && current.members.length == 1) break;
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 5)),
-      );
-      await tester.pump(const Duration(milliseconds: 20));
-    }
+    await _waitForWrite(
+      tester,
+      () => fixture.workspaceStore.byId(workspace.id)?.members.length == 1,
+    );
     expect(fixture.workspaceStore.byId(workspace.id)!.members, hasLength(1));
     expect(
       fixture.workspaceStore.byId(workspace.id)!.members.single.name,
@@ -115,14 +106,10 @@ void main() {
     await tester.tap(find.text('go'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, '应用'));
-    for (var attempt = 0; attempt < 60; attempt++) {
-      final current = fixture.workspaceStore.byId(workspace.id);
-      if (current != null && current.members.length == 3) break;
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 5)),
-      );
-      await tester.pump(const Duration(milliseconds: 20));
-    }
+    await _waitForWrite(
+      tester,
+      () => fixture.workspaceStore.byId(workspace.id)?.members.length == 3,
+    );
     final members = fixture.workspaceStore.byId(workspace.id)!.members;
     expect(members, hasLength(3));
     expect(members.map((m) => m.name), containsAll(['dart', 'cpp', 'go']));
@@ -483,6 +470,19 @@ void main() {
     expect(created.members, hasLength(2));
     expect(created.primaryMember!.name, 'dart');
   });
+}
+
+/// Waits for a store write to land. The write flushes to a real disk, so the
+/// limit is wall-clock time and not a number of short tries: a loaded machine
+/// can take longer than a fixed count allows.
+Future<void> _waitForWrite(WidgetTester tester, bool Function() done) async {
+  final clock = Stopwatch()..start();
+  while (!done() && clock.elapsed < const Duration(seconds: 10)) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 5)),
+    );
+    await tester.pump(const Duration(milliseconds: 20));
+  }
 }
 
 class _Fixture {
