@@ -1823,15 +1823,10 @@ class _BulletLine extends StatelessWidget {
 Widget _largeScreenCardGrid({
   required int itemCount,
   required IndexedWidgetBuilder itemBuilder,
-}) => SliverLayoutBuilder(
-  builder: (context, constraints) {
+}) => Builder(
+  builder: (context) {
     const minCardWidth = 360.0;
     const spacing = 12.0;
-    final crossAxisCount =
-        ((constraints.crossAxisExtent + spacing) / (minCardWidth + spacing))
-            .floor()
-            .clamp(1, 2)
-            .toInt();
     final textTheme = Theme.of(context).textTheme;
     final scaler = MediaQuery.textScalerOf(context);
     double extraLineHeight(TextStyle? style, double fallbackSize) {
@@ -1849,14 +1844,35 @@ Widget _largeScreenCardGrid({
         2 * extraLineHeight(textTheme.bodySmall, 12.5) +
         3 * extraLineHeight(_codePreviewStyle, 11.5) +
         extraLineHeight(textTheme.labelLarge, 13.5);
-    return SliverGrid(
-      delegate: SliverChildBuilderDelegate(itemBuilder, childCount: itemCount),
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: crossAxisCount,
-        mainAxisExtent: 280 + extraTextHeight,
-        crossAxisSpacing: spacing,
-        mainAxisSpacing: spacing,
-      ),
+    // 与 _VirtualizedTutorialSliver 同一做法：宽度没变就交回同一个网格，
+    // 可见的卡片不跟着滚动重建。
+    double? builtExtent;
+    Widget? builtGrid;
+    return SliverLayoutBuilder(
+      builder: (context, constraints) {
+        final current = builtGrid;
+        if (current != null && builtExtent == constraints.crossAxisExtent) {
+          return current;
+        }
+        builtExtent = constraints.crossAxisExtent;
+        final crossAxisCount =
+            ((constraints.crossAxisExtent + spacing) / (minCardWidth + spacing))
+                .floor()
+                .clamp(1, 2)
+                .toInt();
+        return builtGrid = SliverGrid(
+          delegate: SliverChildBuilderDelegate(
+            itemBuilder,
+            childCount: itemCount,
+          ),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: crossAxisCount,
+            mainAxisExtent: 280 + extraTextHeight,
+            crossAxisSpacing: spacing,
+            mainAxisSpacing: spacing,
+          ),
+        );
+      },
     );
   },
 );
