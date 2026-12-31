@@ -11,7 +11,8 @@ import 'package:qfli_studio_core/theme/qfli_tokens.dart';
 /// The workbench UI writes the ColorScheme by hand instead of
 /// `ColorScheme.fromSeed` (the seed algorithm greys the mint brand colour).
 /// Every role that existing UI code reads must be filled with the matching
-/// token value; a stale `fromSeed`-style value leaks the old blue look into
+/// token value (primary carries the readable green, because lib/ paints text
+/// and icons with it; fills use the brand token directly); a stale `fromSeed`-style value leaks the old blue look into
 /// the mint redesign.
 ///
 /// This file owns the role-level contract. `qfli_tokens_test.dart` owns the
@@ -23,8 +24,8 @@ void main() {
     const tokens = QfliTokens.light();
 
     final expected = <String, (Color, Color)>{
-      'primary': (scheme.primary, tokens.brand),
-      'onPrimary': (scheme.onPrimary, tokens.onBrand),
+      'primary': (scheme.primary, tokens.runningText),
+      'onPrimary': (scheme.onPrimary, tokens.card),
       'secondaryContainer': (scheme.secondaryContainer, tokens.tonal),
       'onSecondaryContainer': (scheme.onSecondaryContainer, tokens.onTonal),
       'surface': (scheme.surface, tokens.bg),
@@ -54,7 +55,7 @@ void main() {
     const tokens = QfliTokens.dark();
 
     final expected = <String, (Color, Color)>{
-      'primary': (scheme.primary, tokens.brand),
+      'primary': (scheme.primary, tokens.runningText),
       'onPrimary': (scheme.onPrimary, tokens.onBrand),
       'secondaryContainer': (scheme.secondaryContainer, tokens.tonal),
       'onSecondaryContainer': (scheme.onSecondaryContainer, tokens.onTonal),

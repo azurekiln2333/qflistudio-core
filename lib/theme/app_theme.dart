@@ -63,8 +63,13 @@ abstract final class AppTheme {
 
     final scheme = ColorScheme(
       brightness: brightness,
-      primary: tokens.brand,
-      onPrimary: tokens.onBrand,
+      // design.md maps primary to the brand fill, but nearly every reader of
+      // this role in lib/ paints text or an icon with it, and mint on a white
+      // card has a contrast of 2.1. The role therefore carries the readable
+      // green (「在跑」的字色); fills take tokens.brand from the component
+      // themes below.
+      primary: tokens.runningText,
+      onPrimary: brightness == Brightness.light ? tokens.card : tokens.onBrand,
       primaryContainer: tokens.tonal,
       onPrimaryContainer: tokens.onTonal,
       secondary: tokens.brand,

@@ -75,14 +75,14 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
 
   /// Light tokens.
   const QfliTokens.light()
-    : brand = const Color(0xFF0F7E60),
-      onBrand = const Color(0xFFFFFFFF),
+    : brand = const Color(0xFF1FCBA1),
+      onBrand = const Color(0xFF04261D),
       tonal = const Color(0xFFC9F5E8),
       onTonal = const Color(0xFF003F30),
       indicator = const Color(0xFFAEEEDB),
-      bg = const Color(0xFFF0F4F2),
-      bgDesktop = const Color(0xFFE3ECE9),
-      panel = const Color(0xFFF4F8F6),
+      bg = const Color(0xFFEFF5F3),
+      bgDesktop = const Color(0xFFE0EFEA),
+      panel = const Color(0xFFF3FAF8),
       card = const Color(0xFFFFFFFF),
       sunk = const Color(0xFFEEF3F2),
       sunkDeep = const Color(0xFFE2EAE7),
@@ -92,15 +92,15 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
       line = const Color(0x140E1B2C),
       outline = const Color(0x330E1B2C),
       track = const Color(0x1F0E1B2C),
-      running = const Color(0xFF0F7E60),
+      running = const Color(0xFF1FCBA1),
       runningText = const Color(0xFF00755A),
       wait = const Color(0xFFFFA928),
       waitText = const Color(0xFFA35200),
       error = const Color(0xFFFF5F66),
       errorText = const Color(0xFFC5303A),
-      glassNavBg = const Color(0xFFF0F4F2),
-      glassNavOpacity = 0.85,
-      glassSheetOpacity = 0.90,
+      glassNavBg = const Color(0xFFEFF5F3),
+      glassNavOpacity = 0.91,
+      glassSheetOpacity = 0.93,
       glassSigma = 24,
       avatarHue25 = const QfliAvatarHue(
         bg: Color(0xFFFFE0DD),
@@ -137,13 +137,13 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
 
   /// Dark tokens.
   const QfliTokens.dark()
-    : brand = const Color(0xFF128068),
-      onBrand = const Color(0xFFFFFFFF),
+    : brand = const Color(0xFF1FCBA1),
+      onBrand = const Color(0xFF04261D),
       tonal = const Color(0xFF0F3F35),
       onTonal = const Color(0xFF9DF3DA),
       indicator = const Color(0xFF14594A),
       bg = const Color(0xFF0D131A),
-      bgDesktop = const Color(0xFF0E1519),
+      bgDesktop = const Color(0xFF0A1216),
       panel = const Color(0xFF141F24),
       card = const Color(0xFF18202A),
       sunk = const Color(0xFF1F2934),
@@ -154,15 +154,15 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
       line = const Color(0x14FFFFFF),
       outline = const Color(0x38FFFFFF),
       track = const Color(0x24FFFFFF),
-      running = const Color(0xFF128068),
+      running = const Color(0xFF4FDFBA),
       runningText = const Color(0xFF4FDFBA),
       wait = const Color(0xFFFFA928),
       waitText = const Color(0xFFFFBD59),
       error = const Color(0xFFFF5F66),
       errorText = const Color(0xFFFF8A8E),
       glassNavBg = const Color(0xFF141C25),
-      glassNavOpacity = 0.82,
-      glassSheetOpacity = 0.90,
+      glassNavOpacity = 0.90,
+      glassSheetOpacity = 0.93,
       glassSigma = 24,
       avatarHue25 = const QfliAvatarHue(
         bg: Color(0xFF462A28),
@@ -197,39 +197,39 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
         ink: Color(0xFFF8C6E6),
       );
 
-  /// Desktop tokens. The whole chrome (title bar, sidebar, side stack and
-  /// the area around the main sheet) shares one opaque window colour
-  /// (#F4F5F7), aligned with the qflistudio-next runner window; the main
-  /// card is pure white with a hairline border, so hierarchy comes from the
-  /// border and whitespace instead of shadows. Differs from phone only in
-  /// bgDesktop / panel / sunk / container / mute.
+  /// Desktop tokens. The values are the colour table in design.md
+  /// (qflistudio-next, 12-26-workbench-ui) and preview/app.css. The chrome
+  /// (title bar, sidebar, the area around the main sheet) is the opaque
+  /// [bgDesktop]; the right-hand cards and the command field are [panel]; the
+  /// main sheet is [card] and the cards inside it are [sunk]. Differs from
+  /// phone only in mute.
   const QfliTokens.lightDesktop()
-    : brand = const Color(0xFF0F7E60),
-      onBrand = const Color(0xFFFFFFFF),
+    : brand = const Color(0xFF1FCBA1),
+      onBrand = const Color(0xFF04261D),
       tonal = const Color(0xFFC9F5E8),
       onTonal = const Color(0xFF003F30),
       indicator = const Color(0xFFAEEEDB),
-      bg = const Color(0xFFF0F4F2),
-      bgDesktop = const Color(0xFFF4F5F7),
-      panel = const Color(0xFFF4F5F7),
+      bg = const Color(0xFFEFF5F3),
+      bgDesktop = const Color(0xFFE0EFEA),
+      panel = const Color(0xFFF3FAF8),
       card = const Color(0xFFFFFFFF),
-      sunk = const Color(0xFFEBEDF0),
-      sunkDeep = const Color(0xFFDFE3E7),
-      container = const Color(0xFFEBEDF0),
+      sunk = const Color(0xFFEEF3F2),
+      sunkDeep = const Color(0xFFE2EAE7),
+      container = const Color(0xFFE0E9E6),
       ink = const Color(0xFF0E1B2C),
       mute = const Color(0xFF55636F),
       line = const Color(0x140E1B2C),
       outline = const Color(0x330E1B2C),
       track = const Color(0x1F0E1B2C),
-      running = const Color(0xFF0F7E60),
+      running = const Color(0xFF1FCBA1),
       runningText = const Color(0xFF00755A),
       wait = const Color(0xFFFFA928),
       waitText = const Color(0xFFA35200),
       error = const Color(0xFFFF5F66),
       errorText = const Color(0xFFC5303A),
-      glassNavBg = const Color(0xFFF0F4F2),
-      glassNavOpacity = 0.85,
-      glassSheetOpacity = 0.90,
+      glassNavBg = const Color(0xFFEFF5F3),
+      glassNavOpacity = 0.91,
+      glassSheetOpacity = 0.93,
       glassSigma = 24,
       avatarHue25 = const QfliAvatarHue(
         bg: Color(0xFFFFE0DD),
@@ -264,37 +264,35 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
         ink: Color(0xFF653456),
       );
 
-  /// Desktop-dark tokens. One opaque window colour (#111317) for the whole
-  /// chrome, aligned with the qflistudio-next runner window; the main card is
-  /// pure black with a hairline border. Differs from phone in bgDesktop /
-  /// panel / card / sunk / container.
+  /// Desktop-dark tokens. Same roles as [QfliTokens.lightDesktop]. Differs from
+  /// phone in card / sunk / sunkDeep.
   const QfliTokens.darkDesktop()
-    : brand = const Color(0xFF128068),
-      onBrand = const Color(0xFFFFFFFF),
+    : brand = const Color(0xFF1FCBA1),
+      onBrand = const Color(0xFF04261D),
       tonal = const Color(0xFF0F3F35),
       onTonal = const Color(0xFF9DF3DA),
       indicator = const Color(0xFF14594A),
       bg = const Color(0xFF0D131A),
-      bgDesktop = const Color(0xFF111317),
-      panel = const Color(0xFF111317),
-      card = const Color(0xFF000000),
-      sunk = const Color(0xFF1A1D22),
-      sunkDeep = const Color(0xFF23272E),
-      container = const Color(0xFF1A1D22),
+      bgDesktop = const Color(0xFF0A1216),
+      panel = const Color(0xFF141F24),
+      card = const Color(0xFF141B24),
+      sunk = const Color(0xFF1C2530),
+      sunkDeep = const Color(0xFF25303C),
+      container = const Color(0xFF222D38),
       ink = const Color(0xFFE9EFF4),
       mute = const Color(0xFFA0ADBA),
       line = const Color(0x14FFFFFF),
       outline = const Color(0x38FFFFFF),
       track = const Color(0x24FFFFFF),
-      running = const Color(0xFF128068),
+      running = const Color(0xFF4FDFBA),
       runningText = const Color(0xFF4FDFBA),
       wait = const Color(0xFFFFA928),
       waitText = const Color(0xFFFFBD59),
       error = const Color(0xFFFF5F66),
       errorText = const Color(0xFFFF8A8E),
       glassNavBg = const Color(0xFF141C25),
-      glassNavOpacity = 0.82,
-      glassSheetOpacity = 0.90,
+      glassNavOpacity = 0.90,
+      glassSheetOpacity = 0.93,
       glassSigma = 24,
       avatarHue25 = const QfliAvatarHue(
         bg: Color(0xFF462A28),
@@ -336,7 +334,7 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
   /// Brand colour: primary buttons, ring, check marks, progress.
   final Color brand;
 
-  /// Text on brand colour (contrast 5.2 on light, 7.5 on dark).
+  /// Text on brand colour (contrast 7.8).
   final Color onBrand;
 
   /// Tonal container: secondary buttons, selected filter chips.
@@ -352,15 +350,15 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
   final Color bg;
 
   /// Desktop window background: one opaque colour shared by the title bar,
-  /// sidebar, side stack and the area around the main sheet (t15: desktop
-  /// frosted glass removed, aligned with the qflistudio-next runner window).
+  /// sidebar, side stack and the area around the main sheet. The
+  /// qflistudio-next runner window paints the same colour before the first
+  /// frame.
   final Color bgDesktop;
 
   /// Desktop right-hand panel and top input field.
   final Color panel;
 
-  /// Cards, lists, desktop main panel (desktop: pure white / pure black with
-  /// a hairline border, no heavy shadows).
+  /// Cards, lists, desktop main panel.
   final Color card;
 
   /// Sunken surfaces: log backgrounds, cards inside the main panel, hover rows.
