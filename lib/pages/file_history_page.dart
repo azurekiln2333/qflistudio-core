@@ -230,7 +230,7 @@ class _FileInfoCard extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              padding: const EdgeInsets.symmetric(vertical: 3),
               child: Text(
                 exists ? '当前文件存在' : '文件已删除',
                 style: theme.textTheme.labelSmall?.copyWith(
@@ -331,10 +331,7 @@ class _TimelineTile extends StatelessWidget {
                           if (badge != null) ...[
                             const SizedBox(width: 6),
                             Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 1,
-                              ),
+                              padding: const EdgeInsets.symmetric(vertical: 1),
                               child: Text(
                                 badge!,
                                 style: theme.textTheme.labelSmall?.copyWith(

@@ -267,7 +267,8 @@ class _Chip extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      // 没有底色隔开，字与字之间靠右边这 6 加行距分开。
+      padding: const EdgeInsets.fromLTRB(0, 2, 6, 2),
       child: Text(
         label,
         style: theme.textTheme.labelSmall?.copyWith(

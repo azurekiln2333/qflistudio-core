@@ -82,10 +82,7 @@ class HarnessStatusChip extends StatelessWidget {
     final spinner = status == HarnessSessionStatus.working;
     return Padding(
       key: ValueKey('harness-status-${status.name}'),
-      padding: EdgeInsets.symmetric(
-        horizontal: dense ? 6 : 8,
-        vertical: dense ? 1 : 2,
-      ),
+      padding: EdgeInsets.symmetric(vertical: dense ? 1 : 2),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [

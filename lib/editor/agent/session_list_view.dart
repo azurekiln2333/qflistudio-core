@@ -331,7 +331,7 @@ class _SessionRow extends StatelessWidget {
                                     qfliTokens(context).waitText,
                                   AgentLiveStatus.failed => scheme.error,
                                   AgentLiveStatus.finishedUnread =>
-                                    scheme.primary,
+                                    scheme.onSurface,
                                   _ => scheme.onSurfaceVariant,
                                 },
                               ),

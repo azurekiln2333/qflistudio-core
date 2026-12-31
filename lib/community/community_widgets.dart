@@ -314,7 +314,7 @@ class ModerationPendingBadge extends StatelessWidget {
       context,
     ).textTheme.labelSmall?.copyWith(color: qfliTokens(context).waitText);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
