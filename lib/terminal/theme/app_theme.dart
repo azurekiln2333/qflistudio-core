@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../editor/editor_fonts.dart';
+import '../../theme/qfli_tokens.dart';
 import '../shell/ansi.dart';
 
 /// Material 3 theming for Terminax.
@@ -52,6 +53,9 @@ class AppTheme {
       brightness: brightness,
     );
     final base = ThemeData(colorScheme: scheme, useMaterial3: true);
+    final tokens = brightness == Brightness.light
+        ? const QfliTokens.light()
+        : const QfliTokens.dark();
 
     return base.copyWith(
       scaffoldBackgroundColor: scheme.surface,
@@ -134,14 +138,15 @@ class AppTheme {
         inactiveTrackColor: scheme.surfaceContainerHighest,
       ),
       switchTheme: SwitchThemeData(
+        // Same rule as the app theme: a white thumb on the solid green.
         thumbColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.selected)
-              ? scheme.onPrimary
+              ? tokens.onBrand
               : scheme.outline,
         ),
         trackColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.selected)
-              ? scheme.primary
+              ? tokens.brand
               : scheme.surfaceContainerHighest,
         ),
       ),

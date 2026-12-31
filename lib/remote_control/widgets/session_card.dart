@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../theme/qfli_tokens.dart';
 import '../models/protocol.dart';
 import '../theme/remote_theme.dart';
 import '../util/format.dart';
@@ -122,7 +123,7 @@ class SessionCard extends StatelessWidget {
                           text: waiting
                               ? '${session.pending} 个请求待授权'
                               : statusLabel(session.status),
-                          color: waiting ? scheme.tertiary : color,
+                          color: waiting ? qfliTokens(context).brand : color,
                           strong: waiting,
                         ),
                         _Pill(
@@ -175,7 +176,7 @@ class _Pill extends StatelessWidget {
         style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w600,
-          color: strong ? Theme.of(context).colorScheme.onTertiary : color,
+          color: strong ? qfliTokens(context).onBrand : color,
         ),
       ),
     );

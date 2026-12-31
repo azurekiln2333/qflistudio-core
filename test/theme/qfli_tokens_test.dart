@@ -93,8 +93,7 @@ void main() {
     expect(QfliTokens.radius, 8);
     for (final theme in [AppTheme.light, AppTheme.dark]) {
       final t = theme.extension<QfliTokens>()!;
-      expect(t.brand, const Color(0xFF1FCBA1));
-      expect(t.onBrand, const Color(0xFF04261D));
+      expect(t.brandGraphic, const Color(0xFF1FCBA1));
       expect(t.glassSigma, 24);
       expect(t.glassSheetOpacity, 0.93);
       expect(theme.cardTheme.shape, QfliTokens.shape);

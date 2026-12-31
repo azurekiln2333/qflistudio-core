@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../config/ohos_platform.dart';
+import '../../theme/qfli_tokens.dart';
 
 const _viewType = 'qflistudio/huawei_quick_login';
 
@@ -71,13 +72,14 @@ class _HuaweiQuickLoginViewState extends State<HuaweiQuickLoginView> {
 
   Map<String, int> _themeColors() {
     final scheme = Theme.of(context).colorScheme;
+    final tokens = qfliTokens(context);
     final disabledBackground = Color.alphaBlend(
       scheme.onSurface.withValues(alpha: 0.12),
       scheme.surface,
     );
     return {
-      'background': scheme.primary.toARGB32(),
-      'foreground': scheme.onPrimary.toARGB32(),
+      'background': tokens.brand.toARGB32(),
+      'foreground': tokens.onBrand.toARGB32(),
       'disabledBackground': disabledBackground.toARGB32(),
       'disabledForeground': Color.alphaBlend(
         scheme.onSurface.withValues(alpha: 0.38),

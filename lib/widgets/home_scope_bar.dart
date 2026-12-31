@@ -179,7 +179,9 @@ class _HomeScopeBarState extends State<HomeScopeBar> {
         decoration: BoxDecoration(
           border: Border(
             left: BorderSide(
-              color: candidate.isEmpty ? Colors.transparent : tokens.brand,
+              color: candidate.isEmpty
+                  ? Colors.transparent
+                  : tokens.brandGraphic,
               width: 2,
             ),
           ),

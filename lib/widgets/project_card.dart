@@ -386,6 +386,7 @@ class _ProjectCardState extends State<ProjectCard> with WidgetsBindingObserver {
   Widget? _buildLeading(BuildContext context) {
     if (!widget.selectionMode) return null;
     final scheme = Theme.of(context).colorScheme;
+    final tokens = qfliTokens(context);
     final selectable = widget.onToggleSelect != null;
     final size = _metrics.avatarSize;
     return Container(
@@ -393,7 +394,7 @@ class _ProjectCardState extends State<ProjectCard> with WidgetsBindingObserver {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: widget.selected ? scheme.primary : null,
+        color: widget.selected ? tokens.brand : null,
         borderRadius: QfliTokens.radiusAll,
         border: widget.selected
             ? null
@@ -402,7 +403,7 @@ class _ProjectCardState extends State<ProjectCard> with WidgetsBindingObserver {
       child: Icon(
         widget.selected ? Icons.check : (selectable ? null : Icons.block),
         size: 22,
-        color: widget.selected ? scheme.onPrimary : scheme.onSurfaceVariant,
+        color: widget.selected ? tokens.onBrand : scheme.onSurfaceVariant,
       ),
     );
   }

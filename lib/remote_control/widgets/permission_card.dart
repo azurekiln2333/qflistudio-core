@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../theme/qfli_tokens.dart';
 import '../models/protocol.dart';
 import '../theme/remote_theme.dart';
 import 'tool_format.dart';
@@ -149,7 +150,7 @@ class _PermissionCardState extends State<PermissionCard> {
                 width: 34,
                 height: 34,
                 decoration: BoxDecoration(
-                  color: scheme.tertiary,
+                  color: qfliTokens(context).brand,
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Icon(
@@ -157,7 +158,7 @@ class _PermissionCardState extends State<PermissionCard> {
                       ? Icons.help_outline_rounded
                       : toolIcon(r.toolName),
                   size: 19,
-                  color: scheme.onTertiary,
+                  color: qfliTokens(context).onBrand,
                 ),
               ),
               const SizedBox(width: 12),
@@ -270,8 +271,8 @@ class _PermissionCardState extends State<PermissionCard> {
                     ? null
                     : () => _answer(const PermissionAnswer('allow')),
                 style: FilledButton.styleFrom(
-                  backgroundColor: scheme.tertiary,
-                  foregroundColor: scheme.onTertiary,
+                  backgroundColor: qfliTokens(context).brand,
+                  foregroundColor: qfliTokens(context).onBrand,
                   padding: const EdgeInsets.symmetric(vertical: 12),
                 ),
                 child: busy
@@ -280,7 +281,7 @@ class _PermissionCardState extends State<PermissionCard> {
                         height: 18,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: scheme.onTertiary,
+                          color: qfliTokens(context).onBrand,
                         ),
                       )
                     : Text(isPlan ? '开始执行' : '允许'),
@@ -387,8 +388,8 @@ class _PermissionCardState extends State<PermissionCard> {
                     ),
                   ),
             style: FilledButton.styleFrom(
-              backgroundColor: scheme.tertiary,
-              foregroundColor: scheme.onTertiary,
+              backgroundColor: qfliTokens(context).brand,
+              foregroundColor: qfliTokens(context).onBrand,
             ),
             icon: const Icon(Icons.send_rounded, size: 18),
             label: const Text('提交回答'),

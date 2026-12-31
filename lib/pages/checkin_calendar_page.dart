@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../services/api_client.dart';
 import '../services/task_activity_service.dart';
 import '../store/auth_store.dart';
+import '../theme/qfli_tokens.dart';
 
 class CheckinCalendarPage extends StatefulWidget {
   const CheckinCalendarPage({super.key, required this.auth});
@@ -152,7 +153,7 @@ class _CheckinCalendarPageState extends State<CheckinCalendarPage> {
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: signed ? scheme.primary : null,
+                        color: signed ? qfliTokens(context).brand : null,
                         border: isToday
                             ? Border.all(color: scheme.primary, width: 2)
                             : null,
@@ -160,7 +161,9 @@ class _CheckinCalendarPageState extends State<CheckinCalendarPage> {
                       child: Text(
                         '$day',
                         style: TextStyle(
-                          color: signed ? scheme.onPrimary : scheme.onSurface,
+                          color: signed
+                              ? qfliTokens(context).onBrand
+                              : scheme.onSurface,
                           fontWeight: signed || isToday
                               ? FontWeight.w700
                               : null,

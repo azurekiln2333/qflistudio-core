@@ -420,7 +420,7 @@ class WorkbenchSidebar extends StatelessWidget {
             child: Text(
               'Q',
               style: TextStyle(
-                color: tokens?.onBrand ?? scheme.onPrimary,
+                color: tokens?.onBrand ?? Colors.white,
                 fontWeight: FontWeight.w700,
                 fontSize: 15,
               ),
@@ -447,7 +447,7 @@ class WorkbenchSidebar extends StatelessWidget {
               child: Text(
                 'Q',
                 style: TextStyle(
-                  color: tokens?.onBrand ?? scheme.onPrimary,
+                  color: tokens?.onBrand ?? Colors.white,
                   fontWeight: FontWeight.w700,
                   fontSize: 14,
                 ),

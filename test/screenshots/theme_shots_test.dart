@@ -267,11 +267,12 @@ void _assertTheme(WidgetTester tester, {required Brightness brightness}) {
       : const QfliTokens.dark();
 
   // Colour roles.
-  // Primary is the readable green for text and icons; fills take the brand.
+  // Primary is the readable green for text and icons; fills take the brand,
+  // with white on it.
   expect(theme.colorScheme.primary, expected.runningText);
   expect(
     theme.colorScheme.onPrimary,
-    brightness == Brightness.light ? expected.card : expected.onBrand,
+    brightness == Brightness.light ? expected.card : expected.bg,
   );
   expect(theme.colorScheme.secondaryContainer, expected.tonal);
   expect(theme.colorScheme.onSecondaryContainer, expected.onTonal);

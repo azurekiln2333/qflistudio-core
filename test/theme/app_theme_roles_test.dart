@@ -56,7 +56,7 @@ void main() {
 
     final expected = <String, (Color, Color)>{
       'primary': (scheme.primary, tokens.runningText),
-      'onPrimary': (scheme.onPrimary, tokens.onBrand),
+      'onPrimary': (scheme.onPrimary, tokens.bg),
       'secondaryContainer': (scheme.secondaryContainer, tokens.tonal),
       'onSecondaryContainer': (scheme.onSecondaryContainer, tokens.onTonal),
       'surface': (scheme.surface, tokens.bg),
@@ -117,7 +117,6 @@ void main() {
 
       test('$label tertiary surfaces running state', () {
         expect(scheme.tertiary, tokens.running);
-        expect(scheme.onTertiary, tokens.onBrand);
         expect(scheme.tertiaryContainer, tokens.tonal);
         expect(scheme.onTertiaryContainer, tokens.onTonal);
       });
@@ -127,9 +126,8 @@ void main() {
         expect(scheme.onPrimaryContainer, tokens.onTonal);
       });
 
-      test('$label secondary mirrors the brand pair', () {
-        expect(scheme.secondary, tokens.brand);
-        expect(scheme.onSecondary, tokens.onBrand);
+      test('$label secondary is the mint graphic', () {
+        expect(scheme.secondary, tokens.brandGraphic);
       });
 
       test('$label inverse pair flips ink and bg', () {
@@ -163,8 +161,8 @@ void main() {
         expect(theme.navigationBarTheme.indicatorColor, tokens.indicator);
       });
 
-      test('$label progress indicators use brand on track', () {
-        expect(theme.progressIndicatorTheme.color, tokens.brand);
+      test('$label progress indicators use the mint on track', () {
+        expect(theme.progressIndicatorTheme.color, tokens.brandGraphic);
         expect(theme.progressIndicatorTheme.linearTrackColor, tokens.track);
         expect(theme.progressIndicatorTheme.circularTrackColor, tokens.track);
       });
@@ -225,12 +223,12 @@ void main() {
         expect(unselectedFg, tokens.mute);
       });
 
-      test('$label tab bar uses brand indicator with ink/mute labels', () {
+      test('$label tab bar uses the mint indicator with ink/mute labels', () {
         expect(theme.tabBarTheme.labelColor, tokens.ink);
         expect(theme.tabBarTheme.unselectedLabelColor, tokens.mute);
         expect(theme.tabBarTheme.dividerColor, tokens.line);
         final indicator = theme.tabBarTheme.indicator as UnderlineTabIndicator;
-        expect(indicator.borderSide.color, tokens.brand);
+        expect(indicator.borderSide.color, tokens.brandGraphic);
       });
 
       test(

@@ -119,7 +119,7 @@ class ProjectImportSideCard extends StatelessWidget {
                 backgroundColor:
                     tokens?.track ?? scheme.surfaceContainerHighest,
                 valueColor: AlwaysStoppedAnimation<Color>(
-                  tokens?.brand ?? scheme.primary,
+                  tokens?.brandGraphic ?? scheme.primary,
                 ),
                 minHeight: 4,
               ),

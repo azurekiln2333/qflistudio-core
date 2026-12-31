@@ -1,3 +1,4 @@
+import '../theme/brand_fill.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -441,6 +442,7 @@ class _VibeCodingPanelState extends State<VibeCodingPanel> {
               )
             else
               IconButton.filled(
+                style: brandIconButtonStyle(context),
                 tooltip: '发送',
                 onPressed: _sending || !_controller.canSend ? null : _submit,
                 icon: _sending

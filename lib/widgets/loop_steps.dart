@@ -79,7 +79,7 @@ class LoopSteps extends StatelessWidget {
 
   Color _colorFor(StepStatus status, WorkbenchColors colors) =>
       switch (status) {
-        StepStatus.done || StepStatus.running => colors.brand,
+        StepStatus.done || StepStatus.running => colors.brandGraphic,
         StepStatus.waiting => colors.waitFill,
         StepStatus.failed => colors.errorFill,
         StepStatus.pending => colors.track,

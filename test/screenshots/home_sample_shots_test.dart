@@ -8,6 +8,7 @@
 //
 //   sample-desktop-{light,dark}-{900x560,1100x700,1200x860,1360x860,1920x1080}
 //   sample-phone-{light,dark}[-running|-scrolled]   390x844
+//   sample-settings-{light,dark}   1360x860, editor switches on and off
 
 import 'dart:convert';
 import 'dart:io';
@@ -31,6 +32,8 @@ import 'package:qfli_studio_core/pages/home_page.dart';
 import 'package:qfli_studio_core/services/app_paths.dart';
 import 'package:qfli_studio_core/services/studio_profile.dart';
 import 'package:qfli_studio_core/shell/desktop_home_view.dart';
+import 'package:qfli_studio_core/shell/workbench_chrome.dart';
+import 'package:qfli_studio_core/shell/workbench_sidebar.dart';
 import 'package:qfli_studio_core/store/auth_store.dart';
 import 'package:qfli_studio_core/store/project_store.dart';
 import 'package:qfli_studio_core/store/settings_store.dart';
@@ -264,6 +267,37 @@ void main() {
         await tester.dragFrom(const Offset(195, 600), const Offset(0, -420));
         await _settle(tester);
         await _capture(tester, '$name-scrolled.png');
+      } finally {
+        await fixture.close(tester);
+      }
+    }, skip: !_enabled);
+
+    testWidgets('settings samples, $theme', (tester) async {
+      useView(tester);
+      tester.view.physicalSize = const Size(1360, 860);
+      final fixture = (await tester.runAsync(
+        () => _Fixture.create(root!, theme),
+      ))!;
+      final name = 'sample-settings-$theme';
+      try {
+        await tester.pumpWidget(fixture.app(AppFormFactor.desktop));
+        final entry = find.byKey(
+          WorkbenchSidebar.itemKey(WorkbenchActivity.settings),
+        );
+        await _wait(tester, () => entry.evaluate().isNotEmpty, name);
+        await tester.tap(entry.first);
+        await tester.pump();
+        final editor = find.byKey(const ValueKey('settings-category-1'));
+        await _wait(tester, () => editor.evaluate().isNotEmpty, name);
+        await tester.tap(editor);
+        await _settle(tester);
+        // Both states have to be in the picture.
+        final values = tester
+            .widgetList<Switch>(find.byType(Switch))
+            .map((control) => control.value)
+            .toSet();
+        expect(values, {true, false});
+        await _capture(tester, '$name.png');
       } finally {
         await fixture.close(tester);
       }

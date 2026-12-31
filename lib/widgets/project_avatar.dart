@@ -304,7 +304,7 @@ class _RingPainter extends CustomPainter {
       canvas.drawCircle(center, radius, paint);
       final sweep = full * progress.clamp(0.0, 1.0);
       if (sweep > 0) {
-        paint.color = colors.brand;
+        paint.color = colors.brandGraphic;
         canvas.drawArc(rect, -math.pi / 2, sweep, false, paint);
       }
       return;
@@ -326,7 +326,7 @@ class _RingPainter extends CustomPainter {
   }
 
   Color _colorFor(StepStatus status) => switch (status) {
-    StepStatus.done || StepStatus.running => colors.brand,
+    StepStatus.done || StepStatus.running => colors.brandGraphic,
     StepStatus.waiting => colors.waitFill,
     StepStatus.failed => colors.errorFill,
     StepStatus.pending => trackColor,

@@ -38,6 +38,7 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
   const QfliTokens._({
     required this.brand,
     required this.onBrand,
+    required this.brandGraphic,
     required this.tonal,
     required this.onTonal,
     required this.indicator,
@@ -75,8 +76,9 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
 
   /// Light tokens.
   const QfliTokens.light()
-    : brand = const Color(0xFF1FCBA1),
-      onBrand = const Color(0xFF04261D),
+    : brand = const Color(0xFF0F7E60),
+      onBrand = const Color(0xFFFFFFFF),
+      brandGraphic = const Color(0xFF1FCBA1),
       tonal = const Color(0xFFC9F5E8),
       onTonal = const Color(0xFF003F30),
       indicator = const Color(0xFFAEEEDB),
@@ -137,8 +139,9 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
 
   /// Dark tokens.
   const QfliTokens.dark()
-    : brand = const Color(0xFF1FCBA1),
-      onBrand = const Color(0xFF04261D),
+    : brand = const Color(0xFF128068),
+      onBrand = const Color(0xFFFFFFFF),
+      brandGraphic = const Color(0xFF1FCBA1),
       tonal = const Color(0xFF0F3F35),
       onTonal = const Color(0xFF9DF3DA),
       indicator = const Color(0xFF14594A),
@@ -204,8 +207,9 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
   /// main sheet is [card] and the cards inside it are [sunk]. Differs from
   /// phone only in mute.
   const QfliTokens.lightDesktop()
-    : brand = const Color(0xFF1FCBA1),
-      onBrand = const Color(0xFF04261D),
+    : brand = const Color(0xFF0F7E60),
+      onBrand = const Color(0xFFFFFFFF),
+      brandGraphic = const Color(0xFF1FCBA1),
       tonal = const Color(0xFFC9F5E8),
       onTonal = const Color(0xFF003F30),
       indicator = const Color(0xFFAEEEDB),
@@ -267,8 +271,9 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
   /// Desktop-dark tokens. Same roles as [QfliTokens.lightDesktop]. Differs from
   /// phone in card / sunk / sunkDeep.
   const QfliTokens.darkDesktop()
-    : brand = const Color(0xFF1FCBA1),
-      onBrand = const Color(0xFF04261D),
+    : brand = const Color(0xFF128068),
+      onBrand = const Color(0xFFFFFFFF),
+      brandGraphic = const Color(0xFF1FCBA1),
       tonal = const Color(0xFF0F3F35),
       onTonal = const Color(0xFF9DF3DA),
       indicator = const Color(0xFF14594A),
@@ -331,11 +336,17 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
   // Colours
   // -----------------------------------------------------------------------
 
-  /// Brand colour: primary buttons, ring, check marks, progress.
+  /// Solid brand fill for anything that carries text, an icon or a switch
+  /// thumb: primary buttons, the check disc, the switch track.
   final Color brand;
 
-  /// Text on brand colour (contrast 7.8).
+  /// Text, icons and switch thumbs on [brand]. White in every theme, by the
+  /// owner's decision (contrast 5.0 on light, 4.9 on dark).
   final Color onBrand;
+
+  /// The preview's mint, for graphics that carry nothing: the ring, progress,
+  /// thin selection and focus lines. Never put text or an icon on it.
+  final Color brandGraphic;
 
   /// Tonal container: secondary buttons, selected filter chips.
   final Color tonal;
@@ -518,6 +529,7 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
   QfliTokens copyWith({
     Color? brand,
     Color? onBrand,
+    Color? brandGraphic,
     Color? tonal,
     Color? onTonal,
     Color? indicator,
@@ -555,6 +567,7 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
     return QfliTokens._(
       brand: brand ?? this.brand,
       onBrand: onBrand ?? this.onBrand,
+      brandGraphic: brandGraphic ?? this.brandGraphic,
       tonal: tonal ?? this.tonal,
       onTonal: onTonal ?? this.onTonal,
       indicator: indicator ?? this.indicator,
@@ -597,6 +610,7 @@ class QfliTokens extends ThemeExtension<QfliTokens> {
     return QfliTokens._(
       brand: Color.lerp(brand, other.brand, t)!,
       onBrand: Color.lerp(onBrand, other.onBrand, t)!,
+      brandGraphic: Color.lerp(brandGraphic, other.brandGraphic, t)!,
       tonal: Color.lerp(tonal, other.tonal, t)!,
       onTonal: Color.lerp(onTonal, other.onTonal, t)!,
       indicator: Color.lerp(indicator, other.indicator, t)!,

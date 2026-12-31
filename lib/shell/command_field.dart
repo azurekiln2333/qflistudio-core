@@ -462,7 +462,7 @@ class _CommandFieldState extends State<CommandField> {
                   focusedBorder: OutlineInputBorder(
                     borderRadius: pillRadius,
                     borderSide: BorderSide(
-                      color: tokens?.brand ?? scheme.primary,
+                      color: tokens?.brandGraphic ?? scheme.primary,
                       width: 1.25,
                     ),
                   ),
