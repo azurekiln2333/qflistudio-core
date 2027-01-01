@@ -53,6 +53,7 @@ import 'editor_debug_widgets.dart';
 import 'editor_output_panel.dart';
 import 'editor_diagnostics.dart';
 import 'editor_find_panel.dart';
+import 'editor_header_fold.dart';
 import 'file_explorer.dart';
 import 'new_file_dialog.dart';
 import 'highlight_themes.dart';
@@ -215,8 +216,9 @@ enum EmbeddedEditorPresentation {
   desktop,
 
   /// Mobile/compact embedded mode: sits inside [ProjectWorkbenchView]'s Code
-  /// slot below the project header and tabs while preserving touch editing
-  /// chrome (quick bar, file tabs, symbol bar, keyboard-safe bottom inset).
+  /// slot below the project header and tabs. One row on top holds the file
+  /// tree, the file tabs, run, AI and more; the quick bar sits at the bottom
+  /// and makes way for the symbols while the keyboard is up.
   mobile,
 }
 
@@ -682,6 +684,10 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
   void didUpdateWidget(covariant EditorPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     _largeScreen?.refreshFiles();
+    if (oldWidget.embedded != widget.embedded ||
+        oldWidget.embeddedPresentation != widget.embeddedPresentation) {
+      _codeViews.clear();
+    }
     if (!p.equals(oldWidget.project.path, widget.project.path)) {
       // A different project means different files on disk: cached existence
       // answers for the old root no longer apply.
@@ -1439,6 +1445,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
       }
       final previous = _inlineActiveDocument;
       _inlineActiveDocument = current;
+      _unfoldPageHeader();
       if (_inlineFocusDocuments.contains(previous) ||
           _inlineFocusDocuments.contains(current)) {
         _onInlineDocumentChanged();
@@ -1448,6 +1455,18 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
     if (_editor.current?.readOnly == true) return; // 历史快照只读
     _scheduleHistorySave();
   }
+
+  /// Another file or the Agent pane starts with the project page's header in
+  /// place: the scroll that folded it belongs to the file that was left.
+  void _unfoldPageHeader() {
+    if (!mounted || !_isMobileEmbedded) return;
+    const EditorHeaderFoldNotification(folded: false).dispatch(context);
+  }
+
+  void _openProblemsPanel() => setState(() {
+    _terminalKey.currentState?.unfocusInput();
+    _bottomPanel = _BottomPanel.problems;
+  });
 
   void _scheduleHistorySave() {
     // `mounted` 在整个 dispose 体内都是 true，用它挡不住销毁窗口：
@@ -1983,6 +2002,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
       if (pane == MainPane.editor && _lastMainPane != MainPane.editor) {
         unawaited(_recheckOpenTabsFromDisk());
       }
+      if (pane == MainPane.agent && _lastMainPane != pane) _unfoldPageHeader();
       _lastMainPane = pane;
     }
     setState(() {});
@@ -5107,7 +5127,9 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
                         !keyboardOpen &&
                         bodyHeight >=
                             minEditorHeight +
-                                EditorQuickBar.height +
+                                (_isMobileEmbedded
+                                    ? EditorQuickBar.touchHeight
+                                    : EditorQuickBar.height) +
                                 _quickBarSlack;
                     final pane = agentEnabled && layout != WorkbenchLayout.wide
                         ? AgentPaneSwitcher(
@@ -5119,17 +5141,25 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
                     // 快捷栏在顶栏与标签栏之间；Body 铺到屏幕底边，Android 的
                     // 导航条由 EditorBottomInset 让开，终端面板、输入卡片和底部
                     // 面板跟着一起上移。
+                    //
+                    // 嵌在手机项目页里时，快捷栏放到最底下；Agent 的那几个动作
+                    // 在上面那一行，占文件标签的位置。
                     return EditorBottomInset(
                       inset: bottomInset,
                       child: Column(
                         key: const ValueKey('editor-pane-with-quick-bar'),
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          if (showQuickBar) _buildQuickBar(context),
+                          if (showQuickBar && !_isMobileEmbedded)
+                            _buildQuickBar(context),
                           Expanded(
                             key: const ValueKey('editor-pane-body'),
                             child: pane,
                           ),
+                          if (showQuickBar &&
+                              _isMobileEmbedded &&
+                              !_quickBarAgentMode)
+                            _buildQuickBar(context),
                         ],
                       ),
                     );
@@ -5488,40 +5518,52 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
 
   /// The phone has no menu beside the selected text. As in the full-screen
   /// editor, select all, cut, copy and paste take the title row instead.
-  Widget _buildPhoneEmbeddedHeader({required bool editorVisible}) =>
-      SelectionToolbarScope(
-        editor: _editor,
-        controllerBuilder: () => _editor.current?.controller,
-        builder: (context, controller) {
-          final hasSelection =
-              controller != null &&
-              !controller.selection.isCollapsed &&
-              controller.selectedText.isNotEmpty;
-          if (controller == null ||
-              !editorVisible ||
-              !(hasSelection || _pasteToolbarVisible)) {
-            return _buildWorkbenchHeader(context);
-          }
-          return Material(
-            color: Theme.of(context).colorScheme.surfaceContainerHigh,
-            child: SelectionToolbarBar(
-              controller: controller,
-              pasteOnly: !hasSelection,
-              onDismiss: _pasteToolbarVisible
-                  ? () => setState(() => _pasteToolbarVisible = false)
-                  : null,
-            ),
-          );
-        },
-      );
+  Widget _buildPhoneEmbeddedHeader({required bool editorVisible}) {
+    // One instance for both listeners: moving the caret rebuilds the scope
+    // below, never the file tabs.
+    final header = ListenableBuilder(
+      listenable: _editor,
+      builder: (context, _) => _buildWorkbenchHeader(context),
+    );
+    return SelectionToolbarScope(
+      editor: _editor,
+      controllerBuilder: () => _editor.current?.controller,
+      builder: (context, controller) {
+        final hasSelection =
+            controller != null &&
+            !controller.selection.isCollapsed &&
+            controller.selectedText.isNotEmpty;
+        if (controller == null ||
+            !editorVisible ||
+            !(hasSelection || _pasteToolbarVisible)) {
+          return header;
+        }
+        return Material(
+          color: Theme.of(context).colorScheme.surfaceContainerHigh,
+          child: SelectionToolbarBar(
+            controller: controller,
+            pasteOnly: !hasSelection,
+            onDismiss: _pasteToolbarVisible
+                ? () => setState(() => _pasteToolbarVisible = false)
+                : null,
+          ),
+        );
+      },
+    );
+  }
 
   Widget _buildWorkbenchHeader(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final tokens = Theme.of(context).extension<QfliTokens>();
     final open = _editor.current;
     final height = LargeScreenScope.isDesktop(context) ? 40.0 : 48.0;
-    final buttonSize = LargeScreenScope.isDesktop(context) ? 32.0 : 48.0;
-    final headerBg = widget.embedded && tokens != null
+    // The phone's file tabs need the width more than the buttons do.
+    final buttonSize = _isMobileEmbedded
+        ? const Size(42, 48)
+        : Size.square(LargeScreenScope.isDesktop(context) ? 32 : 48);
+    final headerBg = _isMobileEmbedded
+        ? _embeddedSurfaceColor(context)
+        : widget.embedded && tokens != null
         ? tokens.panel
         : scheme.surfaceContainer;
     final content = SizedBox(
@@ -5536,8 +5578,8 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
         child: IconButtonTheme(
           data: IconButtonThemeData(
             style: IconButton.styleFrom(
-              minimumSize: Size.square(buttonSize),
-              maximumSize: Size.square(buttonSize),
+              minimumSize: buttonSize,
+              maximumSize: buttonSize,
               padding: EdgeInsets.zero,
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               visualDensity: VisualDensity.standard,
@@ -5704,11 +5746,20 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
         for (final action in actions)
           if (workspace.contains(action.id)) actionItem(action),
         // The quick bar folds while typing and in a low window. Its terminal,
-        // output and settings stay within reach here.
-        if (_isMobileEmbedded)
+        // output and settings stay within reach here, and so do the problems
+        // of the status line.
+        if (_isMobileEmbedded) ...[
           for (final action in _quickBarEditorActions(context))
             if (!actions.any((known) => known.id == action.id))
               actionItem(action),
+          if (editorChecksOffered(_analysis))
+            _workbenchMenuItem(
+              id: 'workbench-menu-problems',
+              label: '问题',
+              icon: Icons.rule,
+              onPressed: _openProblemsPanel,
+            ),
+        ],
         if (_canRunBackground)
           _workbenchMenuItem(
             id: 'workbench-menu-background-run',
@@ -5782,7 +5833,26 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
   Widget _buildWorkbenchTitle(BuildContext context) {
     final tokens = Theme.of(context).extension<QfliTokens>();
     if (_isMobileEmbedded) {
+      if (_quickBarAgentMode) return _buildQuickBar(context);
       final current = _editor.current;
+      if (_tabController != null &&
+          _editor.files.isNotEmpty &&
+          widget.settings.showEditorTabs) {
+        return TabBar(
+          controller: _tabController,
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
+          padding: EdgeInsets.zero,
+          labelPadding: const EdgeInsets.symmetric(horizontal: 12),
+          dividerColor: Colors.transparent,
+          indicatorSize: TabBarIndicatorSize.tab,
+          // With the 2dp indicator it fills the row down to its hairline.
+          tabs: [
+            for (final file in _editor.files)
+              _buildTab(context, file, height: 46),
+          ],
+        );
+      }
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8),
         child: Text(
@@ -5886,7 +5956,13 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
     );
   }
 
-  /// 顶栏与文件标签栏之间的快捷功能栏。
+  /// Whether the open file shows the status line when there is room for it.
+  bool get _statusLineOffered {
+    final open = _editor.current;
+    return open != null && (_inlineDocumentFor(open)?.showCoreStatus ?? true);
+  }
+
+  /// 顶栏与文件标签栏之间的快捷功能栏；手机项目页里在最底下。
   ///
   /// 内容与菜单共用同一批动作和同一套开关（离线档位、平台、产品密钥），
   /// 所以搬过来的动作不会在某一种档位下冒出来或消失。
@@ -5905,6 +5981,11 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
         agentMode: _quickBarAgentMode,
         editorActions: _quickBarEditorActions(context),
         agentActions: _quickBarAgentActions(),
+        touch: _isMobileEmbedded,
+        // Under the status line it needs no line of its own.
+        borderTop:
+            !_quickBarAgentMode &&
+            (_bottomPanel != _BottomPanel.none || !_statusLineOffered),
       ),
     );
   }
@@ -6155,6 +6236,8 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
         final isPhoneLayout = !_usesDesktopWorkbenchChrome;
         final showTabs =
             isPhoneLayout &&
+            // Inside the project page the tabs sit in the editor's top row.
+            !_isMobileEmbedded &&
             !focused &&
             widget.settings.showEditorTabs &&
             available >= 220;
@@ -6172,46 +6255,35 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
             !(isPhoneLayout && keyboardOpen) &&
             available >= 110 &&
             (contribution?.showCoreStatus ?? true);
+        final document = _editor.files.length <= 1
+            ? _buildDocumentView(context, open)
+            : TabBarView(
+                controller: _tabController,
+                children: [
+                  for (final file in _editor.files)
+                    TickerMode(
+                      key: ObjectKey(file),
+                      enabled: identical(file, open),
+                      child: _codeViews.putIfAbsent(
+                        file,
+                        () => RetainedPage(
+                          child: _buildDocumentView(context, file),
+                        ),
+                      ),
+                    ),
+                ],
+              );
         return Column(
           children: [
             if (showTabs) _buildTabBar(context),
             Expanded(
               key: const ValueKey('editor-document-slot'),
-              child: _editor.files.length <= 1
-                  ? _buildDocumentView(context, open)
-                  : TabBarView(
-                      controller: _tabController,
-                      children: [
-                        for (final file in _editor.files)
-                          TickerMode(
-                            key: ObjectKey(file),
-                            enabled: identical(file, open),
-                            child: _codeViews.putIfAbsent(
-                              file,
-                              () => RetainedPage(
-                                child: _buildDocumentView(context, file),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
+              child: EditorHeaderFoldOnScroll(child: document),
             ),
             if (showSymbols)
-              SymbolsBar(
-                language:
-                    languageForFileName(
-                      open.name,
-                      ownerType: open.projectType,
-                    ).isNotEmpty
-                    ? languageForFileName(
-                        open.name,
-                        ownerType: open.projectType,
-                      )
-                    : widget.project.language,
-                controller: open.controller,
-                symbols: _symbolsFor(open),
-                onSymbolsEdited: (tokens) {
-                  final lang =
+              _withProblemsWhileTyping(
+                SymbolsBar(
+                  language:
                       languageForFileName(
                         open.name,
                         ownerType: open.projectType,
@@ -6220,12 +6292,59 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
                           open.name,
                           ownerType: open.projectType,
                         )
-                      : widget.project.language;
-                  widget.settings.setSymbolBar(lang, tokens.join(' '));
-                  setState(() {});
-                },
+                      : widget.project.language,
+                  controller: open.controller,
+                  symbols: _symbolsFor(open),
+                  onSymbolsEdited: (tokens) {
+                    final lang =
+                        languageForFileName(
+                          open.name,
+                          ownerType: open.projectType,
+                        ).isNotEmpty
+                        ? languageForFileName(
+                            open.name,
+                            ownerType: open.projectType,
+                          )
+                        : widget.project.language;
+                    widget.settings.setSymbolBar(lang, tokens.join(' '));
+                    setState(() {});
+                  },
+                ),
               ),
             if (showStatus) _buildStatusBar(context, open),
+          ],
+        );
+      },
+    );
+  }
+
+  /// The phone's status line steps aside for the symbols. Found problems keep
+  /// a place at the start of their bar instead of a bar of their own.
+  Widget _withProblemsWhileTyping(Widget symbols) {
+    if (!_isMobileEmbedded || !editorChecksOffered(_analysis)) return symbols;
+    return ListenableBuilder(
+      listenable: _analysis,
+      child: symbols,
+      builder: (context, child) {
+        final scheme = Theme.of(context).colorScheme;
+        return Row(
+          children: [
+            if (_analysis.problems.isNotEmpty)
+              Container(
+                height: 44,
+                padding: const EdgeInsets.only(left: 4),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerLow,
+                  border: Border(top: BorderSide(color: scheme.outlineVariant)),
+                ),
+                child: Center(
+                  child: EditorProblemsChip(
+                    analysis: _analysis,
+                    onOpenProblems: _openProblemsPanel,
+                  ),
+                ),
+              ),
+            Expanded(child: child!),
           ],
         );
       },
@@ -6250,11 +6369,11 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
     );
   }
 
-  Widget _buildTab(BuildContext context, OpenFile open) {
+  Widget _buildTab(BuildContext context, OpenFile open, {double height = 44}) {
     if (_largeScreen != null) return _buildWorkbenchTab(context, open);
     final scheme = Theme.of(context).colorScheme;
     final tab = Tab(
-      height: 44,
+      height: height,
       child: Center(
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -6565,10 +6684,8 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
     if (_largeScreen != null) return source;
     return EditorProblemsBar(
       analysis: _analysis,
-      onOpenProblems: () => setState(() {
-        _terminalKey.currentState?.unfocusInput();
-        _bottomPanel = _BottomPanel.problems;
-      }),
+      onOpenProblems: _openProblemsPanel,
+      showStatus: !_isMobileEmbedded,
       child: source,
     );
   }
@@ -6881,12 +6998,21 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
           height: 30,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
-            color: scheme.surfaceContainerLow,
+            // In the phone's project page it reads as one block with the
+            // quick bar right below it.
+            color: _isMobileEmbedded
+                ? _embeddedSurfaceColor(context)
+                : scheme.surfaceContainerLow,
             border: Border(top: BorderSide(color: scheme.outlineVariant)),
           ),
           child: LayoutBuilder(
             builder: (context, constraints) => Row(
               children: [
+                if (_isMobileEmbedded && editorChecksOffered(_analysis))
+                  EditorProblemsChip(
+                    analysis: _analysis,
+                    onOpenProblems: _openProblemsPanel,
+                  ),
                 // 编码 chip：点击弹出编码选择，重新解码文件（保存时应用）。
                 InkWell(
                   borderRadius: QfliTokens.radiusAll,

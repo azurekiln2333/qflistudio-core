@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -281,6 +282,84 @@ void main() {
     await _frames(tester);
     expect(editors.sessionInfos, hasLength(1));
     expect(tester.state(find.byType(EditorPage)), same(editor));
+    expect(tester.takeException(), isNull);
+    await _unmount(tester);
+  });
+
+  testWidgets('the floating button returns to the editor in the project page', (
+    tester,
+  ) async {
+    final editors = await _mountPhoneApp(tester, root);
+    await tester.tap(
+      find
+          .descendant(of: find.byType(HomeTab), matching: find.text('Alpha'))
+          .first,
+    );
+    await _drainIo(
+      tester,
+      () => find.byType(ProjectOpenPage).evaluate().isNotEmpty,
+    );
+    await _frames(tester);
+    await tester.tap(find.byKey(ProjectWorkbenchView.codeTabKey));
+    await _drainIo(tester, () => find.byType(EditorPage).evaluate().isNotEmpty);
+    await _frames(tester);
+    final editor = tester.state(find.byType(EditorPage));
+
+    await tester.binding.handlePopRoute();
+    await _frames(tester);
+    expect(find.byType(ProjectOpenPage), findsNothing);
+
+    await tester.tap(find.textContaining('返回编辑器 ·'));
+    await _frames(tester);
+    await _frames(tester);
+    expect(find.byType(ProjectOpenPage), findsOneWidget);
+    expect(editors.isVisible, isTrue);
+    expect(tester.state(find.byType(EditorPage)), same(editor));
+    expect(tester.widget<EditorPage>(find.byType(EditorPage)).embedded, isTrue);
+    expect(
+      find.descendant(
+        of: find.byType(ProjectOpenPage),
+        matching: find.byType(EditorPage),
+      ),
+      findsOneWidget,
+    );
+
+    // Back leads to the list again, and the button is there once more.
+    await tester.binding.handlePopRoute();
+    await _frames(tester);
+    expect(find.byType(ProjectOpenPage), findsNothing);
+    expect(editors.isVisible, isFalse);
+    expect(find.textContaining('返回编辑器 ·'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await _unmount(tester);
+  });
+
+  testWidgets('a conversation opened from outside lands on the project page', (
+    tester,
+  ) async {
+    final editors = await _mountPhoneApp(tester, root);
+    final home = tester.widget<HomePage>(find.byType(HomePage));
+    unawaited(
+      openEditorPage(
+        tester.element(find.byType(HomeTab)),
+        project: home.store.projects.single,
+        auth: home.auth,
+        store: home.store,
+        settings: home.settings,
+        revealAgentPane: true,
+      ),
+    );
+    await _drainIo(tester, () => find.byType(EditorPage).evaluate().isNotEmpty);
+    await _frames(tester);
+    expect(find.byType(ProjectOpenPage), findsOneWidget);
+    expect(editors.isVisible, isTrue);
+    final page = tester.widget<EditorPage>(find.byType(EditorPage));
+    expect(page.embedded, isTrue);
+    expect(page.agentPaneRequest, 1);
+
+    await tester.binding.handlePopRoute();
+    await _frames(tester);
+    expect(find.byType(ProjectOpenPage), findsNothing);
     expect(tester.takeException(), isNull);
     await _unmount(tester);
   });

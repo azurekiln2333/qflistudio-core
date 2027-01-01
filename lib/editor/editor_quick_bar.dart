@@ -13,12 +13,18 @@ import '../theme/qfli_tokens.dart';
 /// The bar is context aware: [agentMode] replaces the whole content, so an
 /// editor-only action can never appear while the agent pane is the one the user
 /// is working in.
+///
+/// Inside the phone's project page the same strip is a [touch] toolbar at the
+/// bottom of the screen, tall enough for a thumb, instead of one more bar on
+/// top of the code.
 class EditorQuickBar extends StatelessWidget {
   const EditorQuickBar({
     super.key,
     required this.agentMode,
     required this.editorActions,
     required this.agentActions,
+    this.touch = false,
+    this.borderTop = false,
   });
 
   /// Phone and tablet: the `Agent` segment is selected. Wide: the agent pane was
@@ -30,6 +36,18 @@ class EditorQuickBar extends StatelessWidget {
 
   /// Agent actions; ignored while [agentMode] is false.
   final List<EditorQuickBarAction> agentActions;
+
+  /// Finger-sized slots on a [touchHeight] strip, without a bottom border.
+  final bool touch;
+
+  /// Draws the hairline that separates a strip at the bottom from the code.
+  final bool borderTop;
+
+  /// Height of the [touch] strip.
+  static const double touchHeight = 48;
+
+  /// Glyph size on the [touch] strip.
+  static const double touchIconSize = 20;
 
   /// Height of the strip: the old app's 25 dp.
   ///
@@ -55,20 +73,24 @@ class EditorQuickBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final actions = agentMode ? agentActions : editorActions;
+    final line = BorderSide(color: scheme.outlineVariant);
     return Material(
       key: const ValueKey('editor-quick-bar'),
-      color: scheme.surface,
+      color: touch ? Colors.transparent : scheme.surface,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
+          border: touch
+              ? Border(top: borderTop ? line : BorderSide.none)
+              : Border(bottom: line),
         ),
         child: SizedBox(
-          height: height,
+          height: touch ? touchHeight : height,
           child: ScrollConfiguration(
             // A toolbar scrolls sideways without a page-like glow.
             behavior: const _BarScrollBehavior(),
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
+              padding: touch ? const EdgeInsets.only(left: 4) : null,
               // A drag anywhere on the strip scrolls it, so a phone with more
               // actions than pixels stays usable.
               child: Row(
@@ -79,7 +101,8 @@ class EditorQuickBar extends StatelessWidget {
                 ),
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  for (final action in actions) _QuickBarSlot(action: action),
+                  for (final action in actions)
+                    _QuickBarSlot(action: action, touch: touch),
                   const SizedBox(width: 4),
                 ],
               ),
@@ -99,10 +122,14 @@ class EditorQuickBar extends StatelessWidget {
 /// the ripple stays visible over the strip in light and dark, and
 /// [InkWell.customBorder] clips it to the slot. [Ink] paints the `active` fill
 /// as an ink feature too, which keeps it under the splash instead of hiding it.
+///
+/// On the [touch] strip the whole height takes the tap, and the `active` fill
+/// keeps a margin around it.
 class _QuickBarSlot extends StatelessWidget {
-  const _QuickBarSlot({required this.action});
+  const _QuickBarSlot({required this.action, this.touch = false});
 
   final EditorQuickBarAction action;
+  final bool touch;
 
   @override
   Widget build(BuildContext context) {
@@ -113,46 +140,58 @@ class _QuickBarSlot extends StatelessWidget {
         : action.active
         ? scheme.onSecondaryContainer
         : scheme.onSurfaceVariant;
+    final iconSize = touch
+        ? EditorQuickBar.touchIconSize
+        : EditorQuickBar.iconSize;
+    final glyph = Center(
+      child: action.badge > 0
+          ? EditorQuickBadge(
+              badgeCount: action.badge,
+              icon: action.icon,
+              iconSize: iconSize,
+              color: foreground,
+            )
+          : Icon(action.icon, size: iconSize, color: foreground),
+    );
+    Widget fill(Widget child) => Ink(
+      decoration: action.active
+          ? BoxDecoration(
+              color: scheme.secondaryContainer,
+              borderRadius: QfliTokens.radiusAll,
+            )
+          : null,
+      child: child,
+    );
+    Widget tap(Widget child) => Semantics(
+      button: true,
+      enabled: enabled,
+      child: InkWell(
+        key: ValueKey('quick-${action.id}'),
+        onTap: action.onPressed,
+        // 圆斑涟漪在 25 dp 的槽位里可预测，也随主题色走。
+        splashFactory: InkRipple.splashFactory,
+        splashColor: foreground.withValues(alpha: 0.16),
+        highlightColor: foreground.withValues(alpha: 0.12),
+        customBorder: QfliTokens.shape,
+        child: child,
+      ),
+    );
     return Tooltip(
       message: action.tooltip,
       child: SizedBox(
         width: EditorQuickBar.slotWidth,
-        height: EditorQuickBar.height,
-        child: Ink(
-          decoration: action.active
-              ? BoxDecoration(
-                  color: scheme.secondaryContainer,
-                  borderRadius: QfliTokens.radiusAll,
-                )
-              : null,
-          child: Semantics(
-            button: true,
-            enabled: enabled,
-            child: InkWell(
-              key: ValueKey('quick-${action.id}'),
-              onTap: action.onPressed,
-              // 圆斑涟漪在 25 dp 的槽位里可预测，也随主题色走。
-              splashFactory: InkRipple.splashFactory,
-              splashColor: foreground.withValues(alpha: 0.16),
-              highlightColor: foreground.withValues(alpha: 0.12),
-              customBorder: QfliTokens.shape,
-              child: Center(
-                child: action.badge > 0
-                    ? EditorQuickBadge(
-                        badgeCount: action.badge,
-                        icon: action.icon,
-                        iconSize: EditorQuickBar.iconSize,
-                        color: foreground,
-                      )
-                    : Icon(
-                        action.icon,
-                        size: EditorQuickBar.iconSize,
-                        color: foreground,
-                      ),
-              ),
-            ),
-          ),
-        ),
+        height: touch ? EditorQuickBar.touchHeight : EditorQuickBar.height,
+        child: touch
+            ? tap(
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 2,
+                    vertical: 6,
+                  ),
+                  child: fill(glyph),
+                ),
+              )
+            : fill(tap(glyph)),
       ),
     );
   }

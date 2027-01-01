@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
+import '../editor/editor_header_fold.dart';
 import '../editor/project_history.dart';
 import '../git/git_backend.dart';
 import '../git/git_branch_label.dart';
@@ -51,6 +52,8 @@ enum ProjectWorkbenchTab { things, code, backup, runtime }
 /// - 「备份」 and 「在哪跑」 keep their existing partial data views.
 /// - On a phone the page is a route of its own ([phonePage]): one conversation
 ///   takes the whole page, and Back leaves it before it leaves the project.
+///   Over the embedded editor the title and the chips are slimmer, and they
+///   fold away while typing or scrolling down the code.
 /// - When not downloaded locally, 「事情」 stays viewable as normal while
 ///   「代码」 shows a clear download prompt/button.
 class ProjectWorkbenchView extends StatefulWidget {
@@ -269,6 +272,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
   ProjectWorkbenchTab get _tab => _currentTab;
   set _tab(ProjectWorkbenchTab value) {
     _currentTab = value;
+    _headerFolded = false;
     // GitLocalRepositoryView disposes the backend it was given when it leaves
     // the tree, so the next visit to 「代码」 has to open a new one.
     if (value != ProjectWorkbenchTab.code) {
@@ -283,6 +287,9 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
   bool _mobileShowingConversation = false;
   bool _composeNew = false;
   bool _codeShowingGit = false;
+
+  /// The code under the phone's header was scrolled down.
+  bool _headerFolded = false;
 
   Future<ProjectSession>? _history;
   ProjectSession? _session;
@@ -383,6 +390,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
       _ownedGitBackend = null;
       _gitSetupError = null;
     }
+    if (widget.editorActive != oldWidget.editorActive) _headerFolded = false;
     if (widget.phonePage && !widget.editorActive && oldWidget.editorActive) {
       // Recent files and task cards may have changed in the editor.
       _startHistoryLoad();
@@ -939,11 +947,13 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
         _isDownloaded &&
         !_codeShowingGit &&
         widget.embeddedEditorHost != null;
-    // Typing needs the height more than the tabs do.
-    final foldTabs =
+    // On the phone the editor brings one row of its own, so the project's rows
+    // above 「代码」 get slimmer, and typing or reading on folds them away.
+    final slim =
         phone &&
-        showEmbeddedEditor &&
-        MediaQuery.viewInsetsOf(context).bottom > 0;
+        _tab == ProjectWorkbenchTab.code &&
+        _isDownloaded &&
+        widget.embeddedEditorHost != null;
     final header = conversationOpen
         ? _phoneConversationHeader(context, tokens, session)
         : Column(
@@ -951,7 +961,9 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Padding(
-                padding: phone
+                padding: slim
+                    ? const EdgeInsets.fromLTRB(4, 0, 12, 0)
+                    : phone
                     ? const EdgeInsets.fromLTRB(4, 4, 16, 4)
                     : const EdgeInsets.fromLTRB(12, 10, 12, 8),
                 child: Row(
@@ -970,56 +982,78 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
                   ],
                 ),
               ),
-              if (!foldTabs)
-                Padding(
+              Padding(
+                padding: slim
+                    ? const EdgeInsets.only(bottom: 4)
+                    : phone
+                    ? const EdgeInsets.fromLTRB(0, 0, 0, 10)
+                    : const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                child: SingleChildScrollView(
+                  key: ProjectWorkbenchView.mobileTabBarKey,
                   padding: phone
-                      ? const EdgeInsets.fromLTRB(0, 0, 0, 10)
-                      : const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                  child: SingleChildScrollView(
-                    key: ProjectWorkbenchView.mobileTabBarKey,
-                    padding: phone
-                        ? const EdgeInsets.symmetric(horizontal: 16)
-                        : null,
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        for (
-                          var i = 0;
-                          i < ProjectWorkbenchTab.values.length;
-                          i++
-                        ) ...[
-                          if (i > 0) const SizedBox(width: 6),
-                          _horizontalTabChip(
-                            context,
-                            tokens,
-                            tab: ProjectWorkbenchTab.values[i],
-                            selected: _tab == ProjectWorkbenchTab.values[i],
-                            onTap: () => _selectTab(
-                              ProjectWorkbenchTab.values[i],
-                              isMobile: true,
-                            ),
+                      ? EdgeInsets.symmetric(horizontal: slim ? 12 : 16)
+                      : null,
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (
+                        var i = 0;
+                        i < ProjectWorkbenchTab.values.length;
+                        i++
+                      ) ...[
+                        if (i > 0) const SizedBox(width: 6),
+                        _horizontalTabChip(
+                          context,
+                          tokens,
+                          tab: ProjectWorkbenchTab.values[i],
+                          selected: _tab == ProjectWorkbenchTab.values[i],
+                          slim: slim,
+                          onTap: () => _selectTab(
+                            ProjectWorkbenchTab.values[i],
+                            isMobile: true,
                           ),
-                        ],
+                        ),
                       ],
-                    ),
+                    ],
                   ),
                 ),
+              ),
             ],
           );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        header,
-        Container(height: 1, color: tokens.line),
+        FoldingHeader(
+          folded:
+              phone &&
+              showEmbeddedEditor &&
+              (_headerFolded || MediaQuery.viewInsetsOf(context).bottom > 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              header,
+              Container(height: 1, color: tokens.line),
+            ],
+          ),
+        ),
         Expanded(
-          child: _embeddedContentStack(
-            context,
-            tokens,
-            sessions: sessions,
-            selectedSession: session,
-            isMobile: true,
-            availableWidth: totalWidth,
-            showEmbeddedEditor: showEmbeddedEditor,
+          child: NotificationListener<EditorHeaderFoldNotification>(
+            onNotification: (notification) {
+              if (notification.folded != _headerFolded) {
+                setState(() => _headerFolded = notification.folded);
+              }
+              return true;
+            },
+            child: _embeddedContentStack(
+              context,
+              tokens,
+              sessions: sessions,
+              selectedSession: session,
+              isMobile: true,
+              availableWidth: totalWidth,
+              showEmbeddedEditor: showEmbeddedEditor,
+            ),
           ),
         ),
       ],
@@ -1197,8 +1231,10 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
     required ProjectWorkbenchTab tab,
     required bool selected,
     required VoidCallback onTap,
+    bool slim = false,
   }) {
-    // The phone's chips match the filter chips of its project list.
+    // The phone's chips match the filter chips of its project list. Over the
+    // editor they are plain labels, so they don't compete with the file tabs.
     final idle = widget.phonePage ? Colors.transparent : tokens.sunk;
     final bg = selected ? tokens.tonal : idle;
     final fg = selected ? tokens.onTonal : tokens.mute;
@@ -1210,11 +1246,11 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
         onTap: onTap,
         borderRadius: QfliTokens.radiusAll,
         child: Container(
-          height: 34,
+          height: slim ? 32 : 34,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
             borderRadius: QfliTokens.radiusAll,
-            border: selected ? null : Border.all(color: tokens.outline),
+            border: selected || slim ? null : Border.all(color: tokens.outline),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,

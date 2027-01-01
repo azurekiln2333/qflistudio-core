@@ -95,6 +95,10 @@ class RetainedEditorScope extends InheritedNotifier<RetainedEditorController> {
       ?.notifier;
 }
 
+/// Shows [project]'s page with its editor in 「代码」. Returns false when it
+/// can't, and the editor then opens over the whole app.
+typedef ProjectPageOpener = bool Function(Project project);
+
 /// Owns mounted editor lifetimes, independently of the Home route stack.
 class RetainedEditorController extends ChangeNotifier {
   RetainedEditorController() {
@@ -219,9 +223,46 @@ class RetainedEditorController extends ChangeNotifier {
   Project? get activeProject => _sessions[_active]?.project;
   String? get activeSessionKey => _active;
 
+  Object? _projectPageOwner;
+  ProjectPageOpener? _openProjectPage;
+  String? _requestedKey;
+
+  /// The session that [_show] sent to a project page that is still opening.
+  /// The page resumes exactly this one.
+  String? get requestedSessionKey => _requestedKey;
+
+  /// On a phone a project's editor lives in the project's page, which only the
+  /// project list can open.
+  void bindProjectPage(Object owner, ProjectPageOpener opener) {
+    _projectPageOwner = owner;
+    _openProjectPage = opener;
+  }
+
+  void unbindProjectPage(Object owner) {
+    if (!identical(owner, _projectPageOwner)) return;
+    _projectPageOwner = null;
+    _openProjectPage = null;
+  }
+
+  /// Puts the session [key] on screen: in the page that embeds the editors, or
+  /// by opening its project's page first. A saved workspace has several
+  /// projects and no page of its own, so it keeps the whole screen.
+  void _show(String key) {
+    final session = _sessions[key]!;
+    final openPage = _openProjectPage;
+    if (openPage != null &&
+        _embeddedHost == null &&
+        session.workspace == null) {
+      minimize();
+      _requestedKey = _lastActive = key;
+      if (openPage(session.project)) return;
+    }
+    _activate(key);
+  }
+
   /// Restores the exact retained session, including workspace promotions.
   void resumeSession(String key) {
-    if (_sessions.containsKey(key)) _activate(key);
+    if (_sessions.containsKey(key)) _show(key);
   }
 
   List<Project> get projects =>
@@ -338,7 +379,7 @@ class RetainedEditorController extends ChangeNotifier {
         session.openRequest++;
         changed = true;
       }
-      _activate(key);
+      _show(key);
       // ListenableBuilder only rebuilds on notifications; a re-resolved
       // workspace must reach EditorPage even when the session is active.
       if (changed) notifyListeners();
@@ -349,7 +390,7 @@ class RetainedEditorController extends ChangeNotifier {
       session.initialOpenPath = initialOpenPath;
       session.openRequest++;
     }
-    _activate(key);
+    _show(key);
   }
 
   /// Keeps a live session's identity in step with a workspace it just saved.
@@ -390,10 +431,11 @@ class RetainedEditorController extends ChangeNotifier {
 
   void resume(Project project, {SavedWorkspace? workspace}) {
     final key = _resolveOpenKey(project, workspace);
-    if (_sessions.containsKey(key)) _activate(key);
+    if (_sessions.containsKey(key)) _show(key);
   }
 
   void _activate(String key) {
+    _requestedKey = null;
     if (_active != key) _sessions[_active]?.visible.value = false;
     FocusManager.instance.primaryFocus?.unfocus();
     _active = _lastActive = key;
@@ -742,8 +784,7 @@ class _RetainedEditorHostState extends State<RetainedEditorHost>
                       : controller._sessions[controller._lastActive!]?.label,
                   hasMultipleSessions: controller._sessions.length > 1,
                   reserveBottom: _restoreControlBottomReservation(context),
-                  onRestore: () =>
-                      controller._activate(controller._lastActive!),
+                  onRestore: () => controller._show(controller._lastActive!),
                   onSelect: (anchorContext) =>
                       unawaited(_showSessionMenu(anchorContext)),
                 ),
@@ -818,7 +859,7 @@ class _RetainedEditorHostState extends State<RetainedEditorHost>
     if (selected != null &&
         navigator.mounted &&
         controller._sessions.containsKey(selected)) {
-      controller._activate(selected);
+      controller._show(selected);
     }
   }
 
