@@ -263,8 +263,9 @@ void main() {
     expect(find.byType(ProjectOpenPage), findsNothing);
     expect(find.byType(HomePage), findsOneWidget);
     expect(editors.sessionInfos, hasLength(1));
+    expect(editor.mounted, isTrue);
 
-    // Reopening Alpha reuses the existing retained session without duplicates.
+    // Reopening Alpha shows the same live editor again.
     await tester.tap(
       find
           .descendant(of: find.byType(HomeTab), matching: find.text('Alpha'))
@@ -279,6 +280,7 @@ void main() {
     await _drainIo(tester, () => find.byType(EditorPage).evaluate().isNotEmpty);
     await _frames(tester);
     expect(editors.sessionInfos, hasLength(1));
+    expect(tester.state(find.byType(EditorPage)), same(editor));
     expect(tester.takeException(), isNull);
     await _unmount(tester);
   });

@@ -79,7 +79,11 @@ class _ProjectOpenPageState extends State<ProjectOpenPage> {
   late Project _project = widget.project;
   late String? _pendingInitialOpenFile = widget.initialOpenFile;
   RetainedEditorController? _editors;
+  Animation<double>? _routeAnimation;
   bool _editorVisible = false;
+
+  /// The editor was opened from 「事情」 to show a conversation.
+  bool _editorFromThings = false;
 
   /// The project the editor showed last, unless it was a saved workspace.
   Project? _editorProject;
@@ -106,6 +110,11 @@ class _ProjectOpenPageState extends State<ProjectOpenPage> {
       _editors = editors;
       editors?.setRootBackHandling(false);
     }
+    final animation = ModalRoute.of(context)?.animation;
+    if (!identical(animation, _routeAnimation)) {
+      _routeAnimation?.removeStatusListener(_onRouteStatus);
+      _routeAnimation = animation?..addStatusListener(_onRouteStatus);
+    }
     final visible = editors?.isVisible ?? false;
     if (visible) {
       final active = editors!.sessionInfos.where(
@@ -117,9 +126,10 @@ class _ProjectOpenPageState extends State<ProjectOpenPage> {
     }
     final returned = _editorVisible && !visible;
     _editorVisible = visible;
-    if (!returned) return;
-    // The editor can switch projects. Its Back belongs to the one it left.
+    // The editor can switch projects, and the title above it follows.
     final last = _editorProject;
+    final switched = visible && last != null && last.id != _project.id;
+    if (!returned && !switched) return;
     if (last != null && last.id != _project.id) {
       _project = last;
       _branch = null;
@@ -129,8 +139,28 @@ class _ProjectOpenPageState extends State<ProjectOpenPage> {
     unawaited(_loadStudioSessions());
   }
 
+  /// The Navigator drops this page in the frame its pop animation ends, so the
+  /// editor moves out first and keeps its unsaved text and terminals.
+  void _onRouteStatus(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed) _editors?.releaseEmbeddedHost();
+  }
+
+  /// Back closes what is open inside the editor first: a page, a dialog or the
+  /// file drawer. With nothing left there a conversation returns to 「事情」,
+  /// and the editor leaves the project.
+  Future<void> _backFromEditor() async {
+    final closed = await _editors?.popInsideEditor() ?? false;
+    if (closed || !mounted) return;
+    if (_editorFromThings) {
+      _editors?.minimize();
+    } else {
+      Navigator.of(context).pop();
+    }
+  }
+
   @override
   void dispose() {
+    _routeAnimation?.removeStatusListener(_onRouteStatus);
     _editors?.minimizeDeferred();
     _editors?.setRootBackHandling(true);
     _runtime?.liveChanges.removeListener(_onRuntimeChanged);
@@ -232,6 +262,7 @@ class _ProjectOpenPageState extends State<ProjectOpenPage> {
     if (targetFile == _pendingInitialOpenFile) {
       _pendingInitialOpenFile = null;
     }
+    _editorFromThings = revealAgentPane;
     unawaited(
       widget.openEditor(
         context,
@@ -265,41 +296,50 @@ class _ProjectOpenPageState extends State<ProjectOpenPage> {
             embeddedPresentation: EmbeddedEditorPresentation.mobile,
             child: const SizedBox.shrink(),
           );
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
-      child: Scaffold(
-        backgroundColor: tokens.bg,
-        body: SafeArea(
-          child: ListenableBuilder(
-            // A rename or a new icon shows here without reopening the page.
-            listenable: widget.store,
-            builder: (context, _) => ProjectWorkbenchView(
-              phonePage: true,
-              project: _project,
-              hub: widget.hub,
-              branch: _branch,
-              initialTab: widget.initialOpenFile != null
-                  ? ProjectWorkbenchTab.code
-                  : widget.initialTab,
-              embeddedEditorHost: embeddedEditorHost,
-              editorActive: _editorVisible,
-              studioSessions: _studioSessions,
-              onBackProjects: () => Navigator.of(context).pop(),
-              onModeChanged: _onModeChanged,
-              onOpenEditor: _openEditor,
-              onOpenFile: (path) => _openEditor(file: path),
-              onOpenStudioSession: (session) => _openEditor(
-                revealAgentPane: true,
-                session: HarnessSessionTarget(
-                  hostId: session.hostId,
-                  sessionId: session.id,
+    return PopScope<Object?>(
+      canPop: !_editorVisible,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _editorVisible) unawaited(_backFromEditor());
+      },
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+        child: Scaffold(
+          backgroundColor: tokens.bg,
+          // The page itself makes room for the keyboard: the editor needs to
+          // see its height to fold its bars.
+          resizeToAvoidBottomInset: false,
+          body: SafeArea(
+            child: ListenableBuilder(
+              // A rename or a new icon shows here without reopening the page.
+              listenable: widget.store,
+              builder: (context, _) => ProjectWorkbenchView(
+                phonePage: true,
+                project: _project,
+                hub: widget.hub,
+                branch: _branch,
+                initialTab: widget.initialOpenFile != null
+                    ? ProjectWorkbenchTab.code
+                    : widget.initialTab,
+                embeddedEditorHost: embeddedEditorHost,
+                editorActive: _editorVisible,
+                studioSessions: _studioSessions,
+                onBackProjects: () => Navigator.of(context).pop(),
+                onModeChanged: _onModeChanged,
+                onOpenEditor: _openEditor,
+                onOpenFile: (path) => _openEditor(file: path),
+                onOpenStudioSession: (session) => _openEditor(
+                  revealAgentPane: true,
+                  session: HarnessSessionTarget(
+                    hostId: session.hostId,
+                    sessionId: session.id,
+                  ),
                 ),
-              ),
-              onStartConversation: (text) => _openEditor(
-                revealAgentPane: true,
-                composerPrefill: text.trim().isEmpty
-                    ? null
-                    : ComposerDraft(text: text.trim()),
+                onStartConversation: (text) => _openEditor(
+                  revealAgentPane: true,
+                  composerPrefill: text.trim().isEmpty
+                      ? null
+                      : ComposerDraft(text: text.trim()),
+                ),
               ),
             ),
           ),

@@ -1952,7 +1952,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
       return;
     }
     final wide = MediaQuery.sizeOf(context).width >= _wideBreakpoint;
-    if (wide) {
+    if (wide && !_isMobileEmbedded) {
       // 侧栏默认隐藏，第一次点击为展开。
       setState(() => _explorerVisible = !(_explorerVisible ?? false));
     } else {
@@ -2191,7 +2191,8 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
     host.activate();
     setState(() => _explorerVisible = true);
     host.state.showSidebarSection(section);
-    if (layoutOf(MediaQuery.sizeOf(context).width) == WorkbenchLayout.narrow) {
+    if (_isMobileEmbedded ||
+        layoutOf(MediaQuery.sizeOf(context).width) == WorkbenchLayout.narrow) {
       _scaffoldKey.currentState?.openDrawer();
     }
   }
@@ -4339,10 +4340,15 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
                     preferredSize: Size.fromHeight(
                       LargeScreenScope.isDesktop(context) ? 40 : 48,
                     ),
-                    child: ListenableBuilder(
-                      listenable: _editor,
-                      builder: (context, _) => _buildWorkbenchHeader(context),
-                    ),
+                    child: _isMobileEmbedded && _largeScreen == null
+                        ? _buildPhoneEmbeddedHeader(
+                            editorVisible: editorVisible,
+                          )
+                        : ListenableBuilder(
+                            listenable: _editor,
+                            builder: (context, _) =>
+                                _buildWorkbenchHeader(context),
+                          ),
                   )
                 : PreferredSize(
                     preferredSize: const Size.fromHeight(kToolbarHeight),
@@ -4789,7 +4795,11 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
                       },
                     ),
                   ),
-            drawer: wide || focusMode || _usesDesktopWorkbenchChrome
+            // A phone on its side is wide too, but has no sidebar here.
+            drawer:
+                (wide && !_isMobileEmbedded) ||
+                    focusMode ||
+                    _usesDesktopWorkbenchChrome
                 ? null
                 : Drawer(
                     width: _sidebarWidth + _cardMargin * 2,
@@ -5476,6 +5486,35 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
     );
   }
 
+  /// The phone has no menu beside the selected text. As in the full-screen
+  /// editor, select all, cut, copy and paste take the title row instead.
+  Widget _buildPhoneEmbeddedHeader({required bool editorVisible}) =>
+      SelectionToolbarScope(
+        editor: _editor,
+        controllerBuilder: () => _editor.current?.controller,
+        builder: (context, controller) {
+          final hasSelection =
+              controller != null &&
+              !controller.selection.isCollapsed &&
+              controller.selectedText.isNotEmpty;
+          if (controller == null ||
+              !editorVisible ||
+              !(hasSelection || _pasteToolbarVisible)) {
+            return _buildWorkbenchHeader(context);
+          }
+          return Material(
+            color: Theme.of(context).colorScheme.surfaceContainerHigh,
+            child: SelectionToolbarBar(
+              controller: controller,
+              pasteOnly: !hasSelection,
+              onDismiss: _pasteToolbarVisible
+                  ? () => setState(() => _pasteToolbarVisible = false)
+                  : null,
+            ),
+          );
+        },
+      );
+
   Widget _buildWorkbenchHeader(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final tokens = Theme.of(context).extension<QfliTokens>();
@@ -5664,6 +5703,12 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
         const Divider(),
         for (final action in actions)
           if (workspace.contains(action.id)) actionItem(action),
+        // The quick bar folds while typing and in a low window. Its terminal,
+        // output and settings stay within reach here.
+        if (_isMobileEmbedded)
+          for (final action in _quickBarEditorActions(context))
+            if (!actions.any((known) => known.id == action.id))
+              actionItem(action),
         if (_canRunBackground)
           _workbenchMenuItem(
             id: 'workbench-menu-background-run',
@@ -5998,6 +6043,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
       brokenProject: open != null && _isOrphaned(open),
       undoInMenu:
           _largeScreen != null ||
+          _isMobileEmbedded ||
           (host != null && MediaQuery.sizeOf(context).width < _wideBreakpoint),
       minimapVisible: widget.settings.minimap,
       terminalVisible: _terminalVisible,

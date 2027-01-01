@@ -387,6 +387,14 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
       // Recent files and task cards may have changed in the editor.
       _startHistoryLoad();
       _startTrellisLoad();
+      if (widget.embeddedEditorHost != null &&
+          _tab == ProjectWorkbenchTab.code &&
+          !_codeShowingGit) {
+        // Closed from its own menu or left with Back: its slot is empty now.
+        _tab = ProjectWorkbenchTab.things;
+        _mode = ProjectWorkbenchMode.conversation;
+        modeChanged = true;
+      }
     }
     if (widget.editorActive &&
         !oldWidget.editorActive &&
@@ -862,13 +870,16 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
               excluding: showEmbeddedEditor,
               child: IgnorePointer(
                 ignoring: showEmbeddedEditor,
-                child: _tabBody(
+                child: _aboveKeyboard(
                   context,
-                  tokens,
-                  sessions: sessions,
-                  selectedSession: selectedSession,
-                  isMobile: isMobile,
-                  availableWidth: availableWidth,
+                  _tabBody(
+                    context,
+                    tokens,
+                    sessions: sessions,
+                    selectedSession: selectedSession,
+                    isMobile: isMobile,
+                    availableWidth: availableWidth,
+                  ),
                 ),
               ),
             ),
@@ -898,6 +909,21 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
     ],
   );
 
+  /// The phone page lets the keyboard height through to the editor, which
+  /// makes room for it itself. The other content does so here.
+  Widget _aboveKeyboard(BuildContext context, Widget child) {
+    if (!widget.phonePage) return child;
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    return MediaQuery.removeViewInsets(
+      context: context,
+      removeBottom: true,
+      child: Padding(
+        padding: EdgeInsets.only(bottom: keyboard),
+        child: child,
+      ),
+    );
+  }
+
   Widget _mobileLayout(
     BuildContext context,
     QfliTokens tokens,
@@ -913,6 +939,11 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
         _isDownloaded &&
         !_codeShowingGit &&
         widget.embeddedEditorHost != null;
+    // Typing needs the height more than the tabs do.
+    final foldTabs =
+        phone &&
+        showEmbeddedEditor &&
+        MediaQuery.viewInsetsOf(context).bottom > 0;
     final header = conversationOpen
         ? _phoneConversationHeader(context, tokens, session)
         : Column(
@@ -939,39 +970,40 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
                   ],
                 ),
               ),
-              Padding(
-                padding: phone
-                    ? const EdgeInsets.fromLTRB(0, 0, 0, 10)
-                    : const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                child: SingleChildScrollView(
-                  key: ProjectWorkbenchView.mobileTabBarKey,
+              if (!foldTabs)
+                Padding(
                   padding: phone
-                      ? const EdgeInsets.symmetric(horizontal: 16)
-                      : null,
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (
-                        var i = 0;
-                        i < ProjectWorkbenchTab.values.length;
-                        i++
-                      ) ...[
-                        if (i > 0) const SizedBox(width: 6),
-                        _horizontalTabChip(
-                          context,
-                          tokens,
-                          tab: ProjectWorkbenchTab.values[i],
-                          selected: _tab == ProjectWorkbenchTab.values[i],
-                          onTap: () => _selectTab(
-                            ProjectWorkbenchTab.values[i],
-                            isMobile: true,
+                      ? const EdgeInsets.fromLTRB(0, 0, 0, 10)
+                      : const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                  child: SingleChildScrollView(
+                    key: ProjectWorkbenchView.mobileTabBarKey,
+                    padding: phone
+                        ? const EdgeInsets.symmetric(horizontal: 16)
+                        : null,
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (
+                          var i = 0;
+                          i < ProjectWorkbenchTab.values.length;
+                          i++
+                        ) ...[
+                          if (i > 0) const SizedBox(width: 6),
+                          _horizontalTabChip(
+                            context,
+                            tokens,
+                            tab: ProjectWorkbenchTab.values[i],
+                            selected: _tab == ProjectWorkbenchTab.values[i],
+                            onTap: () => _selectTab(
+                              ProjectWorkbenchTab.values[i],
+                              isMobile: true,
+                            ),
                           ),
-                        ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
-              ),
             ],
           );
     return Column(

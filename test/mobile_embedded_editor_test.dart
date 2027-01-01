@@ -28,6 +28,7 @@ import 'package:qfli_studio_core/store/settings_store.dart';
 import 'package:qfli_studio_core/theme/app_theme.dart';
 import 'package:qfli_studio_core/theme/qfli_tokens.dart';
 import 'package:qfli_studio_core/workspace/workspace_store.dart';
+import 'package:re_editor/re_editor.dart';
 
 import 'support/fake_harness_host.dart';
 
@@ -218,7 +219,8 @@ void main() {
             ),
           );
 
-      // Light theme: quick bar, tabs, symbols, TabBarView, and tokens.bg surface.
+      // Light theme: quick bar, tabs, TabBarView, and tokens.bg surface. The
+      // symbols wait for the keyboard, as in the full-screen phone editor.
       await tester.pumpWidget(buildApp(theme: AppTheme.light));
       await _drainIo(
         tester,
@@ -227,7 +229,7 @@ void main() {
       await _frames(tester);
 
       expect(find.byType(EditorQuickBar), findsOneWidget);
-      expect(find.byType(SymbolsBar), findsOneWidget);
+      expect(find.byType(SymbolsBar), findsNothing);
       expect(find.byType(TabBar), findsOneWidget);
       expect(find.byType(TabBarView), findsOneWidget);
       final lightScaffold = tester.widget<Scaffold>(find.byType(Scaffold));
@@ -253,6 +255,8 @@ void main() {
         find.byKey(const ValueKey('editor-pane-with-quick-bar')),
       );
       expect(paneRect.bottom, lessThanOrEqualTo(844 - 280));
+      expect(find.byType(SymbolsBar), findsOneWidget);
+      expect(find.byType(EditorQuickBar), findsNothing);
       expect(helperFile.existsSync(), isTrue);
       expect(tester.takeException(), isNull);
     },
@@ -480,7 +484,205 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('leaving the project and coming back keeps unsaved text', (
+    tester,
+  ) async {
+    final controller = await _mountProjectPage(tester, root);
+    await _openAppFile(tester);
+    final editor = tester.state(find.byType(EditorPage));
+    _code(tester).text = 'class App { /* not saved */ }';
+    await tester.pump();
+
+    await tester.binding.handlePopRoute();
+    await _frames(tester);
+    await _frames(tester);
+    expect(find.byType(ProjectOpenPage), findsNothing);
+    expect(controller.isVisible, isFalse);
+    expect(editor.mounted, isTrue);
+
+    await _openAppFile(tester);
+    expect(find.byType(ProjectOpenPage), findsOneWidget);
+    expect(tester.state(find.byType(EditorPage)), same(editor));
+    expect(_code(tester).text, contains('not saved'));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Back closes the file drawer before it leaves the project', (
+    tester,
+  ) async {
+    await _mountProjectPage(tester, root);
+    await _openAppFile(tester);
+    await tester.tap(find.byKey(const ValueKey('embedded-editor-drawer')));
+    await _frames(tester);
+    expect(find.byType(Drawer), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await _frames(tester);
+    expect(find.byType(Drawer), findsNothing);
+    expect(find.byType(ProjectOpenPage), findsOneWidget);
+    expect(find.byType(EditorPage), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('typing folds the tabs, selecting brings cut, copy and paste', (
+    tester,
+  ) async {
+    await _mountProjectPage(tester, root);
+    await _openAppFile(tester);
+    expect(find.byKey(ProjectWorkbenchView.mobileTabBarKey), findsOneWidget);
+    expect(find.byType(EditorQuickBar), findsOneWidget);
+    expect(find.byType(SymbolsBar), findsNothing);
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await _frames(tester);
+    expect(find.byKey(ProjectWorkbenchView.mobileTabBarKey), findsNothing);
+    expect(find.byType(EditorQuickBar), findsNothing);
+    expect(find.byType(SymbolsBar), findsOneWidget);
+    expect(
+      tester
+          .getRect(find.byKey(const ValueKey('editor-pane-with-quick-bar')))
+          .bottom,
+      closeTo(844 - 300, 1),
+    );
+
+    tester.view.viewInsets = FakeViewPadding.zero;
+    await _frames(tester);
+    expect(find.byKey(ProjectWorkbenchView.mobileTabBarKey), findsOneWidget);
+    expect(find.byType(EditorQuickBar), findsOneWidget);
+
+    _code(tester).selection = const CodeLineSelection(
+      baseIndex: 0,
+      baseOffset: 0,
+      extentIndex: 0,
+      extentOffset: 5,
+    );
+    await _frames(tester);
+    for (final action in ['全选', '剪切', '复制', '粘贴']) {
+      expect(find.byTooltip(action), findsOneWidget, reason: action);
+    }
+    _code(tester).selection = const CodeLineSelection.collapsed(
+      index: 0,
+      offset: 0,
+    );
+    await _frames(tester);
+    expect(find.byTooltip('剪切'), findsNothing);
+    expect(find.byKey(const ValueKey('workbench-editor-run')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
+
+/// A stand-in project list whose button opens App.java in the real
+/// [ProjectOpenPage], under the app-level host as in the phone app.
+Future<RetainedEditorController> _mountProjectPage(
+  WidgetTester tester,
+  Directory root,
+) async {
+  tester.view.physicalSize = const Size(390, 844);
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.reset);
+
+  final dir = root.createTempSync('project_page_');
+  final projectPath = p.join(dir.path, 'Alpha');
+  Directory(projectPath).createSync();
+  final file = File(p.join(projectPath, 'App.java'))
+    ..writeAsStringSync('class App {}\n');
+  final project = Project.create(
+    name: 'Alpha',
+    path: projectPath,
+    language: 'Java',
+    type: 'java',
+  );
+  final store = ProjectStore(
+    storageFile: File(p.join(dir.path, 'projects.json')),
+  );
+  final auth = AuthStore(storageFile: File(p.join(dir.path, 'auth.json')));
+  final settings = SettingsStore(
+    storageFile: File(p.join(dir.path, 'settings.json')),
+  );
+  final hub = HarnessHub(hosts: const [], desktop: false);
+  final controller = RetainedEditorController();
+  addTearDown(() async {
+    await _unmount(tester);
+    controller.dispose();
+    hub.dispose();
+    store.dispose();
+    auth.dispose();
+    settings.dispose();
+  });
+
+  await tester.pumpWidget(
+    MaterialApp(
+      locale: const Locale('zh', 'CN'),
+      supportedLocales: StudioLocalizations.supportedLocales,
+      localizationsDelegates: const [
+        StudioLocalizations.delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      theme: AppTheme.light,
+      navigatorObservers: [controller.navigatorObserver],
+      builder: (context, child) => RetainedEditorHost(
+        controller: controller,
+        showRestoreControl: false,
+        child: child!,
+      ),
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: Center(
+            child: TextButton(
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute<void>(
+                  builder: (_) => ProjectOpenPage(
+                    project: project,
+                    store: store,
+                    hub: hub,
+                    initialTab: ProjectWorkbenchTab.code,
+                    initialOpenFile: file.path,
+                    remoteHostOpener: () async => null,
+                    openEditor:
+                        (
+                          context,
+                          project, {
+                          initialOpenFile,
+                          revealAgentPane = false,
+                          session,
+                          composerPrefill,
+                        }) => openEditorPage(
+                          context,
+                          project: project,
+                          auth: auth,
+                          store: store,
+                          settings: settings,
+                          initialOpenPath: initialOpenFile,
+                          revealAgentPane: revealAgentPane,
+                          harnessSession: session,
+                          composerPrefill: composerPrefill,
+                        ),
+                  ),
+                ),
+              ),
+              child: const Text('Open project'),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await _frames(tester);
+  return controller;
+}
+
+Future<void> _openAppFile(WidgetTester tester) async {
+  await tester.tap(find.text('Open project'));
+  await _drainIo(tester, () => find.byType(CodeEditor).evaluate().isNotEmpty);
+  await _frames(tester);
+  await _frames(tester);
+}
+
+CodeLineEditingController _code(WidgetTester tester) =>
+    tester.widget<CodeEditor>(find.byType(CodeEditor)).controller!;
 
 class _KeepAliveProbe extends StatefulWidget {
   const _KeepAliveProbe({super.key});
