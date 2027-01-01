@@ -205,7 +205,10 @@ class _DesktopWindowPlacementSyncState extends State<DesktopWindowPlacementSync>
     final width = widget.settings.windowWidth;
     final height = widget.settings.windowHeight;
     if (left == null || top == null || width == null || height == null) return;
-    if (!left.isFinite || !top.isFinite || !width.isFinite || !height.isFinite) {
+    if (!left.isFinite ||
+        !top.isFinite ||
+        !width.isFinite ||
+        !height.isFinite) {
       return;
     }
     final clampedWidth = math.max(width, Breakpoints.windowMinWidth);
@@ -576,10 +579,11 @@ class _DragAreaState extends State<_DragArea> {
   @override
   Widget build(BuildContext context) {
     return Listener(
+      behavior: HitTestBehavior.opaque,
       // DragStartDetails 不带按键信息，先在指针落下时记下按键。
       onPointerDown: (event) => _downButtons = event.buttons,
       child: GestureDetector(
-        behavior: HitTestBehavior.translucent,
+        behavior: HitTestBehavior.opaque,
         // startDragging 进入 Windows 模态移动循环后不再归还输入。只认主键：
         // 右键/中键划过标题栏不该把窗口扔进拖动而吃掉之后的点击。
         onPanStart: (_) {
