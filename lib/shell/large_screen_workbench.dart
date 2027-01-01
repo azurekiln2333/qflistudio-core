@@ -10,7 +10,6 @@ import '../content/content_repository.dart';
 import '../chat/composer_draft.dart';
 import '../editor/retained_editor_host.dart';
 import '../harness/harness_host.dart';
-import '../harness/herdr/herdr_host.dart';
 import '../harness/hub/agents_index.dart';
 import '../harness/hub/harness_hub.dart';
 import '../harness/hub/harness_hub_scope.dart';
@@ -52,7 +51,6 @@ import 'project_entry_resolver.dart';
 import 'project_workbench_view.dart';
 import 'side_stack.dart';
 import 'workbench_chrome.dart';
-import 'workbench_herdr_workspace_view.dart';
 import 'workbench_sidebar.dart';
 import 'workbench_theme.dart';
 import 'window_title_bar.dart';
@@ -373,9 +371,6 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
           settings: widget.settings,
           harnessHub: hub,
           isActive: active,
-          onOpenHerdrWorkspace: hub.hosts.any((host) => host is HerdrHost)
-              ? () => _openHerdrWorkspace(hub)
-              : null,
           onOpenSession: (row) => unawaited(
             openAgentSession(
               context,
@@ -500,26 +495,6 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
       cloudHasNewer: null,
       cachedAt: status.cachedAt,
       error: status.error,
-    );
-  }
-
-  void _openHerdrWorkspace(HarnessHub hub) {
-    HerdrHost? host;
-    for (final candidate in hub.hosts) {
-      if (candidate is HerdrHost) {
-        host = candidate;
-        break;
-      }
-    }
-    if (host == null) return;
-    final target = host;
-    _layout.showCenterOverlay(
-      (_) => WorkbenchHerdrWorkspaceView(
-        key: ObjectKey(target),
-        host: target,
-        hub: hub,
-        onClose: _layout.closeCenterOverlay,
-      ),
     );
   }
 
