@@ -13,7 +13,6 @@ import 'package:qfli_studio_core/editor/highlight_import.dart';
 import 'package:qfli_studio_core/editor/retained_editor_restore_control.dart';
 import 'package:qfli_studio_core/i18n/studio_localizations.dart';
 import 'package:qfli_studio_core/models/project.dart';
-import 'package:qfli_studio_core/services/code_analysis.dart';
 import 'package:qfli_studio_core/services/studio_profile.dart';
 import 'package:qfli_studio_core/store/auth_store.dart';
 import 'package:qfli_studio_core/store/project_store.dart';
@@ -52,9 +51,16 @@ void main() {
   });
 
   tearDown(() async {
-    StudioProfile.current = previousProfile!;
-    if (await directory.exists()) {
-      await directory.delete(recursive: true);
+    StudioProfile.current = previousProfile;
+    store.dispose();
+    settings.dispose();
+    auth.dispose();
+    try {
+      if (await directory.exists()) {
+        await directory.delete(recursive: true);
+      }
+    } on FileSystemException {
+      // Queued history writes may still hold a handle briefly.
     }
   });
 
@@ -63,6 +69,10 @@ void main() {
     required ThemeData theme,
     required SettingsStore settings,
   }) async {
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
     await tester.pumpWidget(
       MaterialApp(
         theme: theme,
@@ -80,12 +90,19 @@ void main() {
             store: store,
             auth: auth,
             settings: settings,
+            initialOpenPath: p.join(directory.path, 'main.dart'),
             embedded: true,
           ),
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    for (var i = 0; i < 40 && find.byType(CodeEditor).evaluate().isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 5)),
+      );
+    }
+    await tester.pump();
     final editor = tester.widget<CodeEditor>(find.byType(CodeEditor));
     return editor.style!;
   }

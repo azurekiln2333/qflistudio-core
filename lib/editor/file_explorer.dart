@@ -879,11 +879,15 @@ class _FileExplorerState extends State<FileExplorer> {
       ]);
       return;
     }
-    await ProjectHistory.saveExpandedDirs(widget.project.path, [
-      for (final path in _expanded)
-        if (p.isWithin(widget.project.path, path))
-          p.relative(path, from: widget.project.path).replaceAll(r'\', '/'),
-    ], treeRootExpanded: _expanded.contains(widget.project.path));
+    await ProjectHistory.saveExpandedDirs(
+      widget.project.path,
+      [
+        for (final path in _expanded)
+          if (p.isWithin(widget.project.path, path))
+            p.relative(path, from: widget.project.path).replaceAll(r'\', '/'),
+      ],
+      treeRootExpanded: _expanded.contains(widget.project.path),
+    );
   }
 
   List<FileNode> _childrenOf(FileNode dir) => _children[dir.path] ?? const [];
