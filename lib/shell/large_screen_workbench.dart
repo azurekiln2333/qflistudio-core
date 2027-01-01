@@ -919,6 +919,9 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
           child: DesktopWindowPlacementSync(
             settings: widget.settings,
             enabled: _isDesktopFormFactor,
+            // The app has placed the window by now and knows the screens: a
+            // position on an unplugged one must not come back here.
+            restoreOnStart: false,
             child: shell,
           ),
         ),

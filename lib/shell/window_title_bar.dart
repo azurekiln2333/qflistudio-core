@@ -140,12 +140,16 @@ class DesktopWindowPlacementSync extends StatefulWidget {
     required this.settings,
     required this.child,
     this.enabled = true,
+    this.restoreOnStart = true,
     this.debounceDuration = const Duration(milliseconds: 400),
   });
 
   final SettingsStore settings;
   final Widget child;
   final bool enabled;
+
+  /// Off when the app places its window itself before the first frame.
+  final bool restoreOnStart;
   final Duration debounceDuration;
 
   @override
@@ -199,7 +203,7 @@ class _DesktopWindowPlacementSyncState extends State<DesktopWindowPlacementSync>
   }
 
   Future<void> _restorePlacement() async {
-    if (!mounted || !_active) return;
+    if (!mounted || !_active || !widget.restoreOnStart) return;
     final left = widget.settings.windowLeft;
     final top = widget.settings.windowTop;
     final width = widget.settings.windowWidth;
