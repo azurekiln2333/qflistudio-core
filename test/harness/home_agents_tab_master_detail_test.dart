@@ -156,6 +156,12 @@ void main() {
       find.byKey(const ValueKey('agents-grouping-toggle')),
       findsOneWidget,
     );
+    expect(find.byKey(const ValueKey('agents-workbench-herdr')), findsNothing);
+    expect(find.byTooltip('Herdr 工作区'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('agents-workbench-refresh')),
+      findsOneWidget,
+    );
     expect(find.text('alpha'), findsWidgets);
     expect(find.text('beta'), findsWidgets);
     expect(find.text('其他'), findsOneWidget);
