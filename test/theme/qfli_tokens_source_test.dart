@@ -7,15 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 // Retire entries as the corresponding controls migrate to the theme.
 const _legacy = {
   'community/community_widgets': '8',
-  'editor/agent/agent_dock': '8',
-  'editor/agent/session_list_view': '8 8',
-  'editor/ai_panel': '8 8',
-  'editor/editor_find_panel': '8 8',
-  'editor/editor_quick_bar': '7',
-  'editor/file_explorer': '8 8 8',
-  'editor/retained_editor_restore_control': 'CircleBorder CircleBorder',
-  'editor/symbols_bar': '8',
-  'editor/terminal_pane': '2',
   'interop/interop_run_dialog': '8',
   'interop/ohos_runtime_guide': '8',
   'pages/local_stats_audit_pages': '8 4 3 2',
@@ -30,12 +21,9 @@ const _legacy = {
   'remote_control/widgets/permission_card': '20 10 12 12',
   'remote_control/widgets/session_card': '16 12 6',
   'remote_control/widgets/tool_format': '10',
-  'shell/project_import_side_card': '2',
-  'shell/ui_zoom': '8',
   'theme/qfli_popup_glass': 'BoxShadow BackdropFilter ImageFilter.blur',
   'terminal/theme/app_theme': '8 3',
   'terminal/widgets/terminal_output': '1',
-  'trellis/trellis_task_panel_view': '8',
   'widgets/code_snippet': '8 8',
 };
 
@@ -77,6 +65,33 @@ List<String> _scan(String path, String source) {
   return uses;
 }
 
+final _outlineInputBorder = RegExp(r'\bOutlineInputBorder\s*\(');
+
+/// Returns every `OutlineInputBorder(...)` call in [source] that omits
+/// `borderRadius:` (which would revert to Flutter's 4px default radius).
+List<String> _scanBareOutlineInputBorders(String source) {
+  final bare = <String>[];
+  final code = source.replaceAll(RegExp(r'//[^\n]*|/\*[\s\S]*?\*/'), '');
+  for (final match in _outlineInputBorder.allMatches(code)) {
+    var depth = 1;
+    var index = match.end;
+    while (index < code.length && depth > 0) {
+      final ch = code.codeUnitAt(index);
+      if (ch == 0x28) {
+        depth++;
+      } else if (ch == 0x29) {
+        depth--;
+      }
+      index++;
+    }
+    final args = code.substring(match.end, index - 1);
+    if (!RegExp(r'\bborderRadius\s*:').hasMatch(args)) {
+      bare.add('OutlineInputBorder(${args.trim()})');
+    }
+  }
+  return bare;
+}
+
 void main() {
   test('all lib sources respect theme shapes, shadows and glass ownership', () {
     final actual = <String, String>{};
@@ -109,6 +124,43 @@ void main() {
       'RadialGradient',
       'SweepGradient',
       'BoxShadow',
+    ]);
+  });
+
+  test('no bare OutlineInputBorder() calls in lib/', () {
+    final actual = <String, List<String>>{};
+    final root = Directory('lib');
+    for (final file in root.listSync(recursive: true, followLinks: false)) {
+      if (file is! File || !file.path.endsWith('.dart')) continue;
+      final path = file.path.replaceAll('\\', '/');
+      final key = path.substring(4, path.length - 5);
+      final bare = _scanBareOutlineInputBorders(file.readAsStringSync());
+      if (bare.isNotEmpty) actual[key] = bare;
+    }
+    expect(
+      actual,
+      isEmpty,
+      reason:
+          'Pass borderRadius: QfliTokens.radiusAll or inherit AppTheme '
+          'InputDecorationThemeData instead of bare OutlineInputBorder().',
+    );
+  });
+
+  test('catches bare OutlineInputBorder() calls', () {
+    const sample = '''
+      OutlineInputBorder()
+      const OutlineInputBorder()
+      OutlineInputBorder(borderSide: BorderSide.none)
+      OutlineInputBorder(borderRadius: QfliTokens.radiusAll)
+      const OutlineInputBorder(
+        borderRadius: QfliTokens.radiusAll,
+        borderSide: BorderSide.none,
+      )
+    ''';
+    expect(_scanBareOutlineInputBorders(sample), [
+      'OutlineInputBorder()',
+      'OutlineInputBorder()',
+      'OutlineInputBorder(borderSide: BorderSide.none)',
     ]);
   });
 }

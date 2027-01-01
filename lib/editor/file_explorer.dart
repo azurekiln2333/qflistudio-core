@@ -1663,7 +1663,7 @@ class _FileExplorerState extends State<FileExplorer> {
         child: InkWell(
           key: const ValueKey('file-explorer-project-picker'),
           onTap: () => unawaited(_pickProjectsToAddToWorkspace()),
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: QfliTokens.radiusAll,
           child: _buildTitleChip(context, scheme),
         ),
       );
@@ -1711,7 +1711,7 @@ class _FileExplorerState extends State<FileExplorer> {
       ),
       decoration: BoxDecoration(
         color: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: QfliTokens.radiusAll,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -2003,7 +2003,7 @@ class _FileExplorerState extends State<FileExplorer> {
               : null,
           borderRadius: widget.largeScreen
               ? BorderRadius.zero
-              : BorderRadius.circular(8),
+              : QfliTokens.radiusAll,
         ),
         child: InkWell(
           mouseCursor: widget.largeScreen ? SystemMouseCursors.click : null,

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../theme/qfli_tokens.dart';
+
 /// Toolbar height that fits [CollapsedSearchField] at the current text scale.
 ///
 /// A toolbar hosting a [TextField] must grow with the platform text scale, or
@@ -142,7 +144,7 @@ class _CollapsedSearchFieldState extends State<CollapsedSearchField> {
         decoration: InputDecoration(
           labelText: widget.label,
           prefixIcon: const Icon(Icons.search),
-          border: const OutlineInputBorder(),
+          border: const OutlineInputBorder(borderRadius: QfliTokens.radiusAll),
           isDense: true,
           // Keeps the <Icons.close> clear button the collapsed search already had.
           // The tutorial field uses <Icons.clear>, which shares the leading

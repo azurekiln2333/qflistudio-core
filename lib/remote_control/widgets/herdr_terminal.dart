@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:xterm/xterm.dart';
 
+import '../../theme/qfli_terminal_theme.dart';
 import '../models/herdr.dart';
 import '../state/herdr_controller.dart';
 import '../state/remote_controller.dart';
@@ -719,6 +720,7 @@ class _HerdrTerminalState extends State<HerdrTerminal> {
                   focusNode: _focusNode,
                   scrollController: _scroll,
                   autofocus: widget.autofocus,
+                  theme: QfliTerminalTheme.fromContext(context),
                   shortcuts: _paneShortcuts(),
                   // Input is gated on Herdr, never on a local PTY: the pane lives on
                   // the desktop, so it stays controllable after an agent reload even

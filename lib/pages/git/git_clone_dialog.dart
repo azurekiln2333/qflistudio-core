@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../services/git_clone_service.dart';
+import '../../theme/qfli_tokens.dart';
 import 'git_dialogs.dart';
 
 /// Clone dialog for Home. Returns null when the user cancels.
@@ -98,7 +99,7 @@ class _GitCloneDialogState extends State<_GitCloneDialog> {
             decoration: const InputDecoration(
               labelText: '仓库地址',
               hintText: 'https://github.com/user/repo.git',
-              border: OutlineInputBorder(),
+              border: OutlineInputBorder(borderRadius: QfliTokens.radiusAll),
             ),
           ),
           const SizedBox(height: 8),
@@ -109,7 +110,7 @@ class _GitCloneDialogState extends State<_GitCloneDialog> {
             decoration: const InputDecoration(
               labelText: '项目名称',
               hintText: '留空则使用仓库名',
-              border: OutlineInputBorder(),
+              border: OutlineInputBorder(borderRadius: QfliTokens.radiusAll),
             ),
           ),
           const SizedBox(height: 16),
@@ -128,7 +129,7 @@ class _GitCloneDialogState extends State<_GitCloneDialog> {
             textInputAction: TextInputAction.next,
             decoration: const InputDecoration(
               labelText: '用户名',
-              border: OutlineInputBorder(),
+              border: OutlineInputBorder(borderRadius: QfliTokens.radiusAll),
             ),
           ),
           const SizedBox(height: 8),
@@ -142,7 +143,7 @@ class _GitCloneDialogState extends State<_GitCloneDialog> {
             onSubmitted: (_) => _submit(),
             decoration: const InputDecoration(
               labelText: '令牌',
-              border: OutlineInputBorder(),
+              border: OutlineInputBorder(borderRadius: QfliTokens.radiusAll),
             ),
           ),
           if (_error != null) ...[

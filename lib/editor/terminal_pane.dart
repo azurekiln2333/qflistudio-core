@@ -1381,7 +1381,7 @@ class TerminalPaneState extends State<TerminalPane> {
             height: 3,
             decoration: BoxDecoration(
               color: scheme.onSurfaceVariant,
-              borderRadius: BorderRadius.circular(2),
+              borderRadius: QfliTokens.radiusAll,
             ),
           ),
         ),

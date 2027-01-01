@@ -410,6 +410,7 @@ class _CollapsedCircle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final tokens = qfliTokens(context);
     return Semantics(
       button: true,
       label: '展开返回编辑器控制 · $projectName',
@@ -422,11 +423,14 @@ class _CollapsedCircle extends StatelessWidget {
         child: Tooltip(
           message: '展开返回编辑器控制 · $projectName',
           child: Material(
-            elevation: 4,
-            shape: const CircleBorder(),
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: QfliTokens.radiusAll,
+              side: BorderSide(color: tokens.outline),
+            ),
             color: scheme.secondaryContainer,
             child: InkWell(
-              customBorder: const CircleBorder(),
+              borderRadius: QfliTokens.radiusAll,
               onTap: onTap,
               child: SizedBox(
                 width: circleDiameter,
@@ -470,6 +474,7 @@ class _ExpandedBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final tokens = qfliTokens(context);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onPanStart: (_) => onDragStart(),
@@ -477,8 +482,12 @@ class _ExpandedBar extends StatelessWidget {
       onPanEnd: (_) => onDragEnd(),
       onPanCancel: onDragEnd,
       child: Material(
-        elevation: 4,
-        borderRadius: QfliTokens.radiusAll,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: QfliTokens.radiusAll,
+          side: BorderSide(color: tokens.outline),
+        ),
+        clipBehavior: Clip.antiAlias,
         color: scheme.secondaryContainer,
         child: Row(
           mainAxisSize: MainAxisSize.min,

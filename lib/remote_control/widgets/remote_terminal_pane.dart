@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:xterm/xterm.dart';
 
+import '../../theme/qfli_terminal_theme.dart';
 import '../models/protocol.dart';
 import '../state/remote_controller.dart';
 import '../state/session_view.dart';
@@ -127,6 +128,7 @@ class _RemoteTerminalPaneState extends State<RemoteTerminalPane> {
           child: TerminalView(
             terminal,
             key: ObjectKey(terminal),
+            theme: QfliTerminalTheme.fromContext(context),
             readOnly: !enabled,
             deleteDetection: true,
             textStyle: RemoteTheme.terminalStyle(fontSize: 13),

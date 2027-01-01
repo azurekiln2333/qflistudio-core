@@ -222,7 +222,7 @@ class EditorQuickBadge extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 3),
             decoration: BoxDecoration(
               color: scheme.error,
-              borderRadius: BorderRadius.circular(7),
+              borderRadius: QfliTokens.radiusAll,
             ),
             alignment: Alignment.center,
             child: Text(

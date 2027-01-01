@@ -113,7 +113,7 @@ class ProjectImportSideCard extends StatelessWidget {
           children: [
             // 细进度条（preview .dlb：品牌色、高 4、圆角 2）。
             ClipRRect(
-              borderRadius: BorderRadius.circular(2),
+              borderRadius: QfliTokens.radiusAll,
               child: LinearProgressIndicator(
                 value: progress.clamp(0.0, 1.0).toDouble(),
                 backgroundColor:
