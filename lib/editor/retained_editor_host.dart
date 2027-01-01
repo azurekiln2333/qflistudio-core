@@ -782,6 +782,7 @@ class _SessionEditor extends StatelessWidget {
         store: session.store,
         settings: session.settings,
         workspaceStore: session.workspaceStore,
+        harnessHub: session.harnessHub,
       ),
       onMinimize: controller.minimize,
       onClose: () => controller._close(sessionKey),
