@@ -1,6 +1,7 @@
 // 「远端与同步」卡的最小 remotes 接口：脱敏、领先/落后、未跟踪、取消。
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfli_studio_core/workbench/remote_sync_status.dart';
@@ -177,6 +178,37 @@ void main() {
         // 同一个实例取消后还能开新查询。
         final report = await inspector.inspect('/repo', branch: 'main');
         expect(report.remotes.single.name, 'origin');
+      },
+    );
+
+    testWidgets(
+      'plain directory without .git returns empty without pending timers',
+      (tester) async {
+        final dir = await tester.runAsync(
+          () => Directory.systemTemp.createTemp('remote_sync_non_git_'),
+        );
+        addTearDown(() async {
+          await tester.runAsync(() async {
+            if (dir != null && dir.existsSync()) {
+              await dir.delete(recursive: true);
+            }
+          });
+        });
+
+        // Invoke inside the fakeAsync zone (as widgets do) so any spawned
+        // git subprocess timeout timer would trigger `!timersPending`.
+        RemoteSyncReport? report;
+        final future = RemoteSyncInspector()
+            .inspect(dir!.path)
+            .then((value) => report = value);
+        for (var i = 0; i < 20 && report == null; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          );
+          await tester.pump();
+        }
+        await future;
+        expect(report?.remotes, isEmpty);
       },
     );
   });
