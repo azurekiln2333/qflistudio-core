@@ -3689,8 +3689,8 @@ class _HomeTabState extends State<HomeTab>
   /// The project whose page is on screen, so a double tap pushes one page.
   String? _shownProjectPageId;
 
-  /// Pushes the phone's project page. The editor stays the retained one: the
-  /// page opens it above itself, and Back from the editor lands on the page.
+  /// Pushes the phone's project page. The page hosts the single retained editor
+  /// inside its Code tab, and Back returns cleanly to the project list.
   void _showProjectPage(
     BuildContext context,
     Project project, {
@@ -3707,6 +3707,7 @@ class _HomeTabState extends State<HomeTab>
           store: widget.store,
           hub: hub,
           initialTab: openFile == null ? tab : ProjectWorkbenchTab.code,
+          initialOpenFile: openFile,
           openEditor: _openProjectEditor,
         ),
       ),
@@ -3717,11 +3718,6 @@ class _HomeTabState extends State<HomeTab>
         if (mounted) setState(() => _gitRefreshRevision++);
       }),
     );
-    if (openFile != null) {
-      unawaited(
-        _openProjectEditor(context, project, initialOpenFile: openFile),
-      );
-    }
   }
 
   /// Opens or resumes the editor of [project].
@@ -3733,17 +3729,15 @@ class _HomeTabState extends State<HomeTab>
     HarnessSessionTarget? session,
     ComposerDraft? composerPrefill,
   }) async {
-    final largeScreen = widget.embedded
-        ? LargeScreenScope.maybeOf(context)
-        : null;
-    final editors = largeScreen == null
-        ? null
-        : RetainedEditorScope.maybeOf(context);
+    final editors = RetainedEditorScope.maybeOf(context);
     final sessions = editors?.sessionInfos
         .where((session) => _sameProjectPath(session.project, project))
         .toList();
     if (editors != null &&
         initialOpenFile == null &&
+        !revealAgentPane &&
+        session == null &&
+        composerPrefill == null &&
         sessions != null &&
         sessions.isNotEmpty) {
       // A saved workspace can share this primary project. Resume its exact

@@ -585,14 +585,18 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     return TutorialsTab(auth: widget.auth);
   }
 
-  Widget _buildRetainedEditorHost({required bool embedded}) =>
-      RetainedEditorHost(
-        key: _editorHostKey,
-        controller: widget.editors,
-        showRestoreControl: false,
-        embedded: embedded,
-        child: const SizedBox.shrink(),
-      );
+  Widget _buildRetainedEditorHost({
+    required bool embedded,
+    EmbeddedEditorPresentation embeddedPresentation =
+        EmbeddedEditorPresentation.desktop,
+  }) => RetainedEditorHost(
+    key: _editorHostKey,
+    controller: widget.editors,
+    showRestoreControl: false,
+    embedded: embedded,
+    embeddedPresentation: embeddedPresentation,
+    child: const SizedBox.shrink(),
+  );
 
   void _closeProjectWorkbench() {
     widget.editors.minimize();
@@ -602,11 +606,12 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
   /// Explorer main area: the project table stays mounted offstage while the
   /// project workbench is open, so returning keeps its scroll and resolvers.
   ///
-  /// On desktop (`!compact`), the single kept-alive [RetainedEditorHost] is
-  /// embedded directly inside [ProjectWorkbenchView]'s 「代码」 tab content area
-  /// so the outer project header and tabs remain persistently visible.
-  /// On mobile (`compact`) or when opened directly without a workbench project,
-  /// [RetainedEditorHost] covers the center area for full-screen editing.
+  /// Whenever a workbench [project] is open (including compact widths below
+  /// 720px), the single kept-alive [RetainedEditorHost] stays embedded inside
+  /// [ProjectWorkbenchView]'s 「代码」 tab so the outer project header and tabs
+  /// remain persistently visible. When opened directly without a workbench
+  /// project, [RetainedEditorHost] covers the center area for full-screen
+  /// editing.
   ///
   /// [cornerButton] says that the shell floats its side panel button over the
   /// top right corner, so the project page keeps that corner free.
@@ -616,7 +621,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
         builder: (context, _) {
           final project = _layout.workbenchProject;
           final home = _page(WorkbenchActivity.explorer);
-          final embedEditor = project != null && !compact;
+          final embedEditor = project != null;
           return Stack(
             fit: StackFit.expand,
             children: [
@@ -631,7 +636,12 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
                   hub: _agentsHub(),
                   expandSession: _layout.selectedProjectSession,
                   embeddedEditorHost: embedEditor
-                      ? _buildRetainedEditorHost(embedded: true)
+                      ? _buildRetainedEditorHost(
+                          embedded: true,
+                          embeddedPresentation: compact
+                              ? EmbeddedEditorPresentation.mobile
+                              : EmbeddedEditorPresentation.desktop,
+                        )
                       : null,
                   editorActive: widget.editors.isVisible,
                   topBarInset: cornerButton && !widget.editors.isVisible

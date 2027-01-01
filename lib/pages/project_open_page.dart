@@ -36,8 +36,9 @@ typedef ProjectEditorOpener =
 /// The phone's project page (screens.md §4): a route of its own between the
 /// project list and the editor.
 ///
-/// It holds no editor. [openEditor] opens the single retained one above the
-/// whole Navigator, so Back goes editor → this page → project list.
+/// When a [RetainedEditorScope] is present, this page mounts an embedded
+/// [RetainedEditorHost] inside [ProjectWorkbenchView]'s Code tab so the project
+/// header and horizontal tab chips stay visible while editing.
 class ProjectOpenPage extends StatefulWidget {
   const ProjectOpenPage({
     super.key,
@@ -46,6 +47,7 @@ class ProjectOpenPage extends StatefulWidget {
     required this.hub,
     required this.openEditor,
     this.initialTab = ProjectWorkbenchTab.things,
+    this.initialOpenFile,
     this.sessionRoot,
     this.remoteHostOpener,
   });
@@ -59,6 +61,9 @@ class ProjectOpenPage extends StatefulWidget {
   final ProjectEditorOpener openEditor;
   final ProjectWorkbenchTab initialTab;
 
+  /// Optional file to open directly inside the embedded Code tab on mount.
+  final String? initialOpenFile;
+
   /// Where the built-in Agent keeps its sessions; tests pass their own.
   final Directory? sessionRoot;
 
@@ -70,7 +75,10 @@ class ProjectOpenPage extends StatefulWidget {
 }
 
 class _ProjectOpenPageState extends State<ProjectOpenPage> {
+  final _embeddedEditorHostKey = GlobalKey();
   late Project _project = widget.project;
+  late String? _pendingInitialOpenFile = widget.initialOpenFile;
+  RetainedEditorController? _editors;
   bool _editorVisible = false;
 
   /// The project the editor showed last, unless it was a saved workspace.
@@ -93,6 +101,11 @@ class _ProjectOpenPageState extends State<ProjectOpenPage> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final editors = RetainedEditorScope.maybeOf(context);
+    if (!identical(editors, _editors)) {
+      _editors?.setRootBackHandling(true);
+      _editors = editors;
+      editors?.setRootBackHandling(false);
+    }
     final visible = editors?.isVisible ?? false;
     if (visible) {
       final active = editors!.sessionInfos.where(
@@ -118,6 +131,8 @@ class _ProjectOpenPageState extends State<ProjectOpenPage> {
 
   @override
   void dispose() {
+    _editors?.minimizeDeferred();
+    _editors?.setRootBackHandling(true);
     _runtime?.liveChanges.removeListener(_onRuntimeChanged);
     super.dispose();
   }
@@ -212,21 +227,44 @@ class _ProjectOpenPageState extends State<ProjectOpenPage> {
     bool revealAgentPane = false,
     HarnessSessionTarget? session,
     ComposerDraft? composerPrefill,
-  }) => unawaited(
-    widget.openEditor(
-      context,
-      _project,
-      initialOpenFile: file,
-      revealAgentPane: revealAgentPane,
-      session: session,
-      composerPrefill: composerPrefill,
-    ),
-  );
+  }) {
+    final targetFile = file ?? _pendingInitialOpenFile;
+    if (targetFile == _pendingInitialOpenFile) {
+      _pendingInitialOpenFile = null;
+    }
+    unawaited(
+      widget.openEditor(
+        context,
+        _project,
+        initialOpenFile: targetFile,
+        revealAgentPane: revealAgentPane,
+        session: session,
+        composerPrefill: composerPrefill,
+      ),
+    );
+  }
+
+  void _onModeChanged(ProjectWorkbenchMode mode) {
+    if (mode != ProjectWorkbenchMode.code && (_editors?.isVisible ?? false)) {
+      _editors?.minimize();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final tokens = qfliTokens(context);
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final editors = _editors;
+    final embeddedEditorHost = editors == null
+        ? null
+        : RetainedEditorHost(
+            key: _embeddedEditorHostKey,
+            controller: editors,
+            showRestoreControl: false,
+            embedded: true,
+            embeddedPresentation: EmbeddedEditorPresentation.mobile,
+            child: const SizedBox.shrink(),
+          );
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: Scaffold(
@@ -240,11 +278,14 @@ class _ProjectOpenPageState extends State<ProjectOpenPage> {
               project: _project,
               hub: widget.hub,
               branch: _branch,
-              initialTab: widget.initialTab,
+              initialTab: widget.initialOpenFile != null
+                  ? ProjectWorkbenchTab.code
+                  : widget.initialTab,
+              embeddedEditorHost: embeddedEditorHost,
               editorActive: _editorVisible,
               studioSessions: _studioSessions,
               onBackProjects: () => Navigator.of(context).pop(),
-              onModeChanged: (_) {},
+              onModeChanged: _onModeChanged,
               onOpenEditor: _openEditor,
               onOpenFile: (path) => _openEditor(file: path),
               onOpenStudioSession: (session) => _openEditor(

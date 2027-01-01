@@ -213,7 +213,7 @@ void main() {
     }
   });
 
-  testWidgets('the phone app steps through the page to one kept editor', (
+  testWidgets('the phone app embeds one kept editor inside the project page', (
     tester,
   ) async {
     final editors = await _mountPhoneApp(tester, root);
@@ -237,30 +237,47 @@ void main() {
     await _frames(tester);
     expect(editors.isVisible, isTrue);
     expect(editors.activeProject?.name, 'Alpha');
+    expect(find.byType(ProjectOpenPage), findsOneWidget);
+    expect(find.byKey(ProjectWorkbenchView.mobileTabBarKey), findsOneWidget);
+    expect(
+      find.byKey(ProjectWorkbenchView.embeddedEditorSlotKey),
+      findsOneWidget,
+    );
     final editor = tester.state(find.byType(EditorPage));
 
-    // Editor → project page, still on 「代码」.
-    await tester.binding.handlePopRoute();
+    // Switch to 「事情」 and back to 「代码」: the same EditorPage stays alive.
+    await tester.tap(find.byKey(ProjectWorkbenchView.thingsTabKey));
     await _frames(tester);
     expect(editors.isVisible, isFalse);
     expect(find.byType(ProjectOpenPage), findsOneWidget);
-    expect(find.byKey(ProjectWorkbenchView.codePanelKey), findsOneWidget);
 
-    // The same editor comes back, with its tabs and cursor.
-    await tester.tap(find.byKey(ProjectWorkbenchView.openEditorKey));
+    await tester.tap(find.byKey(ProjectWorkbenchView.codeTabKey));
     await _frames(tester);
     expect(editors.isVisible, isTrue);
     expect(tester.state(find.byType(EditorPage)), same(editor));
 
+    // Back from embedded editor leaves ProjectOpenPage cleanly to HomePage.
     await tester.binding.handlePopRoute();
     await _frames(tester);
-    expect(find.byType(ProjectOpenPage), findsOneWidget);
-
-    // Project page → list.
-    await tester.binding.handlePopRoute();
-    await _frames(tester);
+    expect(editors.isVisible, isFalse);
     expect(find.byType(ProjectOpenPage), findsNothing);
     expect(find.byType(HomePage), findsOneWidget);
+    expect(editors.sessionInfos, hasLength(1));
+
+    // Reopening Alpha reuses the existing retained session without duplicates.
+    await tester.tap(
+      find
+          .descendant(of: find.byType(HomeTab), matching: find.text('Alpha'))
+          .first,
+    );
+    await _drainIo(
+      tester,
+      () => find.byType(ProjectOpenPage).evaluate().isNotEmpty,
+    );
+    await _frames(tester);
+    await tester.tap(find.byKey(ProjectWorkbenchView.codeTabKey));
+    await _drainIo(tester, () => find.byType(EditorPage).evaluate().isNotEmpty);
+    await _frames(tester);
     expect(editors.sessionInfos, hasLength(1));
     expect(tester.takeException(), isNull);
     await _unmount(tester);
