@@ -645,8 +645,7 @@ Future<RetainedEditorController> _mountProjectPage(
   final dir = root.createTempSync('project_page_');
   final projectPath = p.join(dir.path, 'Alpha');
   Directory(projectPath).createSync();
-  final file = File(p.join(projectPath, 'App.java'))
-    ..writeAsStringSync(source);
+  final file = File(p.join(projectPath, 'App.java'))..writeAsStringSync(source);
   final project = Project.create(
     name: 'Alpha',
     path: projectPath,

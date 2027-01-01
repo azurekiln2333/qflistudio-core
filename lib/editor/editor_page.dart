@@ -5526,30 +5526,30 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
       builder: (context, _) => _buildWorkbenchHeader(context),
     );
     return SelectionToolbarScope(
-        editor: _editor,
-        controllerBuilder: () => _editor.current?.controller,
-        builder: (context, controller) {
-          final hasSelection =
-              controller != null &&
-              !controller.selection.isCollapsed &&
-              controller.selectedText.isNotEmpty;
-          if (controller == null ||
-              !editorVisible ||
-              !(hasSelection || _pasteToolbarVisible)) {
-            return header;
-          }
-          return Material(
-            color: Theme.of(context).colorScheme.surfaceContainerHigh,
-            child: SelectionToolbarBar(
-              controller: controller,
-              pasteOnly: !hasSelection,
-              onDismiss: _pasteToolbarVisible
-                  ? () => setState(() => _pasteToolbarVisible = false)
-                  : null,
-            ),
-          );
-        },
-      );
+      editor: _editor,
+      controllerBuilder: () => _editor.current?.controller,
+      builder: (context, controller) {
+        final hasSelection =
+            controller != null &&
+            !controller.selection.isCollapsed &&
+            controller.selectedText.isNotEmpty;
+        if (controller == null ||
+            !editorVisible ||
+            !(hasSelection || _pasteToolbarVisible)) {
+          return header;
+        }
+        return Material(
+          color: Theme.of(context).colorScheme.surfaceContainerHigh,
+          child: SelectionToolbarBar(
+            controller: controller,
+            pasteOnly: !hasSelection,
+            onDismiss: _pasteToolbarVisible
+                ? () => setState(() => _pasteToolbarVisible = false)
+                : null,
+          ),
+        );
+      },
+    );
   }
 
   Widget _buildWorkbenchHeader(BuildContext context) {
@@ -5956,6 +5956,12 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
     );
   }
 
+  /// Whether the open file shows the status line when there is room for it.
+  bool get _statusLineOffered {
+    final open = _editor.current;
+    return open != null && (_inlineDocumentFor(open)?.showCoreStatus ?? true);
+  }
+
   /// 顶栏与文件标签栏之间的快捷功能栏；手机项目页里在最底下。
   ///
   /// 内容与菜单共用同一批动作和同一套开关（离线档位、平台、产品密钥），
@@ -5976,7 +5982,10 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
         editorActions: _quickBarEditorActions(context),
         agentActions: _quickBarAgentActions(),
         touch: _isMobileEmbedded,
-        borderTop: !_quickBarAgentMode,
+        // Under the status line it needs no line of its own.
+        borderTop:
+            !_quickBarAgentMode &&
+            (_bottomPanel != _BottomPanel.none || !_statusLineOffered),
       ),
     );
   }
@@ -6274,20 +6283,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
             if (showSymbols)
               _withProblemsWhileTyping(
                 SymbolsBar(
-                language:
-                    languageForFileName(
-                      open.name,
-                      ownerType: open.projectType,
-                    ).isNotEmpty
-                    ? languageForFileName(
-                        open.name,
-                        ownerType: open.projectType,
-                      )
-                    : widget.project.language,
-                controller: open.controller,
-                symbols: _symbolsFor(open),
-                onSymbolsEdited: (tokens) {
-                  final lang =
+                  language:
                       languageForFileName(
                         open.name,
                         ownerType: open.projectType,
@@ -6296,11 +6292,24 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
                           open.name,
                           ownerType: open.projectType,
                         )
-                      : widget.project.language;
-                  widget.settings.setSymbolBar(lang, tokens.join(' '));
-                  setState(() {});
-                },
-              ),
+                      : widget.project.language,
+                  controller: open.controller,
+                  symbols: _symbolsFor(open),
+                  onSymbolsEdited: (tokens) {
+                    final lang =
+                        languageForFileName(
+                          open.name,
+                          ownerType: open.projectType,
+                        ).isNotEmpty
+                        ? languageForFileName(
+                            open.name,
+                            ownerType: open.projectType,
+                          )
+                        : widget.project.language;
+                    widget.settings.setSymbolBar(lang, tokens.join(' '));
+                    setState(() {});
+                  },
+                ),
               ),
             if (showStatus) _buildStatusBar(context, open),
           ],
@@ -6989,7 +6998,11 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
           height: 30,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
-            color: scheme.surfaceContainerLow,
+            // In the phone's project page it reads as one block with the
+            // quick bar right below it.
+            color: _isMobileEmbedded
+                ? _embeddedSurfaceColor(context)
+                : scheme.surfaceContainerLow,
             border: Border(top: BorderSide(color: scheme.outlineVariant)),
           ),
           child: LayoutBuilder(

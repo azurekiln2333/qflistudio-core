@@ -42,36 +42,37 @@ class EditorProblemsBar extends StatelessWidget {
       // goes, and with it the scroll position.
       children: [
         Expanded(child: child),
-        if (showStatus) ListenableBuilder(
-          listenable: analysis,
-          builder: (context, _) => Material(
-            color: Theme.of(context).colorScheme.surfaceContainer,
-            child: InkWell(
-              key: const ValueKey('editor-problems-status'),
-              onTap: onOpenProblems,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.rule, size: 16),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        _status(analysis),
-                        style: Theme.of(context).textTheme.labelSmall,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+        if (showStatus)
+          ListenableBuilder(
+            listenable: analysis,
+            builder: (context, _) => Material(
+              color: Theme.of(context).colorScheme.surfaceContainer,
+              child: InkWell(
+                key: const ValueKey('editor-problems-status'),
+                onTap: onOpenProblems,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.rule, size: 16),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          _status(analysis),
+                          style: Theme.of(context).textTheme.labelSmall,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
-        ),
       ],
     );
   }
