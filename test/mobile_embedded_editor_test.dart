@@ -571,14 +571,73 @@ void main() {
     expect(find.byKey(const ValueKey('workbench-editor-run')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('the phone editor keeps one row above the code', (tester) async {
+    await _mountProjectPage(tester, root);
+    await _openAppFile(tester);
+    final row = tester.getRect(
+      find.byKey(const ValueKey('workbench-editor-title-bar')),
+    );
+    final code = tester.getRect(find.byType(CodeEditor));
+    final tools = tester.getRect(find.byType(EditorQuickBar));
+
+    // File tree, file tab, run and more share that row, and the name of the
+    // file shows once.
+    for (final part in [
+      find.byKey(const ValueKey('embedded-editor-drawer')),
+      find.byType(TabBar),
+      find.byKey(const ValueKey('workbench-editor-run')),
+      find.byKey(const ValueKey('workbench-editor-more')),
+    ]) {
+      expect(row.contains(tester.getCenter(part)), isTrue, reason: '$part');
+    }
+    expect(find.text('App.java'), findsOneWidget);
+    expect(code.top, closeTo(row.bottom, 1));
+    // The tools are finger-sized and the last thing on the screen.
+    expect(tools.top, greaterThanOrEqualTo(code.bottom));
+    expect(tools.bottom, closeTo(844, 1));
+    expect(
+      tester.getSize(find.byKey(const ValueKey('quick-save'))).height,
+      greaterThanOrEqualTo(44),
+    );
+    expect(find.byKey(const ValueKey('editor-status-bar')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('scrolling the code folds the project header and back', (
+    tester,
+  ) async {
+    await _mountProjectPage(
+      tester,
+      root,
+      source: [for (var i = 0; i < 200; i++) '// line $i'].join('\n'),
+    );
+    await _openAppFile(tester);
+    final row = find.byKey(const ValueKey('workbench-editor-title-bar'));
+    final resting = tester.getRect(row).top;
+    expect(resting, greaterThan(0));
+
+    await tester.drag(find.byType(CodeEditor), const Offset(0, -240));
+    await _frames(tester);
+    expect(find.byKey(ProjectWorkbenchView.mobileTabBarKey), findsNothing);
+    expect(find.byKey(ProjectWorkbenchView.backKey), findsNothing);
+    expect(tester.getRect(row).top, 0);
+
+    await tester.drag(find.byType(CodeEditor), const Offset(0, 80));
+    await _frames(tester);
+    expect(find.byKey(ProjectWorkbenchView.mobileTabBarKey), findsOneWidget);
+    expect(tester.getRect(row).top, resting);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 /// A stand-in project list whose button opens App.java in the real
 /// [ProjectOpenPage], under the app-level host as in the phone app.
 Future<RetainedEditorController> _mountProjectPage(
   WidgetTester tester,
-  Directory root,
-) async {
+  Directory root, {
+  String source = 'class App {}\n',
+}) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
@@ -587,7 +646,7 @@ Future<RetainedEditorController> _mountProjectPage(
   final projectPath = p.join(dir.path, 'Alpha');
   Directory(projectPath).createSync();
   final file = File(p.join(projectPath, 'App.java'))
-    ..writeAsStringSync('class App {}\n');
+    ..writeAsStringSync(source);
   final project = Project.create(
     name: 'Alpha',
     path: projectPath,

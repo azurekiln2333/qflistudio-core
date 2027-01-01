@@ -711,11 +711,15 @@ class _HomeTabState extends State<HomeTab>
     final retainedEditor = RetainedEditorScope.maybeOf(context);
     if (!identical(_retainedEditor, retainedEditor)) {
       _retainedEditor?.removeListener(_onRetainedEditorChanged);
+      _retainedEditor?.unbindProjectPage(this);
       final wasVisible = _retainedEditorVisible;
       _retainedEditor = retainedEditor;
       _retainedEditorVisible = retainedEditor?.isVisible ?? false;
       retainedEditor?.addListener(_onRetainedEditorChanged);
       if (wasVisible && !_retainedEditorVisible) _gitRefreshRevision++;
+    }
+    if (_opensProjectPages) {
+      retainedEditor?.bindProjectPage(this, _showProjectOfEditor);
     }
     _applySavedTabOrderIfReady();
   }
@@ -878,6 +882,7 @@ class _HomeTabState extends State<HomeTab>
     _localCopies?.dispose();
     _localCopySizes.dispose();
     _retainedEditor?.removeListener(_onRetainedEditorChanged);
+    _retainedEditor?.unbindProjectPage(this);
     _homeGeneration++;
     _cloudActions.removeListener(_onCloudChanged);
     _cloudActions.dispose();
@@ -3667,7 +3672,7 @@ class _HomeTabState extends State<HomeTab>
       OpenPerformance.endOpen();
       return;
     }
-    if (!widget.embedded && StudioProfile.current?.offlineOnly != true) {
+    if (_opensProjectPages) {
       _showProjectPage(
         context,
         project,
@@ -3686,6 +3691,19 @@ class _HomeTabState extends State<HomeTab>
     largeScreen?.showFiles();
     if (mounted) setState(() => _gitRefreshRevision++);
     OpenPerformance.endOpen();
+  }
+
+  /// The phone has a page per project. The offline products go straight to
+  /// the editor, and a large screen has its own workbench.
+  bool get _opensProjectPages =>
+      !widget.embedded && StudioProfile.current?.offlineOnly != true;
+
+  /// The floating return button, a conversation from the Agents list, shared
+  /// files and imported samples all land on the project's page.
+  bool _showProjectOfEditor(Project project) {
+    if (!mounted) return false;
+    _showProjectPage(context, project, tab: ProjectWorkbenchTab.code);
+    return true;
   }
 
   /// The project whose page is on screen, so a double tap pushes one page.
@@ -3744,9 +3762,8 @@ class _HomeTabState extends State<HomeTab>
         sessions.isNotEmpty) {
       // A saved workspace can share this primary project. Resume its exact
       // retained key instead of creating a second standalone editor.
-      final current = sessions.where(
-        (session) => session.key == editors.activeSessionKey,
-      );
+      final key = editors.activeSessionKey ?? editors.requestedSessionKey;
+      final current = sessions.where((session) => session.key == key);
       editors.resumeSession(
         current.isNotEmpty ? current.first.key : sessions.first.key,
       );

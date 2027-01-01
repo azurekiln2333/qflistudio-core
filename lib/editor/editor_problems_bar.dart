@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/studio_profile.dart';
+import '../theme/qfli_tokens.dart';
 import 'editor_analysis_controller.dart';
 
 String _status(EditorAnalysisController analysis) => analysis.pending
@@ -12,28 +13,36 @@ String _status(EditorAnalysisController analysis) => analysis.pending
                     : '问题 ${analysis.problems.length}'
               : '尚未检查');
 
+/// Whether this product says anything about local checks at all.
+bool editorChecksOffered(EditorAnalysisController analysis) =>
+    analysis.analyzer != null ||
+    (StudioProfile.current?.productKey ?? StudioProductCatalog.qfliStudioKey) !=
+        StudioProductCatalog.qfliStudioKey;
+
 class EditorProblemsBar extends StatelessWidget {
   const EditorProblemsBar({
     super.key,
     required this.analysis,
     required this.onOpenProblems,
     required this.child,
+    this.showStatus = true,
   });
   final EditorAnalysisController analysis;
   final VoidCallback onOpenProblems;
   final Widget child;
+
+  /// False where an [EditorProblemsChip] says the same in another bar.
+  final bool showStatus;
+
   @override
   Widget build(BuildContext context) {
-    final product =
-        StudioProfile.current?.productKey ?? StudioProductCatalog.qfliStudioKey;
-    if (product == StudioProductCatalog.qfliStudioKey &&
-        analysis.analyzer == null) {
-      return child;
-    }
+    if (!editorChecksOffered(analysis)) return child;
     return Column(
+      // The code keeps its place in the tree when the status line comes or
+      // goes, and with it the scroll position.
       children: [
         Expanded(child: child),
-        ListenableBuilder(
+        if (showStatus) ListenableBuilder(
           listenable: analysis,
           builder: (context, _) => Material(
             color: Theme.of(context).colorScheme.surfaceContainer,
@@ -64,6 +73,59 @@ class EditorProblemsBar extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// The same entry as [EditorProblemsBar], short enough to share the status
+/// line. A file that was not checked never reads as clean.
+class EditorProblemsChip extends StatelessWidget {
+  const EditorProblemsChip({
+    super.key,
+    required this.analysis,
+    required this.onOpenProblems,
+  });
+  final EditorAnalysisController analysis;
+  final VoidCallback onOpenProblems;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return ListenableBuilder(
+      listenable: analysis,
+      builder: (context, _) {
+        final count = analysis.problems.length;
+        final color = count > 0 ? scheme.error : scheme.onSurfaceVariant;
+        return Tooltip(
+          message: _status(analysis),
+          child: InkWell(
+            key: const ValueKey('editor-problems-status'),
+            borderRadius: QfliTokens.radiusAll,
+            onTap: onOpenProblems,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.rule, size: 15, color: color),
+                  const SizedBox(width: 4),
+                  Text(
+                    analysis.pending
+                        ? '检查中'
+                        : analysis.unavailableReason != null ||
+                              !analysis.checked
+                        ? '未检查'
+                        : '问题 $count',
+                    style: Theme.of(
+                      context,
+                    ).textTheme.labelSmall?.copyWith(color: color),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
