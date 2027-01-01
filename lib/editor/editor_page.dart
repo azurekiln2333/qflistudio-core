@@ -208,6 +208,18 @@ class _InlineSourceController extends CodeLineEditingControllerDelegate {
   }
 }
 
+/// Presentation style when [EditorPage] is embedded inside a workbench slot.
+enum EmbeddedEditorPresentation {
+  /// Desktop/tablet workbench embedded mode: streamlined chrome, file tabs live
+  /// in the workbench header, quick bar and default symbol bar are hidden.
+  desktop,
+
+  /// Mobile/compact embedded mode: sits inside [ProjectWorkbenchView]'s Code
+  /// slot below the project header and tabs while preserving touch editing
+  /// chrome (quick bar, file tabs, symbol bar, keyboard-safe bottom inset).
+  mobile,
+}
+
 /// 编辑器页：左侧文件树卡片 + 可选文件标签栏 + re_editor 代码编辑区
 /// + minimap 鸟瞰 + 本地终端面板 + 运行。
 class EditorPage extends StatefulWidget {
@@ -239,6 +251,7 @@ class EditorPage extends StatefulWidget {
     this.cloudSyncOpener,
     this.androidSnapshotHandler,
     this.embedded = false,
+    this.embeddedPresentation = EmbeddedEditorPresentation.desktop,
   });
 
   final Project project;
@@ -248,11 +261,16 @@ class EditorPage extends StatefulWidget {
 
   /// Whether this editor is embedded inside [ProjectWorkbenchView]'s Code tab.
   ///
-  /// Embedded mode removes redundant outer chrome, aligns surface colors with
+  /// When [embeddedPresentation] is [EmbeddedEditorPresentation.desktop],
+  /// embedded mode removes redundant outer chrome, aligns surface colors with
   /// [QfliTokens.card] / [QfliTokens.panel], and collapses the optional Agent
-  /// dock to 0px width by default so the outer workbench shell and SideStack
-  /// stay uncramped.
+  /// dock to 0px width by default. When [EmbeddedEditorPresentation.mobile],
+  /// embedded mode keeps mobile touch editing chrome (quick bar, file tabs,
+  /// symbol bar, file drawer, and keyboard-safe bottom inset).
   final bool embedded;
+
+  /// Presentation style used when [embedded] is true.
+  final EmbeddedEditorPresentation embeddedPresentation;
 
   /// Optional Android host flow over synchronously captured editor buffers.
   ///
@@ -355,6 +373,26 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
   static const double _sidebarWidth = 300;
   static const double _cardMargin = 12;
   static const double _wideBreakpoint = 720;
+
+  bool get _isDesktopEmbedded =>
+      widget.embedded &&
+      widget.embeddedPresentation == EmbeddedEditorPresentation.desktop;
+
+  bool get _isMobileEmbedded =>
+      widget.embedded &&
+      widget.embeddedPresentation == EmbeddedEditorPresentation.mobile;
+
+  bool get _usesDesktopWorkbenchChrome =>
+      widget.embedded ? _isDesktopEmbedded : _largeScreen != null;
+
+  Color? _embeddedSurfaceColor(BuildContext context) {
+    if (!widget.embedded) return null;
+    final tokens = Theme.of(context).extension<QfliTokens>();
+    if (_isMobileEmbedded) {
+      return tokens?.bg ?? Theme.of(context).scaffoldBackgroundColor;
+    }
+    return tokens?.card ?? Theme.of(context).scaffoldBackgroundColor;
+  }
 
   late final EditorController _editor;
   late final EditorAnalysisController _analysis;
@@ -4292,9 +4330,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
           autofocus: true,
           child: Scaffold(
             key: _scaffoldKey,
-            backgroundColor: widget.embedded
-                ? Theme.of(context).extension<QfliTokens>()?.card
-                : null,
+            backgroundColor: _embeddedSurfaceColor(context),
             drawerScrimColor: scheme.surface,
             appBar: focusMode
                 ? null
@@ -4753,7 +4789,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
                       },
                     ),
                   ),
-            drawer: wide || focusMode || _largeScreen != null || widget.embedded
+            drawer: wide || focusMode || _usesDesktopWorkbenchChrome
                 ? null
                 : Drawer(
                     width: _sidebarWidth + _cardMargin * 2,
@@ -5056,8 +5092,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
                     // 快捷栏整个不画（与标签栏、符号栏、状态栏的让位规则一致）。
                     // 25 dp 的条要的就是 25 dp，不再按 36 dp 留位置。
                     final showQuickBar =
-                        _largeScreen == null &&
-                        !widget.embedded &&
+                        !_usesDesktopWorkbenchChrome &&
                         !focusMode &&
                         !keyboardOpen &&
                         bodyHeight >=
@@ -5471,6 +5506,13 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
           ),
           child: Row(
             children: [
+              if (_isMobileEmbedded)
+                IconButton(
+                  key: const ValueKey('embedded-editor-drawer'),
+                  tooltip: '文件树',
+                  onPressed: () => _scaffoldKey.currentState?.openDrawer(),
+                  icon: const Icon(Icons.menu),
+                ),
               Expanded(child: _buildWorkbenchTitle(context)),
               Tooltip(
                 message: '$_runButtonTooltip (${shortcutLabel('F5')})',
@@ -5693,8 +5735,22 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
   }
 
   Widget _buildWorkbenchTitle(BuildContext context) {
+    final tokens = Theme.of(context).extension<QfliTokens>();
+    if (_isMobileEmbedded) {
+      final current = _editor.current;
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: Text(
+          current == null ? '未打开文件' : current.tabLabel(widget.project.name),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.titleSmall?.copyWith(
+            color: current == null ? tokens?.mute : tokens?.ink,
+          ),
+        ),
+      );
+    }
     if (_tabController == null || _editor.files.isEmpty) {
-      final tokens = Theme.of(context).extension<QfliTokens>();
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12),
         child: Text(
@@ -6050,7 +6106,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
         final available = constraints.maxHeight;
         final contribution = _inlineDocumentFor(open);
         final focused = _inlineFocusDocuments.contains(open);
-        final isPhoneLayout = _largeScreen == null && !widget.embedded;
+        final isPhoneLayout = !_usesDesktopWorkbenchChrome;
         final showTabs =
             isPhoneLayout &&
             !focused &&
@@ -6059,7 +6115,9 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
         final showSymbols =
             !focused &&
             (isPhoneLayout
-                ? keyboardOpen
+                // A large shell's own Scaffold takes the keyboard height, so
+                // its narrow layout cannot tell when the keyboard is up.
+                ? keyboardOpen || _largeScreen != null
                 : widget.settings.largeScreenSymbolBar) &&
             available >= 160 &&
             (contribution?.showCoreSymbols ?? true);
@@ -6374,7 +6432,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
                               context,
                               widget.settings,
                             ))
-                    ? (Theme.of(context).extension<QfliTokens>()?.card ??
+                    ? (_embeddedSurfaceColor(context) ??
                           theme?.theme['root']?.backgroundColor ??
                           scheme.surface)
                     : (theme?.theme['root']?.backgroundColor ?? scheme.surface),
