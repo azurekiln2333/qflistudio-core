@@ -50,6 +50,7 @@ import 'desktop_pane_layout.dart';
 import 'large_screen_controller.dart';
 import 'project_entry_resolver.dart';
 import 'project_workbench_view.dart';
+import 'shortcut_label.dart';
 import 'side_stack.dart';
 import 'workbench_chrome.dart';
 import 'workbench_herdr_workspace_view.dart';
@@ -298,14 +299,14 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
         id: 'create',
         icon: MaterialSymbols.add,
         label: l.createProject,
-        hint: 'Ctrl Shift N',
+        hint: shortcutLabel('Ctrl Shift N'),
         onRun: _layout.createProject,
       ),
       CommandBarAction(
         id: 'open-folder',
         icon: MaterialSymbols.folderOpen,
         label: l.isEnglish ? 'Open folder' : '打开文件夹',
-        hint: 'Ctrl O',
+        hint: shortcutLabel('Ctrl O'),
         onRun: _layout.openFolder,
       ),
       CommandBarAction(
@@ -319,14 +320,14 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
           id: 'clone',
           icon: MaterialSymbols.cloudDownload,
           label: l.isEnglish ? 'Clone repository' : '克隆仓库',
-          hint: 'Ctrl Shift G',
+          hint: shortcutLabel('Ctrl Shift G'),
           onRun: _layout.cloneRepository,
         ),
       CommandBarAction(
         id: 'sessions',
         icon: MaterialSymbols.forum,
         label: l.agentsTitle,
-        hint: 'Ctrl Shift A',
+        hint: shortcutLabel('Ctrl Shift A'),
         onRun: () => to(WorkbenchActivity.agents),
       ),
       CommandBarAction(
@@ -345,7 +346,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
         id: 'settings',
         icon: MaterialSymbols.settings,
         label: l.isEnglish ? 'Settings' : '设置',
-        hint: 'Ctrl ,',
+        hint: shortcutLabel('Ctrl ,'),
         onRun: () => to(WorkbenchActivity.settings),
       ),
     ];
@@ -879,7 +880,11 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
         child: WindowBackdropSync(
           frosted: false,
           dark: workbenchTheme.brightness == Brightness.dark,
-          child: shell,
+          child: DesktopWindowPlacementSync(
+            settings: widget.settings,
+            enabled: _isDesktopFormFactor,
+            child: shell,
+          ),
         ),
       ),
     );

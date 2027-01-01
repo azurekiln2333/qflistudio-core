@@ -24,6 +24,11 @@ class UiZoom extends StatefulWidget {
   final bool enabled;
   final bool mouseWheelEnabled;
 
+  /// Returns the active UI zoom scale for [context], or `1.0` when outside
+  /// [UiZoom] or when [UiZoom.enabled] is `false`.
+  static double scaleOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_UiZoomScope>()?.scale ?? 1.0;
+
   @override
   State<UiZoom> createState() => _UiZoomState();
 }
@@ -193,34 +198,46 @@ class _UiZoomState extends State<UiZoom> {
               ],
             ),
           );
-          return MediaQuery(
-            data: media.copyWith(
-              size: media.size / _scale,
-              padding: media.padding / _scale,
-              viewPadding: media.viewPadding / _scale,
-              viewInsets: media.viewInsets / _scale,
-              systemGestureInsets: media.systemGestureInsets / _scale,
-            ),
-            child: OverflowBox(
-              alignment: Alignment.topLeft,
-              minWidth: size.width,
-              maxWidth: size.width,
-              minHeight: size.height,
-              maxHeight: size.height,
-              child: _scale == 1
-                  ? content
-                  : Transform.scale(
-                      key: const ValueKey('ui-zoom-transform'),
-                      scale: _scale,
-                      alignment: Alignment.topLeft,
-                      child: content,
-                    ),
+          return _UiZoomScope(
+            scale: _scale,
+            child: MediaQuery(
+              data: media.copyWith(
+                size: media.size / _scale,
+                padding: media.padding / _scale,
+                viewPadding: media.viewPadding / _scale,
+                viewInsets: media.viewInsets / _scale,
+                systemGestureInsets: media.systemGestureInsets / _scale,
+              ),
+              child: OverflowBox(
+                alignment: Alignment.topLeft,
+                minWidth: size.width,
+                maxWidth: size.width,
+                minHeight: size.height,
+                maxHeight: size.height,
+                child: _scale == 1
+                    ? content
+                    : Transform.scale(
+                        key: const ValueKey('ui-zoom-transform'),
+                        scale: _scale,
+                        alignment: Alignment.topLeft,
+                        child: content,
+                      ),
+              ),
             ),
           );
         },
       ),
     );
   }
+}
+
+class _UiZoomScope extends InheritedWidget {
+  const _UiZoomScope({required this.scale, required super.child});
+
+  final double scale;
+
+  @override
+  bool updateShouldNotify(_UiZoomScope oldWidget) => oldWidget.scale != scale;
 }
 
 /// First in the hit path, but claims only modified desktop wheel signals.

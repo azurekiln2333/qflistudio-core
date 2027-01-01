@@ -246,6 +246,12 @@ class StudioLocalizations {
   String get agentsHostKind => _pick('主机类型', '主機類型', 'Host type');
   String get agentsSessionPath => _pick('会话路径', '工作階段路徑', 'Session path');
 
+  // 桌面标题栏窗口控制按钮的提示与无障碍标签。
+  String get windowMinimize => _pick('最小化', '最小化', 'Minimize');
+  String get windowMaximize => _pick('最大化', '最大化', 'Maximize');
+  String get windowRestore => _pick('还原', '還原', 'Restore');
+  String get windowClose => _pick('关闭', '關閉', 'Close');
+
   String get home => _text('home');
   String get functions => _text('functions');
   String get tools => _text('tools');
