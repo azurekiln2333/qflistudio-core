@@ -224,6 +224,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     if (same &&
         activity == WorkbenchActivity.explorer &&
         (widget.editors.isVisible || _layout.workbenchProject != null)) {
+      _closeSideStackOverlay();
       _resumeSession = widget.editors.activeSessionKey;
       widget.editors.minimize();
       _layout.showProjects();
@@ -243,6 +244,17 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
   }
 
   void _toggleSidebar() {
+    if (_layout.compact) {
+      final scaffold = _scaffoldKey.currentState;
+      if (scaffold != null) {
+        if (scaffold.isDrawerOpen) {
+          scaffold.closeDrawer();
+        } else {
+          scaffold.openDrawer();
+        }
+      }
+      return;
+    }
     if (!_layout.showsWorkspace) {
       _select(WorkbenchActivity.explorer, toggle: false);
     } else {
@@ -285,6 +297,11 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     if (_sideStackOverlayOpen) {
       setState(() => _sideStackOverlayOpen = false);
     }
+  }
+
+  void _openProjectFileFromSideStackOverlay(String path) {
+    _closeSideStackOverlay();
+    _layout.openProjectFile(path);
   }
 
   /// The seven entries listed in an empty command bar. Each routes to the
@@ -351,9 +368,16 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     ];
   }
 
-  /// 右栏收成右上角一个按钮浮层：1100–1280，或 1280+ 被用户收起后。
+  Project? get _activeProject =>
+      _layout.activeProject ?? widget.editors.activeProject;
+
+  /// 右栏收成右上角一个按钮浮层：1100–1280，1280+ 被用户收起后，
+  /// 以及打开项目时的 720–1099 窄桌面窗口。
   bool _sideStackOverlayFor(double windowWidth) {
-    if (windowWidth < Breakpoints.threePane) return false;
+    if (windowWidth < Breakpoints.sidebarPersistent) return false;
+    if (windowWidth < Breakpoints.threePane) {
+      return _activeProject != null;
+    }
     return windowWidth < Breakpoints.sidebarExpanded || !_sideStackVisible;
   }
 
@@ -595,6 +619,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
       );
 
   void _closeProjectWorkbench() {
+    _closeSideStackOverlay();
     widget.editors.minimize();
     _layout.showProjects();
   }
@@ -902,7 +927,9 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
 
   /// 标题栏左段的宽：跟下面左栏同宽，输入框才在左栏右边那一段里居中。
   double _leadingWidthFor(double width) {
-    if (width < Breakpoints.sidebarPersistent) return 0;
+    if (!_layout.sidebarVisible || width < Breakpoints.sidebarPersistent) {
+      return 0;
+    }
     if (width < Breakpoints.threePane) return railWidthOf(width);
     _paneLayout.applyWindowWidth(width, notify: false);
     return _paneLayout.leftWidth;
@@ -958,10 +985,14 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     final workspace = _layout.showsWorkspace;
     // 窗口宽度喂给拖宽控制：先缩右、再缩左、再按四档收起。
     _paneLayout.applyWindowWidth(width, notify: false);
-    final railWidth = railWidthOf(width);
-    // 展开带字档（1100+）用用户拖的左栏宽并放分隔线；图标条与抽屉不拖。
-    final railExpanded = !compact && width >= Breakpoints.threePane;
-    final leftWidth = railExpanded ? _paneLayout.leftWidth : railWidth;
+    final sidebarVisible = _layout.sidebarVisible;
+    final railWidth = sidebarVisible ? railWidthOf(width) : 0.0;
+    // 展开带字档（1100+）用用户拖的左栏宽并放分隔线；图标条、收起态与抽屉不拖。
+    final railExpanded =
+        !compact && sidebarVisible && width >= Breakpoints.threePane;
+    final leftWidth = !sidebarVisible
+        ? 0.0
+        : (railExpanded ? _paneLayout.leftWidth : railWidth);
     final sideStackOverlay = _sideStackOverlayFor(width);
     final rightWidth = _paneLayout.rightWidth;
     _page(_layout.activity);
@@ -1074,7 +1105,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
                         hub: hub,
                         onOpenSession: (session) =>
                             _openSideStackSession(context, hub, session),
-                        project: _layout.activeProject,
+                        project: _activeProject,
                         onOpenProjectFile: _layout.openProjectFile,
                         selectedProjectSession: _layout.selectedProjectSession,
                         onSelectProjectSession: _layout.selectProjectSession,
@@ -1095,7 +1126,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
                               hub: hub,
                               onOpenSession: (session) =>
                                   _openSideStackSession(context, hub, session),
-                              project: _layout.activeProject,
+                              project: _activeProject,
                               onOpenProjectFile: _layout.openProjectFile,
                               selectedProjectSession:
                                   _layout.selectedProjectSession,
@@ -1133,7 +1164,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
                   hub: hub,
                   onOpenSession: (session) =>
                       _openSideStackSession(context, hub, session),
-                  project: _layout.activeProject,
+                  project: _activeProject,
                   onOpenProjectFile: _layout.openProjectFile,
                   selectedProjectSession: _layout.selectedProjectSession,
                   onSelectProjectSession: _layout.selectProjectSession,
@@ -1178,8 +1209,8 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
                     hub: hub,
                     onOpenSession: (session) =>
                         _openSideStackSession(context, hub, session),
-                    project: _layout.activeProject,
-                    onOpenProjectFile: _layout.openProjectFile,
+                    project: _activeProject,
+                    onOpenProjectFile: _openProjectFileFromSideStackOverlay,
                     selectedProjectSession: _layout.selectedProjectSession,
                     onSelectProjectSession: _layout.selectProjectSession,
                     cloudSyncStatusOf: _cloudSyncSnapshotOf,
@@ -1208,7 +1239,8 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
         Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SizedBox(width: leftWidth, child: sidebar),
+            if (sidebarVisible && leftWidth > 0)
+              SizedBox(width: leftWidth, child: sidebar),
             Expanded(child: mainArea),
           ],
         ),
