@@ -12,6 +12,7 @@ import '../theme/qfli_popup_glass.dart';
 import '../theme/qfli_tokens.dart';
 import '../widgets/material_symbols.dart';
 import 'command_bar.dart';
+import 'shortcut_label.dart';
 
 /// 电脑顶部居中的常显输入框。
 ///
@@ -493,7 +494,7 @@ class _CommandFieldState extends State<CommandField> {
                           vertical: 5,
                         ),
                         child: Text(
-                          'Ctrl K',
+                          shortcutLabel('Ctrl K'),
                           style: Theme.of(context).textTheme.labelSmall
                               ?.copyWith(color: mutedColor, fontSize: 11.5),
                         ),
