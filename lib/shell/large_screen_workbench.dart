@@ -76,6 +76,7 @@ class LargeScreenWorkbench extends StatefulWidget {
     required this.settings,
     this.formFactor,
     this.titleBarCenter,
+    @visibleForTesting this.folderDropChannel,
   });
 
   final RetainedEditorController editors;
@@ -87,6 +88,9 @@ class LargeScreenWorkbench extends StatefulWidget {
   /// 桌面自绘标题栏的中间槽位，由接线方放搜索 / 命令输入框。
   /// 仅桌面平台生效；null 时中间是空白拖动区。
   final Widget? titleBarCenter;
+
+  @visibleForTesting
+  final MethodChannel? folderDropChannel;
 
   @override
   State<LargeScreenWorkbench> createState() => _LargeScreenWorkbenchState();
@@ -145,19 +149,13 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     _layout.bindProjectFileOpener(this, _openProjectWorkbenchFile);
     _page(WorkbenchActivity.explorer);
     _layout.setActiveProject(widget.editors.activeProject);
-    if (Platform.isWindows) {
+    if (Platform.isWindows || widget.folderDropChannel != null) {
       _drop = DesktopFolderDrop(
         store: widget.store,
+        channel: widget.folderDropChannel,
         onOpen: (project) async {
           if (!mounted) return;
-          widget.editors.open(
-            project: project,
-            auth: widget.auth,
-            store: widget.store,
-            settings: widget.settings,
-          );
-          _layout.closeCenterOverlay();
-          _layout.showFiles();
+          _openProjectWorkbench(project);
         },
         onError: _showError,
       );
@@ -595,6 +593,35 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
         child: const SizedBox.shrink(),
       );
 
+  void _openProjectWorkbench(Project project) {
+    final activeProject = widget.editors.activeProject;
+    if (widget.editors.isVisible &&
+        (_layout.workbenchProject == null ||
+            activeProject == null ||
+            !_sameProjectPath(activeProject, project))) {
+      widget.editors.minimize();
+    }
+    _layout.closeCenterOverlay();
+    _layout.openProjectWorkbench(project);
+  }
+
+  void _handleCommandSubmit(String value) {
+    final text = value.trim();
+    if (text.isEmpty) return;
+    if (StudioProfile.current?.offlineOnly == true) return;
+    final activeProject =
+        _layout.workbenchProject ?? widget.editors.activeProject;
+    if (activeProject != null) {
+      if (_layout.workbenchProject == null) {
+        _layout.openProjectWorkbench(activeProject);
+      }
+      _layout.closeCenterOverlay();
+      _startProjectWorkbenchConversation(text);
+      return;
+    }
+    _select(WorkbenchActivity.agents, toggle: false);
+  }
+
   void _closeProjectWorkbench() {
     widget.editors.minimize();
     _layout.showProjects();
@@ -746,7 +773,6 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     _layout.unbindProjectFileOpener(this);
     widget.editors.removeListener(_editorsChanged);
     widget.editors.setRootBackHandling(true);
-    _layout.unbindProjectFileOpener(this);
     _projectSyncBridge?.dispose();
     _agents?.dispose();
     _cloudActions?.dispose();
@@ -930,17 +956,8 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
                     .where((project) => !project.isCloud)
                     .toList(),
                 actions: _commandBarActions(context),
-                onOpenProject: (project) {
-                  widget.editors.open(
-                    project: project,
-                    auth: widget.auth,
-                    store: widget.store,
-                    settings: widget.settings,
-                  );
-                  _layout.closeCenterOverlay();
-                  _layout.showFiles();
-                },
-                onSubmit: (value) {},
+                onOpenProject: _openProjectWorkbench,
+                onSubmit: _handleCommandSubmit,
               ),
           trailingAction: showOverlayButton
               ? SideStackOverlayButton(
@@ -1009,7 +1026,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
           favorites: favorites,
           onOpenFavorite: (project) {
             if (compact) _scaffoldKey.currentState?.closeDrawer();
-            unawaited(_openProjectFromSidebar(project));
+            _openProjectFromSidebar(project);
           },
           accountLabel: user?.nickname,
           avatarImage: avatar.isEmpty ? null : NetworkImage(avatar),
@@ -1034,7 +1051,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
           },
           onOpenProject: (project) {
             if (compact) _scaffoldKey.currentState?.closeDrawer();
-            unawaited(_openProjectFromSidebar(project));
+            _openProjectFromSidebar(project);
           },
         );
       },
@@ -1275,15 +1292,8 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     return [activeProject, ...rest.take(7)];
   }
 
-  Future<void> _openProjectFromSidebar(Project project) async {
-    widget.editors.open(
-      project: project,
-      auth: widget.auth,
-      store: widget.store,
-      settings: widget.settings,
-    );
-    _layout.closeCenterOverlay();
-    _layout.showFiles();
+  void _openProjectFromSidebar(Project project) {
+    _openProjectWorkbench(project);
   }
 
   /// _center 的 MediaQueryData：父数据与尺寸都没变时复用同一实例，
