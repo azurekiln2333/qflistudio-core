@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import '../store/settings_store.dart';
+import '../theme/qfli_tokens.dart';
 
 /// Scales the entire navigator, including routes, menus and dialogs.
 /// Phone callers disable this layer rather than inheriting a saved desktop zoom.
@@ -164,7 +165,7 @@ class _UiZoomState extends State<UiZoom> {
                             child: Semantics(
                               liveRegion: true,
                               child: Material(
-                                borderRadius: BorderRadius.circular(8),
+                                borderRadius: QfliTokens.radiusAll,
                                 color: Theme.of(
                                   context,
                                 ).colorScheme.inverseSurface,

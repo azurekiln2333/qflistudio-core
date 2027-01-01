@@ -377,6 +377,24 @@ abstract final class HighlightThemes {
     return palette;
   }
 
+  /// Returns true when the resolved syntax palette matches the active app
+  /// surface brightness and does not specify a custom `editor.background`.
+  static bool matchesAppSurface(BuildContext context, SettingsStore? settings) {
+    final choice = settings?.highlightTheme ?? 'system';
+    if (choice == 'system') return true;
+    if (choice == 'light') {
+      return Theme.of(context).brightness == Brightness.light;
+    }
+    if (choice == 'dark') {
+      return Theme.of(context).brightness == Brightness.dark;
+    }
+    if (choice == 'custom') {
+      return settings == null ||
+          editorColor(settings, 'editor.background') == null;
+    }
+    return true;
+  }
+
   static Color? editorColor(SettingsStore settings, String key) {
     if (settings.highlightTheme != 'custom') return null;
     return _color(settings.importedHighlightTheme?.editorColors[key]);

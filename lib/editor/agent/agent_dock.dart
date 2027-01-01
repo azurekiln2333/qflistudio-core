@@ -8,6 +8,7 @@ import '../../models/project.dart';
 import '../../shell/workbench_state.dart';
 import '../../store/auth_store.dart';
 import '../../store/settings_store.dart';
+import '../../theme/qfli_tokens.dart';
 import '../../vibe_coding/vibe_agent_facade.dart';
 
 import 'editor_agent_host.dart';
@@ -377,7 +378,7 @@ class AgentBadgeIcon extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 4),
               decoration: BoxDecoration(
                 color: scheme.error,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: QfliTokens.radiusAll,
               ),
               alignment: Alignment.center,
               child: Text(

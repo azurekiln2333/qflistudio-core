@@ -6356,7 +6356,13 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
                 fontWeight: textStyle.fontWeight,
                 fontStyle: textStyle.fontStyle,
                 fontHeight: textStyle.height,
-                backgroundColor: widget.embedded
+                backgroundColor:
+                    widget.embedded &&
+                        (theme == null ||
+                            HighlightThemes.matchesAppSurface(
+                              context,
+                              widget.settings,
+                            ))
                     ? (Theme.of(context).extension<QfliTokens>()?.card ??
                           theme?.theme['root']?.backgroundColor ??
                           scheme.surface)

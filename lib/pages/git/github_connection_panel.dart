@@ -7,6 +7,7 @@ import '../../github/github_auth_controller.dart';
 import '../../github/github_models.dart';
 import '../../i18n/studio_localizations.dart';
 import '../../services/runner_service.dart';
+import '../../theme/qfli_tokens.dart';
 import 'github_api_error_localizations.dart';
 
 /// GitHub connection controls for Profile and the standalone picker.
@@ -332,7 +333,9 @@ class _GitHubConnectionPanelState extends State<GitHubConnectionPanel>
                     textInputAction: TextInputAction.done,
                     decoration: InputDecoration(
                       labelText: l10n.githubPatHint,
-                      border: const OutlineInputBorder(),
+                      border: const OutlineInputBorder(
+                        borderRadius: QfliTokens.radiusAll,
+                      ),
                     ),
                     onChanged: (_) => setState(() {}),
                     onSubmitted: (_) => _signInPat(),

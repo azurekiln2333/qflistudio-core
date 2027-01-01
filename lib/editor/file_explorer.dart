@@ -879,15 +879,11 @@ class _FileExplorerState extends State<FileExplorer> {
       ]);
       return;
     }
-    await ProjectHistory.saveExpandedDirs(
-      widget.project.path,
-      [
-        for (final path in _expanded)
-          if (p.isWithin(widget.project.path, path))
-            p.relative(path, from: widget.project.path).replaceAll(r'\', '/'),
-      ],
-      treeRootExpanded: _expanded.contains(widget.project.path),
-    );
+    await ProjectHistory.saveExpandedDirs(widget.project.path, [
+      for (final path in _expanded)
+        if (p.isWithin(widget.project.path, path))
+          p.relative(path, from: widget.project.path).replaceAll(r'\', '/'),
+    ], treeRootExpanded: _expanded.contains(widget.project.path));
   }
 
   List<FileNode> _childrenOf(FileNode dir) => _children[dir.path] ?? const [];
@@ -1663,7 +1659,7 @@ class _FileExplorerState extends State<FileExplorer> {
         child: InkWell(
           key: const ValueKey('file-explorer-project-picker'),
           onTap: () => unawaited(_pickProjectsToAddToWorkspace()),
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: QfliTokens.radiusAll,
           child: _buildTitleChip(context, scheme),
         ),
       );
@@ -1711,7 +1707,7 @@ class _FileExplorerState extends State<FileExplorer> {
       ),
       decoration: BoxDecoration(
         color: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: QfliTokens.radiusAll,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -2003,7 +1999,7 @@ class _FileExplorerState extends State<FileExplorer> {
               : null,
           borderRadius: widget.largeScreen
               ? BorderRadius.zero
-              : BorderRadius.circular(8),
+              : QfliTokens.radiusAll,
         ),
         child: InkWell(
           mouseCursor: widget.largeScreen ? SystemMouseCursors.click : null,

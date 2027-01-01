@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../github/github_auth_controller.dart';
 import '../../github/github_models.dart';
 import '../../i18n/studio_localizations.dart';
+import '../../theme/qfli_tokens.dart';
 import 'github_api_error_localizations.dart';
 
 /// Inline repository browser. The host owns authentication, clone/open work,
@@ -159,7 +160,9 @@ class _GitHubRepositoryListState extends State<GitHubRepositoryList> {
                         decoration: InputDecoration(
                           labelText: l10n.githubSearch,
                           prefixIcon: const Icon(Icons.search),
-                          border: const OutlineInputBorder(),
+                          border: const OutlineInputBorder(
+                            borderRadius: QfliTokens.radiusAll,
+                          ),
                         ),
                         onChanged: (value) =>
                             setState(() => _query = value.trim().toLowerCase()),

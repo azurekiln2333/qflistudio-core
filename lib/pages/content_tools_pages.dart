@@ -4,6 +4,7 @@ import '../editor/editor_fonts.dart';
 
 import '../i18n/studio_localizations.dart';
 import '../services/structured_content_service.dart';
+import '../theme/qfli_tokens.dart';
 import '../widgets/tool_widgets.dart';
 
 class JsonToolPage extends StatefulWidget {
@@ -66,7 +67,9 @@ class _JsonToolPageState extends State<JsonToolPage> {
             onChanged: (_) => _analyze(),
             style: const TextStyle(fontFamily: EditorFonts.bundledFamily),
             decoration: InputDecoration(
-              border: const OutlineInputBorder(),
+              border: const OutlineInputBorder(
+                borderRadius: QfliTokens.radiusAll,
+              ),
               labelText: l10n.jsonSource,
             ),
           ),
@@ -236,7 +239,9 @@ class _MarkdownToolPageState extends State<MarkdownToolPage> {
                 maxLines: null,
                 style: const TextStyle(fontFamily: EditorFonts.bundledFamily),
                 decoration: InputDecoration(
-                  border: const OutlineInputBorder(),
+                  border: const OutlineInputBorder(
+                    borderRadius: QfliTokens.radiusAll,
+                  ),
                   labelText: l10n.markdownSource,
                 ),
               ),
@@ -370,7 +375,9 @@ class _SqlToolPageState extends State<SqlToolPage> {
             maxLines: 16,
             style: const TextStyle(fontFamily: EditorFonts.bundledFamily),
             decoration: InputDecoration(
-              border: const OutlineInputBorder(),
+              border: const OutlineInputBorder(
+                borderRadius: QfliTokens.radiusAll,
+              ),
               labelText: l10n.sqlSource,
             ),
           ),
