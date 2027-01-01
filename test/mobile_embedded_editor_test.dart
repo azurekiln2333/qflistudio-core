@@ -506,6 +506,7 @@ void main() {
     expect(tester.state(find.byType(EditorPage)), same(editor));
     expect(_code(tester).text, contains('not saved'));
     expect(tester.takeException(), isNull);
+    await _unmount(tester);
   });
 
   testWidgets('Back closes the file drawer before it leaves the project', (
