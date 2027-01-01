@@ -15,6 +15,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:path/path.dart' as p;
+
 /// 一条远端：名称、脱敏后的 URL、当前分支对它的跟踪与领先/落后。
 class RemoteSyncEntry {
   const RemoteSyncEntry({
@@ -74,11 +76,20 @@ class RemoteSyncInspector {
   /// 数，对不上就抛 [RemoteSyncCancelled]。同一个实例可以反复用。
   int _generation = 0;
   Process? _active;
+  Timer? _activeTimer;
+  Completer<int>? _activeExitCompleter;
 
   /// 取消在飞的查询：杀掉当前 git 子进程，在飞的 [inspect] 抛
   /// [RemoteSyncCancelled]。幂等，不影响之后再开新查询。
   void cancel() {
     _generation++;
+    _activeTimer?.cancel();
+    _activeTimer = null;
+    final exitCompleter = _activeExitCompleter;
+    _activeExitCompleter = null;
+    if (exitCompleter != null && !exitCompleter.isCompleted) {
+      exitCompleter.completeError(const RemoteSyncCancelled());
+    }
     final process = _active;
     if (process != null) {
       try {
@@ -99,6 +110,16 @@ class RemoteSyncInspector {
   Future<RemoteSyncReport> inspect(String rootPath, {String? branch}) async {
     final generation = ++_generation;
     _checkCancelled(generation);
+    // Skip spawning a Git child for a folder without a `.git` entry so plain
+    // directories do not fork `git remote` or leave fake-async timeout timers
+    // pending in widget tests (mirrors LocalCopyInspector.inspect).
+    if (_runner == null) {
+      final gitMarker = p.join(rootPath, '.git');
+      final isGitCheckout =
+          await Directory(gitMarker).exists() || await File(gitMarker).exists();
+      _checkCancelled(generation);
+      if (!isGitCheckout) return const RemoteSyncReport(remotes: []);
+    }
     final runner = _runner ?? _runGit;
     final remotesResult = await runner(rootPath, const ['remote']);
     _checkCancelled(generation);
@@ -178,23 +199,62 @@ class RemoteSyncInspector {
     } on ProcessException {
       return (code: 1, out: '', err: 'git unavailable');
     }
+    if (generation != _generation) {
+      try {
+        process.kill();
+      } on ProcessException {
+        // 进程刚好退出，杀不到就算了。
+      }
+      throw const RemoteSyncCancelled();
+    }
     _active = process;
+    final exitCompleter = Completer<int>();
+    _activeExitCompleter = exitCompleter;
+    final timer = Timer(_timeout, () {
+      if (exitCompleter.isCompleted) return;
+      try {
+        process.kill();
+      } on ProcessException {
+        // 进程刚好退出，杀不到就算了。
+      }
+      exitCompleter.completeError(
+        TimeoutException('git ${args.join(' ')} timed out'),
+      );
+    });
+    _activeTimer = timer;
     try {
       final out = StringBuffer();
       final err = StringBuffer();
-      final outDone = process.stdout.transform(utf8.decoder).forEach(out.write);
-      final errDone = process.stderr.transform(utf8.decoder).forEach(err.write);
-      final code = await process.exitCode.timeout(
-        _timeout,
-        onTimeout: () {
-          process.kill();
-          throw TimeoutException('git ${args.join(' ')} timed out');
-        },
+      final outDone = process.stdout
+          .transform(utf8.decoder)
+          .forEach(out.write)
+          .catchError((Object _) {});
+      final errDone = process.stderr
+          .transform(utf8.decoder)
+          .forEach(err.write)
+          .catchError((Object _) {});
+      unawaited(
+        process.exitCode.then(
+          (value) {
+            if (!exitCompleter.isCompleted) exitCompleter.complete(value);
+          },
+          onError: (Object error, StackTrace stackTrace) {
+            if (!exitCompleter.isCompleted) {
+              exitCompleter.completeError(error, stackTrace);
+            }
+          },
+        ),
       );
+      final code = await exitCompleter.future;
       await Future.wait([outDone, errDone]);
       _checkCancelled(generation);
       return (code: code, out: out.toString(), err: err.toString());
     } finally {
+      timer.cancel();
+      if (identical(_activeTimer, timer)) _activeTimer = null;
+      if (identical(_activeExitCompleter, exitCompleter)) {
+        _activeExitCompleter = null;
+      }
       if (identical(_active, process)) _active = null;
     }
   }
