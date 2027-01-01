@@ -527,10 +527,11 @@ void main() {
 
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(seconds: 3));
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 50)),
       );
+      await tester.pump();
       controller.dispose();
       sharedHub.dispose();
       auth.dispose();
@@ -569,5 +570,16 @@ void main() {
     expect(betaPage.harnessHub, same(sharedHub));
     expect(betaPage.ownsHarnessHub, isFalse);
     expect(tester.takeException(), isNull);
+
+    // Unmount and drain EditorPage's post-frame scheduleTask timer and any
+    // bounded one-shot timers inside the test body so invariant verification
+    // sees no pending timers even on Flutter 3.41 (where _verifyInvariants
+    // runs before addTearDown).
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 3));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pump();
   });
 }
