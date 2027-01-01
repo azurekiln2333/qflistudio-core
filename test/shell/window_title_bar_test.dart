@@ -631,6 +631,21 @@ void main() {
         );
         await tester.pump();
         expect(setBoundsCalls, isEmpty);
+
+        // An app that places its window itself keeps that place.
+        settings.windowLeft = 40;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: DesktopWindowPlacementSync(
+              key: const ValueKey('placed-by-app'),
+              settings: settings,
+              restoreOnStart: false,
+              child: const SizedBox.shrink(),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(setBoundsCalls, isEmpty);
       });
     });
 

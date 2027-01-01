@@ -387,6 +387,14 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
       // Recent files and task cards may have changed in the editor.
       _startHistoryLoad();
       _startTrellisLoad();
+      if (widget.embeddedEditorHost != null &&
+          _tab == ProjectWorkbenchTab.code &&
+          !_codeShowingGit) {
+        // Closed from its own menu or left with Back: its slot is empty now.
+        _tab = ProjectWorkbenchTab.things;
+        _mode = ProjectWorkbenchMode.conversation;
+        modeChanged = true;
+      }
     }
     if (widget.editorActive &&
         !oldWidget.editorActive &&
@@ -827,56 +835,92 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
         ),
         Container(height: 1, color: tokens.line),
         Expanded(
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              Offstage(
-                offstage: showEmbeddedEditor,
-                child: TickerMode(
-                  enabled: !showEmbeddedEditor,
-                  child: ExcludeFocus(
-                    excluding: showEmbeddedEditor,
-                    child: ExcludeSemantics(
-                      excluding: showEmbeddedEditor,
-                      child: IgnorePointer(
-                        ignoring: showEmbeddedEditor,
-                        child: _tabBody(
-                          context,
-                          tokens,
-                          sessions: sessions,
-                          selectedSession: session,
-                          isMobile: false,
-                          availableWidth: totalWidth,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              if (widget.embeddedEditorHost case final editorHost?)
-                KeyedSubtree(
-                  key: ProjectWorkbenchView.embeddedEditorSlotKey,
-                  child: Offstage(
-                    offstage: !showEmbeddedEditor,
-                    child: TickerMode(
-                      enabled: showEmbeddedEditor,
-                      child: ExcludeFocus(
-                        excluding: !showEmbeddedEditor,
-                        child: ExcludeSemantics(
-                          excluding: !showEmbeddedEditor,
-                          child: IgnorePointer(
-                            ignoring: !showEmbeddedEditor,
-                            child: editorHost,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
+          child: _embeddedContentStack(
+            context,
+            tokens,
+            sessions: sessions,
+            selectedSession: session,
+            isMobile: false,
+            availableWidth: totalWidth,
+            showEmbeddedEditor: showEmbeddedEditor,
           ),
         ),
       ],
+    );
+  }
+
+  Widget _embeddedContentStack(
+    BuildContext context,
+    QfliTokens tokens, {
+    required List<HarnessSessionInfo> sessions,
+    required HarnessSessionInfo? selectedSession,
+    required bool isMobile,
+    required double availableWidth,
+    required bool showEmbeddedEditor,
+  }) => Stack(
+    fit: StackFit.expand,
+    children: [
+      Offstage(
+        offstage: showEmbeddedEditor,
+        child: TickerMode(
+          enabled: !showEmbeddedEditor,
+          child: ExcludeFocus(
+            excluding: showEmbeddedEditor,
+            child: ExcludeSemantics(
+              excluding: showEmbeddedEditor,
+              child: IgnorePointer(
+                ignoring: showEmbeddedEditor,
+                child: _aboveKeyboard(
+                  context,
+                  _tabBody(
+                    context,
+                    tokens,
+                    sessions: sessions,
+                    selectedSession: selectedSession,
+                    isMobile: isMobile,
+                    availableWidth: availableWidth,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+      if (widget.embeddedEditorHost case final editorHost?)
+        KeyedSubtree(
+          key: ProjectWorkbenchView.embeddedEditorSlotKey,
+          child: Offstage(
+            offstage: !showEmbeddedEditor,
+            child: TickerMode(
+              enabled: showEmbeddedEditor,
+              child: ExcludeFocus(
+                excluding: !showEmbeddedEditor,
+                child: ExcludeSemantics(
+                  excluding: !showEmbeddedEditor,
+                  child: IgnorePointer(
+                    ignoring: !showEmbeddedEditor,
+                    child: editorHost,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+    ],
+  );
+
+  /// The phone page lets the keyboard height through to the editor, which
+  /// makes room for it itself. The other content does so here.
+  Widget _aboveKeyboard(BuildContext context, Widget child) {
+    if (!widget.phonePage) return child;
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    return MediaQuery.removeViewInsets(
+      context: context,
+      removeBottom: true,
+      child: Padding(
+        padding: EdgeInsets.only(bottom: keyboard),
+        child: child,
+      ),
     );
   }
 
@@ -888,79 +932,94 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
     double totalWidth,
   ) {
     final phone = widget.phonePage;
-    if (phone && _mobileConversationOpen(session)) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _phoneConversationHeader(context, tokens, session),
-          Container(height: 1, color: tokens.line),
-          Expanded(
-            child: _tabBody(
-              context,
-              tokens,
-              sessions: sessions,
-              selectedSession: session,
-              isMobile: true,
-              availableWidth: totalWidth,
-            ),
-          ),
-        ],
-      );
-    }
+    final conversationOpen = phone && _mobileConversationOpen(session);
+    final showEmbeddedEditor =
+        !conversationOpen &&
+        _tab == ProjectWorkbenchTab.code &&
+        _isDownloaded &&
+        !_codeShowingGit &&
+        widget.embeddedEditorHost != null;
+    // Typing needs the height more than the tabs do.
+    final foldTabs =
+        phone &&
+        showEmbeddedEditor &&
+        MediaQuery.viewInsetsOf(context).bottom > 0;
+    final header = conversationOpen
+        ? _phoneConversationHeader(context, tokens, session)
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: phone
+                    ? const EdgeInsets.fromLTRB(4, 4, 16, 4)
+                    : const EdgeInsets.fromLTRB(12, 10, 12, 8),
+                child: Row(
+                  children: [
+                    Expanded(child: _projectTitleHeader(context, tokens)),
+                    // A phone has no room for the second pane.
+                    if (_tab == ProjectWorkbenchTab.things && !phone) ...[
+                      const SizedBox(width: 6),
+                      _splitToggleButton(context, tokens),
+                    ] else if (_tab == ProjectWorkbenchTab.code &&
+                        _isDownloaded &&
+                        widget.embeddedEditorHost != null) ...[
+                      const SizedBox(width: 6),
+                      _codeSubViewToggle(context, tokens),
+                    ],
+                  ],
+                ),
+              ),
+              if (!foldTabs)
+                Padding(
+                  padding: phone
+                      ? const EdgeInsets.fromLTRB(0, 0, 0, 10)
+                      : const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                  child: SingleChildScrollView(
+                    key: ProjectWorkbenchView.mobileTabBarKey,
+                    padding: phone
+                        ? const EdgeInsets.symmetric(horizontal: 16)
+                        : null,
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (
+                          var i = 0;
+                          i < ProjectWorkbenchTab.values.length;
+                          i++
+                        ) ...[
+                          if (i > 0) const SizedBox(width: 6),
+                          _horizontalTabChip(
+                            context,
+                            tokens,
+                            tab: ProjectWorkbenchTab.values[i],
+                            selected: _tab == ProjectWorkbenchTab.values[i],
+                            onTap: () => _selectTab(
+                              ProjectWorkbenchTab.values[i],
+                              isMobile: true,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: phone
-              ? const EdgeInsets.fromLTRB(4, 4, 16, 4)
-              : const EdgeInsets.fromLTRB(12, 10, 12, 8),
-          child: Row(
-            children: [
-              Expanded(child: _projectTitleHeader(context, tokens)),
-              // A phone has no room for the second pane.
-              if (_tab == ProjectWorkbenchTab.things && !phone) ...[
-                const SizedBox(width: 6),
-                _splitToggleButton(context, tokens),
-              ],
-            ],
-          ),
-        ),
-        Padding(
-          padding: phone
-              ? const EdgeInsets.fromLTRB(0, 0, 0, 10)
-              : const EdgeInsets.fromLTRB(12, 0, 12, 8),
-          child: SingleChildScrollView(
-            key: ProjectWorkbenchView.mobileTabBarKey,
-            padding: phone ? const EdgeInsets.symmetric(horizontal: 16) : null,
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (var i = 0; i < ProjectWorkbenchTab.values.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 6),
-                  _horizontalTabChip(
-                    context,
-                    tokens,
-                    tab: ProjectWorkbenchTab.values[i],
-                    selected: _tab == ProjectWorkbenchTab.values[i],
-                    onTap: () => _selectTab(
-                      ProjectWorkbenchTab.values[i],
-                      isMobile: true,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
+        header,
         Container(height: 1, color: tokens.line),
         Expanded(
-          child: _tabBody(
+          child: _embeddedContentStack(
             context,
             tokens,
             sessions: sessions,
             selectedSession: session,
             isMobile: true,
             availableWidth: totalWidth,
+            showEmbeddedEditor: showEmbeddedEditor,
           ),
         ),
       ],
@@ -2010,7 +2069,9 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
     if (!_isDownloaded) {
       return _notDownloadedCodeView(context, tokens);
     }
-    if (widget.phonePage && widget.editorActive) {
+    if (widget.phonePage &&
+        widget.embeddedEditorHost == null &&
+        widget.editorActive) {
       // Fully covered by the editor: reading the repository can wait.
       return Container(
         key: ProjectWorkbenchView.codePanelKey,
@@ -2024,8 +2085,8 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (widget.phonePage ||
-              (widget.embeddedEditorHost == null &&
+          if (widget.embeddedEditorHost == null &&
+              (widget.phonePage ||
                   MediaQuery.sizeOf(context).width <
                       Breakpoints.sidebarPersistent))
             Padding(

@@ -288,7 +288,12 @@ class LargeScreenController extends ChangeNotifier {
 
   // Layout information is sampled by the owner during build. It does not
   // notify or affect device-family selection.
-  void setCompact(bool value) => _compact = value;
+  void setCompact(bool value) {
+    // The narrow layout closes its drawer through the same flag. Widening the
+    // window or turning a tablet must bring the sidebar back.
+    if (_compact && !value) _sidebarVisible = true;
+    _compact = value;
+  }
 
   void registerFiles(Object owner, WidgetBuilder builder) {
     if (identical(_files[owner], builder)) return;

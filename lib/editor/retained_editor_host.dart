@@ -15,6 +15,7 @@ import '../store/settings_store.dart';
 import '../workspace/saved_workspace.dart';
 import '../workspace/workspace_store.dart';
 import 'editor_page.dart';
+export 'editor_page.dart' show EmbeddedEditorPresentation;
 import 'retained_editor_restore_control.dart';
 
 /// Opens a live project, or resumes its existing editor. Hosted opens finish
@@ -112,6 +113,100 @@ class RetainedEditorController extends ChangeNotifier {
 
   bool get isVisible => _active != null;
   bool _rootBackHandling = true;
+  _RetainedEditorHostState? _overlayHost;
+  _RetainedEditorHostState? _embeddedHost;
+
+  /// The one host that builds the editors. While the phone's project page is
+  /// open there are two hosts. The editors move between them in a single
+  /// frame, under their global keys, so unsaved text and terminals survive.
+  _RetainedEditorHostState? _mountedHost;
+  bool _hostUpdateScheduled = false;
+
+  final _embedded = ValueNotifier<bool>(false);
+  final _presentation = ValueNotifier<EmbeddedEditorPresentation>(
+    EmbeddedEditorPresentation.desktop,
+  );
+
+  /// Whether an embedded [RetainedEditorHost] (e.g. inside [ProjectOpenPage]
+  /// or [LargeScreenWorkbench]) currently owns rendering of live editor layers.
+  bool get hasEmbeddedHost => _embeddedHost != null;
+
+  void _attachHost(_RetainedEditorHostState host) {
+    if (host.widget.embedded) {
+      _embeddedHost = host;
+      if (identical(_overlayHost, host)) _overlayHost = null;
+    } else {
+      _overlayHost = host;
+      if (identical(_embeddedHost, host)) _embeddedHost = null;
+    }
+    _updateMountedHost();
+  }
+
+  void _detachHost(_RetainedEditorHostState host) {
+    if (identical(_embeddedHost, host)) _embeddedHost = null;
+    if (identical(_overlayHost, host)) _overlayHost = null;
+    if (_embeddedHost == null && _overlayHost == null) _mountedHost = null;
+    _updateMountedHost();
+  }
+
+  /// Called while widgets build, so a change of host waits for the next frame.
+  void _updateMountedHost() {
+    final next = _embeddedHost ?? _overlayHost;
+    if (_disposed || next == null) return;
+    if (_mountedHost == null || identical(_mountedHost, next)) {
+      _mountIn(next);
+      return;
+    }
+    if (_hostUpdateScheduled) return;
+    _hostUpdateScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _hostUpdateScheduled = false;
+      if (!_disposed) _moveToOwner();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  void _mountIn(_RetainedEditorHostState? host) {
+    _mountedHost = host;
+    if (host == null) return;
+    _embedded.value = host.widget.embedded;
+    _presentation.value = host.widget.embeddedPresentation;
+  }
+
+  /// Both hosts rebuild in the coming frame: one lets go, the other takes over.
+  void _moveToOwner() {
+    _mountIn(_embeddedHost ?? _overlayHost);
+    notifyListeners();
+  }
+
+  /// Hands the editors back to the host behind the page that embeds them.
+  ///
+  /// Call it while that page is still mounted: a page that is gone has taken
+  /// its editors, unsaved text and terminals with it.
+  void releaseEmbeddedHost() {
+    if (_disposed || _embeddedHost == null || _overlayHost == null) return;
+    _embeddedHost = null;
+    if (_active != null) {
+      _sessions[_active]!.visible.value = false;
+      FocusManager.instance.primaryFocus?.unfocus();
+      _active = null;
+      _rootObserver.setEditorVisible(false);
+    }
+    _moveToOwner();
+  }
+
+  /// Minimizes any active session without triggering synchronous listener
+  /// notifications during widget disposal.
+  void minimizeDeferred() {
+    if (_disposed || !isVisible) return;
+    _sessions[_active]!.visible.value = false;
+    _active = null;
+    _rootObserver.setEditorVisible(false);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_disposed) notifyListeners();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
 
   /// Workbench editors are embedded in the root route, so they must not
   /// intercept Back on a root settings page or popup.
@@ -363,6 +458,20 @@ class RetainedEditorController extends ChangeNotifier {
     }
   }
 
+  /// Closes the page, dialog or file drawer on top inside the live editor.
+  /// Returns false when nothing is open there.
+  Future<bool> popInsideEditor() async {
+    if (_handlingBack) return true;
+    if (!isVisible) return false;
+    _handlingBack = true;
+    try {
+      final navigator = _sessions[_active]?.navigatorKey.currentState;
+      return await navigator?.maybePop() ?? false;
+    } finally {
+      _handlingBack = false;
+    }
+  }
+
   @override
   void dispose() {
     _disposed = true;
@@ -370,6 +479,8 @@ class RetainedEditorController extends ChangeNotifier {
     for (final session in _sessions.values) {
       session.visible.dispose();
     }
+    _embedded.dispose();
+    _presentation.dispose();
     super.dispose();
   }
 }
@@ -394,6 +505,9 @@ class _EditorSession {
   WorkspaceStore? workspaceStore;
   int workspaceRevision = 0;
   final navigatorKey = GlobalKey<NavigatorState>();
+
+  /// Keeps the whole editor layer alive when it moves to another host.
+  final layerKey = GlobalKey();
   final visible = ValueNotifier<bool>(false);
   String? initialOpenPath;
   int openRequest = 0;
@@ -425,16 +539,20 @@ class RetainedEditorHost extends StatefulWidget {
     required this.child,
     this.showRestoreControl = true,
     this.embedded = false,
+    this.embeddedPresentation = EmbeddedEditorPresentation.desktop,
   });
 
   final RetainedEditorController controller;
   final Widget child;
   final bool showRestoreControl;
 
-  /// When true, hosted [EditorPage] instances render in streamlined embedded
-  /// mode (no duplicate outer shell chrome or redundant right-hand sidebar) so
-  /// they integrate cleanly inside [ProjectWorkbenchView]'s Code tab.
+  /// When true, hosted [EditorPage] instances render in embedded mode so they
+  /// integrate cleanly inside [ProjectWorkbenchView]'s Code tab.
   final bool embedded;
+
+  /// Controls whether embedded [EditorPage] instances use desktop streamlined
+  /// chrome or mobile/compact touch chrome.
+  final EmbeddedEditorPresentation embeddedPresentation;
 
   @override
   State<RetainedEditorHost> createState() => _RetainedEditorHostState();
@@ -445,16 +563,16 @@ class _RetainedEditorHostState extends State<RetainedEditorHost>
   final _motions = <String, AnimationController>{};
   final _targets = <String, bool>{};
   final _editorChildren = <String, Widget>{};
-  late final ValueNotifier<bool> _embeddedNotifier = ValueNotifier<bool>(
-    widget.embedded,
-  );
   bool _reduceMotion = false;
 
   RetainedEditorController get controller => widget.controller;
 
+  bool get _mountsEditors => identical(controller._mountedHost, this);
+
   @override
   void initState() {
     super.initState();
+    controller._attachHost(this);
     controller.addListener(_syncSessions);
     _syncSessions();
   }
@@ -473,18 +591,25 @@ class _RetainedEditorHostState extends State<RetainedEditorHost>
   @override
   void didUpdateWidget(covariant RetainedEditorHost oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.embedded != widget.embedded) {
-      _embeddedNotifier.value = widget.embedded;
-    }
     if (oldWidget.controller != controller) {
       oldWidget.controller.removeListener(_syncSessions);
+      oldWidget.controller._detachHost(this);
       _disposeMotions();
+      controller._attachHost(this);
       controller.addListener(_syncSessions);
       _syncSessions();
+    } else if (oldWidget.embedded != widget.embedded ||
+        oldWidget.embeddedPresentation != widget.embeddedPresentation) {
+      controller._attachHost(this);
     }
   }
 
   void _syncSessions() {
+    if (!_mountsEditors) {
+      _disposeMotions();
+      if (mounted) setState(() {});
+      return;
+    }
     for (final key in _motions.keys.toList()) {
       if (controller._sessions.containsKey(key)) continue;
       _motions.remove(key)!.dispose();
@@ -515,11 +640,12 @@ class _RetainedEditorHostState extends State<RetainedEditorHost>
         motion.reverse();
       }
     }
-    setState(() {});
+    if (mounted) setState(() {});
   }
 
   Widget _editorChild(String key, _EditorSession session) =>
       HeroControllerScope.none(
+        key: session.layerKey,
         child: NotificationListener<NavigationNotification>(
           onNotification: (_) => true,
           child: ScaffoldMessenger(
@@ -530,7 +656,6 @@ class _RetainedEditorHostState extends State<RetainedEditorHost>
                   controller: controller,
                   sessionKey: key,
                   session: session,
-                  embeddedListenable: _embeddedNotifier,
                 ),
               ),
             ),
@@ -550,76 +675,85 @@ class _RetainedEditorHostState extends State<RetainedEditorHost>
   @override
   void dispose() {
     controller.removeListener(_syncSessions);
-    _embeddedNotifier.dispose();
+    controller._detachHost(this);
     _disposeMotions();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => RetainedEditorScope(
-    controller: controller,
-    child: AnimatedBuilder(
-      animation: Listenable.merge(_motions.values.toList()),
-      builder: (context, _) => Overlay.wrap(
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            _retained(
-              visible:
-                  !controller.isVisible ||
-                  _motions.values.any((motion) => motion.isAnimating),
-              interactive: !controller.isVisible,
-              child: widget.child,
-            ),
-            // Keep the active editor above an exiting project. The keyed
-            // layers and cached Navigator children keep their live identity
-            // when the paint order changes.
-            for (final entry in [
-              ...controller._sessions.entries.where(
-                (entry) => entry.key != controller._active,
-              ),
-              ...controller._sessions.entries.where(
-                (entry) => entry.key == controller._active,
-              ),
-            ])
-              _animatedEditor(
-                key: ValueKey(entry.key),
-                visible: controller._active == entry.key,
-                motion: _motions[entry.key]!,
-                child: _editorChildren[entry.key]!,
-              ),
-            // Always mounted in a fixed keyed slot, even with no session and
-            // while a root modal is open: visibility is a property of the
-            // control, not of whether its slot exists. Unmounting it here is
-            // what used to discard the dragged position and collapsed mode.
-            SafeArea(
-              child: RetainedEditorRestoreControl(
-                key: const ValueKey('retained-editor-restore-control'),
+  Widget build(BuildContext context) {
+    final activeHost = _mountsEditors;
+    final editorVisible = activeHost && controller.isVisible;
+    return RetainedEditorScope(
+      controller: controller,
+      child: AnimatedBuilder(
+        animation: Listenable.merge(_motions.values.toList()),
+        builder: (context, _) => Overlay.wrap(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              _retained(
                 visible:
-                    widget.showRestoreControl &&
-                    !controller.isVisible &&
-                    !_motions.values.any((motion) => motion.isAnimating) &&
-                    !controller._rootObserver.hasPopupRoute &&
-                    controller._sessions.isNotEmpty,
-                // A root popup already covers the control; freezing input (but
-                // keeping the widget mounted) prevents barrier interception
-                // while preserving state across the modal.
-                interactive: !controller._selectingProject,
-                projectName: controller._lastActive == null
-                    ? null
-                    : controller._sessions[controller._lastActive!]?.label,
-                hasMultipleSessions: controller._sessions.length > 1,
-                reserveBottom: _restoreControlBottomReservation(context),
-                onRestore: () => controller._activate(controller._lastActive!),
-                onSelect: (anchorContext) =>
-                    unawaited(_showSessionMenu(anchorContext)),
+                    !editorVisible ||
+                    _motions.values.any((motion) => motion.isAnimating),
+                interactive: !editorVisible,
+                child: widget.child,
               ),
-            ),
-          ],
+              if (activeHost)
+                // Keep the active editor above an exiting project. The keyed
+                // layers and cached Navigator children keep their live identity
+                // when the paint order changes.
+                for (final entry in [
+                  ...controller._sessions.entries.where(
+                    (entry) => entry.key != controller._active,
+                  ),
+                  ...controller._sessions.entries.where(
+                    (entry) => entry.key == controller._active,
+                  ),
+                ])
+                  if (_motions.containsKey(entry.key) &&
+                      _editorChildren.containsKey(entry.key))
+                    _animatedEditor(
+                      key: ValueKey(entry.key),
+                      visible: controller._active == entry.key,
+                      motion: _motions[entry.key]!,
+                      child: _editorChildren[entry.key]!,
+                    ),
+              // Always mounted in a fixed keyed slot, even with no session and
+              // while a root modal is open: visibility is a property of the
+              // control, not of whether its slot exists. Unmounting it here is
+              // what used to discard the dragged position and collapsed mode.
+              SafeArea(
+                child: RetainedEditorRestoreControl(
+                  key: const ValueKey('retained-editor-restore-control'),
+                  visible:
+                      activeHost &&
+                      widget.showRestoreControl &&
+                      !controller.isVisible &&
+                      !_motions.values.any((motion) => motion.isAnimating) &&
+                      !controller._rootObserver.hasPopupRoute &&
+                      controller._sessions.isNotEmpty,
+                  // A root popup already covers the control; freezing input (but
+                  // keeping the widget mounted) prevents barrier interception
+                  // while preserving state across the modal.
+                  interactive: !controller._selectingProject,
+                  projectName: controller._lastActive == null
+                      ? null
+                      : controller._sessions[controller._lastActive!]?.label,
+                  hasMultipleSessions: controller._sessions.length > 1,
+                  reserveBottom: _restoreControlBottomReservation(context),
+                  onRestore: () =>
+                      controller._activate(controller._lastActive!),
+                  onSelect: (anchorContext) =>
+                      unawaited(_showSessionMenu(anchorContext)),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
   /// Space Home reserves below the control: navigation bar (below 900dp),
   /// then the Scaffold FAB margin and FAB height, plus a visible gap, and the
@@ -743,17 +877,19 @@ class _SessionEditor extends StatelessWidget {
     required this.controller,
     required this.sessionKey,
     required this.session,
-    required this.embeddedListenable,
   });
 
   final RetainedEditorController controller;
   final String sessionKey;
   final _EditorSession session;
-  final ValueNotifier<bool> embeddedListenable;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([controller, embeddedListenable]),
+    listenable: Listenable.merge([
+      controller,
+      controller._embedded,
+      controller._presentation,
+    ]),
     builder: (context, child) => EditorPage(
       project: session.project,
       auth: session.auth,
@@ -768,7 +904,8 @@ class _SessionEditor extends StatelessWidget {
       // 外来 hub 归调用方释放；自己建的由页面释放。
       ownsHarnessHub: session.harnessHub == null,
       retainedVisibility: session.visible,
-      embedded: embeddedListenable.value,
+      embedded: controller._embedded.value,
+      embeddedPresentation: controller._presentation.value,
       workspace: session.workspace,
       workspaceMembers: session.workspaceProjects,
       workspaceStore: session.workspaceStore,

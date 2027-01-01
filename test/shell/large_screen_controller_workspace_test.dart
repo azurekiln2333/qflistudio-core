@@ -29,6 +29,19 @@ void main() {
   setUp(() => controller = LargeScreenController());
   tearDown(() => controller.dispose());
 
+  test('widening the window brings back a sidebar closed as a drawer', () {
+    controller.setCompact(true);
+    controller.closeCompactSidebar();
+    expect(controller.sidebarVisible, isFalse);
+    controller.setCompact(false);
+    expect(controller.sidebarVisible, isTrue);
+
+    // Hidden by shortcut in a wide window, it stays hidden.
+    controller.toggleSidebar();
+    controller.setCompact(false);
+    expect(controller.sidebarVisible, isFalse);
+  });
+
   test('project workspace state starts empty and notifies on change', () {
     expect(controller.activeProject, isNull);
     expect(controller.selectedProjectSession, isNull);
