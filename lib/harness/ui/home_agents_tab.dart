@@ -51,7 +51,6 @@ class HomeAgentsTab extends StatefulWidget {
     this.isActive = true,
     this.onOpenSession,
     this.onOpenDetails,
-    this.onOpenHerdrWorkspace,
   });
 
   /// 点一行时调用。由首页接到 `openAgentSession`，跳到编辑器并选中会话。
@@ -59,9 +58,6 @@ class HomeAgentsTab extends StatefulWidget {
 
   /// 点详情时调用。由首页接到详情页。
   final void Function(AgentsIndexRow row)? onOpenDetails;
-
-  /// Local PC/tablet workspace entry, supplied by the existing shell owner.
-  final VoidCallback? onOpenHerdrWorkspace;
 
   /// 面板当前是否可见。被宿主（工作台 `_retain` / TabBarView）保活在后台时
   /// 传 false：本页随即暂停 hub 的主机订阅，不在隐藏时继续轮询与重建。
@@ -587,7 +583,7 @@ class HomeAgentsTabState extends State<HomeAgentsTab> {
     );
   }
 
-  /// Master-Detail 头部：标题、「按项目 / 按状态」切换、Herdr 工作区与刷新。
+  /// Master-Detail 头部：标题、「按项目 / 按状态」切换与刷新。
   Widget _masterHeader(
     BuildContext context,
     ThemeData theme,
@@ -607,15 +603,6 @@ class HomeAgentsTabState extends State<HomeAgentsTab> {
               onChanged: (value) => setState(() => _grouping = value),
             ),
             const Spacer(),
-            if (widget.onOpenHerdrWorkspace != null)
-              IconButton(
-                key: const ValueKey('agents-workbench-herdr'),
-                tooltip: 'Herdr 工作区',
-                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-                padding: EdgeInsets.zero,
-                icon: const Icon(Icons.dashboard_outlined, size: 20),
-                onPressed: widget.onOpenHerdrWorkspace,
-              ),
             IconButton(
               key: const ValueKey('agents-workbench-refresh'),
               tooltip: MaterialLocalizations.of(
@@ -758,18 +745,6 @@ class HomeAgentsTabState extends State<HomeAgentsTab> {
                   Expanded(
                     child: Text('Agents', style: theme.textTheme.titleSmall),
                   ),
-                  if (widget.onOpenHerdrWorkspace != null)
-                    IconButton(
-                      key: const ValueKey('agents-workbench-herdr'),
-                      tooltip: 'Herdr 工作区',
-                      constraints: const BoxConstraints(
-                        minWidth: 44,
-                        minHeight: 44,
-                      ),
-                      padding: EdgeInsets.zero,
-                      icon: const Icon(Icons.dashboard_outlined, size: 20),
-                      onPressed: widget.onOpenHerdrWorkspace,
-                    ),
                   IconButton(
                     key: const ValueKey('agents-workbench-refresh'),
                     tooltip: MaterialLocalizations.of(

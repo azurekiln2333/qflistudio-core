@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:re_editor/re_editor.dart';
 
+import '../theme/qfli_tokens.dart';
+
 /// 查找/替换面板：由 findBuilder 提供给 CodeEditor，
 /// 通过 CodeFindController 驱动编辑器内置搜索。
 class EditorFindPanel extends StatelessWidget implements PreferredSizeWidget {
@@ -16,8 +18,7 @@ class EditorFindPanel extends StatelessWidget implements PreferredSizeWidget {
   /// 未打开查找时占位为 0：编辑器把该高度加进顶部 padding，
   /// 固定高度会让代码区常驻一大块空白。
   @override
-  Size get preferredSize =>
-      Size.fromHeight(controller.value == null ? 0 : 48);
+  Size get preferredSize => Size.fromHeight(controller.value == null ? 0 : 48);
 
   @override
   Widget build(BuildContext context) {
@@ -34,77 +35,78 @@ class EditorFindPanel extends StatelessWidget implements PreferredSizeWidget {
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: ConstrainedBox(
-            constraints: BoxConstraints(minWidth: MediaQuery.sizeOf(context).width - 24),
-            child: Row(
-            children: [
-              SizedBox(
-                width: 180,
-                child: TextField(
-                  controller: controller.findInputController,
-                  focusNode: controller.findInputFocusNode,
-                  style: const TextStyle(fontSize: 13),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    hintText: '查找内容',
-                    prefixIcon: const Icon(Icons.search, size: 18),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 8,
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
+              constraints: BoxConstraints(
+                minWidth: MediaQuery.sizeOf(context).width - 24,
+              ),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 180,
+                    child: TextField(
+                      controller: controller.findInputController,
+                      focusNode: controller.findInputFocusNode,
+                      style: const TextStyle(fontSize: 13),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        hintText: '查找内容',
+                        prefixIcon: const Icon(Icons.search, size: 18),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
+                        border: const OutlineInputBorder(
+                          borderRadius: QfliTokens.radiusAll,
+                        ),
+                      ),
+                      onChanged: (_) {},
                     ),
                   ),
-                  onChanged: (_) {},
-                ),
+                  IconButton(
+                    tooltip: '区分大小写',
+                    onPressed: controller.toggleCaseSensitive,
+                    icon: const Icon(Icons.text_fields, size: 18),
+                  ),
+                  IconButton(
+                    tooltip: '正则模式',
+                    onPressed: controller.toggleRegex,
+                    icon: const Icon(Icons.code, size: 18),
+                  ),
+                  Text(
+                    '$matches 项',
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: '上一个',
+                    onPressed: controller.previousMatch,
+                    icon: const Icon(Icons.keyboard_arrow_up, size: 20),
+                  ),
+                  IconButton(
+                    tooltip: '下一个',
+                    onPressed: controller.nextMatch,
+                    icon: const Icon(Icons.keyboard_arrow_down, size: 20),
+                  ),
+                  if (!readOnly) ...[
+                    IconButton(
+                      tooltip: '替换当前',
+                      onPressed: controller.replaceMatch,
+                      icon: const Icon(Icons.find_replace, size: 18),
+                    ),
+                    IconButton(
+                      tooltip: '全部替换',
+                      onPressed: controller.replaceAllMatches,
+                      icon: const Icon(Icons.done_all, size: 18),
+                    ),
+                  ],
+                  IconButton(
+                    tooltip: '关闭',
+                    onPressed: controller.close,
+                    icon: const Icon(Icons.close, size: 18),
+                  ),
+                ],
               ),
-              IconButton(
-                tooltip: '区分大小写',
-                onPressed: controller.toggleCaseSensitive,
-                icon: const Icon(Icons.text_fields, size: 18),
-              ),
-              IconButton(
-                tooltip: '正则模式',
-                onPressed: controller.toggleRegex,
-                icon: const Icon(Icons.code, size: 18),
-              ),
-              Text(
-                '$matches 项',
-                style: Theme.of(context)
-                    .textTheme
-                    .labelSmall
-                    ?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-              IconButton(
-                tooltip: '上一个',
-                onPressed: controller.previousMatch,
-                icon: const Icon(Icons.keyboard_arrow_up, size: 20),
-              ),
-              IconButton(
-                tooltip: '下一个',
-                onPressed: controller.nextMatch,
-                icon: const Icon(Icons.keyboard_arrow_down, size: 20),
-              ),
-              if (!readOnly) ...[
-                IconButton(
-                  tooltip: '替换当前',
-                  onPressed: controller.replaceMatch,
-                  icon: const Icon(Icons.find_replace, size: 18),
-                ),
-                IconButton(
-                  tooltip: '全部替换',
-                  onPressed: controller.replaceAllMatches,
-                  icon: const Icon(Icons.done_all, size: 18),
-                ),
-              ],
-              IconButton(
-                tooltip: '关闭',
-                onPressed: controller.close,
-                icon: const Icon(Icons.close, size: 18),
-              ),
-            ],
-          ),
-          ),
+            ),
           ),
         );
       },
@@ -126,8 +128,8 @@ class EditorFindReplacePanel extends StatelessWidget
   final bool readOnly;
 
   @override
-  Size get preferredSize => Size.fromHeight(
-      controller.value == null ? 0 : (readOnly ? 48 : 92));
+  Size get preferredSize =>
+      Size.fromHeight(controller.value == null ? 0 : (readOnly ? 48 : 92));
 
   @override
   Widget build(BuildContext context) {
@@ -146,34 +148,34 @@ class EditorFindReplacePanel extends StatelessWidget
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
               child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 220,
-                    child: TextField(
-                      controller: controller.replaceInputController,
-                      focusNode: controller.replaceInputFocusNode,
-                      style: const TextStyle(fontSize: 13),
-                      decoration: InputDecoration(
-                        isDense: true,
-                        hintText: '替换为',
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 8,
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 220,
+                      child: TextField(
+                        controller: controller.replaceInputController,
+                        focusNode: controller.replaceInputFocusNode,
+                        style: const TextStyle(fontSize: 13),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          hintText: '替换为',
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 8,
+                          ),
+                          border: const OutlineInputBorder(
+                            borderRadius: QfliTokens.radiusAll,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  TextButton(
-                    onPressed: controller.replaceAllMatches,
-                    child: const Text('全部替换'),
-                  ),
-                ],
-              ),
+                    TextButton(
+                      onPressed: controller.replaceAllMatches,
+                      child: const Text('全部替换'),
+                    ),
+                  ],
+                ),
               ),
             ),
           ],

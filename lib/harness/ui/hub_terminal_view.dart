@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:xterm/xterm.dart';
 
 import '../../remote_control/theme/remote_theme.dart';
+import '../../theme/qfli_terminal_theme.dart';
 import '../harness_host.dart';
 import '../herdr/herdr_terminal.dart' show HerdrSnapshotTerminal;
 import 'hub_terminal_key_bar.dart';
@@ -240,6 +241,7 @@ class _HubTerminalViewState extends State<HubTerminalView> {
           child: TerminalView(
             _terminal,
             key: ObjectKey(_terminal),
+            theme: QfliTerminalTheme.fromContext(context),
             deleteDetection: true,
             textStyle: RemoteTheme.terminalStyle(fontSize: 13),
             padding: const EdgeInsets.all(8),

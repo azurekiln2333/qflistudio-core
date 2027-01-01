@@ -283,11 +283,11 @@ class _SessionRow extends StatelessWidget {
             color: selected
                 ? scheme.surfaceContainerHighest.withValues(alpha: 0.6)
                 : null,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: QfliTokens.radiusAll,
           ),
           child: InkWell(
             key: ValueKey('session-${meta.id}'),
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: QfliTokens.radiusAll,
             onTap: onSelect == null ? null : () => onSelect!(meta.id),
             child: ConstrainedBox(
               // 与文件树行同高：一行标题 34，字缩放时可以再长。

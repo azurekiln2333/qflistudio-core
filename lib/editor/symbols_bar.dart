@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:re_editor/re_editor.dart';
 
+import '../theme/qfli_tokens.dart';
 import 'editor_fonts.dart';
 
 /// 各语言默认快捷符号（空格分隔，可多字符 token）。
@@ -155,7 +156,7 @@ class SymbolsBar extends StatelessWidget {
                           alpha: 0.6,
                         ),
                         child: InkWell(
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: QfliTokens.radiusAll,
                           onTap: () => _insert(symbols[i]),
                           onLongPress: () => _editSymbols(context),
                           child: SizedBox(

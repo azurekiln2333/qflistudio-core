@@ -735,7 +735,7 @@ class AiPanelState extends State<AiPanel> {
       margin: const EdgeInsets.symmetric(vertical: 6),
       decoration: BoxDecoration(
         color: scheme.surface,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: QfliTokens.radiusAll,
         border: Border.all(color: scheme.outlineVariant),
       ),
       child: Column(
@@ -746,9 +746,7 @@ class AiPanelState extends State<AiPanel> {
             padding: const EdgeInsets.symmetric(horizontal: 8),
             decoration: BoxDecoration(
               color: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(8),
-              ),
+              borderRadius: QfliTokens.radiusTop,
             ),
             child: Row(
               children: [

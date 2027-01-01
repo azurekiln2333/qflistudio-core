@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:re_editor/re_editor.dart';
 
 import '../services/code_analysis.dart';
+import '../theme/qfli_tokens.dart';
 
 /// Decorations for one source snapshot validated by the editor scheduler.
 class EditorFileDiagnostics extends ChangeNotifier {
@@ -88,6 +89,7 @@ class EditorFileDiagnostics extends ChangeNotifier {
     }
     if (ranges.isEmpty) return textSpan;
     final scheme = Theme.of(context).colorScheme;
+    final warningColor = qfliTokens(context).waitText;
     var offset = 0;
     TextSpan visit(TextSpan span) {
       final children = <InlineSpan>[];
@@ -120,7 +122,7 @@ class EditorFileDiagnostics extends ChangeNotifier {
                     decorationStyle: TextDecorationStyle.wavy,
                     decorationColor: switch (severity) {
                       CodeDiagnosticSeverity.error => scheme.error,
-                      CodeDiagnosticSeverity.warning => Colors.orange,
+                      CodeDiagnosticSeverity.warning => warningColor,
                       CodeDiagnosticSeverity.information => scheme.primary,
                       CodeDiagnosticSeverity.hint => scheme.outline,
                     },
@@ -244,18 +246,24 @@ class EditorDiagnosticGutter extends StatelessWidget {
         diagnostics,
         notifier,
         Theme.of(context).colorScheme,
+        qfliTokens(context).waitText,
       ),
     ),
   );
 }
 
 class _DiagnosticGutterPainter extends CustomPainter {
-  _DiagnosticGutterPainter(this.diagnostics, this.notifier, this.scheme)
-    : super(repaint: Listenable.merge([diagnostics, notifier]));
+  _DiagnosticGutterPainter(
+    this.diagnostics,
+    this.notifier,
+    this.scheme,
+    this.warningColor,
+  ) : super(repaint: Listenable.merge([diagnostics, notifier]));
 
   final EditorFileDiagnostics diagnostics;
   final CodeIndicatorValueNotifier notifier;
   final ColorScheme scheme;
+  final Color warningColor;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -274,7 +282,7 @@ class _DiagnosticGutterPainter extends CustomPainter {
         Paint()
           ..color = switch (severity) {
             CodeDiagnosticSeverity.error => scheme.error,
-            CodeDiagnosticSeverity.warning => Colors.orange,
+            CodeDiagnosticSeverity.warning => warningColor,
             CodeDiagnosticSeverity.information => scheme.primary,
             CodeDiagnosticSeverity.hint => scheme.outline,
           },
@@ -287,5 +295,6 @@ class _DiagnosticGutterPainter extends CustomPainter {
   bool shouldRepaint(_DiagnosticGutterPainter oldDelegate) =>
       oldDelegate.diagnostics != diagnostics ||
       oldDelegate.notifier != notifier ||
-      oldDelegate.scheme != scheme;
+      oldDelegate.scheme != scheme ||
+      oldDelegate.warningColor != warningColor;
 }

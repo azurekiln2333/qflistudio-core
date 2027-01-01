@@ -7,6 +7,7 @@ import '../harness/cli_tools/cli_tool_controller.dart';
 import '../harness/cli_tools/cli_tool_spec.dart';
 import '../harness/cli_tools/cli_tool_store.dart'
     show CliToolPersistenceException;
+import '../theme/qfli_tokens.dart';
 
 /// Displays tool discovery state without starting a host or an Agent process.
 class CommandLineToolsPage extends StatefulWidget {
@@ -355,7 +356,9 @@ class _CommandLineToolsPageState extends State<CommandLineToolsPage> {
           decoration: InputDecoration(
             labelText: '手动可执行文件路径',
             hintText: '输入完整路径，清除后使用自动发现',
-            border: const OutlineInputBorder(),
+            border: const OutlineInputBorder(
+              borderRadius: QfliTokens.radiusAll,
+            ),
             isDense: true,
             suffixIcon: override == null || override.isEmpty
                 ? null

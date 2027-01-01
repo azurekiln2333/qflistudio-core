@@ -991,7 +991,9 @@ class _HomeTabState extends State<HomeTab>
                         isExpanded: true,
                         decoration: const InputDecoration(
                           labelText: '在哪个项目里干',
-                          border: OutlineInputBorder(),
+                          border: OutlineInputBorder(
+                            borderRadius: QfliTokens.radiusAll,
+                          ),
                         ),
                         items: [
                           for (final project in locals)

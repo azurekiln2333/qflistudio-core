@@ -10,7 +10,6 @@ import '../content/content_repository.dart';
 import '../chat/composer_draft.dart';
 import '../editor/retained_editor_host.dart';
 import '../harness/harness_host.dart';
-import '../harness/herdr/herdr_host.dart';
 import '../harness/hub/agents_index.dart';
 import '../harness/hub/harness_hub.dart';
 import '../harness/hub/harness_hub_scope.dart';
@@ -50,9 +49,9 @@ import 'desktop_pane_layout.dart';
 import 'large_screen_controller.dart';
 import 'project_entry_resolver.dart';
 import 'project_workbench_view.dart';
+import 'shortcut_label.dart';
 import 'side_stack.dart';
 import 'workbench_chrome.dart';
-import 'workbench_herdr_workspace_view.dart';
 import 'workbench_sidebar.dart';
 import 'workbench_theme.dart';
 import 'window_title_bar.dart';
@@ -75,6 +74,7 @@ class LargeScreenWorkbench extends StatefulWidget {
     required this.settings,
     this.formFactor,
     this.titleBarCenter,
+    @visibleForTesting this.folderDropChannel,
   });
 
   final RetainedEditorController editors;
@@ -86,6 +86,9 @@ class LargeScreenWorkbench extends StatefulWidget {
   /// 桌面自绘标题栏的中间槽位，由接线方放搜索 / 命令输入框。
   /// 仅桌面平台生效；null 时中间是空白拖动区。
   final Widget? titleBarCenter;
+
+  @visibleForTesting
+  final MethodChannel? folderDropChannel;
 
   @override
   State<LargeScreenWorkbench> createState() => _LargeScreenWorkbenchState();
@@ -144,19 +147,13 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     _layout.bindProjectFileOpener(this, _openProjectWorkbenchFile);
     _page(WorkbenchActivity.explorer);
     _layout.setActiveProject(widget.editors.activeProject);
-    if (Platform.isWindows) {
+    if (Platform.isWindows || widget.folderDropChannel != null) {
       _drop = DesktopFolderDrop(
         store: widget.store,
+        channel: widget.folderDropChannel,
         onOpen: (project) async {
           if (!mounted) return;
-          widget.editors.open(
-            project: project,
-            auth: widget.auth,
-            store: widget.store,
-            settings: widget.settings,
-          );
-          _layout.closeCenterOverlay();
-          _layout.showFiles();
+          _openProjectWorkbench(project);
         },
         onError: _showError,
       );
@@ -224,6 +221,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     if (same &&
         activity == WorkbenchActivity.explorer &&
         (widget.editors.isVisible || _layout.workbenchProject != null)) {
+      _closeSideStackOverlay();
       _resumeSession = widget.editors.activeSessionKey;
       widget.editors.minimize();
       _layout.showProjects();
@@ -243,6 +241,17 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
   }
 
   void _toggleSidebar() {
+    if (_layout.compact) {
+      final scaffold = _scaffoldKey.currentState;
+      if (scaffold != null) {
+        if (scaffold.isDrawerOpen) {
+          scaffold.closeDrawer();
+        } else {
+          scaffold.openDrawer();
+        }
+      }
+      return;
+    }
     if (!_layout.showsWorkspace) {
       _select(WorkbenchActivity.explorer, toggle: false);
     } else {
@@ -287,6 +296,11 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     }
   }
 
+  void _openProjectFileFromSideStackOverlay(String path) {
+    _closeSideStackOverlay();
+    _layout.openProjectFile(path);
+  }
+
   /// The seven entries listed in an empty command bar. Each routes to the
   /// real workbench entry; there is no placeholder action.
   List<CommandBarAction> _commandBarActions(BuildContext context) {
@@ -298,14 +312,14 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
         id: 'create',
         icon: MaterialSymbols.add,
         label: l.createProject,
-        hint: 'Ctrl Shift N',
+        hint: shortcutLabel('Ctrl Shift N'),
         onRun: _layout.createProject,
       ),
       CommandBarAction(
         id: 'open-folder',
         icon: MaterialSymbols.folderOpen,
         label: l.isEnglish ? 'Open folder' : '打开文件夹',
-        hint: 'Ctrl O',
+        hint: shortcutLabel('Ctrl O'),
         onRun: _layout.openFolder,
       ),
       CommandBarAction(
@@ -319,14 +333,14 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
           id: 'clone',
           icon: MaterialSymbols.cloudDownload,
           label: l.isEnglish ? 'Clone repository' : '克隆仓库',
-          hint: 'Ctrl Shift G',
+          hint: shortcutLabel('Ctrl Shift G'),
           onRun: _layout.cloneRepository,
         ),
       CommandBarAction(
         id: 'sessions',
         icon: MaterialSymbols.forum,
         label: l.agentsTitle,
-        hint: 'Ctrl Shift A',
+        hint: shortcutLabel('Ctrl Shift A'),
         onRun: () => to(WorkbenchActivity.agents),
       ),
       CommandBarAction(
@@ -345,15 +359,22 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
         id: 'settings',
         icon: MaterialSymbols.settings,
         label: l.isEnglish ? 'Settings' : '设置',
-        hint: 'Ctrl ,',
+        hint: shortcutLabel('Ctrl ,'),
         onRun: () => to(WorkbenchActivity.settings),
       ),
     ];
   }
 
-  /// 右栏收成右上角一个按钮浮层：1100–1280，或 1280+ 被用户收起后。
+  Project? get _activeProject =>
+      _layout.activeProject ?? widget.editors.activeProject;
+
+  /// 右栏收成右上角一个按钮浮层：1100–1280，1280+ 被用户收起后，
+  /// 以及打开项目时的 720–1099 窄桌面窗口。
   bool _sideStackOverlayFor(double windowWidth) {
-    if (windowWidth < Breakpoints.threePane) return false;
+    if (windowWidth < Breakpoints.sidebarPersistent) return false;
+    if (windowWidth < Breakpoints.threePane) {
+      return _activeProject != null;
+    }
     return windowWidth < Breakpoints.sidebarExpanded || !_sideStackVisible;
   }
 
@@ -373,9 +394,6 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
           settings: widget.settings,
           harnessHub: hub,
           isActive: active,
-          onOpenHerdrWorkspace: hub.hosts.any((host) => host is HerdrHost)
-              ? () => _openHerdrWorkspace(hub)
-              : null,
           onOpenSession: (row) => unawaited(
             openAgentSession(
               context,
@@ -503,26 +521,6 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     );
   }
 
-  void _openHerdrWorkspace(HarnessHub hub) {
-    HerdrHost? host;
-    for (final candidate in hub.hosts) {
-      if (candidate is HerdrHost) {
-        host = candidate;
-        break;
-      }
-    }
-    if (host == null) return;
-    final target = host;
-    _layout.showCenterOverlay(
-      (_) => WorkbenchHerdrWorkspaceView(
-        key: ObjectKey(target),
-        host: target,
-        hub: hub,
-        onClose: _layout.closeCenterOverlay,
-      ),
-    );
-  }
-
   Widget _page(WorkbenchActivity activity) => _pages.putIfAbsent(
     activity,
     () => switch (activity) {
@@ -598,7 +596,37 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     child: const SizedBox.shrink(),
   );
 
+  void _openProjectWorkbench(Project project) {
+    final activeProject = widget.editors.activeProject;
+    if (widget.editors.isVisible &&
+        (_layout.workbenchProject == null ||
+            activeProject == null ||
+            !_sameProjectPath(activeProject, project))) {
+      widget.editors.minimize();
+    }
+    _layout.closeCenterOverlay();
+    _layout.openProjectWorkbench(project);
+  }
+
+  void _handleCommandSubmit(String value) {
+    final text = value.trim();
+    if (text.isEmpty) return;
+    if (StudioProfile.current?.offlineOnly == true) return;
+    final activeProject =
+        _layout.workbenchProject ?? widget.editors.activeProject;
+    if (activeProject != null) {
+      if (_layout.workbenchProject == null) {
+        _layout.openProjectWorkbench(activeProject);
+      }
+      _layout.closeCenterOverlay();
+      _startProjectWorkbenchConversation(text);
+      return;
+    }
+    _select(WorkbenchActivity.agents, toggle: false);
+  }
+
   void _closeProjectWorkbench() {
+    _closeSideStackOverlay();
     widget.editors.minimize();
     _layout.showProjects();
   }
@@ -755,7 +783,6 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     _layout.unbindProjectFileOpener(this);
     widget.editors.removeListener(_editorsChanged);
     widget.editors.setRootBackHandling(true);
-    _layout.unbindProjectFileOpener(this);
     _projectSyncBridge?.dispose();
     _agents?.dispose();
     _cloudActions?.dispose();
@@ -889,7 +916,11 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
         child: WindowBackdropSync(
           frosted: false,
           dark: workbenchTheme.brightness == Brightness.dark,
-          child: shell,
+          child: DesktopWindowPlacementSync(
+            settings: widget.settings,
+            enabled: _isDesktopFormFactor,
+            child: shell,
+          ),
         ),
       ),
     );
@@ -912,7 +943,9 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
 
   /// 标题栏左段的宽：跟下面左栏同宽，输入框才在左栏右边那一段里居中。
   double _leadingWidthFor(double width) {
-    if (width < Breakpoints.sidebarPersistent) return 0;
+    if (!_layout.sidebarVisible || width < Breakpoints.sidebarPersistent) {
+      return 0;
+    }
     if (width < Breakpoints.threePane) return railWidthOf(width);
     _paneLayout.applyWindowWidth(width, notify: false);
     return _paneLayout.leftWidth;
@@ -935,17 +968,8 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
                     .where((project) => !project.isCloud)
                     .toList(),
                 actions: _commandBarActions(context),
-                onOpenProject: (project) {
-                  widget.editors.open(
-                    project: project,
-                    auth: widget.auth,
-                    store: widget.store,
-                    settings: widget.settings,
-                  );
-                  _layout.closeCenterOverlay();
-                  _layout.showFiles();
-                },
-                onSubmit: (value) {},
+                onOpenProject: _openProjectWorkbench,
+                onSubmit: _handleCommandSubmit,
               ),
           trailingAction: showOverlayButton
               ? SideStackOverlayButton(
@@ -968,10 +992,14 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     final workspace = _layout.showsWorkspace;
     // 窗口宽度喂给拖宽控制：先缩右、再缩左、再按四档收起。
     _paneLayout.applyWindowWidth(width, notify: false);
-    final railWidth = railWidthOf(width);
-    // 展开带字档（1100+）用用户拖的左栏宽并放分隔线；图标条与抽屉不拖。
-    final railExpanded = !compact && width >= Breakpoints.threePane;
-    final leftWidth = railExpanded ? _paneLayout.leftWidth : railWidth;
+    final sidebarVisible = _layout.sidebarVisible;
+    final railWidth = sidebarVisible ? railWidthOf(width) : 0.0;
+    // 展开带字档（1100+）用用户拖的左栏宽并放分隔线；图标条、收起态与抽屉不拖。
+    final railExpanded =
+        !compact && sidebarVisible && width >= Breakpoints.threePane;
+    final leftWidth = !sidebarVisible
+        ? 0.0
+        : (railExpanded ? _paneLayout.leftWidth : railWidth);
     final sideStackOverlay = _sideStackOverlayFor(width);
     final rightWidth = _paneLayout.rightWidth;
     _page(_layout.activity);
@@ -1014,7 +1042,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
           favorites: favorites,
           onOpenFavorite: (project) {
             if (compact) _scaffoldKey.currentState?.closeDrawer();
-            unawaited(_openProjectFromSidebar(project));
+            _openProjectFromSidebar(project);
           },
           accountLabel: user?.nickname,
           avatarImage: avatar.isEmpty ? null : NetworkImage(avatar),
@@ -1039,7 +1067,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
           },
           onOpenProject: (project) {
             if (compact) _scaffoldKey.currentState?.closeDrawer();
-            unawaited(_openProjectFromSidebar(project));
+            _openProjectFromSidebar(project);
           },
         );
       },
@@ -1084,7 +1112,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
                         hub: hub,
                         onOpenSession: (session) =>
                             _openSideStackSession(context, hub, session),
-                        project: _layout.activeProject,
+                        project: _activeProject,
                         onOpenProjectFile: _layout.openProjectFile,
                         selectedProjectSession: _layout.selectedProjectSession,
                         onSelectProjectSession: _layout.selectProjectSession,
@@ -1105,7 +1133,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
                               hub: hub,
                               onOpenSession: (session) =>
                                   _openSideStackSession(context, hub, session),
-                              project: _layout.activeProject,
+                              project: _activeProject,
                               onOpenProjectFile: _layout.openProjectFile,
                               selectedProjectSession:
                                   _layout.selectedProjectSession,
@@ -1143,7 +1171,7 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
                   hub: hub,
                   onOpenSession: (session) =>
                       _openSideStackSession(context, hub, session),
-                  project: _layout.activeProject,
+                  project: _activeProject,
                   onOpenProjectFile: _layout.openProjectFile,
                   selectedProjectSession: _layout.selectedProjectSession,
                   onSelectProjectSession: _layout.selectProjectSession,
@@ -1188,8 +1216,8 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
                     hub: hub,
                     onOpenSession: (session) =>
                         _openSideStackSession(context, hub, session),
-                    project: _layout.activeProject,
-                    onOpenProjectFile: _layout.openProjectFile,
+                    project: _activeProject,
+                    onOpenProjectFile: _openProjectFileFromSideStackOverlay,
                     selectedProjectSession: _layout.selectedProjectSession,
                     onSelectProjectSession: _layout.selectProjectSession,
                     cloudSyncStatusOf: _cloudSyncSnapshotOf,
@@ -1218,7 +1246,8 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
         Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SizedBox(width: leftWidth, child: sidebar),
+            if (sidebarVisible && leftWidth > 0)
+              SizedBox(width: leftWidth, child: sidebar),
             Expanded(child: mainArea),
           ],
         ),
@@ -1280,15 +1309,8 @@ class _LargeScreenWorkbenchState extends State<LargeScreenWorkbench>
     return [activeProject, ...rest.take(7)];
   }
 
-  Future<void> _openProjectFromSidebar(Project project) async {
-    widget.editors.open(
-      project: project,
-      auth: widget.auth,
-      store: widget.store,
-      settings: widget.settings,
-    );
-    _layout.closeCenterOverlay();
-    _layout.showFiles();
+  void _openProjectFromSidebar(Project project) {
+    _openProjectWorkbench(project);
   }
 
   /// _center 的 MediaQueryData：父数据与尺寸都没变时复用同一实例，

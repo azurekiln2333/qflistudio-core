@@ -218,7 +218,8 @@ void main() {
             ),
           );
 
-      // Light theme: quick bar, tabs, symbols, TabBarView, and tokens.bg surface.
+      // Light theme (keyboard closed): quick bar, tabs, TabBarView, and
+      // tokens.bg surface; SymbolsBar waits for the soft keyboard.
       await tester.pumpWidget(buildApp(theme: AppTheme.light));
       await _drainIo(
         tester,
@@ -227,7 +228,7 @@ void main() {
       await _frames(tester);
 
       expect(find.byType(EditorQuickBar), findsOneWidget);
-      expect(find.byType(SymbolsBar), findsOneWidget);
+      expect(find.byType(SymbolsBar), findsNothing);
       expect(find.byType(TabBar), findsOneWidget);
       expect(find.byType(TabBarView), findsOneWidget);
       final lightScaffold = tester.widget<Scaffold>(find.byType(Scaffold));
@@ -241,14 +242,16 @@ void main() {
       await settings.setShowEditorTabs(true);
       await _frames(tester);
 
-      // Dark theme + keyboard viewInsets: background aligns with dark tokens.bg
-      // and editor bottom stays above the keyboard.
+      // Dark theme + keyboard viewInsets: background aligns with dark tokens.bg,
+      // quick bar yields to SymbolsBar, and editor bottom stays above keyboard.
       await tester.pumpWidget(
         buildApp(theme: AppTheme.dark, keyboardBottom: 280),
       );
       await _frames(tester);
       final darkScaffold = tester.widget<Scaffold>(find.byType(Scaffold));
       expect(darkScaffold.backgroundColor, const QfliTokens.dark().bg);
+      expect(find.byType(EditorQuickBar), findsNothing);
+      expect(find.byType(SymbolsBar), findsOneWidget);
       final paneRect = tester.getRect(
         find.byKey(const ValueKey('editor-pane-with-quick-bar')),
       );

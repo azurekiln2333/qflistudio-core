@@ -1186,7 +1186,9 @@ class _ContentFilterBar extends StatelessWidget {
             decoration: InputDecoration(
               labelText: labels.search,
               prefixIcon: const Icon(Icons.search),
-              border: const OutlineInputBorder(),
+              border: const OutlineInputBorder(
+                borderRadius: QfliTokens.radiusAll,
+              ),
               suffixIcon: selection.query.text.isEmpty
                   ? null
                   : IconButton(
