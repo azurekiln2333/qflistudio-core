@@ -306,10 +306,20 @@ void main() {
   ) async {
     await mount(tester, workbench: false, size: const Size(500, 900));
     expect(find.byType(EditorQuickBar), findsOneWidget);
-    expect(find.byType(SymbolsBar), findsOneWidget);
+    expect(find.byType(SymbolsBar), findsNothing);
     expect(find.byTooltip('打开文件树'), findsOneWidget);
     expect(find.byTooltip('暂时收起编辑器'), findsOneWidget);
     expect(find.byKey(const ValueKey('workbench-panel-buttons')), findsNothing);
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await _frames(tester);
+    expect(find.byType(EditorQuickBar), findsNothing);
+    expect(find.byType(SymbolsBar), findsOneWidget);
+
+    tester.view.viewInsets = FakeViewPadding.zero;
+    await _frames(tester);
+    expect(find.byType(EditorQuickBar), findsOneWidget);
+    expect(find.byType(SymbolsBar), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

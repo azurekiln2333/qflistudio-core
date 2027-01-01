@@ -4196,6 +4196,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
     final sidebarVisible = !focusMode && (_explorerVisible ?? false);
     // Android 的窗口铺到屏幕底边，导航条会压住最后一屏内容，由编辑器自己让位。
     final bottomInset = EditorBottomInset.insetOf(context);
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     return Shortcuts(
       shortcuts: {
         const SingleActivator(LogicalKeyboardKey.keyS, control: true):
@@ -4912,7 +4913,12 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
                               child: Column(
                                 key: const ValueKey('editor-right-column'),
                                 children: [
-                                  Expanded(child: _buildEditorArea(context)),
+                                  Expanded(
+                                    child: _buildEditorArea(
+                                      context,
+                                      keyboardOpen: keyboardOpen,
+                                    ),
+                                  ),
                                   if (_terminalCreated)
                                     Offstage(
                                       // Hide the terminal entirely when the body
@@ -5053,6 +5059,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
                         _largeScreen == null &&
                         !widget.embedded &&
                         !focusMode &&
+                        !keyboardOpen &&
                         bodyHeight >=
                             minEditorHeight +
                                 EditorQuickBar.height +
@@ -5074,7 +5081,10 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           if (showQuickBar) _buildQuickBar(context),
-                          Expanded(child: pane),
+                          Expanded(
+                            key: const ValueKey('editor-pane-body'),
+                            child: pane,
+                          ),
                         ],
                       ),
                     );
@@ -5999,7 +6009,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
     ).build();
   }
 
-  Widget _buildEditorArea(BuildContext context) {
+  Widget _buildEditorArea(BuildContext context, {required bool keyboardOpen}) {
     final scheme = Theme.of(context).colorScheme;
     final open = _editor.current;
     if (open == null || _tabController == null) {
@@ -6040,29 +6050,30 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
         final available = constraints.maxHeight;
         final contribution = _inlineDocumentFor(open);
         final focused = _inlineFocusDocuments.contains(open);
+        final isPhoneLayout = _largeScreen == null && !widget.embedded;
         final showTabs =
-            _largeScreen == null &&
-            !widget.embedded &&
+            isPhoneLayout &&
             !focused &&
             widget.settings.showEditorTabs &&
             available >= 220;
         final showSymbols =
             !focused &&
-            ((_largeScreen == null && !widget.embedded) ||
-                widget.settings.largeScreenSymbolBar) &&
+            (isPhoneLayout
+                ? keyboardOpen
+                : widget.settings.largeScreenSymbolBar) &&
             available >= 160 &&
             (contribution?.showCoreSymbols ?? true);
         final showStatus =
             !focused &&
+            !(isPhoneLayout && keyboardOpen) &&
             available >= 110 &&
             (contribution?.showCoreStatus ?? true);
         return Column(
           children: [
             if (showTabs) _buildTabBar(context),
             Expanded(
-              child:
-                  _editor.files.length <= 1 ||
-                      (!showTabs && _largeScreen == null && !widget.embedded)
+              key: const ValueKey('editor-document-slot'),
+              child: _editor.files.length <= 1
                   ? _buildDocumentView(context, open)
                   : TabBarView(
                       controller: _tabController,
@@ -6762,6 +6773,7 @@ class _EditorPageState extends State<EditorPage> with TickerProviderStateMixin {
               : '修改于 ${m.month}/${m.day}';
         }
         return Container(
+          key: const ValueKey('editor-status-bar'),
           height: 30,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
