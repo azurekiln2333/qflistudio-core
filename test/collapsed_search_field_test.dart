@@ -188,11 +188,43 @@ void main() {
       final field = find.byKey(const ValueKey('home-project-search-field'));
       final bar = tester.getRect(find.byType(AppBar));
       final input = tester.getRect(field);
+      final hint = tester.getRect(find.text('搜索项目名称或路径'));
       expect(input.top, greaterThanOrEqualTo(bar.top));
       expect(input.bottom, lessThanOrEqualTo(bar.bottom));
+      expect(hint.top, greaterThanOrEqualTo(input.top));
+      expect(hint.bottom, lessThanOrEqualTo(input.bottom));
+      expect(hint.left, greaterThanOrEqualTo(input.left));
+      expect(hint.right, lessThanOrEqualTo(input.right));
       expect(tester.takeException(), isNull);
       fixture.dispose();
     });
+  }
+
+  for (final dark in [false, true]) {
+    testWidgets(
+      'home app bar sets matching status bar icon brightness (dark: $dark)',
+      (tester) async {
+        final fixture = await _mount(
+          tester,
+          root,
+          width: 390,
+          theme: dark ? AppTheme.dark : AppTheme.light,
+        );
+        final appBar = tester.widget<AppBar>(find.byType(AppBar));
+        final style = appBar.systemOverlayStyle;
+        expect(style, isNotNull);
+        expect(style!.statusBarColor, Colors.transparent);
+        expect(
+          style.statusBarIconBrightness,
+          dark ? Brightness.light : Brightness.dark,
+        );
+        expect(
+          style.statusBarBrightness,
+          dark ? Brightness.dark : Brightness.light,
+        );
+        fixture.dispose();
+      },
+    );
   }
 }
 
@@ -210,6 +242,7 @@ Future<_Fixture> _mount(
   Directory root, {
   double textScale = 1,
   double width = 700,
+  ThemeData? theme,
 }) async {
   tester.view.physicalSize = Size(width, 900);
   tester.view.devicePixelRatio = 1;
@@ -221,7 +254,7 @@ Future<_Fixture> _mount(
   await tester.runAsync(fixture.projects.load);
   await tester.pumpWidget(
     MaterialApp(
-      theme: AppTheme.light,
+      theme: theme ?? AppTheme.light,
       locale: const Locale('zh', 'CN'),
       supportedLocales: const [Locale('zh', 'CN'), Locale('en')],
       localizationsDelegates: const [

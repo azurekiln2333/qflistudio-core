@@ -2118,11 +2118,19 @@ class _HomeTabState extends State<HomeTab>
     BuildContext context,
     StudioLocalizations l10n,
   ) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final overlayStyle = SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+      statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+    );
     final toolbarHeight = _searchOpen
         ? collapsedSearchToolbarHeight(context)
         : kToolbarHeight;
     final appBar = AppBar(
       toolbarHeight: _searchOpen ? toolbarHeight : null,
+      titleSpacing: _searchOpen ? 0 : null,
+      systemOverlayStyle: overlayStyle,
       leading: _searchOpen
           ? IconButton(
               tooltip: l10n.exitSearch,

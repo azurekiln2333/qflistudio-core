@@ -257,12 +257,22 @@ class _CommandFieldState extends State<CommandField> {
         final highlighted = index == _highlighted;
         return InkWell(
           key: ValueKey('command-field-result-$index'),
+          canRequestFocus: false,
+          borderRadius: QfliTokens.radiusAll,
+          onHover: (hovering) {
+            if (hovering && _highlighted != index) {
+              setState(() => _highlighted = index);
+            }
+          },
           onTap: () => _runEntry(entry),
           child: AnimatedContainer(
             duration: QfliMotion.duration(context, QfliMotion.tap),
-            color: highlighted
-                ? (tokens?.tonal ?? scheme.primary.withValues(alpha: 0.12))
-                : Colors.transparent,
+            decoration: BoxDecoration(
+              color: highlighted
+                  ? (tokens?.tonal ?? scheme.primary.withValues(alpha: 0.12))
+                  : Colors.transparent,
+              borderRadius: QfliTokens.radiusAll,
+            ),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: switch (entry) {
               _ProjectEntry(:final project) => Row(
@@ -436,6 +446,10 @@ class _CommandFieldState extends State<CommandField> {
                 key: CommandField.fieldKey,
                 controller: _controller,
                 focusNode: _focusNode,
+                groupId: _tapRegionGroup,
+                onTapOutside: (_) {
+                  if (_focusNode.hasFocus) _focusNode.unfocus();
+                },
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: tokens?.ink,
                   fontSize: 13.5,

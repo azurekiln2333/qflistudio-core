@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -7,6 +8,7 @@ import 'package:qfli_studio_core/layout/app_form_factor.dart';
 import 'package:qfli_studio_core/models/project.dart';
 import 'package:qfli_studio_core/shell/command_bar.dart';
 import 'package:qfli_studio_core/shell/command_field.dart';
+import 'package:qfli_studio_core/shell/window_title_bar.dart';
 import 'package:qfli_studio_core/shell/workbench_theme.dart';
 import 'package:qfli_studio_core/theme/app_theme.dart';
 import 'package:qfli_studio_core/theme/qfli_popup_glass.dart';
@@ -192,5 +194,116 @@ void main() {
       // 走 QfliPopupGlass 分支。
       variant: TargetPlatformVariant.only(TargetPlatform.windows),
     );
+
+    testWidgets(
+      'hovering keeps dropdown open and updates highlight, clicking runs action',
+      (tester) async {
+        final runs = <String, int>{};
+        await tester.pumpWidget(_host(CommandField(actions: actions(runs))));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(CommandField.fieldKey));
+        await tester.pumpAndSettle();
+        expect(find.byKey(CommandField.overlayKey), findsOneWidget);
+
+        final secondItem = find.byKey(const ValueKey('command-field-result-1'));
+        expect(secondItem, findsOneWidget);
+
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: Offset.zero);
+        addTearDown(mouse.removePointer);
+
+        // Moving the mouse onto the dropdown item must keep the overlay open
+        // and highlight the hovered item.
+        await mouse.moveTo(tester.getCenter(secondItem));
+        await tester.pumpAndSettle();
+        expect(find.byKey(CommandField.overlayKey), findsOneWidget);
+
+        final container = tester.widget<AnimatedContainer>(
+          find.descendant(
+            of: secondItem,
+            matching: find.byType(AnimatedContainer),
+          ),
+        );
+        final decoration = container.decoration as BoxDecoration;
+        expect(decoration.color, isNot(Colors.transparent));
+
+        // Clicking the hovered item must execute its action and dismiss.
+        await mouse.down(tester.getCenter(secondItem));
+        await tester.pump();
+        expect(find.byKey(CommandField.overlayKey), findsOneWidget);
+        await mouse.up();
+        await tester.pumpAndSettle();
+
+        expect(runs['settings'], 1);
+        expect(find.byKey(CommandField.overlayKey), findsNothing);
+        await tester.pump(const Duration(seconds: 5));
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+    );
+
+    testWidgets(
+      'clicking a matched project in WindowTitleBar opens it reliably',
+      (tester) async {
+        Project? opened;
+        final runs = <String, int>{};
+        await tester.pumpWidget(
+          _host(
+            Column(
+              children: [
+                WindowTitleBar(
+                  center: CommandField(
+                    projects: projects(),
+                    actions: actions(runs),
+                    onOpenProject: (project) => opened = project,
+                  ),
+                ),
+                const Expanded(child: SizedBox.expand()),
+              ],
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(CommandField.fieldKey));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byKey(CommandField.fieldKey), 'beta');
+        await tester.pumpAndSettle();
+
+        final result = find.byKey(const ValueKey('command-field-result-0'));
+        expect(result, findsOneWidget);
+
+        await tester.tap(result);
+        await tester.pumpAndSettle();
+
+        expect(opened?.name, 'beta-site');
+        expect(find.byKey(CommandField.overlayKey), findsNothing);
+        await tester.pump(const Duration(seconds: 5));
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+    );
+
+    testWidgets('tapping outside dismisses empty focused dropdown', (
+      tester,
+    ) async {
+      final runs = <String, int>{};
+      await tester.pumpWidget(
+        _host(
+          Align(
+            alignment: Alignment.topCenter,
+            child: CommandField(actions: actions(runs)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(CommandField.fieldKey));
+      await tester.pumpAndSettle();
+      expect(find.byKey(CommandField.overlayKey), findsOneWidget);
+
+      await tester.tapAt(const Offset(10, 500));
+      await tester.pumpAndSettle();
+      expect(find.byKey(CommandField.overlayKey), findsNothing);
+    });
   });
 }

@@ -123,42 +123,61 @@ class _CollapsedSearchFieldState extends State<CollapsedSearchField> {
 
   @override
   Widget build(BuildContext context) {
-    return Focus(
-      onKeyEvent: (node, event) {
-        if (widget.onEscape != null &&
-            event is KeyDownEvent &&
-            event.logicalKey == LogicalKeyboardKey.escape) {
-          widget.onEscape!();
-          return KeyEventResult.handled;
-        }
-        return KeyEventResult.ignored;
-      },
-      child: TextField(
-        key: widget.fieldKey,
-        controller: _controller,
-        autofocus: widget.autofocus,
-        textInputAction: TextInputAction.search,
-        maxLines: 1,
-        onChanged: widget.onChanged,
-        onSubmitted: widget.onSubmitted,
-        decoration: InputDecoration(
-          labelText: widget.label,
-          prefixIcon: const Icon(Icons.search),
-          border: const OutlineInputBorder(borderRadius: QfliTokens.radiusAll),
-          isDense: true,
-          // Keeps the <Icons.close> clear button the collapsed search already had.
-          // The tutorial field uses <Icons.clear>, which shares the leading
-          // magnifier glyph until text is typed, so looking it up by icon alone
-          // could not tell the two apart. The look still matches that field.
-          // Callers can override the icon with [clearIcon] (e.g. Home uses
-          // <Icons.clear> when the app bar carries a separate close button).
-          suffixIcon: _empty
-              ? null
-              : IconButton(
-                  tooltip: widget.clearTooltip,
-                  icon: Icon(widget.clearIcon),
-                  onPressed: _clear,
-                ),
+    return Semantics(
+      label: widget.label,
+      child: Focus(
+        onKeyEvent: (node, event) {
+          if (widget.onEscape != null &&
+              event is KeyDownEvent &&
+              event.logicalKey == LogicalKeyboardKey.escape) {
+            widget.onEscape!();
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },
+        child: TextField(
+          key: widget.fieldKey,
+          controller: _controller,
+          autofocus: widget.autofocus,
+          textInputAction: TextInputAction.search,
+          textAlignVertical: TextAlignVertical.center,
+          maxLines: 1,
+          onChanged: widget.onChanged,
+          onSubmitted: widget.onSubmitted,
+          decoration: InputDecoration(
+            hintText: widget.label,
+            hintMaxLines: 1,
+            prefixIcon: const Icon(Icons.search, size: 20),
+            prefixIconConstraints: const BoxConstraints(
+              minWidth: 36,
+              minHeight: 36,
+            ),
+            border: const OutlineInputBorder(
+              borderRadius: QfliTokens.radiusAll,
+            ),
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 10,
+            ),
+            // Keeps the <Icons.close> clear button the collapsed search already had.
+            // The tutorial field uses <Icons.clear>, which shares the leading
+            // magnifier glyph until text is typed, so looking it up by icon alone
+            // could not tell the two apart. The look still matches that field.
+            // Callers can override the icon with [clearIcon] (e.g. Home uses
+            // <Icons.clear> when the app bar carries a separate close button).
+            suffixIcon: _empty
+                ? null
+                : IconButton(
+                    tooltip: widget.clearTooltip,
+                    icon: Icon(widget.clearIcon, size: 20),
+                    onPressed: _clear,
+                  ),
+            suffixIconConstraints: const BoxConstraints(
+              minWidth: 36,
+              minHeight: 36,
+            ),
+          ),
         ),
       ),
     );
