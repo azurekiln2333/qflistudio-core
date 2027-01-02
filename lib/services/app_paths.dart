@@ -18,8 +18,30 @@ import 'project_templates.dart';
 abstract final class AppPaths {
   static const String _probeMarker = '.qfli_write_probe';
   static const String _storageOverrideFileName = 'storage_override.json';
+
+  /// Windows 默认持久化数据位于 `<Documents>\QFLI Studio`，与用户其他文档隔离。
+  static const String windowsDocumentsSubdirectoryName = 'QFLI Studio';
+
+  /// 用于识别已有 Windows 安装在 AppData 中留存的历史持久化数据。
+  ///
+  /// 刻意排除 `storage_override.json` 与各类缓存目录（`avatar_cache/`、
+  /// `demo_runs/`、`points_*.json`），避免新安装在 AppData 写入缓存后被误判。
+  static const List<String> _legacyPersistentFileMarkers = [
+    'projects.json',
+    'settings.json',
+    'auth.json',
+    'workspaces.json',
+  ];
+  static const List<String> _legacyPersistentDirMarkers = [
+    'projects',
+    'files_backup',
+    'recyclebin',
+  ];
+
   static Future<String?>? _storageFuture;
   static Future<String?>? _defaultStorageFuture;
+  static Future<String?>? _supportFuture;
+  static Future<String?>? _cacheFuture;
   static Future<String?>? _writableFuture;
   static Future<String?>? _iosDocumentsFuture;
   static Future<IosSandboxPaths>? _iosSandboxPathsFuture;
@@ -27,7 +49,14 @@ abstract final class AppPaths {
   static String? _storagePathCache;
   static _StorageOverride? _storageOverride;
 
+  /// 测试专用：覆盖 Windows 平台判断，以便在非 Windows CI 上验证 Windows 路径解析。
+  @visibleForTesting
+  static bool? debugIsWindowsOverride;
+
   static bool get isIos => !kIsWeb && Platform.isIOS;
+
+  static bool get isWindows =>
+      debugIsWindowsOverride ?? (!kIsWeb && Platform.isWindows);
 
   /// Last resolved storage directory, or null when not resolved yet.
   ///
@@ -93,11 +122,46 @@ abstract final class AppPaths {
     return _storagePathCache = fallback;
   }
 
+  /// 操作系统固定的应用支持目录（Windows 下为 AppData），与数据目录覆盖无关。
+  ///
+  /// 目录不存在时按需创建并验证可写。
+  static Future<String?> supportDirectory() =>
+      _supportFuture ??= _findSupportDirectory();
+
+  static Future<String?> _findSupportDirectory() async {
+    final path = await _defaultSupportDirectoryPath();
+    if (path == null) return null;
+    return _validatedWritableDirectory(path);
+  }
+
+  /// 临时与缓存数据根目录（头像缓存、积分缓存、示例临时运行目录等）。
+  ///
+  /// 固定优先解析至应用支持目录（Windows 下为 AppData），不随自定义数据目录
+  /// 覆盖或 Windows 文档目录迁移，避免在用户可见文档目录中产生缓存文件。
+  static Future<String?> cacheDirectory() =>
+      _cacheFuture ??= _findCacheDirectory();
+
+  static Future<String?> _findCacheDirectory() async {
+    final support = await supportDirectory();
+    if (support != null) return support;
+    for (final getter in [
+      getApplicationCacheDirectory,
+      getTemporaryDirectory,
+    ]) {
+      final path = await _writableProviderPath(getter);
+      if (path != null) return path;
+    }
+    return await storageDirectory() ?? await writableDirectory();
+  }
+
   static Future<String?> _findDefaultStorageDirectory() async {
     if (isIos) {
       // Files exposes Documents. Keep the registry, settings and credentials
       // in Application Support even when it cannot be reached.
       return _writableProviderPath(getApplicationSupportDirectory);
+    }
+    if (isWindows) {
+      return _findWindowsDefaultStorageDirectory();
     }
     // 三个 Store 共享一次探测；第一个候选成功后立即返回。
     for (final getter in [
@@ -108,6 +172,62 @@ abstract final class AppPaths {
       if (path != null) return path;
     }
     return writableDirectory();
+  }
+
+  /// Windows 默认持久化目录解析：
+  ///
+  /// 1. 若 AppData（`getApplicationSupportDirectory`）已存在历史持久化数据且
+  ///    `<Documents>\QFLI Studio` 尚无数据，继续沿用 AppData，绝不静默搬迁或删除。
+  /// 2. 否则使用 `<Documents>\QFLI Studio`（按需创建并验证可写）。
+  /// 3. 文档专属目录不可用或不可写时回退到应用支持目录，再回退到任意可写目录。
+  static Future<String?> _findWindowsDefaultStorageDirectory() async {
+    final support = await _writableProviderPath(getApplicationSupportDirectory);
+    final documentsRoot = await _providerPath(getApplicationDocumentsDirectory);
+    final documentsAppDir = documentsRoot != null && documentsRoot.isNotEmpty
+        ? p.normalize(
+            p.absolute(p.join(documentsRoot, windowsDocumentsSubdirectoryName)),
+          )
+        : null;
+
+    if (support != null &&
+        await _hasPersistentData(support) &&
+        (documentsAppDir == null ||
+            !await _hasPersistentData(documentsAppDir))) {
+      return support;
+    }
+
+    if (documentsAppDir != null) {
+      final validated = await _validatedWritableDirectory(documentsAppDir);
+      if (validated != null) return validated;
+    }
+
+    return support ?? await supportDirectory() ?? await writableDirectory();
+  }
+
+  static Future<bool> _hasPersistentData(String dirPath) async {
+    try {
+      if (!await Directory(dirPath).exists()) return false;
+      for (final name in _legacyPersistentFileMarkers) {
+        if (await File(p.join(dirPath, name)).exists()) return true;
+      }
+      for (final name in _legacyPersistentDirMarkers) {
+        if (await Directory(p.join(dirPath, name)).exists()) return true;
+      }
+    } catch (_) {
+      return false;
+    }
+    return false;
+  }
+
+  static Future<String?> _providerPath(
+    Future<Directory> Function() getter,
+  ) async {
+    try {
+      final dir = await getter().timeout(const Duration(seconds: 2));
+      return dir.path;
+    } catch (_) {
+      return null;
+    }
   }
 
   static Future<String?> _writableProviderPath(
@@ -270,7 +390,7 @@ abstract final class AppPaths {
 
   /// 是否为桌面平台（可访问任意磁盘路径）。
   static bool get isDesktop =>
-      !kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
+      !kIsWeb && (isWindows || Platform.isMacOS || Platform.isLinux);
 
   // ---------------------------------------------------------------------
   // 桌面自定义数据目录 / 回收站目录
@@ -299,6 +419,9 @@ abstract final class AppPaths {
   static void debugResetStorageCaches() {
     _storageFuture = null;
     _defaultStorageFuture = null;
+    _supportFuture = null;
+    _cacheFuture = null;
+    _writableFuture = null;
     _storagePathCache = null;
     _storageOverride = null;
   }

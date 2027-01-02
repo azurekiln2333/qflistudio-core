@@ -412,8 +412,7 @@ class PointsFeed extends ChangeNotifier {
     final userId = auth.user?.id;
     if (userId == null || offline) return;
     try {
-      final root =
-          await (_cacheDirectory?.call() ?? AppPaths.storageDirectory());
+      final root = await (_cacheDirectory?.call() ?? AppPaths.cacheDirectory());
       if (root == null || auth.user?.id != userId) return;
       final file = File(p.join(root, 'points_$userId.json'));
       _cacheFile = file;

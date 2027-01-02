@@ -66,7 +66,7 @@ abstract final class DemoRunService {
   /// missing runtime, uninterpretable source, or storage failure.
   ///
   /// [location] overrides the scratch root (tests); production uses
-  /// [AppPaths.storageDirectory].
+  /// [AppPaths.cacheDirectory].
   static Future<DemoRunSession> start(
     ExampleCode example, {
     String? location,
@@ -74,7 +74,7 @@ abstract final class DemoRunService {
     final override = startOverride;
     if (override != null) return override(example);
     final base =
-        location ?? scratchRootOverride ?? await AppPaths.storageDirectory();
+        location ?? scratchRootOverride ?? await AppPaths.cacheDirectory();
     if (base == null || base.trim().isEmpty) {
       throw const DemoRunFailure('无法创建临时运行目录');
     }

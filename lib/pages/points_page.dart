@@ -114,7 +114,7 @@ class _PointsPageState extends State<PointsPage> {
     final userId = widget.auth.user?.id;
     final cacheDirectory = widget.cacheDirectory;
     final root = cacheDirectory == null
-        ? await AppPaths.storageDirectory()
+        ? await AppPaths.cacheDirectory()
         : await cacheDirectory();
     if (root != null && userId != null) {
       _cacheFile = File(p.join(root, 'points_$userId.json'));
@@ -187,8 +187,7 @@ class _PointsPageState extends State<PointsPage> {
           });
           // 只在服务端余额与本地不同时回写：相同就不必动磁盘，
           // 盘写失败也就没有机会把一次干净的加载变成异常。
-          if (!skipPointsSync &&
-              widget.auth.user?.points != history.points) {
+          if (!skipPointsSync && widget.auth.user?.points != history.points) {
             try {
               await widget.auth.updatePoints(points: history.points);
             } on Object {
@@ -293,9 +292,7 @@ class _PointsPageState extends State<PointsPage> {
       }
       if (!mounted || widget.auth.token != token) return;
       setState(() => _points = points);
-      _message(
-        localSaveFailed ? '兑换已提交，但本地积分保存失败，请稍后刷新' : '兑换已提交',
-      );
+      _message(localSaveFailed ? '兑换已提交，但本地积分保存失败，请稍后刷新' : '兑换已提交');
       // 兑换改变了库存、明细与订单，即使写盘失败也要刷新。
       await _load(force: true, skipPointsSync: true);
     } on ApiException catch (error) {
@@ -431,10 +428,7 @@ class _PointsPageState extends State<PointsPage> {
     );
     if (confirmed != true) return;
     try {
-      await _api.fulfillRedemption(
-        widget.auth.token!,
-        order['id'] as String,
-      );
+      await _api.fulfillRedemption(widget.auth.token!, order['id'] as String);
       await _load(force: true);
     } on ApiException catch (error) {
       _message(error.message);
