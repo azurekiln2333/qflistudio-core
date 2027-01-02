@@ -56,7 +56,9 @@ void main() {
   ) async {
     final settings = SettingsStore();
 
-    await tester.pumpWidget(wrap(SettingsPage(settings: settings, showAi: false)));
+    await tester.pumpWidget(
+      wrap(SettingsPage(settings: settings, showAi: false)),
+    );
     await tester.pumpAndSettle();
 
     final entry = find.byKey(const ValueKey('settings-doh-dns'));
@@ -84,27 +86,28 @@ void main() {
     settings.dispose();
   });
 
-  testWidgets('desktop SettingsPage category rail opens Network / DoH section', (
-    tester,
-  ) async {
-    final settings = SettingsStore();
-    final shell = LargeScreenController();
+  testWidgets(
+    'desktop SettingsPage category rail opens Network / DoH section',
+    (tester) async {
+      final settings = SettingsStore();
+      final shell = LargeScreenController();
 
-    await tester.pumpWidget(
-      wrap(SettingsPage(settings: settings, showAi: false), shell: shell),
-    );
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        wrap(SettingsPage(settings: settings, showAi: false), shell: shell),
+      );
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('settings-category-8')));
-    await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('settings-category-8')));
+      await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('settings-doh-dns')), findsOneWidget);
-    expect(find.text('已启用 · AliDNS'), findsOneWidget);
+      expect(find.byKey(const ValueKey('settings-doh-dns')), findsOneWidget);
+      expect(find.text('已启用 · AliDNS'), findsOneWidget);
 
-    await tester.pumpWidget(const SizedBox());
-    shell.dispose();
-    settings.dispose();
-  });
+      await tester.pumpWidget(const SizedBox());
+      shell.dispose();
+      settings.dispose();
+    },
+  );
 
   testWidgets(
     'DohSettingsPage supports global toggle, node switching, custom CRUD with validation, and reset',

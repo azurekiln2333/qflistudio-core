@@ -215,7 +215,9 @@ class _DohSettingsPageState extends State<DohSettingsPage> {
                         key: const ValueKey('doh-add-node-tile'),
                         leading: const Icon(Icons.add_circle_outline),
                         title: const Text('新增自定义 DoH 节点'),
-                        subtitle: const Text('填写合法的 https:// Endpoint 与可选引导 IP'),
+                        subtitle: const Text(
+                          '填写合法的 https:// Endpoint 与可选引导 IP',
+                        ),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => _openEndpointDialog(),
                       ),
@@ -479,7 +481,8 @@ class _DohEndpointDialogState extends State<_DohEndpointDialog> {
                   hintText: '逗号分隔，例如：9.9.9.9, 149.112.112.112',
                   border: inputBorder,
                 ),
-                validator: (value) => DohEndpoint.parseBootstrapIps(value).error,
+                validator: (value) =>
+                    DohEndpoint.parseBootstrapIps(value).error,
                 onFieldSubmitted: (_) => _submit(),
               ),
             ],

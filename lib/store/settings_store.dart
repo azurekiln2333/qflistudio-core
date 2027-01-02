@@ -779,9 +779,7 @@ class SettingsStore extends ChangeNotifier {
     if (existing.isPreset) {
       throw StateError('预置 DoH 节点不可删除');
     }
-    final nextEndpoints = dohConfig.endpoints
-        .where((e) => e.id != id)
-        .toList();
+    final nextEndpoints = dohConfig.endpoints.where((e) => e.id != id).toList();
     var nextSelectedId = dohConfig.selectedId;
     if (nextSelectedId == id) {
       final availablePreset = nextEndpoints.where(

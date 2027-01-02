@@ -75,24 +75,29 @@ void main() {
         wireA,
         expectedType: DnsRecordType.a,
       );
-      expect(
-        parsedA.addresses.map((a) => a.address).toList(),
-        <String>['140.82.114.6', '140.82.114.5'],
-      );
+      expect(parsedA.addresses.map((a) => a.address).toList(), <String>[
+        '140.82.114.6',
+        '140.82.114.5',
+      ]);
       expect(parsedA.ttl, const Duration(seconds: 60));
 
       // AAAA wire response
       final wireAaaa = _buildWireResponse(
         host: 'example.com',
         recordType: DnsRecordType.aaaa,
-        addresses: <InternetAddress>[InternetAddress('2606:2800:220:1:248:1893:25c8:1946')],
+        addresses: <InternetAddress>[
+          InternetAddress('2606:2800:220:1:248:1893:25c8:1946'),
+        ],
         ttlSeconds: 5, // Clamped to minTtl (30s)
       );
       final parsedAaaa = DohDnsCodec.parseWireResponse(
         wireAaaa,
         expectedType: DnsRecordType.aaaa,
       );
-      expect(parsedAaaa.addresses.single.address, '2606:2800:220:1:248:1893:25c8:1946');
+      expect(
+        parsedAaaa.addresses.single.address,
+        '2606:2800:220:1:248:1893:25c8:1946',
+      );
       expect(parsedAaaa.ttl, DohDnsCodec.minTtl);
 
       // Non-zero RCODE (NXDOMAIN = 3) returns empty list.
@@ -124,16 +129,18 @@ void main() {
         jsonBody,
         expectedType: DnsRecordType.a,
       );
-      expect(
-        parsed.addresses.map((a) => a.address).toList(),
-        <String>['140.82.114.6', '140.82.114.5'],
-      );
+      expect(parsed.addresses.map((a) => a.address).toList(), <String>[
+        '140.82.114.6',
+        '140.82.114.5',
+      ]);
       expect(parsed.ttl, const Duration(seconds: 90));
 
       const failedJson = '{"Status": 3, "Answer": []}';
       expect(
-        DohDnsCodec.parseJsonResponse(failedJson, expectedType: DnsRecordType.a)
-            .addresses,
+        DohDnsCodec.parseJsonResponse(
+          failedJson,
+          expectedType: DnsRecordType.a,
+        ).addresses,
         isEmpty,
       );
     });
@@ -155,106 +162,131 @@ void main() {
       expect(DohResolver.shouldBypassHost('api.github.com'), isFalse);
       expect(DohResolver.shouldBypassHost('github.com'), isFalse);
 
-      expect(DohResolver.isPrivateOrLoopbackIp(InternetAddress('127.0.0.1')), isTrue);
-      expect(DohResolver.isPrivateOrLoopbackIp(InternetAddress('192.168.0.1')), isTrue);
-      expect(DohResolver.isPrivateOrLoopbackIp(InternetAddress('10.1.2.3')), isTrue);
-      expect(DohResolver.isPrivateOrLoopbackIp(InternetAddress('172.16.0.1')), isTrue);
+      expect(
+        DohResolver.isPrivateOrLoopbackIp(InternetAddress('127.0.0.1')),
+        isTrue,
+      );
+      expect(
+        DohResolver.isPrivateOrLoopbackIp(InternetAddress('192.168.0.1')),
+        isTrue,
+      );
+      expect(
+        DohResolver.isPrivateOrLoopbackIp(InternetAddress('10.1.2.3')),
+        isTrue,
+      );
+      expect(
+        DohResolver.isPrivateOrLoopbackIp(InternetAddress('172.16.0.1')),
+        isTrue,
+      );
       expect(DohResolver.isPrivateOrLoopbackIp(InternetAddress('::1')), isTrue);
-      expect(DohResolver.isPrivateOrLoopbackIp(InternetAddress('140.82.114.6')), isFalse);
+      expect(
+        DohResolver.isPrivateOrLoopbackIp(InternetAddress('140.82.114.6')),
+        isFalse,
+      );
     });
 
-    test('caches results with TTL, expires properly, and invalidates on config update', () async {
-      var currentTime = DateTime(2027, 1, 1, 12, 0, 0);
-      var callCount = 0;
+    test(
+      'caches results with TTL, expires properly, and invalidates on config update',
+      () async {
+        var currentTime = DateTime(2027, 1, 1, 12, 0, 0);
+        var callCount = 0;
 
-      final resolver = DohResolver(
-        clock: () => currentTime,
-        transport: (endpoint, host, recordType, timeout) async {
-          callCount++;
-          if (recordType != DnsRecordType.a) return null;
-          return DohDnsAnswer(
-            addresses: <InternetAddress>[InternetAddress('140.82.114.6')],
-            ttl: const Duration(seconds: 60),
-          );
-        },
-      );
-
-      final first = await resolver.resolve('api.github.com');
-      expect(first.single.address, '140.82.114.6');
-      expect(callCount, 1);
-
-      // Within TTL: cache hit.
-      currentTime = currentTime.add(const Duration(seconds: 30));
-      final second = await resolver.resolve('api.github.com');
-      expect(second.single.address, '140.82.114.6');
-      expect(callCount, 1);
-
-      // Past TTL: re-queries.
-      currentTime = currentTime.add(const Duration(seconds: 31));
-      final third = await resolver.resolve('api.github.com');
-      expect(third.single.address, '140.82.114.6');
-      expect(callCount, 2);
-
-      // Updating config immediately invalidates cache.
-      resolver.updateConfig(
-        DohConfig.defaults().copyWith(selectedId: DohConfig.dnspodId),
-      );
-      final fourth = await resolver.resolve('api.github.com');
-      expect(fourth.single.address, '140.82.114.6');
-      expect(callCount, 3);
-
-      resolver.close();
-    });
-
-    test('falls back to secondary preset node on primary failure and returns empty if all fail', () async {
-      final triedEndpoints = <String>[];
-      final resolver = DohResolver(
-        config: DohConfig.defaults(),
-        transport: (endpoint, host, recordType, timeout) async {
-          if (recordType == DnsRecordType.a) {
-            triedEndpoints.add(endpoint.id);
-          }
-          if (endpoint.id == DohConfig.alidnsId) {
-            throw const SocketException('Primary DoH unreachable');
-          }
-          if (endpoint.id == DohConfig.dnspodId && recordType == DnsRecordType.a) {
+        final resolver = DohResolver(
+          clock: () => currentTime,
+          transport: (endpoint, host, recordType, timeout) async {
+            callCount++;
+            if (recordType != DnsRecordType.a) return null;
             return DohDnsAnswer(
-              addresses: <InternetAddress>[InternetAddress('140.82.114.4')],
-              ttl: const Duration(seconds: 120),
+              addresses: <InternetAddress>[InternetAddress('140.82.114.6')],
+              ttl: const Duration(seconds: 60),
             );
-          }
-          return null;
-        },
-      );
+          },
+        );
 
-      final result = await resolver.resolve('github.com');
-      expect(result.single.address, '140.82.114.4');
-      expect(triedEndpoints, <String>[DohConfig.alidnsId, DohConfig.dnspodId]);
+        final first = await resolver.resolve('api.github.com');
+        expect(first.single.address, '140.82.114.6');
+        expect(callCount, 1);
 
-      // When all endpoints fail, returns empty so caller falls back to system DNS.
-      final allFailResolver = DohResolver(
-        config: DohConfig.defaults(),
-        transport: (endpoint, host, recordType, timeout) async {
-          throw const SocketException('Offline');
-        },
-      );
-      expect(await allFailResolver.resolve('github.com'), isEmpty);
+        // Within TTL: cache hit.
+        currentTime = currentTime.add(const Duration(seconds: 30));
+        final second = await resolver.resolve('api.github.com');
+        expect(second.single.address, '140.82.114.6');
+        expect(callCount, 1);
 
-      // When disabled, skips transport entirely.
-      var disabledCalls = 0;
-      final disabledResolver = DohResolver(
-        config: DohConfig.defaults().copyWith(enabled: false),
-        transport: (endpoint, host, recordType, timeout) async {
-          disabledCalls++;
-          return null;
-        },
-      );
-      expect(await disabledResolver.resolve('github.com'), isEmpty);
-      expect(disabledCalls, 0);
+        // Past TTL: re-queries.
+        currentTime = currentTime.add(const Duration(seconds: 31));
+        final third = await resolver.resolve('api.github.com');
+        expect(third.single.address, '140.82.114.6');
+        expect(callCount, 2);
 
-      resolver.close();
-      allFailResolver.close();
-      disabledResolver.close();
-    });
+        // Updating config immediately invalidates cache.
+        resolver.updateConfig(
+          DohConfig.defaults().copyWith(selectedId: DohConfig.dnspodId),
+        );
+        final fourth = await resolver.resolve('api.github.com');
+        expect(fourth.single.address, '140.82.114.6');
+        expect(callCount, 3);
+
+        resolver.close();
+      },
+    );
+
+    test(
+      'falls back to secondary preset node on primary failure and returns empty if all fail',
+      () async {
+        final triedEndpoints = <String>[];
+        final resolver = DohResolver(
+          config: DohConfig.defaults(),
+          transport: (endpoint, host, recordType, timeout) async {
+            if (recordType == DnsRecordType.a) {
+              triedEndpoints.add(endpoint.id);
+            }
+            if (endpoint.id == DohConfig.alidnsId) {
+              throw const SocketException('Primary DoH unreachable');
+            }
+            if (endpoint.id == DohConfig.dnspodId &&
+                recordType == DnsRecordType.a) {
+              return DohDnsAnswer(
+                addresses: <InternetAddress>[InternetAddress('140.82.114.4')],
+                ttl: const Duration(seconds: 120),
+              );
+            }
+            return null;
+          },
+        );
+
+        final result = await resolver.resolve('github.com');
+        expect(result.single.address, '140.82.114.4');
+        expect(triedEndpoints, <String>[
+          DohConfig.alidnsId,
+          DohConfig.dnspodId,
+        ]);
+
+        // When all endpoints fail, returns empty so caller falls back to system DNS.
+        final allFailResolver = DohResolver(
+          config: DohConfig.defaults(),
+          transport: (endpoint, host, recordType, timeout) async {
+            throw const SocketException('Offline');
+          },
+        );
+        expect(await allFailResolver.resolve('github.com'), isEmpty);
+
+        // When disabled, skips transport entirely.
+        var disabledCalls = 0;
+        final disabledResolver = DohResolver(
+          config: DohConfig.defaults().copyWith(enabled: false),
+          transport: (endpoint, host, recordType, timeout) async {
+            disabledCalls++;
+            return null;
+          },
+        );
+        expect(await disabledResolver.resolve('github.com'), isEmpty);
+        expect(disabledCalls, 0);
+
+        resolver.close();
+        allFailResolver.close();
+        disabledResolver.close();
+      },
+    );
   });
 }

@@ -213,11 +213,8 @@ class DohConfig {
   ];
 
   /// 默认配置：全局启用 DoH，默认选中 AliDNS，其余预置节点作为自动回退。
-  factory DohConfig.defaults() => DohConfig(
-    enabled: true,
-    selectedId: alidnsId,
-    endpoints: defaultPresets,
-  );
+  factory DohConfig.defaults() =>
+      DohConfig(enabled: true, selectedId: alidnsId, endpoints: defaultPresets);
 
   final bool enabled;
   final String selectedId;
@@ -353,5 +350,6 @@ class DohConfig {
   }
 
   @override
-  int get hashCode => Object.hash(enabled, selectedId, Object.hashAll(endpoints));
+  int get hashCode =>
+      Object.hash(enabled, selectedId, Object.hashAll(endpoints));
 }
