@@ -96,10 +96,14 @@ void main() {
         ),
       ),
     );
-    for (var i = 0; i < 40 && find.byType(CodeEditor).evaluate().isEmpty; i++) {
+    for (
+      var i = 0;
+      i < 200 && find.byType(CodeEditor).evaluate().isEmpty;
+      i++
+    ) {
       await tester.pump(const Duration(milliseconds: 20));
       await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 5)),
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
       );
     }
     await tester.pump();

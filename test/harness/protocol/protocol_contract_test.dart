@@ -1077,6 +1077,80 @@ void main() {
       await subscription.cancel();
     });
 
+    test(
+      'nonzero exit attaches sanitized bounded stderrTail even without stderr subscriber',
+      () async {
+        final harness = _TransportHarness(exitCode: 1);
+        final transport = await harness.start();
+        final failures = <Object>[];
+        final subscription = transport.messages.listen(
+          (_) {},
+          onError: failures.add,
+        );
+        // Do not subscribe to transport.stderr; ring buffer must still capture it.
+        harness.process.emitStderr(
+          '\n  \n\x1B[31mError:\x1B[0m missing API key\x07\n',
+        );
+        // Unterminated trailing line without newline must be flushed on exit.
+        harness.process.emitStderr('hint: run auth login');
+        harness.process.complete();
+        await _tick();
+
+        expect(failures, hasLength(1));
+        final error = failures.single as ProtocolProcessExitException;
+        expect(error.exitCode, 1);
+        expect(
+          error.stderrTail,
+          'Error: missing API key\nhint: run auth login',
+        );
+        expect(error.toString(), contains('code 1'));
+        expect(error.toString(), contains('Error: missing API key'));
+        expect(error.toString(), contains('hint: run auth login'));
+        expect(error.toString(), isNot(contains('\x1B')));
+        expect(error.toString(), isNot(contains('\x07')));
+        await subscription.cancel();
+      },
+    );
+
+    test(
+      'stderr ring buffer enforces 20-line and 4 KiB caps and preserves compatibility',
+      () async {
+        const bare = ProtocolProcessExitException(2);
+        expect(bare.stderrTail, isNull);
+        expect(bare.toString(), 'Protocol process exited with code 2.');
+
+        final harness = _TransportHarness(exitCode: 2);
+        final transport = await harness.start();
+        final failures = <Object>[];
+        final subscription = transport.messages.listen(
+          (_) {},
+          onError: failures.add,
+        );
+        for (var i = 1; i <= 30; i++) {
+          harness.process.emitStderr('line-$i ${'a' * 250}\n');
+        }
+        harness.process.complete();
+        await _tick();
+
+        final error = failures.single as ProtocolProcessExitException;
+        final tail = error.stderrTail!;
+        final lines = const LineSplitter().convert(tail);
+        expect(
+          lines.length,
+          lessThanOrEqualTo(ProtocolStderrRingBuffer.defaultMaxLines),
+        );
+        expect(
+          utf8.encode(tail).length,
+          lessThanOrEqualTo(ProtocolStderrRingBuffer.defaultMaxBytes),
+        );
+        expect(tail, isNot(contains('line-1 ')));
+        expect(tail, contains('line-30 '));
+        expect(error.toString().length, lessThanOrEqualTo(1100));
+        expect(error.toString(), contains('line-30 '));
+        await subscription.cancel();
+      },
+    );
+
     test('startup timeout cancels only its eventual owned child', () async {
       final pendingStart = Completer<Process>();
       final process = _FakeProcess(pid: 999, plannedExitCode: 0);

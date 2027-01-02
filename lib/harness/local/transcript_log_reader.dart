@@ -27,6 +27,9 @@ const int kLogTailBytes = 512 * 1024;
 /// 列表阶段读的头部大小，用于取工作目录与标题。
 const int kLogHeadBytes = 16 * 1024;
 
+/// 头部窗口未命中有效用户消息时，扩大一次的有界前缀读取上限。
+const int kLogExpandedHeadBytes = 64 * 1024;
+
 /// 列表阶段读的尾部大小，用于判断最后一条事件。
 const int kLogStatusBytes = 8 * 1024;
 
@@ -324,6 +327,28 @@ String summarizeText(String value, {int maxChars = 400}) {
   final collapsed = value.replaceAll(RegExp(r'\s+'), ' ').trim();
   if (collapsed.length <= maxChars) return collapsed;
   return '${collapsed.substring(0, maxChars)}…';
+}
+
+final RegExp _kSystemContextTagBlock = RegExp(
+  r'<(environment_context|user_instructions|instructions|system-reminder|system_reminder|system_context|system-context|permissions instructions|collaboration_mode|turn_aborted|local-command-caveat|command-name|command-message|command-args|local-command-stdout)\b[^>]*>[\s\S]*?</\1>',
+  caseSensitive: false,
+);
+
+final RegExp _kUnclosedSystemContextPrefix = RegExp(
+  r'^<(environment_context|user_instructions|instructions|system-reminder|system_reminder|system_context|system-context|permissions instructions|collaboration_mode|turn_aborted|local-command-caveat|command-name|command-message|command-args|local-command-stdout)\b[^>]*>',
+  caseSensitive: false,
+);
+
+/// 从用户消息原文中提取用于列表展示的标题。
+///
+/// 跳过 `<environment_context>` 等系统上下文包装文本与空内容。
+String? extractUserTitle(String raw, {int maxChars = 120}) {
+  var cleaned = raw.replaceAll(_kSystemContextTagBlock, ' ').trim();
+  if (cleaned.isEmpty) return null;
+  if (_kUnclosedSystemContextPrefix.hasMatch(cleaned)) return null;
+  if (cleaned.startsWith('# AGENTS.md instructions for ')) return null;
+  final title = summarizeText(cleaned, maxChars: maxChars);
+  return title.isEmpty ? null : title;
 }
 
 /// 解析 ISO 时间戳。

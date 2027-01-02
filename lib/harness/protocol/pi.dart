@@ -891,7 +891,7 @@ class _PiWire {
       onDone: () => _finish(),
     );
     _stderr = transport.stderr.listen(
-      (_) {},
+      _stderrTail.addLine,
       onError: (Object _, StackTrace __) {},
     );
     unawaited(_watchExit());
@@ -905,6 +905,7 @@ class _PiWire {
   final Map<String, _PiPending> _pending = <String, _PiPending>{};
   final List<_PiRecord> _buffer = <_PiRecord>[];
   final List<Object> _startupErrors = <Object>[];
+  final ProtocolStderrRingBuffer _stderrTail = ProtocolStderrRingBuffer();
   StreamSubscription<Object?>? _subscription;
   StreamSubscription<String>? _stderr;
   void Function(_PiRecord)? _listener;
@@ -1067,7 +1068,9 @@ class _PiWire {
     try {
       final code = await transport.exitCode;
       if (closed) return;
-      _finish(ProtocolProcessExitException(code));
+      _finish(
+        ProtocolProcessExitException(code, stderrTail: _stderrTail.snapshot()),
+      );
     } catch (error) {
       if (closed) return;
       _finish(error);
@@ -1113,6 +1116,7 @@ class _PiWire {
     _pending.clear();
     await _subscription?.cancel();
     await _stderr?.cancel();
+    _stderrTail.clear();
     _buffer.clear();
     if (_listener != null) _startupErrors.clear();
     try {

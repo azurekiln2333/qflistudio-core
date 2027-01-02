@@ -381,4 +381,68 @@ void main() {
       isNot(contains(token)),
     );
   });
+
+  test(
+    'buildCloneRequest returns a request for an authenticated loaded repo without requiring checkbox selection',
+    () async {
+      final vault = _DelayedVault();
+      final api = GitHubApi(
+        client: MockClient((request) async {
+          if (request.url.path == '/user') {
+            return _user(login: 'octocat', id: 1);
+          }
+          if (request.url.path == '/user/repos') {
+            return http.Response(
+              jsonEncode([
+                {
+                  'id': 101,
+                  'name': 'demo',
+                  'full_name': 'octocat/demo',
+                  'owner': {'login': 'octocat'},
+                  'private': false,
+                  'html_url': 'https://github.com/octocat/demo',
+                  'clone_url': 'https://github.com/octocat/demo.git',
+                },
+              ]),
+              200,
+              headers: const {'content-type': 'application/json'},
+            );
+          }
+          return http.Response('{}', 404);
+        }),
+      );
+      final controller = GitHubAuthController(credentialStore: vault, api: api);
+      addTearDown(controller.dispose);
+      addTearDown(api.close);
+
+      await controller.signInWithPat('ghp_direct_clone_token');
+      await controller.refreshRepositories();
+
+      expect(controller.selectedRepositoryIds, isEmpty);
+      expect(controller.repositories, hasLength(1));
+      final repo = controller.repositories.single;
+
+      final request = controller.buildCloneRequest(repo);
+      expect(request, isNotNull);
+      expect(request!.url, 'https://github.com/octocat/demo.git');
+      expect(request.name, 'octocat/demo');
+      expect(request.username, 'x-access-token');
+      expect(request.token, 'ghp_direct_clone_token');
+
+      // Unknown or tampered repositories are still rejected.
+      const unknownRepo = GitHubRepository(
+        id: 999,
+        name: 'other',
+        fullName: 'octocat/other',
+        ownerLogin: 'octocat',
+        isPrivate: false,
+        htmlUrl: 'https://github.com/octocat/other',
+        cloneUrl: 'https://github.com/octocat/other.git',
+      );
+      expect(controller.buildCloneRequest(unknownRepo), isNull);
+
+      await controller.disconnect();
+      expect(controller.buildCloneRequest(repo), isNull);
+    },
+  );
 }

@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:convert';
 
 import 'package:qfli_studio_core/agent_ui/models/agent_conversation_event.dart';
@@ -531,11 +532,141 @@ class ProtocolRpcException implements Exception {
       'Protocol RPC error${code == null ? '' : ' $code'}: $message';
 }
 
+final RegExp _kAnsiEscapeSequence = RegExp(
+  r'\x1B(?:\[[0-9;?]*[ -/]*[@-~]|\][^\x07\x1B]*(?:\x07|\x1B\\)|[@-Z\\-_])',
+);
+
+final RegExp _kControlChars = RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]');
+
+String _sanitizeStderrLine(String raw) {
+  final stripped = raw
+      .replaceAll(_kAnsiEscapeSequence, '')
+      .replaceAll(_kControlChars, '')
+      .replaceAll('\r', '')
+      .replaceAll('\t', ' ')
+      .trim();
+  return stripped;
+}
+
+String _truncateUtf8Prefix(String value, int maxBytes) {
+  final encoded = utf8.encode(value);
+  if (encoded.length <= maxBytes) return value;
+  if (maxBytes <= 0) return '';
+  if (maxBytes < 4) {
+    final buffer = StringBuffer();
+    var used = 0;
+    for (final rune in value.runes) {
+      final char = String.fromCharCode(rune);
+      final bytes = utf8.encode(char).length;
+      if (used + bytes > maxBytes) break;
+      buffer.write(char);
+      used += bytes;
+    }
+    return buffer.toString();
+  }
+  const ellipsis = '…';
+  final budget = maxBytes - 3; // '…' is 3 UTF-8 bytes.
+  final buffer = StringBuffer();
+  var used = 0;
+  for (final rune in value.runes) {
+    final char = String.fromCharCode(rune);
+    final bytes = utf8.encode(char).length;
+    if (used + bytes > budget) break;
+    buffer.write(char);
+    used += bytes;
+  }
+  buffer.write(ellipsis);
+  return buffer.toString();
+}
+
+/// Cleans ANSI/control characters and blank lines from a diagnostic string,
+/// keeping the most recent tail within [maxChars].
+String? sanitizeProtocolDiagnostic(String? raw, {int maxChars = 1024}) {
+  if (raw == null || raw.isEmpty) return null;
+  final lines = <String>[];
+  for (final part in const LineSplitter().convert(raw)) {
+    final cleaned = _sanitizeStderrLine(part);
+    if (cleaned.isNotEmpty) lines.add(cleaned);
+  }
+  if (lines.isEmpty) return null;
+  final joined = lines.join('\n');
+  if (joined.length <= maxChars) return joined;
+  if (maxChars <= 1) return joined.substring(joined.length - maxChars);
+  return '…${joined.substring(joined.length - (maxChars - 1))}';
+}
+
+/// Bounded ring buffer retaining the most recent sanitized stderr lines.
+class ProtocolStderrRingBuffer {
+  ProtocolStderrRingBuffer({
+    this.maxLines = defaultMaxLines,
+    this.maxBytes = defaultMaxBytes,
+  }) {
+    if (maxLines < 1) throw RangeError.value(maxLines, 'maxLines');
+    if (maxBytes < 1) throw RangeError.value(maxBytes, 'maxBytes');
+  }
+
+  static const int defaultMaxLines = 20;
+  static const int defaultMaxBytes = 4 * 1024;
+
+  final int maxLines;
+  final int maxBytes;
+  final Queue<_BufferedStderrLine> _lines = Queue<_BufferedStderrLine>();
+  int _totalBytes = 0;
+
+  void addLine(String rawLine) {
+    for (final part in const LineSplitter().convert(rawLine)) {
+      _addSingleLine(part);
+    }
+  }
+
+  void _addSingleLine(String rawLine) {
+    final cleaned = _sanitizeStderrLine(rawLine);
+    if (cleaned.isEmpty) return;
+    final bounded = _truncateUtf8Prefix(cleaned, maxBytes);
+    if (bounded.isEmpty) return;
+    final byteCount = utf8.encode(bounded).length;
+    final separatorBytes = _lines.isEmpty ? 0 : 1;
+    _lines.addLast(_BufferedStderrLine(bounded, byteCount));
+    _totalBytes += byteCount + separatorBytes;
+    while (_lines.length > maxLines || _totalBytes > maxBytes) {
+      final removed = _lines.removeFirst();
+      _totalBytes -= removed.byteCount;
+      if (_lines.isNotEmpty) {
+        _totalBytes -= 1; // Remove newline separator for the evicted line.
+      }
+      if (_totalBytes < 0) _totalBytes = 0;
+    }
+  }
+
+  String? snapshot() {
+    if (_lines.isEmpty) return null;
+    return _lines.map((entry) => entry.text).join('\n');
+  }
+
+  void clear() {
+    _lines.clear();
+    _totalBytes = 0;
+  }
+}
+
+class _BufferedStderrLine {
+  const _BufferedStderrLine(this.text, this.byteCount);
+
+  final String text;
+  final int byteCount;
+}
+
 class ProtocolProcessExitException implements Exception {
-  const ProtocolProcessExitException(this.exitCode);
+  const ProtocolProcessExitException(this.exitCode, {this.stderrTail});
 
   final int exitCode;
+  final String? stderrTail;
 
   @override
-  String toString() => 'Protocol process exited with code $exitCode.';
+  String toString() {
+    final base = 'Protocol process exited with code $exitCode.';
+    final detail = sanitizeProtocolDiagnostic(stderrTail);
+    if (detail == null) return base;
+    return '$base stderr: $detail';
+  }
 }

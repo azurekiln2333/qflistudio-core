@@ -58,6 +58,7 @@ void main() {
     _FakeGitHubAuthController controller, {
     Future<void> Function(GitHubRepository)? onOpenRepository,
     String? Function(GitHubRepository)? actionLabel,
+    bool Function(GitHubRepository)? isCloned,
     Locale locale = const Locale('zh', 'CN'),
     ThemeData? theme,
     double textScale = 1.0,
@@ -91,6 +92,7 @@ void main() {
                 onOpenRepository: onOpenRepository ?? (_) async {},
                 onConnect: () {},
                 actionLabel: actionLabel,
+                isCloned: isCloned,
                 searchQuery: searchQuery,
               ),
       ),
@@ -98,7 +100,7 @@ void main() {
   }
 
   testWidgets(
-    'renders QfliTokens cards with ProjectAvatar, right-aligned clone button, and compact description',
+    'renders grouped Home-style rows with ProjectAvatar, clone status, right-aligned clone button, and no 更多详情 label',
     (tester) async {
       tester.view.physicalSize = const Size(420, 844);
       tester.view.devicePixelRatio = 1;
@@ -107,39 +109,88 @@ void main() {
       final auth = _FakeGitHubAuthController(sampleRepositories());
       addTearDown(auth.dispose);
 
-      await tester.pumpWidget(buildApp(auth));
+      await tester.pumpWidget(
+        buildApp(
+          auth,
+          isCloned: (repo) => repo.id == 2,
+          actionLabel: (repo) => repo.id == 2 ? '打开' : '克隆',
+        ),
+      );
       await tester.pumpAndSettle();
 
-      final cardFinder = find.byKey(const ValueKey('github-repository-1'));
-      expect(cardFinder, findsOneWidget);
+      final cardFinder1 = find.byKey(const ValueKey('github-repository-1'));
+      final cardFinder2 = find.byKey(const ValueKey('github-repository-2'));
+      expect(cardFinder1, findsOneWidget);
+      expect(cardFinder2, findsOneWidget);
 
-      final card = tester.widget<Card>(
-        find.descendant(of: cardFinder, matching: find.byType(Card)),
+      // Grouped block matches Home's ProjectListView: outer QfliTokens.radius
+      // and tight 2px hairline gap between adjacent rows, no standalone Cards.
+      expect(find.byType(Card), findsNothing);
+      final blockClip = tester.widget<ClipRRect>(
+        find.byKey(const ValueKey('github-list-block')),
       );
-      const lightTokens = QfliTokens.light();
-      expect(card.elevation, 0);
-      expect(card.color, lightTokens.card);
-      final shape = card.shape! as RoundedRectangleBorder;
-      expect(shape.borderRadius, QfliTokens.radiusAll);
-      expect(shape.side.color, lightTokens.line);
+      expect(
+        blockClip.borderRadius,
+        const BorderRadius.vertical(
+          top: Radius.circular(QfliTokens.radius),
+          bottom: Radius.zero,
+        ),
+      );
+      final gapBox = tester.widget<SizedBox>(
+        find.byKey(const ValueKey('github-list-gap')),
+      );
+      expect(gapBox.height, 2);
+      final rect1 = tester.getRect(cardFinder1);
+      final rect2 = tester.getRect(cardFinder2);
+      expect(rect2.top - rect1.bottom, closeTo(2.0, 0.5));
 
       expect(
-        find.descendant(of: cardFinder, matching: find.byType(ProjectAvatar)),
+        find.descendant(of: cardFinder1, matching: find.byType(ProjectAvatar)),
         findsOneWidget,
       );
 
       final titleFinder = find.text('azurekiln2333/qflistudio-core');
       final cloneFinder = find.byKey(const ValueKey('github-open-1'));
-      final detailsFinder = find.byKey(const ValueKey('github-details-1'));
       expect(titleFinder, findsOneWidget);
       expect(cloneFinder, findsOneWidget);
-      expect(detailsFinder, findsOneWidget);
+      // Explicit "更多详情" text/button is removed from repository cards.
+      expect(find.text('更多详情'), findsNothing);
+      expect(find.byKey(const ValueKey('github-details-1')), findsNothing);
+      expect(find.byKey(const ValueKey('github-details-2')), findsNothing);
 
-      final cardRect = tester.getRect(cardFinder);
+      // Clone status badges show "未克隆" vs "已克隆" with flat QfliTokens colors.
+      const lightTokens = QfliTokens.light();
+      final statusBadge1Finder = find.byKey(
+        const ValueKey('github-clone-status-1'),
+      );
+      final statusBadge2Finder = find.byKey(
+        const ValueKey('github-clone-status-2'),
+      );
+      expect(statusBadge1Finder, findsOneWidget);
+      expect(statusBadge2Finder, findsOneWidget);
+      expect(
+        find.descendant(of: statusBadge1Finder, matching: find.text('未克隆')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: statusBadge2Finder, matching: find.text('已克隆')),
+        findsOneWidget,
+      );
+      final badge1Decor =
+          tester.widget<DecoratedBox>(statusBadge1Finder).decoration
+              as BoxDecoration;
+      final badge2Decor =
+          tester.widget<DecoratedBox>(statusBadge2Finder).decoration
+              as BoxDecoration;
+      expect(badge1Decor.color, lightTokens.sunk);
+      expect(badge1Decor.borderRadius, QfliTokens.radiusAll);
+      expect(badge2Decor.color, lightTokens.tonal);
+      expect(badge2Decor.borderRadius, QfliTokens.radiusAll);
+
       final titleRect = tester.getRect(titleFinder);
       final cloneRect = tester.getRect(cloneFinder);
       expect(cloneRect.left, greaterThan(titleRect.left));
-      expect(cloneRect.center.dx, greaterThan(cardRect.center.dx));
+      expect(cloneRect.center.dx, greaterThan(rect1.center.dx));
 
       final previewFinder = find.byKey(
         const ValueKey('github-description-preview-1'),
@@ -160,7 +211,7 @@ void main() {
   );
 
   testWidgets(
-    'opens QfliTokens 更多详情 dialog with full description and metadata, and supports clone action',
+    'tapping the repository card opens detail dialog with clone status, description, and metadata',
     (tester) async {
       tester.view.physicalSize = const Size(420, 844);
       tester.view.devicePixelRatio = 1;
@@ -171,11 +222,16 @@ void main() {
       final opened = <int>[];
 
       await tester.pumpWidget(
-        buildApp(auth, onOpenRepository: (repo) async => opened.add(repo.id)),
+        buildApp(
+          auth,
+          isCloned: (repo) => repo.id == 2,
+          onOpenRepository: (repo) async => opened.add(repo.id),
+        ),
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const ValueKey('github-details-1')));
+      // Tap the repository title area on the card itself (no 更多详情 button).
+      await tester.tap(find.text('azurekiln2333/qflistudio-core'));
       await tester.pumpAndSettle();
 
       final dialogFinder = find.byKey(
@@ -185,6 +241,11 @@ void main() {
       final dialog = tester.widget<Dialog>(dialogFinder);
       expect(dialog.shape, QfliTokens.shape);
       expect(dialog.backgroundColor, const QfliTokens.light().card);
+
+      expect(
+        find.descendant(of: dialogFinder, matching: find.text('未克隆')),
+        findsOneWidget,
+      );
 
       final descriptionFinder = find.byKey(
         const ValueKey('github-detail-description-1'),
@@ -226,17 +287,22 @@ void main() {
       expect(dialogFinder, findsNothing);
       expect(opened, [1]);
 
-      // Opening details for a repository without description shows fallback text.
-      await tester.tap(find.byKey(const ValueKey('github-details-2')));
+      // Opening details for a cloned repository without description shows 已克隆 & fallback text.
+      await tester.tap(find.text('octocat/private-notes'));
       await tester.pumpAndSettle();
+      final dialog2Finder = find.byKey(
+        const ValueKey('github-repository-detail-dialog-2'),
+      );
+      expect(dialog2Finder, findsOneWidget);
+      expect(
+        find.descendant(of: dialog2Finder, matching: find.text('已克隆')),
+        findsOneWidget,
+      );
       expect(find.text('暂无描述'), findsOneWidget);
       expect(find.text('私有 · 已归档 · Fork'), findsWidgets);
       await tester.tap(find.byKey(const ValueKey('github-detail-close-2')));
       await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('github-repository-detail-dialog-2')),
-        findsNothing,
-      );
+      expect(dialog2Finder, findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -328,7 +394,11 @@ void main() {
           findsOneWidget,
         );
         expect(find.byKey(const ValueKey('github-open-1')), findsOneWidget);
-        expect(find.byKey(const ValueKey('github-details-1')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('github-clone-status-1')),
+          findsOneWidget,
+        );
+        expect(find.text('更多详情'), findsNothing);
         expect(tester.takeException(), isNull);
       }
     },

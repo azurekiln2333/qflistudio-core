@@ -98,6 +98,9 @@ class StudioLocalizations {
   String get githubPublic => _pick('公开', '公開', 'Public');
   String get githubArchived => _pick('已归档', '已封存', 'Archived');
   String get githubClone => _pick('克隆', '複製', 'Clone');
+  String get githubCloned => _pick('已克隆', '已複製', 'Cloned');
+  String get githubNotCloned => _pick('未克隆', '未複製', 'Not cloned');
+  String get githubCloneStatus => _pick('克隆状态', '複製狀態', 'Clone status');
   String get githubMoreDetails => _pick('更多详情', '更多詳情', 'More details');
   String get githubDescription => _pick('描述', '描述', 'Description');
   String get githubNoDescription => _pick('暂无描述', '暫無描述', 'No description');

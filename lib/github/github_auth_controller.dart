@@ -632,11 +632,11 @@ class GitHubAuthController extends ChangeNotifier {
     _notify();
   }
 
-  /// Converts one selected repository to the existing clone request without
-  /// putting credentials in its URL. Null means not authenticated/not selected.
+  /// Converts one loaded repository to the existing clone request without
+  /// putting credentials in its URL. Null means not authenticated or unknown.
   GitCloneRequest? buildCloneRequest(GitHubRepository repository) {
     final credential = cloneCredential;
-    if (credential == null || !_selectedIds.contains(repository.id)) {
+    if (credential == null) {
       return null;
     }
     final loaded = _repositories.where((item) => item.id == repository.id);

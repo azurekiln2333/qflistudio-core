@@ -62,47 +62,129 @@ class ClaudeCodeLogReader extends TranscriptLogReader {
   });
 
   Future<LogSessionRef?> _describe(File file) async {
+    final FileStat stat;
+    try {
+      stat = file.statSync();
+    } on FileSystemException {
+      return null;
+    }
     final head = await readJsonlHead(file.path);
     final tail = await readJsonlTail(file.path, maxBytes: kLogStatusBytes);
     String? cwd;
     String? summary;
-    for (final line in head) {
-      final decoded = decodeJsonLine(line);
-      if (decoded is! Map) continue;
-      final candidate = decoded['cwd'];
-      if (candidate is String && candidate.trim().isNotEmpty) {
-        cwd = candidate.trim();
-      }
-      if (decoded['type'] == 'summary') {
-        final value = decoded['summary'];
-        if (value is String && value.trim().isNotEmpty) {
-          summary = summarizeText(value, maxChars: 120);
+    String? firstUserTitle;
+    void scanPrefix(List<String> lines) {
+      for (final line in lines) {
+        final decoded = decodeJsonLine(line);
+        if (decoded is! Map) continue;
+        final candidate = decoded['cwd'];
+        if (candidate is String && candidate.trim().isNotEmpty) {
+          cwd = candidate.trim();
+        }
+        if (decoded['type'] == 'summary') {
+          final value = decoded['summary'];
+          if (value is String && value.trim().isNotEmpty) {
+            summary = summarizeText(value, maxChars: 120);
+          }
+        } else {
+          firstUserTitle ??= _userTitle(decoded);
         }
       }
     }
+
+    scanPrefix(head);
     TranscriptRole? role;
+    String? tailSummary;
     for (final line in tail.reversed) {
       final decoded = decodeJsonLine(line);
       if (decoded is! Map) continue;
-      role = _roleFor(decoded);
-      if (role != null) break;
+      if (cwd == null) {
+        final candidate = decoded['cwd'];
+        if (candidate is String && candidate.trim().isNotEmpty) {
+          cwd = candidate.trim();
+        }
+      }
+      if (summary == null &&
+          tailSummary == null &&
+          decoded['type'] == 'summary') {
+        final value = decoded['summary'];
+        if (value is String && value.trim().isNotEmpty) {
+          tailSummary = summarizeText(value, maxChars: 120);
+        }
+      }
+      role ??= _roleFor(decoded);
+      if (role != null &&
+          (summary != null || tailSummary != null) &&
+          cwd != null) {
+        break;
+      }
     }
-    final DateTime updatedAt;
-    try {
-      updatedAt = file.statSync().modified;
-    } on FileSystemException {
-      return null;
+    summary ??= tailSummary;
+    if (summary == null &&
+        firstUserTitle == null &&
+        stat.size > kLogHeadBytes) {
+      final expandedHead = await readJsonlHead(
+        file.path,
+        maxBytes: kLogExpandedHeadBytes,
+      );
+      scanPrefix(expandedHead);
     }
     return LogSessionRef(
       providerId: providerId,
       id: logSessionId(providerId, file.path, rootPath: rootPath),
       title:
-          summary ?? titleFromCwd(cwd) ?? basenameWithoutExtension(file.path),
+          summary ??
+          firstUserTitle ??
+          titleFromCwd(cwd) ??
+          basenameWithoutExtension(file.path),
       filePath: file.path,
-      updatedAt: updatedAt,
+      updatedAt: stat.modified,
       workingDirectory: cwd,
       lastRole: role,
     );
+  }
+
+  static String? _userTitle(Map<dynamic, dynamic> decoded) {
+    if (decoded['isMeta'] == true) return null;
+    final message = decoded['message'];
+    final envelope = message is Map ? message : decoded;
+    final rawRole = envelope['role'] ?? decoded['type'];
+    if (decoded['type'] != 'user' && rawRole != 'user') return null;
+    final content = envelope['content'] ?? decoded['content'];
+    final rawText = _extractUserText(content);
+    if (rawText.isEmpty) return null;
+    return extractUserTitle(rawText, maxChars: 120);
+  }
+
+  static String _extractUserText(Object? content) {
+    if (content == null) return '';
+    if (content is String) return content;
+    if (content is List) {
+      final parts = <String>[];
+      for (final block in content) {
+        if (block is String) {
+          if (block.trim().isNotEmpty) parts.add(block);
+          continue;
+        }
+        if (block is! Map) continue;
+        final type = block['type'];
+        if (type == 'tool_result' || type == 'tool_use') continue;
+        if (type == 'text' || type == null) {
+          final text = block['text'];
+          if (text is String && text.trim().isNotEmpty) {
+            parts.add(text);
+          }
+        }
+      }
+      return parts.join('\n');
+    }
+    if (content is Map) {
+      final type = content['type'];
+      if (type == 'tool_result' || type == 'tool_use') return '';
+      final text = content['text'];
+      if (text is String) return text;
+    }
+    return '';
   }
 
   @override

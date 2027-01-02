@@ -59,36 +59,46 @@ class CodexLogReader extends TranscriptLogReader {
   });
 
   Future<LogSessionRef?> _describe(File file) async {
-    final head = await readJsonlHead(file.path);
-    final tail = await readJsonlTail(file.path, maxBytes: kLogStatusBytes);
-    final cwd = cwdFromLines(head) ?? cwdFromLines(tail);
-    String? title;
-    var lastRole = _lastRole(tail);
-    final pending = _pendingRequestId(tail);
-    for (final line in head.reversed) {
-      final decoded = decodeJsonLine(line);
-      if (decoded is! Map) continue;
-      final message = _userMessage(decoded);
-      if (message == null) continue;
-      title = summarizeText(message, maxChars: 120);
-      break;
-    }
-    final DateTime updatedAt;
+    final FileStat stat;
     try {
-      updatedAt = file.statSync().modified;
+      stat = file.statSync();
     } on FileSystemException {
       return null;
+    }
+    final head = await readJsonlHead(file.path);
+    final tail = await readJsonlTail(file.path, maxBytes: kLogStatusBytes);
+    var cwd = cwdFromLines(head) ?? cwdFromLines(tail);
+    final lastRole = _lastRole(tail);
+    final pending = _pendingRequestId(tail);
+    var title = _firstUserTitle(head);
+    if (title == null && stat.size > kLogHeadBytes) {
+      final expandedHead = await readJsonlHead(
+        file.path,
+        maxBytes: kLogExpandedHeadBytes,
+      );
+      cwd ??= cwdFromLines(expandedHead);
+      title = _firstUserTitle(expandedHead);
     }
     return LogSessionRef(
       providerId: providerId,
       id: logSessionId(providerId, file.path, rootPath: rootPath),
       title: title ?? titleFromCwd(cwd) ?? basenameWithoutExtension(file.path),
       filePath: file.path,
-      updatedAt: updatedAt,
+      updatedAt: stat.modified,
       workingDirectory: cwd,
       lastRole: lastRole,
       pendingRequestId: pending,
     );
+  }
+
+  static String? _firstUserTitle(List<String> lines) {
+    for (final line in lines) {
+      final decoded = decodeJsonLine(line);
+      if (decoded is! Map) continue;
+      final message = _userMessage(decoded);
+      if (message != null) return message;
+    }
+    return null;
   }
 
   @override
@@ -552,12 +562,13 @@ class CodexLogReader extends TranscriptLogReader {
     final payload = decoded['payload'];
     if (payload is! Map) return null;
     if (payload['type'] == 'user_message') {
-      final text = summarizeText(textFromContent(payload['message']));
-      return text.isEmpty ? null : text;
+      return extractUserTitle(
+        textFromContent(payload['message']),
+        maxChars: 120,
+      );
     }
     if (payload['type'] != 'message' || payload['role'] != 'user') return null;
-    final text = summarizeText(textFromContent(payload['content']));
-    return text.isEmpty ? null : text;
+    return extractUserTitle(textFromContent(payload['content']), maxChars: 120);
   }
 
   static TranscriptRole? _lastRole(List<String> tail) {
