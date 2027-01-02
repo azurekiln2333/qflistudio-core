@@ -46,6 +46,9 @@ class GitHubRepository {
     this.parentHtmlUrl,
     this.sizeKb,
     this.pushedAt,
+    this.language,
+    this.stargazersCount,
+    this.updatedAt,
   });
 
   final int id;
@@ -67,6 +70,9 @@ class GitHubRepository {
   final String? parentHtmlUrl;
   final int? sizeKb;
   final DateTime? pushedAt;
+  final String? language;
+  final int? stargazersCount;
+  final DateTime? updatedAt;
 }
 
 /// Safe device authorization information shown to the user.
