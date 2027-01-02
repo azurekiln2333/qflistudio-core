@@ -414,6 +414,13 @@ class GitHubApi {
       pushedAt: json['pushed_at'] is String
           ? DateTime.tryParse(json['pushed_at'] as String)
           : null,
+      language: json['language'] is String ? json['language'] as String : null,
+      stargazersCount: json['stargazers_count'] is num
+          ? (json['stargazers_count'] as num).toInt()
+          : null,
+      updatedAt: json['updated_at'] is String
+          ? DateTime.tryParse(json['updated_at'] as String)
+          : null,
     );
   }
 

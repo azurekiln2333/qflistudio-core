@@ -613,16 +613,36 @@ class _HomeTabState extends State<HomeTab>
     if (!_workspaceOffered || segment == _segment) return;
     _segmentChosen = true;
     _selection.cancel();
-    setState(() => _segment = segment);
+    setState(() {
+      _segment = segment;
+      if (_searchOpen || _query.isNotEmpty) {
+        _searchOpen = false;
+        _query = '';
+        _searchController.clear();
+      }
+    });
     unawaited(_tabOrderStore.saveWorkspaceSelected(_inWorkspace));
   }
 
   int _scopeIndex = 0;
 
+  bool get _isGitHubScopeActive =>
+      !_inWorkspace &&
+      _orderedScopes.isNotEmpty &&
+      _orderedScopes[_projectTabs.index.clamp(0, _orderedScopes.length - 1)] ==
+          ProjectScope.github;
+
   void _onScopeChanged() {
     if (_scopeIndex == _projectTabs.index) return;
     _scopeIndex = _projectTabs.index;
     if (_selection.selection.active) _selection.cancel();
+    if (_searchOpen || _query.isNotEmpty) {
+      setState(() {
+        _searchOpen = false;
+        _query = '';
+        _searchController.clear();
+      });
+    }
   }
 
   @override
@@ -801,6 +821,11 @@ class _HomeTabState extends State<HomeTab>
     final nextIndex = ordered.indexOf(selected);
     setState(() {
       _orderedScopes = ordered;
+      if (nextIndex < 0 && (_searchOpen || _query.isNotEmpty)) {
+        _searchOpen = false;
+        _query = '';
+        _searchController.clear();
+      }
       // A new controller lets TabBarView apply the new pages and selection
       // together. Changing the old controller's index starts a page animation
       // against the previous order before the rebuilt children arrive.
@@ -1253,6 +1278,13 @@ class _HomeTabState extends State<HomeTab>
                             store: widget.store,
                             auth: widget.auth,
                             settings: widget.settings,
+                            searchQuery: _query,
+                          );
+                        }
+                        if (_isGitHubScopeActive && _github != null) {
+                          return _buildGitHubRepositoryList(
+                            _github!,
+                            key: const ValueKey('home-search-github'),
                             searchQuery: _query,
                           );
                         }
@@ -2005,14 +2037,9 @@ class _HomeTabState extends State<HomeTab>
               }
               final github = _github;
               if (github == null) return const SizedBox.shrink();
-              return GitHubRepositoryList(
-                controller: github,
-                onOpenRepository: _openGitHubRepository,
-                onConnect: _openGitHubProfile,
-                actionLabel: (repo) =>
-                    _githubLinks.projectFor(repo, widget.store.projects) == null
-                    ? '克隆'
-                    : '打开',
+              return _buildGitHubRepositoryList(
+                github,
+                searchQuery: _isGitHubScopeActive ? _query : '',
               );
             },
           ),
@@ -2413,6 +2440,22 @@ class _HomeTabState extends State<HomeTab>
     unawaited(_tabOrderStore.save(merged));
   }
 
+  Widget _buildGitHubRepositoryList(
+    GitHubAuthController github, {
+    Key? key,
+    String searchQuery = '',
+  }) => GitHubRepositoryList(
+    key: key,
+    controller: github,
+    searchQuery: searchQuery,
+    onOpenRepository: _openGitHubRepository,
+    onConnect: _openGitHubProfile,
+    actionLabel: (repo) =>
+        _githubLinks.projectFor(repo, widget.store.projects) == null
+        ? '克隆'
+        : '打开',
+  );
+
   /// The expanded search bar.
   ///
   /// Uses the shared [CollapsedSearchField] so Home and the tutorial page show
@@ -2423,7 +2466,7 @@ class _HomeTabState extends State<HomeTab>
     return CollapsedSearchField(
       fieldKey: const ValueKey('home-project-search-field'),
       controller: _searchController,
-      label: l10n.searchProjectHint,
+      label: _isGitHubScopeActive ? l10n.githubSearch : l10n.searchProjectHint,
       clearTooltip: l10n.clear,
       clearIcon: Icons.clear,
       onChanged: (value) => setState(() => _query = value),

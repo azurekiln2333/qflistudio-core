@@ -95,7 +95,19 @@ class StudioLocalizations {
       _pick('选择已加载仓库', '選擇已載入儲存庫', 'Select loaded repositories');
   String get githubClearSelection => _pick('清除选择', '清除選取', 'Clear selection');
   String get githubPrivate => _pick('私有', '私人', 'Private');
+  String get githubPublic => _pick('公开', '公開', 'Public');
   String get githubArchived => _pick('已归档', '已封存', 'Archived');
+  String get githubClone => _pick('克隆', '複製', 'Clone');
+  String get githubMoreDetails => _pick('更多详情', '更多詳情', 'More details');
+  String get githubDescription => _pick('描述', '描述', 'Description');
+  String get githubNoDescription => _pick('暂无描述', '暫無描述', 'No description');
+  String get githubVisibility => _pick('可见性', '可見性', 'Visibility');
+  String get githubDefaultBranch => _pick('默认分支', '預設分支', 'Default branch');
+  String get githubLanguage => _pick('语言', '語言', 'Language');
+  String get githubStars => _pick('星标', '星標', 'Stars');
+  String get githubSize => _pick('大小', '大小', 'Size');
+  String get githubUpdatedAt => _pick('更新时间', '更新時間', 'Updated');
+  String get githubRepositoryUrl => _pick('仓库地址', '儲存庫網址', 'Repository URL');
   String get githubRequestFailed => _pick(
     'GitHub 请求失败，请重试',
     'GitHub 要求失敗，請重試',
