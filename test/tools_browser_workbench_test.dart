@@ -7,20 +7,22 @@ import 'package:qfli_studio_core/widgets/tool_widgets.dart';
 import 'package:qfli_studio_core/widgets/tools_browser.dart';
 
 void main() {
-  testWidgets('R22/V10 store setup completes compact two-column writes', (
-    tester,
-  ) async {
-    final fixture = _ToolsBrowserFixture();
-    try {
-      await fixture.initialize();
-      await fixture.store.settled();
-      expect(fixture.store.density, ToolCardDensity.compact);
-      expect(fixture.store.cardColumns, 2);
-      expect(tester.takeException(), isNull);
-    } finally {
-      await fixture.dispose(tester);
-    }
-  }, timeout: const Timeout(Duration(minutes: 2)));
+  testWidgets(
+    'R22/V10 store setup completes compact two-column writes',
+    (tester) async {
+      final fixture = _ToolsBrowserFixture();
+      try {
+        await fixture.initialize();
+        await fixture.store.settled();
+        expect(fixture.store.density, ToolCardDensity.compact);
+        expect(fixture.store.cardColumns, 2);
+        expect(tester.takeException(), isNull);
+      } finally {
+        await fixture.dispose(tester);
+      }
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 
   for (final (width, columns) in [(1200.0, 4), (950.0, 3), (620.0, 2)]) {
     testWidgets(
