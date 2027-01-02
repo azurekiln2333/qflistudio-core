@@ -116,6 +116,61 @@ class StudioLocalizations {
     'GitHub 要求失敗，請重試',
     'GitHub request failed. Try again.',
   );
+  String get githubAccountsTitle =>
+      _pick('GitHub 账号管理', 'GitHub 帳號管理', 'GitHub Accounts');
+  String get githubAccountEntryTitle =>
+      _pick('GitHub 账号', 'GitHub 帳號', 'GitHub Account');
+  String get githubNotConnected => _pick('未连接', '未連接', 'Not connected');
+  String get githubConnected => _pick('已连接', '已連接', 'Connected');
+  String get githubAwaitingAuthSummary =>
+      _pick('等待授权中，点击继续', '等待授權中，點擊繼續', 'Authorization in progress');
+  String get githubReauthRequiredSummary =>
+      _pick('登录已过期，点击管理', '登入已過期，點擊管理', 'Sign-in expired, tap to manage');
+  String githubConnectedCountSummary(int count) => _pick(
+    '当前活跃 · 已连接 $count 个账号',
+    '目前啟用 · 已連接 $count 個帳號',
+    'Active · $count accounts connected',
+  );
+  String githubBoundAccountsHeader(int count) =>
+      _pick('已绑定账号（$count）', '已綁定帳號（$count）', 'Connected Accounts ($count)');
+  String get githubActiveAccountBadge => _pick('当前活跃', '目前啟用', 'Active');
+  String get githubNeedsReauthBadge =>
+      _pick('需要重新授权', '需要重新授權', 'Re-auth required');
+  String get githubSwitchAccount => _pick('切换', '切換', 'Switch');
+  String get githubReauthorize => _pick('重新授权', '重新授權', 'Re-authorize');
+  String get githubUnbind => _pick('解绑', '解除綁定', 'Unbind');
+  String get githubAddAccount =>
+      _pick('绑定新 GitHub 账号', '綁定新 GitHub 帳號', 'Add GitHub Account');
+  String githubSwitchedToAccount(String login) =>
+      _pick('已切换至 @$login', '已切換至 @$login', 'Switched to @$login');
+  String githubUnbindConfirmTitle(String login) =>
+      _pick('解绑 @$login？', '解除綁定 @$login？', 'Unbind @$login?');
+  String get githubUnbindConfirmBody => _pick(
+    '解绑后将从本机安全存储移除该账号凭据，本地项目保留。',
+    '解除綁定後將從本機安全儲存移除該帳號憑據，本機專案保留。',
+    'This removes the account credentials from secure storage. Local projects are kept.',
+  );
+  String githubUnboundAccount(String login) =>
+      _pick('已解绑 @$login', '已解除綁定 @$login', 'Unbound @$login');
+  String githubCodeCopied(String code) =>
+      _pick('已复制配对码 $code', '已複製配對碼 $code', 'Copied code $code');
+  String githubCodeCopiedOpeningBrowser(String code) => _pick(
+    '已复制配对码 $code，正在打开浏览器',
+    '已複製配對碼 $code，正在開啟瀏覽器',
+    'Copied code $code. Opening browser…',
+  );
+  String get githubRetryCheckAuth =>
+      _pick('继续检查授权状态', '繼續檢查授權狀態', 'Check authorization status');
+  String get githubRestartDeviceFlow =>
+      _pick('重新获取配对码', '重新取得配對碼', 'Get a new code');
+  String get githubTransientNetworkNotice => _pick(
+    '网络波动，配对码仍有效。完成网页授权后会自动重试，也可手动点击检查。',
+    '網路波動，配對碼仍有效。完成網頁授權後會自動重試，也可手動點擊檢查。',
+    'Network interrupted; your code is still active. Retrying automatically, or tap to check now.',
+  );
+  String get githubAuthMethodOAuth =>
+      _pick('OAuth 设备授权', 'OAuth 裝置授權', 'OAuth Device');
+  String get githubAuthMethodPat => _pick('个人访问令牌', '個人存取權杖', 'PAT');
   String get refresh => _pick('刷新', '重新整理', 'Refresh');
 
   // R3: cloud deletion is permanent, unlike local recycle-bin deletion.

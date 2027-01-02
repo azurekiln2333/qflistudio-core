@@ -115,8 +115,16 @@ class _QfliAppState extends State<QfliApp> {
     _settings.addListener(_updateAppearance);
     widget.ready?.addListener(_updateAppearance);
     AppRestoreGate.status.addListener(_updateAppearance);
-    _lifecycle = AppLifecycleListener(onExitRequested: _onExitRequested);
+    _lifecycle = AppLifecycleListener(
+      onResume: _onAppResumed,
+      onExitRequested: _onExitRequested,
+    );
     _restoreGitHub();
+  }
+
+  void _onAppResumed() {
+    if (StudioProfile.current?.offlineOnly == true) return;
+    unawaited(_github.resumeDeviceOAuth(immediate: true));
   }
 
   Future<void> _resolveFormFactor() async {

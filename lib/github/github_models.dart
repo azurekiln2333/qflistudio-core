@@ -26,6 +26,52 @@ class GitHubAccount {
   final String login;
   final String? name;
   final String? avatarUrl;
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'id': id,
+    'login': login,
+    'name': name,
+    'avatar_url': avatarUrl,
+  };
+
+  static GitHubAccount? fromJson(Object? value) {
+    if (value is! Map) return null;
+    final id = value['id'];
+    final login = value['login'];
+    if (id is! num || login is! String || login.trim().isEmpty) return null;
+    return GitHubAccount(
+      id: id.toInt(),
+      login: login,
+      name: value['name'] is String ? value['name'] as String : null,
+      avatarUrl: value['avatar_url'] is String
+          ? value['avatar_url'] as String
+          : null,
+    );
+  }
+}
+
+/// Public summary of a bound GitHub account managed by the auth controller.
+@immutable
+class GitHubBoundAccount {
+  const GitHubBoundAccount({
+    required this.account,
+    required this.authMethod,
+    this.requiresReauth = false,
+  });
+
+  final GitHubAccount account;
+  final GitHubAuthMethod authMethod;
+  final bool requiresReauth;
+
+  GitHubBoundAccount copyWith({
+    GitHubAccount? account,
+    GitHubAuthMethod? authMethod,
+    bool? requiresReauth,
+  }) => GitHubBoundAccount(
+    account: account ?? this.account,
+    authMethod: authMethod ?? this.authMethod,
+    requiresReauth: requiresReauth ?? this.requiresReauth,
+  );
 }
 
 /// Repository visible to the authenticated GitHub credential.

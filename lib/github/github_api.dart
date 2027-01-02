@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import 'github_doh_client_stub.dart'
+    if (dart.library.io) 'github_doh_client.dart';
 import 'github_models.dart';
 import 'github_token_session.dart';
 
@@ -16,7 +18,8 @@ class GitHubApi {
   GitHubApi({
     http.Client? client,
     this.requestTimeout = const Duration(seconds: 20),
-  }) : _client = client ?? http.Client();
+  }) : _client =
+           client ?? createGitHubResilientHttpClient(timeout: requestTimeout);
 
   final Duration requestTimeout;
 
@@ -346,11 +349,17 @@ class GitHubApi {
       return response;
     } on TimeoutException {
       if (!abort.isCompleted) abort.complete();
-      throw const GitHubApiException('GitHub 请求超时，请检查网络后重试。');
+      throw const GitHubApiException(
+        'GitHub 请求超时，请检查网络后重试。',
+        isNetworkError: true,
+      );
     } on GitHubApiException {
       rethrow;
     } on Object {
-      throw const GitHubApiException('无法连接 GitHub，请检查网络后重试。');
+      throw const GitHubApiException(
+        '无法连接 GitHub，请检查网络后重试。',
+        isNetworkError: true,
+      );
     } finally {
       timer.cancel();
     }
@@ -601,7 +610,11 @@ class GitHubRepositoryPage {
 }
 
 class GitHubApiException implements Exception {
-  const GitHubApiException(this.message, {this.statusCode});
+  const GitHubApiException(
+    this.message, {
+    this.statusCode,
+    this.isNetworkError = false,
+  });
 
   /// The credential is dead and only a new sign-in helps.
   const GitHubApiException.signInRequired()
@@ -612,6 +625,16 @@ class GitHubApiException implements Exception {
   /// HTTP response status when this error came from a non-success response.
   /// Null for transport, decoding and locally generated errors.
   final int? statusCode;
+
+  /// True when the error originated from a transport/DNS/timeout failure.
+  final bool isNetworkError;
+
+  /// True when retrying later with the same credentials or device code may
+  /// succeed (transient network glitch, rate limit, or GitHub 5xx).
+  bool get isTransient =>
+      isNetworkError ||
+      statusCode == 429 ||
+      (statusCode != null && statusCode! >= 500 && statusCode! <= 599);
 
   @override
   String toString() => message;

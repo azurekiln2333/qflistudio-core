@@ -20,15 +20,30 @@ abstract interface class GitHubCredentialStore {
   Future<void> deleteAccessToken();
 }
 
+/// Extended secure vault contract supporting multi-account storage and
+/// persistent in-progress Device Flow sessions while keeping
+/// [GitHubCredentialStore] backwards compatible for legacy fakes.
+abstract interface class GitHubAccountStore implements GitHubCredentialStore {
+  Future<String?> readAccountsPayload();
+  Future<void> writeAccountsPayload(String payload);
+  Future<void> deleteAccountsPayload();
+
+  Future<String?> readPendingDeviceSession();
+  Future<void> writePendingDeviceSession(String payload);
+  Future<void> deletePendingDeviceSession();
+}
+
 /// Platform-vault implementation backed by flutter_secure_storage.
 ///
 /// OHOS currently has no verified implementation in the selected plugin; this
 /// class fails closed there rather than pretending persistence succeeded.
-class FlutterGitHubCredentialStore implements GitHubCredentialStore {
+class FlutterGitHubCredentialStore implements GitHubAccountStore {
   FlutterGitHubCredentialStore({FlutterSecureStorage? storage})
     : _storage = storage ?? const FlutterSecureStorage();
 
   static const String _key = 'github.access_token.v1';
+  static const String _accountsKey = 'github.accounts.v2';
+  static const String _pendingDeviceKey = 'github.pending_device.v1';
   final FlutterSecureStorage _storage;
 
   @override
@@ -105,6 +120,101 @@ class FlutterGitHubCredentialStore implements GitHubCredentialStore {
       throw const GitHubSecureStorageException('系统安全存储不可用，无法安全清除 GitHub 凭据。');
     }
   }
+
+  @override
+  Future<String?> readAccountsPayload() async {
+    _requireSupported();
+    try {
+      return await _storage.read(
+        key: _accountsKey,
+        aOptions: _androidOptions,
+        iOptions: _iosOptions,
+        mOptions: _macosOptions,
+      );
+    } on Object {
+      throw const GitHubSecureStorageException('系统安全存储不可用，无法读取 GitHub 账号列表。');
+    }
+  }
+
+  @override
+  Future<void> writeAccountsPayload(String payload) async {
+    _requireSupported();
+    if (payload.trim().isEmpty) {
+      throw const GitHubSecureStorageException('GitHub 账号数据为空。');
+    }
+    try {
+      await _storage.write(
+        key: _accountsKey,
+        value: payload,
+        aOptions: _androidOptions,
+        iOptions: _iosOptions,
+        mOptions: _macosOptions,
+      );
+    } on Object {
+      throw const GitHubSecureStorageException('系统安全存储不可用，无法保存 GitHub 账号列表。');
+    }
+  }
+
+  @override
+  Future<void> deleteAccountsPayload() async {
+    _requireSupported();
+    try {
+      await _storage.delete(
+        key: _accountsKey,
+        aOptions: _androidOptions,
+        iOptions: _iosOptions,
+        mOptions: _macosOptions,
+      );
+    } on Object {
+      throw const GitHubSecureStorageException('系统安全存储不可用，无法清除 GitHub 账号列表。');
+    }
+  }
+
+  @override
+  Future<String?> readPendingDeviceSession() async {
+    _requireSupported();
+    try {
+      return await _storage.read(
+        key: _pendingDeviceKey,
+        aOptions: _androidOptions,
+        iOptions: _iosOptions,
+        mOptions: _macosOptions,
+      );
+    } on Object {
+      throw const GitHubSecureStorageException('系统安全存储不可用，无法读取 GitHub 配对会话。');
+    }
+  }
+
+  @override
+  Future<void> writePendingDeviceSession(String payload) async {
+    _requireSupported();
+    try {
+      await _storage.write(
+        key: _pendingDeviceKey,
+        value: payload,
+        aOptions: _androidOptions,
+        iOptions: _iosOptions,
+        mOptions: _macosOptions,
+      );
+    } on Object {
+      throw const GitHubSecureStorageException('系统安全存储不可用，无法保存 GitHub 配对会话。');
+    }
+  }
+
+  @override
+  Future<void> deletePendingDeviceSession() async {
+    _requireSupported();
+    try {
+      await _storage.delete(
+        key: _pendingDeviceKey,
+        aOptions: _androidOptions,
+        iOptions: _iosOptions,
+        mOptions: _macosOptions,
+      );
+    } on Object {
+      throw const GitHubSecureStorageException('系统安全存储不可用，无法清除 GitHub 配对会话。');
+    }
+  }
 }
 
 /// Serializes secure-vault operations and fences intent across controllers.
@@ -114,7 +224,7 @@ class FlutterGitHubCredentialStore implements GitHubCredentialStore {
 /// stays in the queue after an already-running write and guarantees that
 /// `disconnect()` returns only after the stale value was removed.
 abstract final class GitHubCredentialOperations {
-  static Future<void> _tail = Future<void>.value();
+  static Completer<void>? _active;
   static int _intentGeneration = 0;
 
   static int beginIntent() => ++_intentGeneration;
@@ -130,19 +240,26 @@ abstract final class GitHubCredentialOperations {
   });
 
   static Future<T> serialized<T>(Future<T> Function() operation) {
-    final previous = _tail;
-    final released = Completer<void>();
-    _tail = released.future;
+    final previous = _active;
+    final current = Completer<void>();
+    _active = current;
     return () async {
-      try {
-        await previous;
-      } catch (_) {
-        // A failed vault operation must not poison later reads/deletes.
+      if (previous != null && !previous.isCompleted) {
+        try {
+          await previous.future;
+        } catch (_) {
+          // A failed vault operation must not poison later reads/deletes.
+        }
       }
       try {
         return await operation();
       } finally {
-        released.complete();
+        if (identical(_active, current)) {
+          _active = null;
+        }
+        if (!current.isCompleted) {
+          current.complete();
+        }
       }
     }();
   }
@@ -158,8 +275,10 @@ class GitHubSecureStorageException implements Exception {
 }
 
 /// Process-local fake seam for tests. Production never selects this automatically.
-class MemoryGitHubCredentialStore implements GitHubCredentialStore {
+class MemoryGitHubCredentialStore implements GitHubAccountStore {
   String? _token;
+  String? _accountsPayload;
+  String? _pendingDeviceSession;
 
   @override
   bool get isAvailable => true;
@@ -177,6 +296,38 @@ class MemoryGitHubCredentialStore implements GitHubCredentialStore {
     _token = null;
   }
 
+  @override
+  Future<String?> readAccountsPayload() async => _accountsPayload;
+
+  @override
+  Future<void> writeAccountsPayload(String payload) async {
+    _accountsPayload = payload;
+  }
+
+  @override
+  Future<void> deleteAccountsPayload() async {
+    _accountsPayload = null;
+  }
+
+  @override
+  Future<String?> readPendingDeviceSession() async => _pendingDeviceSession;
+
+  @override
+  Future<void> writePendingDeviceSession(String payload) async {
+    _pendingDeviceSession = payload;
+  }
+
+  @override
+  Future<void> deletePendingDeviceSession() async {
+    _pendingDeviceSession = null;
+  }
+
   @visibleForTesting
   bool get hasToken => _token != null;
+
+  @visibleForTesting
+  bool get hasAccountsPayload => _accountsPayload != null;
+
+  @visibleForTesting
+  bool get hasPendingDeviceSession => _pendingDeviceSession != null;
 }
