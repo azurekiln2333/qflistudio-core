@@ -14,6 +14,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../models/execution_node.dart';
+import '../models/paired_device.dart';
 import 'remote_store_backend.dart';
 import 'remote_store_backend_stub.dart'
     if (dart.library.io) 'remote_store_backend_io.dart'
@@ -94,10 +96,25 @@ class RemoteStore {
   final RemoteStoreBackend? _backend;
   final Map<String, dynamic> _data;
 
-  /// Serialises writes; see [_put].
+  /// Serialises writes; see [_update].
   Future<void>? _writes;
 
+  static const String _devicesKey = 'devices';
+  static const String _activeDeviceIdKey = 'activeDeviceId';
+  static const String _projectNodeBindingsKey = 'projectNodeBindings';
+
+  /// Legacy single-device accessor.
+  ///
+  /// Returns the currently active paired device as a [Pairing], or falls back
+  /// to the legacy `'pairing'` entry when no multi-device list has been written.
   Pairing? get pairing {
+    final active = activeDevice;
+    if (active != null) return active.toPairing();
+    if (_data.containsKey(_devicesKey)) return null;
+    return _legacyPairing;
+  }
+
+  Pairing? get _legacyPairing {
     final raw = _data['pairing'];
     if (raw is! Map<String, dynamic>) return null;
     try {
@@ -107,7 +124,222 @@ class RemoteStore {
     }
   }
 
-  Future<void> setPairing(Pairing? value) => _put('pairing', value?.toJson());
+  /// Legacy single-device mutator.
+  ///
+  /// Passing a non-null [Pairing] upserts the device into the multi-device
+  /// list and selects it as active. Passing `null` clears the active pairing
+  /// without destroying other stored devices.
+  Future<void> setPairing(Pairing? value) {
+    if (value == null) {
+      return _update((data) {
+        data.remove('pairing');
+        data.remove(_activeDeviceIdKey);
+      });
+    }
+    final existing = _findDeviceByPairing(value);
+    final merged = existing != null
+        ? existing.copyWith(
+            relayUrl: value.relayUrl,
+            agentId: value.agentId,
+            secret: value.secret,
+            name: value.name.isNotEmpty ? value.name : existing.name,
+          )
+        : PairedDevice.fromPairing(value, pairedAt: DateTime.now().toUtc());
+    return upsertDevice(merged, setActive: true);
+  }
+
+  /// All persisted paired devices, with automatic read-side migration from
+  /// legacy single-device `'pairing'` documents.
+  List<PairedDevice> get devices {
+    final raw = _data[_devicesKey];
+    if (raw is List) {
+      final parsed = <PairedDevice>[];
+      for (final item in raw) {
+        if (item is Map<String, dynamic>) {
+          try {
+            parsed.add(PairedDevice.fromJson(item));
+          } on TypeError {
+            // Ignore malformed entries rather than breaking the whole store.
+          }
+        }
+      }
+      return List<PairedDevice>.unmodifiable(parsed);
+    }
+    final legacy = _legacyPairing;
+    if (legacy != null) {
+      return List<PairedDevice>.unmodifiable(<PairedDevice>[
+        PairedDevice.fromPairing(legacy),
+      ]);
+    }
+    return const <PairedDevice>[];
+  }
+
+  /// ID of the active/default paired device, if any.
+  String? get activeDeviceId {
+    final raw = _data[_activeDeviceIdKey];
+    if (raw is String && raw.isNotEmpty) {
+      return deviceById(raw) != null ? raw : null;
+    }
+    if (_data.containsKey(_devicesKey)) return null;
+    return _legacyPairing?.agentId;
+  }
+
+  /// Active/default paired device, if any.
+  PairedDevice? get activeDevice {
+    final id = activeDeviceId;
+    if (id == null) return null;
+    return deviceById(id);
+  }
+
+  /// Looks up a paired device by its [id].
+  PairedDevice? deviceById(String id) {
+    for (final device in devices) {
+      if (device.id == id) return device;
+    }
+    return null;
+  }
+
+  /// Adds or updates [device] in the persisted multi-device list.
+  ///
+  /// When [setActive] is true, [device] also becomes the active/default device
+  /// and the legacy `'pairing'` field is kept synchronized.
+  Future<void> upsertDevice(PairedDevice device, {bool setActive = false}) {
+    return _update((data) {
+      final list = devices.toList();
+      final idx = list.indexWhere(
+        (d) =>
+            d.id == device.id ||
+            (d.relayUrl == device.relayUrl && d.agentId == device.agentId),
+      );
+      final target = idx >= 0
+          ? device.copyWith(
+              id: list[idx].id,
+              pairedAt: device.pairedAt ?? list[idx].pairedAt,
+              grantMetadata: device.grantMetadata ?? list[idx].grantMetadata,
+            )
+          : device;
+      if (idx >= 0) {
+        list[idx] = target;
+      } else {
+        list.add(target);
+      }
+      data[_devicesKey] = <Map<String, dynamic>>[
+        for (final d in list) d.toJson(),
+      ];
+      final currentActive = data[_activeDeviceIdKey] as String?;
+      if (setActive || currentActive == target.id) {
+        data[_activeDeviceIdKey] = target.id;
+        data['pairing'] = target.toPairing().toJson();
+      }
+    });
+  }
+
+  /// Removes a paired device by [deviceId].
+  ///
+  /// If the removed device was active, clears the active device pointer and
+  /// legacy `'pairing'` entry.
+  Future<void> removeDevice(String deviceId) {
+    return _update((data) {
+      final list = devices.where((d) => d.id != deviceId).toList();
+      data[_devicesKey] = <Map<String, dynamic>>[
+        for (final d in list) d.toJson(),
+      ];
+      final currentActive = activeDeviceId;
+      if (currentActive == deviceId) {
+        data.remove(_activeDeviceIdKey);
+        data.remove('pairing');
+      }
+    });
+  }
+
+  /// Sets the active/default paired device by [deviceId], or clears it when
+  /// [deviceId] is null.
+  Future<void> setActiveDeviceId(String? deviceId) {
+    return _update((data) {
+      // Materialize migrated legacy list before changing active pointer.
+      final list = devices;
+      data[_devicesKey] = <Map<String, dynamic>>[
+        for (final d in list) d.toJson(),
+      ];
+      if (deviceId == null || deviceId.isEmpty) {
+        data.remove(_activeDeviceIdKey);
+        data.remove('pairing');
+        return;
+      }
+      PairedDevice? found;
+      for (final d in list) {
+        if (d.id == deviceId) {
+          found = d;
+          break;
+        }
+      }
+      if (found == null) {
+        throw StateError('Paired device not found: $deviceId');
+      }
+      data[_activeDeviceIdKey] = found.id;
+      data['pairing'] = found.toPairing().toJson();
+    });
+  }
+
+  /// All persisted per-project execution node bindings keyed by project ID.
+  Map<String, ProjectNodeBinding> get projectNodeBindings {
+    final raw = _data[_projectNodeBindingsKey];
+    if (raw is! Map<String, dynamic>) {
+      return const <String, ProjectNodeBinding>{};
+    }
+    final result = <String, ProjectNodeBinding>{};
+    for (final entry in raw.entries) {
+      final value = entry.value;
+      if (value is Map<String, dynamic>) {
+        try {
+          result[entry.key] = ProjectNodeBinding.fromJson(value);
+        } on TypeError {
+          // Ignore malformed binding entries.
+        }
+      }
+    }
+    return Map<String, ProjectNodeBinding>.unmodifiable(result);
+  }
+
+  /// Returns the persisted execution node binding for [projectId], if any.
+  ProjectNodeBinding? projectNodeBinding(String projectId) =>
+      projectNodeBindings[projectId];
+
+  /// Persists a per-project execution node binding.
+  Future<void> setProjectNodeBinding(ProjectNodeBinding binding) {
+    return _update((data) {
+      final current = Map<String, dynamic>.of(
+        (data[_projectNodeBindingsKey] as Map<String, dynamic>?) ??
+            const <String, dynamic>{},
+      );
+      current[binding.projectId] = binding.toJson();
+      data[_projectNodeBindingsKey] = current;
+    });
+  }
+
+  /// Removes a persisted per-project execution node binding.
+  Future<void> removeProjectNodeBinding(String projectId) {
+    return _update((data) {
+      final raw = data[_projectNodeBindingsKey];
+      if (raw is! Map<String, dynamic>) return;
+      final current = Map<String, dynamic>.of(raw)..remove(projectId);
+      if (current.isEmpty) {
+        data.remove(_projectNodeBindingsKey);
+      } else {
+        data[_projectNodeBindingsKey] = current;
+      }
+    });
+  }
+
+  PairedDevice? _findDeviceByPairing(Pairing pairing) {
+    for (final device in devices) {
+      if (device.relayUrl == pairing.relayUrl &&
+          device.agentId == pairing.agentId) {
+        return device;
+      }
+    }
+    return null;
+  }
 
   String? getString(String key) => _data[key] as String?;
 
@@ -123,17 +355,24 @@ class RemoteStore {
   Map<String, dynamic> get document => Map<String, dynamic>.unmodifiable(_data);
 
   /// Applies one key and persists.
+  Future<void> _put(String key, Object? value) {
+    return _update((data) {
+      if (value == null) {
+        data.remove(key);
+      } else {
+        data[key] = value;
+      }
+    });
+  }
+
+  /// Applies a batch mutation and persists atomically.
   ///
   /// Writes are **ordered**: each flush waits for the previous one, so two rapid
   /// updates cannot interleave their temporary files, and the last snapshot
   /// flushed is the one that stays on disk. A failed write is still reported to
   /// this caller but does not poison the chain, so a later pairing can be saved.
-  Future<void> _put(String key, Object? value) {
-    if (value == null) {
-      _data.remove(key);
-    } else {
-      _data[key] = value;
-    }
+  Future<void> _update(void Function(Map<String, dynamic> data) mutate) {
+    mutate(_data);
     final backend = _backend;
     if (backend == null) return Future<void>.value();
     final previous = _writes ?? Future<void>.value();

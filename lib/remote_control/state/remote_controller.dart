@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 
 import '../models/herdr.dart';
+import '../models/paired_device.dart';
 import '../models/pairing_uri.dart';
 import '../models/protocol.dart';
 import '../transport/relay_connector.dart';
@@ -156,6 +157,18 @@ class RemoteController extends ChangeNotifier {
   AgentInfo? get agent => _agent;
   Stream<CodexNotice> get codexNotices => _codexNotices.stream;
 
+  /// All paired devices persisted in [RemoteStore].
+  List<PairedDevice> get devices => _store.devices;
+
+  /// ID of the currently active/default paired device, if any.
+  String? get activeDeviceId => _store.activeDeviceId;
+
+  /// Currently active/default paired device, if any.
+  PairedDevice? get activeDevice => _store.activeDevice;
+
+  /// Looks up a paired device by [deviceId].
+  PairedDevice? deviceById(String deviceId) => _store.deviceById(deviceId);
+
   /// Sink for Herdr push messages.
   ///
   /// A single slot, set by the one `HerdrController` the app owns. Kept as an
@@ -289,6 +302,7 @@ class RemoteController extends ChangeNotifier {
   }
 
   Future<void> unpair() async {
+    final activeId = _store.activeDeviceId;
     _generation++;
     _teardownSocket();
     _pairing = null;
@@ -298,14 +312,123 @@ class RemoteController extends ChangeNotifier {
     _subscriptionOwners.clear();
     _phase = ConnectionPhase.unpaired;
     _lastError = null;
-    await _store.setPairing(null);
+    if (activeId != null) {
+      await _store.removeDevice(activeId);
+    } else {
+      await _store.setPairing(null);
+    }
     _notify();
+  }
+
+  /// Switches the active/default paired device and reconnects the Relay loop.
+  Future<void> selectDevice(String deviceId) async {
+    final target = _store.deviceById(deviceId);
+    if (target == null) {
+      throw const RemoteException('未找到指定的配对电脑');
+    }
+    if (_store.activeDeviceId == target.id && _pairing != null) {
+      if (_phase != ConnectionPhase.online &&
+          _phase != ConnectionPhase.connecting) {
+        reconnectNow();
+      }
+      return;
+    }
+    await _store.setActiveDeviceId(target.id);
+    await _store.setString('lastRelayUrl', target.relayUrl);
+    _generation++;
+    _teardownSocket();
+    _pairing = target.toPairing();
+    _agent = null;
+    _sessions.clear();
+    _views.clear();
+    _subscriptionOwners.clear();
+    _lastError = null;
+    _notify();
+    connect();
+  }
+
+  /// Removes a paired device from the multi-device list.
+  ///
+  /// When the removed device was active and [selectFallback] is true, switches
+  /// to the first remaining paired device if one exists; otherwise transitions
+  /// to [ConnectionPhase.unpaired].
+  Future<void> removeDevice(
+    String deviceId, {
+    bool selectFallback = true,
+  }) async {
+    final wasActive = _store.activeDeviceId == deviceId;
+    await _store.removeDevice(deviceId);
+    if (!wasActive) {
+      _notify();
+      return;
+    }
+    final remaining = _store.devices;
+    if (selectFallback && remaining.isNotEmpty) {
+      await selectDevice(remaining.first.id);
+      return;
+    }
+    _generation++;
+    _teardownSocket();
+    _pairing = null;
+    _agent = null;
+    _sessions.clear();
+    _views.clear();
+    _subscriptionOwners.clear();
+    _phase = ConnectionPhase.unpaired;
+    _lastError = null;
+    _notify();
+  }
+
+  /// Updates the user-facing name/label of a paired device.
+  Future<void> renameDevice(String deviceId, String name) async {
+    final existing = _store.deviceById(deviceId);
+    if (existing == null) {
+      throw const RemoteException('未找到指定的配对电脑');
+    }
+    final trimmed = name.trim();
+    final updated = existing.copyWith(name: trimmed);
+    await _store.upsertDevice(
+      updated,
+      setActive: _store.activeDeviceId == deviceId,
+    );
+    if (_store.activeDeviceId == deviceId) {
+      _pairing = updated.toPairing();
+    }
+    _notify();
+  }
+
+  /// Persists Relay grant / introspection metadata on [deviceId].
+  Future<void> updateDeviceGrantMetadata(
+    String deviceId,
+    RelayGrantMetadata metadata,
+  ) async {
+    final existing = _store.deviceById(deviceId);
+    if (existing == null) return;
+    await _store.upsertDevice(
+      existing.copyWith(grantMetadata: metadata),
+      setActive: _store.activeDeviceId == deviceId,
+    );
+    _notify();
+  }
+
+  /// Refreshes the active device's reachability and host info.
+  ///
+  /// When already online, sends a fresh `info` probe; otherwise triggers an
+  /// immediate reconnect attempt.
+  Future<void> refreshActiveDeviceStatus() async {
+    if (_pairing == null || _disposed) return;
+    if (isOnline) {
+      await _refreshAfterConnect(_infoEpoch);
+    } else {
+      reconnectNow();
+    }
   }
 
   Future<void> _savePairing(Pairing pairing) async {
     await _store.setPairing(pairing);
     await _store.setString('lastRelayUrl', pairing.relayUrl);
-    _pairing = pairing;
+    _pairing = _store.pairing ?? pairing;
+    _agent = null;
     _sessions.clear();
     _views.clear();
     _subscriptionOwners.clear();
@@ -478,6 +601,11 @@ class RemoteController extends ChangeNotifier {
       if (_disposed || !isOnline || infoEpoch != _infoEpoch) return;
       _agent = AgentInfo.fromJson(info);
       _herdrPasteReady = _agent!.capabilities.contains('herdr_paste');
+      _syncActiveDeviceMetadata(
+        agentInfo: _agent,
+        reachability: DeviceReachability.online,
+        seenAt: DateTime.now().toUtc(),
+      );
       await refreshSessions();
       for (final id in _subscriptionOwners.keys.toList()) {
         if (_disposed || !isOnline || infoEpoch != _infoEpoch) return;
@@ -1062,7 +1190,37 @@ class RemoteController extends ChangeNotifier {
       _herdrPasteReady = false;
     }
     _phase = phase;
+    _syncActiveDeviceMetadata(
+      reachability: switch (phase) {
+        ConnectionPhase.online => DeviceReachability.online,
+        ConnectionPhase.connecting => DeviceReachability.connecting,
+        ConnectionPhase.agentOffline => DeviceReachability.offline,
+        ConnectionPhase.authFailed => DeviceReachability.authFailed,
+        ConnectionPhase.disconnected => DeviceReachability.disconnected,
+        ConnectionPhase.unpaired => DeviceReachability.unknown,
+      },
+      seenAt: phase == ConnectionPhase.online ? DateTime.now().toUtc() : null,
+    );
     _notify();
+  }
+
+  void _syncActiveDeviceMetadata({
+    AgentInfo? agentInfo,
+    DeviceReachability? reachability,
+    DateTime? seenAt,
+  }) {
+    final active = _store.activeDevice;
+    if (active == null) return;
+    var updated = active;
+    if (agentInfo != null) {
+      updated = updated.mergeAgentInfo(agentInfo, seenAt: seenAt);
+    } else if (reachability != null) {
+      updated = updated.copyWith(
+        reachability: reachability,
+        lastSeenAt: seenAt ?? updated.lastSeenAt,
+      );
+    }
+    unawaited(_store.upsertDevice(updated, setActive: true));
   }
 
   void _teardownSocket() {
