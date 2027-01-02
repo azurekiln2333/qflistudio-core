@@ -65,6 +65,12 @@ void main() {
     );
     expect(studio.isLoggedIn, isFalse);
     expect(find.text('未登录'), findsOneWidget);
+    // Profile first-level page shows only the compact entry, not inline controls.
+    expect(_key('profile-github-entry'), findsOneWidget);
+    expect(_key('github-oauth-connect'), findsNothing);
+    expect(_key('github-pat'), findsNothing);
+    await tester.tap(_key('profile-github-entry'));
+    await tester.pumpAndSettle();
     expect(_key('github-oauth-connect'), findsOneWidget);
     await tester.tap(find.text('个人访问令牌'));
     await tester.pump();
@@ -79,9 +85,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(github.patReceived, 'ci-token');
     expect(github.status, GitHubAuthStatus.authenticated);
-    // Connecting shrinks the card above the scrolled submit button. Return to
-    // the profile header before checking the visible account summary.
-    await tester.drag(find.byType(ListView), const Offset(0, 600));
+    expect(find.text('octocat'), findsOneWidget);
+    // Pop back to Profile and confirm compact summary reflects the connected account.
+    await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.text('octocat'), findsOneWidget);
     expect(studio.isLoggedIn, isFalse);

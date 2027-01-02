@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../community/community_widgets.dart';
 import '../config/compliance_config.dart';
+import '../github/github_auth_controller.dart';
+import '../github/github_models.dart';
 import '../github/github_scope.dart';
 import '../i18n/studio_localizations.dart';
 import '../services/api_client.dart';
@@ -24,7 +26,7 @@ import 'points_page.dart';
 import 'task_config_page.dart';
 import 'checkin_calendar_page.dart';
 import 'activity_stats_page.dart';
-import 'git/github_connection_panel.dart';
+import 'git/github_accounts_page.dart';
 
 class ProfileTab extends StatefulWidget {
   const ProfileTab({
@@ -153,12 +155,7 @@ class _ProfileTabState extends State<ProfileTab> {
                       SettingsSection(
                         title: 'GitHub',
                         cardShape: _sectionCardShape(context),
-                        children: [
-                          GitHubConnectionPanel(
-                            controller: github,
-                            isActive: widget.isActive,
-                          ),
-                        ],
+                        children: [_githubSummaryEntry(context, github)],
                       ),
                     if (!offlineOnly)
                       SettingsSection(
@@ -509,6 +506,55 @@ class _ProfileTabState extends State<ProfileTab> {
       ),
     );
   }
+
+  Widget _githubSummaryEntry(
+    BuildContext context,
+    GitHubAuthController github,
+  ) => ListenableBuilder(
+    listenable: github,
+    builder: (context, _) {
+      final l10n = StudioLocalizations.of(context);
+      final account = github.account;
+      final accounts = github.accounts;
+      final connected =
+          accounts.isNotEmpty ||
+          github.hasConnection ||
+          github.status == GitHubAuthStatus.authenticated;
+      final pendingDevice = github.deviceAuthorization != null;
+      final title = connected
+          ? (account?.login ?? l10n.githubAccountEntryTitle)
+          : l10n.githubAccountEntryTitle;
+      final String subtitle;
+      if (pendingDevice) {
+        subtitle = l10n.githubAwaitingAuthSummary;
+      } else if (!connected) {
+        subtitle = l10n.githubNotConnected;
+      } else if (github.status == GitHubAuthStatus.error) {
+        subtitle = l10n.githubReauthRequiredSummary;
+      } else if (accounts.length > 1) {
+        subtitle = l10n.githubConnectedCountSummary(accounts.length);
+      } else {
+        subtitle = l10n.githubConnected;
+      }
+      return ListTile(
+        key: const ValueKey('profile-github-entry'),
+        leading: connected && account != null
+            ? GitHubAccountAvatar(account: account, size: 36)
+            : Icon(
+                Icons.code_rounded,
+                color: Theme.of(context).colorScheme.primary,
+              ),
+        title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => GitHubAccountsPage(controller: github),
+          ),
+        ),
+      );
+    },
+  );
 
   Widget _entry({
     required IconData icon,
