@@ -861,6 +861,7 @@ String? _firstUnexpectedEntry(String root) {
     'owner.json',
     'manifest.json',
     'workspace.json',
+    'sync_manifest.json',
     'status.json',
     'workspace',
     'snapshots',

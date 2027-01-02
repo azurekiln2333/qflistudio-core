@@ -7,6 +7,8 @@ import 'package:path/path.dart' as p;
 import '../config/api_config.dart';
 import '../models/cloud_project.dart';
 import '../models/project.dart';
+import '../sync/cloud_sync_manifest.dart';
+import '../sync/three_way_sync_state.dart';
 import 'api_client.dart';
 import 'cloud_cache_paths.dart';
 import 'cloud_cache_service.dart';
@@ -53,11 +55,16 @@ class CloudSyncService {
     required this.root,
     required this.name,
     required this.cache,
-  }) {
+  }) : manifestStore = CloudSyncManifestStore(
+         manifestPath: p.join(root, CloudSyncManifestStore.fileName),
+         legacyWorkspaceJsonPath: p.join(root, 'workspace.json'),
+       ) {
     if (scope != null) CloudWorkspaceActivity.open(_activityKey);
   }
 
   static CloudSession? activeSession;
+  static const CloudSyncChangeDetector _changeDetector =
+      CloudSyncChangeDetector();
   final String cloudId;
   final String localPath;
   final String root;
@@ -65,6 +72,7 @@ class CloudSyncService {
   final CloudProjectScope? scope;
   final CloudSession? session;
   final CloudCacheService cache;
+  final CloudSyncManifestStore manifestStore;
   bool _disposed = false;
   final _stateController = StreamController<SyncState>.broadcast();
   Stream<SyncState> get stateStream => _stateController.stream;
@@ -199,6 +207,73 @@ class CloudSyncService {
         .any((e) => e is File);
   }
 
+  /// Compares current local workspace files against the persisted SHA-256
+  /// manifest on disk. Accurately retains unsynced-change state across app
+  /// restarts without relying on in-memory activity flags.
+  Future<CloudSyncDiff> inspectLocalChanges({
+    bool verifyAllHashes = false,
+  }) async {
+    final baseline = await manifestStore.load();
+    final inspected = await _changeDetector.inspectWorkspace(
+      localPath,
+      baseline: baseline,
+      verifyAllHashes: verifyAllHashes,
+    );
+    return inspected.diff;
+  }
+
+  /// Whether the local workspace differs from the last-synced manifest on disk.
+  Future<bool> hasUnsyncedChanges({bool verifyAllHashes = false}) async {
+    final diff = await inspectLocalChanges(verifyAllHashes: verifyAllHashes);
+    return diff.hasChanges;
+  }
+
+  /// Persists the current workspace scan as the synced manifest baseline.
+  Future<CloudSyncManifest> _persistWorkspaceManifest({
+    DateTime? syncedAt,
+  }) async {
+    final previous = await manifestStore.load();
+    final scanned = await _changeDetector.scanWorkspace(
+      localPath,
+      baseline: previous,
+    );
+    final updated = scanned.copyWith(
+      revision: (previous?.revision ?? 0) + 1,
+      syncedAt: (syncedAt ?? DateTime.now().toUtc()).toUtc(),
+    );
+    await manifestStore.save(updated);
+    return updated;
+  }
+
+  Future<void> _recordManifestFile(
+    String relative,
+    List<int>? bytes,
+    String absolutePath,
+  ) async {
+    final previous = await manifestStore.load() ?? CloudSyncManifest.empty();
+    final now = DateTime.now().toUtc();
+    if (bytes == null) {
+      await manifestStore.save(previous.withoutPath(relative, syncedAt: now));
+      return;
+    }
+    var mtimeMs = now.millisecondsSinceEpoch;
+    try {
+      final stat = await File(absolutePath).stat();
+      if (stat.type == FileSystemEntityType.file) {
+        mtimeMs = stat.modified.toUtc().millisecondsSinceEpoch;
+      }
+    } on FileSystemException {
+      // Fall back to current UTC timestamp if the file was already moved.
+    }
+    final entry = SyncManifestEntry(
+      path: relative,
+      sha256: CloudSyncChangeDetector.hashBytes(bytes),
+      size: bytes.length,
+      mtimeMs: mtimeMs,
+    );
+    await manifestStore.save(previous.withEntry(entry, syncedAt: now));
+  }
+
   Future<({int pulled, String? error})> pullAll({
     required String token,
     bool onlyIfMissing = false,
@@ -218,6 +293,7 @@ class CloudSyncService {
         snapshot: snapshot,
         onlyIfMissing: onlyIfMissing,
       );
+      await _persistWorkspaceManifest();
       _setState(SyncState.synced);
       return (pulled: pulled, error: null);
     } catch (error) {
@@ -225,6 +301,112 @@ class CloudSyncService {
       return (pulled: 0, error: _message(error));
     } finally {
       await snapshot?.release();
+    }
+  }
+
+  /// Uploads all locally added, modified, and deleted files detected by
+  /// [inspectLocalChanges] using the batch `/cloud/projects/:id/sync` endpoint.
+  Future<({int uploaded, int deleted, String? error})> pushPendingChanges({
+    required String token,
+    void Function(ThreeWaySyncProgress progress)? onProgress,
+  }) async {
+    if (scope != null) CloudWorkspaceActivity.beginPush(_activityKey);
+    _setState(SyncState.syncing);
+    try {
+      final session = _capture(token);
+      if (cache.isBusy(scope!, cloudId)) {
+        throw const CloudOperationException('busy', '缓存正在处理，已保留本地修改');
+      }
+      final diff = await inspectLocalChanges();
+      if (!diff.hasChanges) {
+        _setState(SyncState.synced);
+        return (uploaded: 0, deleted: 0, error: null);
+      }
+      final toUpload = <SyncManifestEntry>[...diff.added, ...diff.modified];
+      final toDelete = List<String>.of(diff.deleted);
+      final totalFiles = toUpload.length + toDelete.length;
+      final totalBytes = toUpload.fold<int>(0, (sum, item) => sum + item.size);
+
+      var doneFiles = 0;
+      var doneBytes = 0;
+      const maxBatchOps = 512;
+
+      final api = cache.api.scopedCloud(session);
+      final pendingWrites = <({SyncManifestEntry entry, List<int> bytes})>[];
+      for (final entry in toUpload) {
+        final fullPath = CloudCachePaths.resolve(localPath, entry.path);
+        CloudCachePaths.regularFile(fullPath);
+        final bytes = await File(fullPath).readAsBytes();
+        pendingWrites.add((entry: entry, bytes: bytes));
+      }
+
+      var writeCursor = 0;
+      var deleteCursor = 0;
+      while (writeCursor < pendingWrites.length ||
+          deleteCursor < toDelete.length) {
+        final batchFiles = <Map<String, dynamic>>[];
+        final batchWrites = <({SyncManifestEntry entry, List<int> bytes})>[];
+        final batchDeletes = <String>[];
+        var ops = 0;
+        while (writeCursor < pendingWrites.length && ops < maxBatchOps) {
+          final item = pendingWrites[writeCursor++];
+          batchFiles.add(<String, dynamic>{
+            'path': item.entry.path,
+            'content': base64Encode(item.bytes),
+          });
+          batchWrites.add(item);
+          ops++;
+        }
+        while (deleteCursor < toDelete.length && ops < maxBatchOps) {
+          batchDeletes.add(toDelete[deleteCursor++]);
+          ops++;
+        }
+
+        await api.sync(cloudId, files: batchFiles, deletes: batchDeletes);
+
+        for (final item in batchWrites) {
+          final fullPath = CloudCachePaths.resolve(localPath, item.entry.path);
+          CloudCacheService.recordSyncedFile(root, item.entry.path, item.bytes);
+          CloudWorkspaceActivity.markSynced(_activityKey, fullPath);
+          doneFiles++;
+          doneBytes += item.bytes.length;
+          onProgress?.call(
+            ThreeWaySyncProgress(
+              direction: ThreeWaySyncDirection.pushToCloud,
+              doneFiles: doneFiles,
+              totalFiles: totalFiles,
+              doneBytes: doneBytes,
+              totalBytes: totalBytes,
+              currentPath: item.entry.path,
+            ),
+          );
+        }
+        for (final path in batchDeletes) {
+          final fullPath = CloudCachePaths.resolve(localPath, path);
+          CloudCacheService.recordSyncedFile(root, path, null);
+          CloudWorkspaceActivity.markSynced(_activityKey, fullPath);
+          doneFiles++;
+          onProgress?.call(
+            ThreeWaySyncProgress(
+              direction: ThreeWaySyncDirection.pushToCloud,
+              doneFiles: doneFiles,
+              totalFiles: totalFiles,
+              doneBytes: doneBytes,
+              totalBytes: totalBytes,
+              currentPath: path,
+            ),
+          );
+        }
+      }
+
+      await _persistWorkspaceManifest();
+      _setState(SyncState.synced);
+      return (uploaded: toUpload.length, deleted: toDelete.length, error: null);
+    } catch (error) {
+      _setState(SyncState.offline);
+      return (uploaded: 0, deleted: 0, error: _message(error));
+    } finally {
+      if (scope != null) CloudWorkspaceActivity.endPush(_activityKey);
     }
   }
 
@@ -290,6 +472,7 @@ class CloudSyncService {
           .scopedCloud(session)
           .writeFile(cloudId, relative, base64Encode(bytes));
       CloudCacheService.recordSyncedFile(root, relative, bytes);
+      await _recordManifestFile(relative, bytes, absolutePath);
       CloudWorkspaceActivity.markSynced(_activityKey, absolutePath);
       _setState(SyncState.synced);
       return null;
@@ -313,6 +496,7 @@ class CloudSyncService {
       }
       await cache.api.scopedCloud(session).deleteFile(cloudId, relative);
       CloudCacheService.recordSyncedFile(root, relative, null);
+      await _recordManifestFile(relative, null, absolutePath);
       CloudWorkspaceActivity.markSynced(_activityKey, absolutePath);
       _setState(SyncState.synced);
       return null;
