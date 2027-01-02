@@ -1,0 +1,563 @@
+name: auto-merge-and-package
+
+# Validates a PR in azurekiln2333/qflistudio-core, merges it into main, and
+# triggers installer packaging by dispatching azurekiln2333/qflistudio-next's
+# existing app-installers.yml workflow with the newly merged core_ref.
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: PR number in qflistudio-core to check, merge, and trigger packaging for.
+        type: string
+        required: false
+        default: ""
+      branch:
+        description: Head branch name (used to locate the open PR targeting main if pr_number is empty).
+        type: string
+        required: false
+        default: ""
+      merge_method:
+        description: GitHub pull request merge strategy.
+        type: choice
+        required: false
+        default: squash
+        options:
+          - squash
+          - merge
+          - rebase
+      platforms:
+        description: Comma-separated installer platforms passed to qflistudio-next app-installers.yml (or "all").
+        type: string
+        required: false
+        default: all
+      flutter_version:
+        description: Optional Flutter version override passed to qflistudio-next app-installers.yml.
+        type: string
+        required: false
+        default: ""
+      trigger_package:
+        description: Dispatch app-installers.yml in azurekiln2333/qflistudio-next after merging.
+        type: boolean
+        required: false
+        default: true
+      delete_branch:
+        description: Delete the PR source branch after merging.
+        type: boolean
+        required: false
+        default: false
+      dry_run:
+        description: Run all PR and CI checks and report readiness without merging or dispatching packaging.
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  checks: read
+  statuses: read
+
+concurrency:
+  group: auto-merge-and-package-${{ inputs.pr_number || inputs.branch || github.run_id }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  auto-merge-and-package:
+    name: Check PR, merge to main, and trigger packaging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check PR and CI health
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_PR_NUMBER: ${{ inputs.pr_number }}
+          INPUT_BRANCH: ${{ inputs.branch }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
+          import time
+
+          REPO = os.environ["GITHUB_REPOSITORY"]
+          RUN_ID = os.environ["GITHUB_RUN_ID"]
+          SUMMARY_PATH = os.environ["GITHUB_STEP_SUMMARY"]
+          OUTPUT_PATH = os.environ["GITHUB_OUTPUT"]
+          RAW_PR_NUMBER = os.environ.get("INPUT_PR_NUMBER", "").strip()
+          RAW_BRANCH = os.environ.get("INPUT_BRANCH", "").strip()
+          DRY_RUN = os.environ.get("INPUT_DRY_RUN", "false").strip().lower() == "true"
+
+          # In core-check.yml, the `screenshots` job sets `continue-on-error: true`
+          # and is explicitly non-blocking advisory evidence.
+          ADVISORY_CHECK_NAMES = {"screenshots"}
+          PASSING_CONCLUSIONS = {"success", "skipped", "neutral"}
+          BLOCKING_MERGE_STATES = {"DIRTY", "BLOCKED", "DRAFT"}
+          FAILING_COMMIT_STATES = {"pending", "failure", "error"}
+
+          PR_FIELDS = (
+              "number,title,url,state,isDraft,baseRefName,"
+              "headRefName,headRefOid,mergeable,mergeStateStatus"
+          )
+
+
+          def run_gh(args):
+              proc = subprocess.run(
+                  ["gh", *args],
+                  capture_output=True,
+                  text=True,
+                  check=False,
+              )
+              if proc.returncode != 0:
+                  stderr = proc.stderr.strip() or proc.stdout.strip()
+                  raise RuntimeError(f"gh {' '.join(args)} failed: {stderr}")
+              return proc.stdout
+
+
+          def write_summary(lines):
+              with open(SUMMARY_PATH, "a", encoding="utf-8") as fh:
+                  fh.write("\n".join(lines) + "\n")
+
+
+          def write_output(key, value):
+              with open(OUTPUT_PATH, "a", encoding="utf-8") as fh:
+                  clean = str(value).replace("\r", " ").replace("\n", " ")
+                  fh.write(f"{key}={clean}\n")
+
+
+          def fail(message, summary_lines=None):
+              if summary_lines:
+                  write_summary(summary_lines)
+              print(f"::error::{message}", file=sys.stderr)
+              sys.exit(1)
+
+
+          def resolve_pr():
+              if RAW_PR_NUMBER:
+                  pr_num = RAW_PR_NUMBER.lstrip("#")
+                  if not re.fullmatch(r"[0-9]+", pr_num):
+                      fail(
+                          f"Invalid pr_number input '{RAW_PR_NUMBER}'. "
+                          "Provide a positive integer PR number."
+                      )
+                  raw = run_gh(["pr", "view", pr_num, "--repo", REPO, "--json", PR_FIELDS])
+                  return json.loads(raw)
+
+              if RAW_BRANCH:
+                  raw = run_gh(
+                      [
+                          "pr",
+                          "list",
+                          "--repo",
+                          REPO,
+                          "--state",
+                          "open",
+                          "--base",
+                          "main",
+                          "--head",
+                          RAW_BRANCH,
+                          "--json",
+                          PR_FIELDS,
+                      ]
+                  )
+                  prs = json.loads(raw)
+                  if not prs:
+                      fail(
+                          f"No open PR targeting 'main' was found for branch '{RAW_BRANCH}'."
+                      )
+                  if len(prs) > 1:
+                      nums = ", ".join(f"#{p['number']}" for p in prs)
+                      fail(
+                          f"Multiple open PRs targeting 'main' matched branch "
+                          f"'{RAW_BRANCH}': {nums}. Specify pr_number explicitly."
+                      )
+                  return prs[0]
+
+              fail("Provide at least one of 'pr_number' or 'branch'.")
+
+
+          def fetch_pr_with_mergeability(pr):
+              pr_num = str(pr["number"])
+              for attempt in range(5):
+                  if pr.get("mergeable") != "UNKNOWN" or pr.get("state") != "OPEN":
+                      return pr
+                  if attempt < 4:
+                      print(
+                          f"Mergeability for PR #{pr_num} is UNKNOWN; "
+                          f"retrying ({attempt + 1}/4)..."
+                      )
+                      time.sleep(3)
+                      raw = run_gh(
+                          ["pr", "view", pr_num, "--repo", REPO, "--json", PR_FIELDS]
+                      )
+                      pr = json.loads(raw)
+              return pr
+
+
+          def fetch_check_runs(head_sha):
+              raw = run_gh(
+                  [
+                      "api",
+                      "--paginate",
+                      "--slurp",
+                      f"repos/{REPO}/commits/{head_sha}/check-runs?per_page=100",
+                  ]
+              )
+              payload = json.loads(raw) if raw.strip() else []
+              pages = payload if isinstance(payload, list) else [payload]
+              runs = []
+              for page in pages:
+                  if isinstance(page, dict):
+                      runs.extend(page.get("check_runs", []))
+              return runs
+
+
+          def fetch_commit_statuses(head_sha):
+              raw = run_gh(["api", f"repos/{REPO}/commits/{head_sha}/status"])
+              payload = json.loads(raw) if raw.strip() else {}
+              return payload.get("statuses", [])
+
+
+          def is_self_check_run(check_run):
+              marker = f"/actions/runs/{RUN_ID}/"
+              for field in ("details_url", "html_url"):
+                  url = check_run.get(field) or ""
+                  if marker in url or url.endswith(f"/actions/runs/{RUN_ID}"):
+                      return True
+              return False
+
+
+          def deduplicate_check_runs(check_runs):
+              # Keep the latest attempt (highest numeric id) per (app, check name).
+              latest = {}
+              for run in check_runs:
+                  if is_self_check_run(run):
+                      continue
+                  app_slug = (run.get("app") or {}).get("slug") or ""
+                  key = (app_slug, run.get("name") or "")
+                  prev = latest.get(key)
+                  if prev is None or (run.get("id") or 0) > (prev.get("id") or 0):
+                      latest[key] = run
+              return sorted(
+                  latest.values(),
+                  key=lambda item: (item.get("name") or "", item.get("id") or 0),
+              )
+
+
+          def main():
+              pr = fetch_pr_with_mergeability(resolve_pr())
+              pr_number = str(pr["number"])
+              pr_title = pr.get("title") or ""
+              pr_url = pr.get("url") or ""
+              pr_state = pr.get("state") or ""
+              is_draft = bool(pr.get("isDraft"))
+              base_ref = pr.get("baseRefName") or ""
+              head_ref = pr.get("headRefName") or ""
+              head_sha = pr.get("headRefOid") or ""
+              mergeable = pr.get("mergeable") or "UNKNOWN"
+              merge_state = pr.get("mergeStateStatus") or "UNKNOWN"
+
+              failures = []
+              if pr_state != "OPEN":
+                  failures.append(f"PR #{pr_number} is '{pr_state}', expected 'OPEN'.")
+              if is_draft:
+                  failures.append(f"PR #{pr_number} is a draft.")
+              if base_ref != "main":
+                  failures.append(
+                      f"PR #{pr_number} targets '{base_ref}', expected 'main'."
+                  )
+              if mergeable != "MERGEABLE":
+                  failures.append(
+                      f"PR #{pr_number} mergeable status is '{mergeable}', "
+                      "expected 'MERGEABLE'."
+                  )
+              if merge_state in BLOCKING_MERGE_STATES:
+                  failures.append(
+                      f"PR #{pr_number} mergeStateStatus is '{merge_state}' "
+                      "(conflicts or branch protection block)."
+                  )
+
+              deduped_runs = deduplicate_check_runs(fetch_check_runs(head_sha))
+              blocking_runs = []
+              advisory_runs = []
+              for run in deduped_runs:
+                  if (run.get("name") or "") in ADVISORY_CHECK_NAMES:
+                      advisory_runs.append(run)
+                  else:
+                      blocking_runs.append(run)
+
+              completed_blocking = [
+                  r for r in blocking_runs if r.get("status") == "completed"
+              ]
+              if not completed_blocking:
+                  failures.append(
+                      "At least one completed blocking check run is required on "
+                      f"{head_sha}, but none were found."
+                  )
+
+              for run in blocking_runs:
+                  name = run.get("name") or "<unnamed>"
+                  status = run.get("status") or "unknown"
+                  conclusion = run.get("conclusion") or "none"
+                  if status != "completed":
+                      failures.append(
+                          f"Blocking check '{name}' is not completed (status={status})."
+                      )
+                  elif conclusion not in PASSING_CONCLUSIONS:
+                      failures.append(
+                          f"Blocking check '{name}' concluded with '{conclusion}'."
+                      )
+
+              commit_statuses = fetch_commit_statuses(head_sha)
+              for st in commit_statuses:
+                  context = st.get("context") or "<unnamed>"
+                  state = (st.get("state") or "unknown").lower()
+                  if state in FAILING_COMMIT_STATES:
+                      failures.append(
+                          f"Commit status '{context}' is '{state}'."
+                      )
+
+              mode_label = "DRY RUN" if DRY_RUN else "LIVE"
+              summary = [
+                  f"## Auto-merge and Package ({mode_label})",
+                  "",
+                  f"- **PR**: [#{pr_number}]({pr_url}) — {pr_title}",
+                  f"- **Branch**: `{head_ref}` -> `{base_ref}`",
+                  f"- **Head SHA**: `{head_sha}`",
+                  f"- **State**: `{pr_state}` | **Draft**: `{is_draft}` | **Mergeable**: `{mergeable}` (`{merge_state}`)",
+                  "",
+                  "### Blocking Check Runs",
+                  "",
+              ]
+              if blocking_runs:
+                  summary.append("| Check | Status | Conclusion |")
+                  summary.append("| --- | --- | --- |")
+                  for run in blocking_runs:
+                      name = run.get("name") or "<unnamed>"
+                      status = run.get("status") or "unknown"
+                      conclusion = run.get("conclusion") or "-"
+                      summary.append(f"| `{name}` | `{status}` | `{conclusion}` |")
+              else:
+                  summary.append("_No blocking check runs found._")
+
+              summary.extend(["", "### Advisory Check Runs (Non-blocking)", ""])
+              if advisory_runs:
+                  summary.append(
+                      "_Per `core-check.yml`, `screenshots` runs with `continue-on-error: true` "
+                      "as non-blocking advisory evidence._"
+                  )
+                  summary.append("")
+                  summary.append("| Check | Status | Conclusion |")
+                  summary.append("| --- | --- | --- |")
+                  for run in advisory_runs:
+                      name = run.get("name") or "<unnamed>"
+                      status = run.get("status") or "unknown"
+                      conclusion = run.get("conclusion") or "-"
+                      summary.append(f"| `{name}` | `{status}` | `{conclusion}` |")
+              else:
+                  summary.append("_No advisory check runs reported on this commit._")
+
+              summary.extend(["", "### Legacy Commit Statuses", ""])
+              if commit_statuses:
+                  summary.append("| Context | State | Description |")
+                  summary.append("| --- | --- | --- |")
+                  for st in commit_statuses:
+                      context = st.get("context") or "<unnamed>"
+                      state = st.get("state") or "unknown"
+                      desc = (st.get("description") or "").replace("|", "\\|")
+                      summary.append(f"| `{context}` | `{state}` | {desc} |")
+              else:
+                  summary.append("_No legacy commit statuses reported on this commit._")
+
+              if failures:
+                  summary.extend(["", "### Gate Result: FAILED", ""])
+                  for item in failures:
+                      summary.append(f"- {item}")
+                  fail(
+                      f"PR #{pr_number} failed merge readiness checks ({len(failures)} issue(s)). "
+                      + " ".join(failures),
+                      summary_lines=summary,
+                  )
+
+              summary.extend(["", "### Gate Result: PASSED", ""])
+              write_summary(summary)
+
+              write_output("pr_number", pr_number)
+              write_output("pr_url", pr_url)
+              write_output("pr_title", pr_title)
+              write_output("head_sha", head_sha)
+              write_output("head_ref", head_ref)
+              print(f"PR #{pr_number} ({head_sha}) passed all merge readiness checks.")
+
+
+          main()
+          PY
+
+      - name: Auto-merge pull request
+        id: merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ steps.check.outputs.pr_number }}
+          HEAD_SHA: ${{ steps.check.outputs.head_sha }}
+          MERGE_METHOD: ${{ inputs.merge_method }}
+          DELETE_BRANCH: ${{ inputs.delete_branch }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+
+          case "$MERGE_METHOD" in
+            squash|merge|rebase) ;;
+            *)
+              echo "::error::Invalid merge_method '$MERGE_METHOD'. Expected squash, merge, or rebase."
+              exit 1
+              ;;
+          esac
+
+          if [ "$DRY_RUN" = "true" ]; then
+            {
+              echo "### Merge"
+              echo
+              echo "- Skipped because \`dry_run=true\`."
+              echo "- Planned method: \`$MERGE_METHOD\` with \`--match-head-commit $HEAD_SHA\` (delete branch: \`$DELETE_BRANCH\`)."
+              echo
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "Dry run enabled; skipping PR merge."
+            exit 0
+          fi
+
+          merge_args=(
+            pr merge "$PR_NUMBER"
+            --repo "$GITHUB_REPOSITORY"
+            "--$MERGE_METHOD"
+            --match-head-commit "$HEAD_SHA"
+          )
+          if [ "$DELETE_BRANCH" = "true" ]; then
+            merge_args+=(--delete-branch)
+          fi
+
+          echo "Merging PR #$PR_NUMBER via $MERGE_METHOD (head=$HEAD_SHA)..."
+          gh "${merge_args[@]}"
+
+          merged_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')"
+          if [ -z "$merged_sha" ]; then
+            echo "::error::Merged PR #$PR_NUMBER, but could not resolve main HEAD SHA."
+            exit 1
+          fi
+
+          echo "merged_sha=$merged_sha" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Merge"
+            echo
+            echo "- Merged PR \`#$PR_NUMBER\` into \`main\` using \`$MERGE_METHOD\`."
+            echo "- Resulting \`main\` HEAD SHA: \`$merged_sha\`"
+            echo "- Source branch deleted: \`$DELETE_BRANCH\`"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Merged PR #$PR_NUMBER; main HEAD is now $merged_sha."
+
+      - name: Trigger packaging in azurekiln2333/qflistudio-next
+        id: package
+        env:
+          DISPATCH_TOKEN: ${{ secrets.QFLISTUDIO_NEXT_DISPATCH_TOKEN }}
+          TARGET_REPO: azurekiln2333/qflistudio-next
+          TARGET_WORKFLOW: app-installers.yml
+          TARGET_REF: main
+          MERGED_SHA: ${{ steps.merge.outputs.merged_sha }}
+          INPUT_PLATFORMS: ${{ inputs.platforms }}
+          INPUT_FLUTTER_VERSION: ${{ inputs.flutter_version }}
+          TRIGGER_PACKAGE: ${{ inputs.trigger_package }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          PR_NUMBER: ${{ steps.check.outputs.pr_number }}
+        run: |
+          set -euo pipefail
+
+          platforms="${INPUT_PLATFORMS:-all}"
+          platforms="$(printf '%s' "$platforms" | xargs)"
+          if [ -z "$platforms" ]; then
+            platforms="all"
+          fi
+          flutter_version="$(printf '%s' "${INPUT_FLUTTER_VERSION:-}" | xargs)"
+
+          effective_sha="${MERGED_SHA:-<merged_main_sha>}"
+          cmd=(
+            gh workflow run "$TARGET_WORKFLOW"
+            --repo "$TARGET_REPO"
+            --ref "$TARGET_REF"
+            -f "core_ref=$effective_sha"
+            -f "platforms=$platforms"
+          )
+          if [ -n "$flutter_version" ]; then
+            cmd+=(-f "flutter_version=$flutter_version")
+          fi
+
+          printable_cmd="gh workflow run $TARGET_WORKFLOW --repo $TARGET_REPO --ref $TARGET_REF -f core_ref=$effective_sha -f platforms=$platforms"
+          if [ -n "$flutter_version" ]; then
+            printable_cmd="$printable_cmd -f flutter_version=$flutter_version"
+          fi
+
+          if [ "$DRY_RUN" = "true" ]; then
+            {
+              echo "### Packaging Dispatch"
+              echo
+              echo "- Skipped because \`dry_run=true\`."
+              echo "- \`trigger_package\`: \`$TRIGGER_PACKAGE\`"
+              echo "- Planned command:"
+              echo '```bash'
+              echo "$printable_cmd"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "Dry run enabled; skipping packaging dispatch."
+            exit 0
+          fi
+
+          if [ "$TRIGGER_PACKAGE" != "true" ]; then
+            {
+              echo "### Packaging Dispatch"
+              echo
+              echo "- Skipped because \`trigger_package=false\`."
+              echo "- Merged \`main\` HEAD SHA: \`$MERGED_SHA\`"
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "trigger_package is false; skipping packaging dispatch."
+            exit 0
+          fi
+
+          if [ -z "$DISPATCH_TOKEN" ]; then
+            {
+              echo "### Packaging Dispatch: MISSING SECRET"
+              echo
+              echo "- PR \`#$PR_NUMBER\` **was merged** into \`main\` at \`$MERGED_SHA\`, but cross-repo packaging dispatch could not run."
+              echo "- Repository secret \`QFLISTUDIO_NEXT_DISPATCH_TOKEN\` is not configured in \`$GITHUB_REPOSITORY\`."
+              echo "- Add a fine-grained Personal Access Token as \`QFLISTUDIO_NEXT_DISPATCH_TOKEN\` with **Actions: Read and write** permission on \`$TARGET_REPO\`."
+              echo "- To trigger packaging manually now, run:"
+              echo '```bash'
+              echo "$printable_cmd"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::PR #$PR_NUMBER merged at $MERGED_SHA, but secrets.QFLISTUDIO_NEXT_DISPATCH_TOKEN is not configured. See step summary for setup and manual dispatch command."
+            exit 1
+          fi
+
+          echo "Dispatching $TARGET_WORKFLOW in $TARGET_REPO (ref=$TARGET_REF, core_ref=$MERGED_SHA, platforms=$platforms)..."
+          GH_TOKEN="$DISPATCH_TOKEN" "${cmd[@]}"
+
+          {
+            echo "### Packaging Dispatch"
+            echo
+            echo "- Dispatched \`$TARGET_WORKFLOW\` in \`$TARGET_REPO\` on \`$TARGET_REF\`."
+            echo "- \`core_ref\`: \`$MERGED_SHA\`"
+            echo "- \`platforms\`: \`$platforms\`"
+            if [ -n "$flutter_version" ]; then
+              echo "- \`flutter_version\`: \`$flutter_version\`"
+            fi
+            echo "- [View App installers runs](https://github.com/$TARGET_REPO/actions/workflows/$TARGET_WORKFLOW)"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Successfully dispatched $TARGET_WORKFLOW in $TARGET_REPO."
