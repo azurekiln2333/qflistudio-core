@@ -77,6 +77,21 @@ class _NoProtocolResolver implements CliToolResolver {
   }) => throw StateError('No protocol was selected by this regression.');
 }
 
+class _CountingNoProtocolResolver extends _NoProtocolResolver {
+  _CountingNoProtocolResolver({required this.onResolve});
+
+  final void Function() onResolve;
+
+  @override
+  Future<CliToolResult> resolve(
+    CliToolSpec tool, {
+    String? overridePath,
+  }) async {
+    onResolve();
+    return super.resolve(tool, overridePath: overridePath);
+  }
+}
+
 void main() {
   group('支持的平台', () {
     test('状态为 online 并列出 provider 与历史会话', () async {
@@ -443,6 +458,66 @@ void main() {
       await handle.stop();
 
       expect(handle.status.value, HarnessSessionStatus.exited);
+    });
+
+    test('切回前台在冷却窗口内不重复扫描，超过冷却后延后触发，手动刷新绕过冷却', () async {
+      var now = DateTime.utc(2026, 12, 1, 10, 0, 0);
+      var resolveCalls = 0;
+      final countingResolver = _CountingNoProtocolResolver(
+        onResolve: () => resolveCalls++,
+      );
+      final host = LocalHarnessHost(
+        registry: registryFor(),
+        launcher: FakePtyLauncher(),
+        supported: true,
+        logRefreshInterval: const Duration(minutes: 5),
+        resumeRefreshCooldown: const Duration(seconds: 5),
+        resumeRefreshDelay: const Duration(milliseconds: 40),
+        clock: () => now,
+        protocolResolver: countingResolver,
+        protocolRegistry: VerifiedAgentProtocolRegistry(
+          definitions: const <AgentProtocolLaunchDefinition>[],
+          isWindows: false,
+        ),
+      );
+      addTearDown(host.dispose);
+
+      // 首次监听触发初始扫描。
+      final sub = host.watchSessions().listen((_) {});
+      addTearDown(sub.cancel);
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      final afterInitial = resolveCalls;
+      expect(afterInitial, greaterThan(0));
+
+      // 冷却窗口内反复切后台/前台：不触发扫描。
+      host.setSessionsEnabled(false);
+      now = now.add(const Duration(seconds: 2));
+      host.setSessionsEnabled(true);
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      expect(resolveCalls, afterInitial, reason: '冷却窗口内切回前台不应重复触发扫描');
+
+      // 冷却窗口内手动刷新：绕过冷却立即执行。
+      await host.refreshLogSessions();
+      final afterManual = resolveCalls;
+      expect(afterManual, greaterThan(afterInitial), reason: '手动刷新必须绕过冷却立即执行');
+
+      // 超过冷却后切回前台：首帧延后调度，不在同步调用时立即扫；若延后前再次隐藏则取消。
+      host.setSessionsEnabled(false);
+      now = now.add(const Duration(seconds: 6));
+      host.setSessionsEnabled(true);
+      expect(resolveCalls, afterManual, reason: '切回前台应延后调度，不在同步帧立即扫描');
+      host.setSessionsEnabled(false);
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      expect(resolveCalls, afterManual, reason: '延后定时器触发前再次隐藏应取消本次补扫');
+
+      // 超过冷却后切回前台并保持可见：延后时间到后触发一次扫描。
+      host.setSessionsEnabled(true);
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+      expect(
+        resolveCalls,
+        greaterThan(afterManual),
+        reason: '超过冷却且经过首帧延后后应补扫一次',
+      );
     });
   });
 

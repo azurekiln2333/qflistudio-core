@@ -81,6 +81,16 @@ class PiLogReader extends TranscriptLogReader {
     final head = await readJsonlHead(file.path);
     final tail = await readJsonlTail(file.path, maxBytes: kLogStatusBytes);
     final cwd = cwdFromLines(head) ?? cwdFromLines(tail);
+    String? protocolSessionId;
+    if (head.isNotEmpty) {
+      final header = decodeJsonLine(head.first);
+      if (header is Map &&
+          header['type'] == 'session' &&
+          header['id'] is String &&
+          (header['id'] as String).isNotEmpty) {
+        protocolSessionId = header['id'] as String;
+      }
+    }
     String? title;
     var lastRole = _lastRole(tail);
     final pending = _pendingRequestId(tail);
@@ -108,6 +118,7 @@ class PiLogReader extends TranscriptLogReader {
       workingDirectory: cwd,
       lastRole: lastRole,
       pendingRequestId: pending,
+      protocolSessionId: protocolSessionId,
     );
   }
 

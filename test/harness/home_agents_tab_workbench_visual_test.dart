@@ -145,6 +145,20 @@ void main() {
 
           final header = find.byKey(const ValueKey('agents-workbench-header'));
           final row = find.byKey(const ValueKey('agents-row-local:a'));
+          final listView = tester.widget<ListView>(
+            find.byKey(const ValueKey('agents-list')),
+          );
+          expect(
+            listView.childrenDelegate,
+            isA<SliverChildBuilderDelegate>(),
+            reason: '窄屏/侧栏会话列表必须使用 ListView.builder 按需构建',
+          );
+          final tabState = tester.state<HomeAgentsTabState>(
+            find.byType(HomeAgentsTab),
+          );
+          final initialWorkbenchComputes =
+              tabState.workbenchGroupingComputeCount;
+          expect(initialWorkbenchComputes, greaterThan(0));
           expect(tester.getSize(header).height, AppPaths.isDesktop ? 40 : 48);
           expect(tester.getSize(row).height, AppPaths.isDesktop ? 32 : 48);
           expect(

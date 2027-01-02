@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
 import '../../i18n/studio_localizations.dart';
+import '../../models/project.dart';
 import '../../services/app_paths.dart';
 import '../../shell/agent_runtime_factory.dart';
 import '../../shell/large_screen_controller.dart';
@@ -30,6 +31,7 @@ import '../hub/default_harness_hosts.dart';
 import '../hub/harness_hub.dart';
 import '../hub/harness_hosts.dart';
 import '../hub/studio_session_index.dart';
+import '../local/local_harness_host.dart';
 import '../studio/studio_agent_host.dart';
 import 'hub_status.dart';
 
@@ -114,6 +116,8 @@ class HomeAgentsTabState extends State<HomeAgentsTab> {
   bool _loading = true;
   Object? _error;
   bool _disposed = false;
+  bool _started = false;
+  bool _dirtyWhileHidden = false;
 
   /// 桌面宽屏 Master-Detail：左列的分组方式与右列选中的会话。
   AgentsGrouping _grouping = AgentsGrouping.project;
@@ -126,9 +130,38 @@ class HomeAgentsTabState extends State<HomeAgentsTab> {
   bool _attachingRemote = false;
   final TextEditingController _search = TextEditingController();
 
+  /// 项目列表版本号与快照缓存：避免每次 build 触发 ProjectStore.projects 复制排序。
+  int _projectsVersion = 0;
+  List<Project>? _projectsSnapshot;
+
+  /// 过滤与分组结果缓存：仅在依赖变化时重算。
+  List<AgentsIndexRow>? _filteredSourceRows;
+  String? _filteredQuery;
+  List<AgentsIndexRow> _filteredRows = const [];
+
+  List<AgentsIndexRow>? _masterCacheRows;
+  String? _masterCacheQuery;
+  AgentsGrouping? _masterCacheGrouping;
+  int _masterCacheProjectsVersion = -1;
+  List<_MasterListItem> _masterItems = const [];
+  int _masterGroupingComputeCount = 0;
+
+  List<AgentsIndexRow>? _workbenchCacheRows;
+  String? _workbenchCacheQuery;
+  List<_WorkbenchListItem> _workbenchItems = const [];
+  int _workbenchGroupingComputeCount = 0;
+
   /// 当前渲染的行，测试用来断言排序与合并。
   @visibleForTesting
   List<AgentsIndexRow> get rows => _rows;
+
+  /// 测试用：Master-Detail 分组计算次数。
+  @visibleForTesting
+  int get masterGroupingComputeCount => _masterGroupingComputeCount;
+
+  /// 测试用：窄屏/侧栏主机分组计算次数。
+  @visibleForTesting
+  int get workbenchGroupingComputeCount => _workbenchGroupingComputeCount;
 
   @override
   void initState() {
@@ -154,6 +187,7 @@ class HomeAgentsTabState extends State<HomeAgentsTab> {
           desktop: AppPaths.isDesktop,
           hostBuildError: HarnessHosts.lastBuildError,
         );
+    widget.store.addListener(_onProjectsChanged);
     // 初始就不可见（工作台先建面板、马上被 retain 隐藏）不起订阅。
     if (widget.isActive) unawaited(_start());
   }
@@ -161,6 +195,11 @@ class HomeAgentsTabState extends State<HomeAgentsTab> {
   @override
   void didUpdateWidget(covariant HomeAgentsTab oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.store != widget.store) {
+      oldWidget.store.removeListener(_onProjectsChanged);
+      widget.store.addListener(_onProjectsChanged);
+      _onProjectsChanged();
+    }
     if (oldWidget.isActive == widget.isActive) return;
     if (widget.isActive) {
       _resume();
@@ -168,6 +207,13 @@ class HomeAgentsTabState extends State<HomeAgentsTab> {
       _suspend();
     }
   }
+
+  void _onProjectsChanged() {
+    _projectsVersion++;
+    _projectsSnapshot = null;
+  }
+
+  List<Project> get _projects => _projectsSnapshot ??= widget.store.projects;
 
   /// 隐藏：停掉主机的会话轮询。
   ///
@@ -178,20 +224,29 @@ class HomeAgentsTabState extends State<HomeAgentsTab> {
     _hub.setHostsSessionsEnabled(false);
   }
 
-  /// 回到前台：重新拉起主机轮询并重读内置索引。
+  /// 回到前台：轻量恢复，复用已建立的会话订阅，不重复读快照或触发多轮 setState。
   void _resume() {
     if (_disposed) return;
     _hub.setHostsSessionsEnabled(true);
-    unawaited(_start());
+    if (!_started) {
+      unawaited(_start());
+      return;
+    }
+    _hub.listenAll();
+    final attachedNewRuntime = _watchRuntime();
+    if (_dirtyWhileHidden || attachedNewRuntime) {
+      _dirtyWhileHidden = false;
+      _syncStudioRuntimeStatuses();
+      _rebuild(scheduleSetState: false);
+    }
   }
 
-  /// Discovery and the small Studio index need not wait for a stale snapshot.
+  /// 首次初始化：建立会话订阅、读取快照与内置索引，并补接已绑定电脑。
   Future<void> _start() async {
+    if (_disposed || _started) return;
+    _started = true;
     _hub.listenAll();
-    // 每次恢复都会经过这里：先取消旧订阅再建新的，否则每切回一次会话页就
-    // 永久泄漏一条活跃的 StreamController + hub 的 ChangeNotifier 监听。
-    unawaited(_sub?.cancel());
-    _sub = _hub.watchSessions().listen(_onHubSessions);
+    _sub ??= _hub.watchSessions().listen(_onHubSessions);
     final studio = _loadStudioSessions();
     final cached = await _snapshot.load();
     if (_disposed) return;
@@ -231,13 +286,19 @@ class HomeAgentsTabState extends State<HomeAgentsTab> {
     _hub.addHost(host);
     if (_disposed) return;
     // 隐藏期间补接上的主机保持未订阅：可见时才拉起轮询，与 [_suspend] 一致。
-    if (!widget.isActive) return;
+    if (!widget.isActive) {
+      _dirtyWhileHidden = true;
+      return;
+    }
     _hub.listenAll();
     _rebuild();
   }
 
   void _onHubSessions(List<HarnessSessionInfo> _) {
-    if (!widget.isActive) return;
+    if (!widget.isActive) {
+      _dirtyWhileHidden = true;
+      return;
+    }
     _rebuild();
   }
 
@@ -255,18 +316,15 @@ class HomeAgentsTabState extends State<HomeAgentsTab> {
               statusOf: _statusOfStudioSession,
             );
       if (_disposed) return;
-      setState(() {
-        _studioSessions = sessions;
-        _loading = false;
-        _error = null;
-      });
+      _studioSessions = sessions;
+      _loading = false;
+      _error = null;
       _rebuild();
     } on Object catch (error) {
       if (_disposed) return;
-      setState(() {
-        _loading = false;
-        _error = error;
-      });
+      _loading = false;
+      _error = error;
+      if (widget.isActive && mounted) setState(() {});
     }
   }
 
@@ -284,12 +342,14 @@ class HomeAgentsTabState extends State<HomeAgentsTab> {
   }
 
   /// 运行时活动状态变了就跟着改列表里的状态，不重读磁盘。
-  void _watchRuntime() {
+  /// 返回本次是否新挂上了运行时监听。
+  bool _watchRuntime() {
     final runtime = _liveRuntime;
-    if (runtime == null || identical(runtime, _watchedRuntime)) return;
+    if (runtime == null || identical(runtime, _watchedRuntime)) return false;
     _unwatchRuntime();
     _watchedRuntime = runtime;
     runtime.liveChanges.addListener(_onRuntimeChanged);
+    return true;
   }
 
   void _unwatchRuntime() {
@@ -299,10 +359,9 @@ class HomeAgentsTabState extends State<HomeAgentsTab> {
     _watchedRuntime = null;
   }
 
-  void _onRuntimeChanged() {
-    if (_disposed || !widget.isActive) return;
+  void _syncStudioRuntimeStatuses() {
     final runtime = _liveRuntime;
-    if (runtime == null) return;
+    if (runtime == null || _studioSessions.isEmpty) return;
     _studioSessions = <HarnessSessionInfo>[
       for (final session in _studioSessions)
         studioSessionWithStatus(
@@ -310,6 +369,16 @@ class HomeAgentsTabState extends State<HomeAgentsTab> {
           mapStudioLiveStatus(runtime.statusOf(session.id)),
         ),
     ];
+  }
+
+  void _onRuntimeChanged() {
+    if (_disposed) return;
+    if (!widget.isActive) {
+      _dirtyWhileHidden = true;
+      return;
+    }
+    if (_liveRuntime == null) return;
+    _syncStudioRuntimeStatuses();
     _rebuild();
   }
 
@@ -322,7 +391,7 @@ class HomeAgentsTabState extends State<HomeAgentsTab> {
 
   /// 会话所属项目的本地目录。项目已删时给空串。
   String _cwdOf(String projectId) {
-    for (final project in widget.store.projects) {
+    for (final project in _projects) {
       if (project.id == projectId) return project.path;
     }
     return '';
@@ -332,7 +401,7 @@ class HomeAgentsTabState extends State<HomeAgentsTab> {
   ///
   /// 主机已经报了的主机不再用快照兜底：快照里的旧会话不能永远留在列表里。
   /// 还没接上的主机（比如电脑刚要连）继续显示快照，首屏不闪空白。
-  void _rebuild() {
+  void _rebuild({bool scheduleSetState = true}) {
     if (_disposed) return;
     final hubRows = buildAgentsIndex(
       hosts: _hub.hosts,
@@ -381,21 +450,27 @@ class HomeAgentsTabState extends State<HomeAgentsTab> {
       _detailRow = match.isEmpty ? null : match.first;
     }
     // 隐藏时不触发重建：行数据已更新，恢复可见那一帧自然重画。
-    if (widget.isActive && mounted) setState(() {});
+    if (scheduleSetState && widget.isActive && mounted) setState(() {});
     _writer.schedule(rows);
   }
 
-  /// 下拉刷新：重订阅主机、补开电脑连接并重读内置索引。
+  /// 下拉刷新 / 手动刷新：重订阅主机、绕过本机冷却立即刷新、补开电脑连接并重读内置索引。
   Future<void> refresh() async {
     _hub.listenAll();
     await _attachRemoteHost();
     await _hub.refresh();
+    for (final host in _hub.hosts) {
+      if (host is LocalHarnessHost) {
+        await host.refreshLogSessions();
+      }
+    }
     await _loadStudioSessions();
   }
 
   @override
   void dispose() {
     _disposed = true;
+    widget.store.removeListener(_onProjectsChanged);
     _sub?.cancel();
     _unwatchRuntime();
     _writer.dispose();
@@ -488,6 +563,91 @@ class HomeAgentsTabState extends State<HomeAgentsTab> {
     );
   }
 
+  List<AgentsIndexRow> _getFilteredRows(String query) {
+    if (identical(_filteredSourceRows, _rows) && _filteredQuery == query) {
+      return _filteredRows;
+    }
+    final filtered = query.isEmpty
+        ? _rows
+        : <AgentsIndexRow>[
+            for (final row in _rows)
+              if (_matchesSearch(row, query)) row,
+          ];
+    _filteredSourceRows = _rows;
+    _filteredQuery = query;
+    _filteredRows = filtered;
+    return filtered;
+  }
+
+  bool _matchesSearch(AgentsIndexRow row, String query) {
+    if (row.session.title.toLowerCase().contains(query)) return true;
+    final cwd = row.session.cwd;
+    if (cwd != null && cwd.isNotEmpty && cwd.toLowerCase().contains(query)) {
+      return true;
+    }
+    return row.hostLabel.toLowerCase().contains(query);
+  }
+
+  List<_MasterListItem> _getMasterItems(String query) {
+    if (identical(_masterCacheRows, _rows) &&
+        _masterCacheQuery == query &&
+        _masterCacheGrouping == _grouping &&
+        _masterCacheProjectsVersion == _projectsVersion) {
+      return _masterItems;
+    }
+    _masterGroupingComputeCount++;
+    final filtered = _getFilteredRows(query);
+    final groups = groupAgentsRows(
+      rows: filtered,
+      grouping: _grouping,
+      projects: _projects,
+      statusLabel: harnessStatusLabel,
+      otherLabel: '其他',
+    );
+    final items = <_MasterListItem>[];
+    for (final group in groups) {
+      items.add(_MasterGroupHeaderItem(group));
+      for (final row in group.rows) {
+        items.add(_MasterSessionItem(row));
+      }
+    }
+    _masterCacheRows = _rows;
+    _masterCacheQuery = query;
+    _masterCacheGrouping = _grouping;
+    _masterCacheProjectsVersion = _projectsVersion;
+    _masterItems = List<_MasterListItem>.unmodifiable(items);
+    return _masterItems;
+  }
+
+  List<_WorkbenchListItem> _getWorkbenchItems(String query) {
+    if (identical(_workbenchCacheRows, _rows) &&
+        _workbenchCacheQuery == query) {
+      return _workbenchItems;
+    }
+    _workbenchGroupingComputeCount++;
+    final filtered = _getFilteredRows(query);
+    final groups = <String, List<AgentsIndexRow>>{};
+    for (final row in filtered) {
+      groups.putIfAbsent(row.session.hostId, () => []).add(row);
+    }
+    final items = <_WorkbenchListItem>[];
+    for (final entry in groups.entries) {
+      items.add(
+        _WorkbenchHostHeaderItem(
+          hostId: entry.key,
+          hostLabel: entry.value.first.hostLabel,
+        ),
+      );
+      for (final row in entry.value) {
+        items.add(_WorkbenchSessionItem(row));
+      }
+    }
+    _workbenchCacheRows = _rows;
+    _workbenchCacheQuery = query;
+    _workbenchItems = List<_WorkbenchListItem>.unmodifiable(items);
+    return _workbenchItems;
+  }
+
   /// 桌面宽屏：左列会话清单（按项目 / 按状态分组），右列选中会话的
   /// 结构化对话与原生终端。选中不再用 centerOverlay 叠盖本页。
   Widget _buildMasterDetail(BuildContext context) {
@@ -495,23 +655,7 @@ class HomeAgentsTabState extends State<HomeAgentsTab> {
     final scheme = theme.colorScheme;
     final l10n = StudioLocalizations.of(context);
     final query = _search.text.trim().toLowerCase();
-    final filtered = <AgentsIndexRow>[
-      for (final row in _rows)
-        if (query.isEmpty ||
-            [
-              row.session.title,
-              row.session.cwd ?? '',
-              row.hostLabel,
-            ].any((value) => value.toLowerCase().contains(query)))
-          row,
-    ];
-    final groups = groupAgentsRows(
-      rows: filtered,
-      grouping: _grouping,
-      projects: widget.store.projects,
-      statusLabel: harnessStatusLabel,
-      otherLabel: '其他',
-    );
+    final items = _getMasterItems(query);
     return Material(
       key: const ValueKey('agents-workbench-panel'),
       color: scheme.surfaceContainerLow,
@@ -542,7 +686,7 @@ class HomeAgentsTabState extends State<HomeAgentsTab> {
                           key: ValueKey('agents-loading'),
                           child: CircularProgressIndicator(),
                         )
-                      : groups.isEmpty
+                      : items.isEmpty
                       ? Center(
                           key: const ValueKey('agents-empty'),
                           child: Padding(
@@ -554,23 +698,25 @@ class HomeAgentsTabState extends State<HomeAgentsTab> {
                             ),
                           ),
                         )
-                      : ListView(
+                      : ListView.builder(
                           key: const ValueKey('agents-list'),
                           padding: EdgeInsets.zero,
-                          children: [
-                            for (final group in groups) ...[
-                              _masterGroupHeader(context, theme, group),
-                              for (final row in group.rows)
-                                _MasterSessionRow(
-                                  row: row,
-                                  selected: _detailRow?.rowKey == row.rowKey,
-                                  onTap: () => setState(() => _detailRow = row),
-                                  onDetails: widget.onOpenDetails == null
-                                      ? null
-                                      : () => widget.onOpenDetails!(row),
-                                ),
-                            ],
-                          ],
+                          itemCount: items.length,
+                          itemBuilder: (context, index) =>
+                              switch (items[index]) {
+                                _MasterGroupHeaderItem(:final group) =>
+                                  _masterGroupHeader(context, theme, group),
+                                _MasterSessionItem(:final row) =>
+                                  _MasterSessionRow(
+                                    row: row,
+                                    selected: _detailRow?.rowKey == row.rowKey,
+                                    onTap: () =>
+                                        setState(() => _detailRow = row),
+                                    onDetails: widget.onOpenDetails == null
+                                        ? null
+                                        : () => widget.onOpenDetails!(row),
+                                  ),
+                              },
                         ),
                 ),
               ],
@@ -717,18 +863,7 @@ class HomeAgentsTabState extends State<HomeAgentsTab> {
     final l10n = StudioLocalizations.of(context);
     final desktop = LargeScreenScope.isDesktop(context);
     final query = _search.text.trim().toLowerCase();
-    final groups = <String, List<AgentsIndexRow>>{};
-    for (final row in _rows) {
-      if (query.isNotEmpty &&
-          ![
-            row.session.title,
-            row.session.cwd ?? '',
-            row.hostLabel,
-          ].any((value) => value.toLowerCase().contains(query))) {
-        continue;
-      }
-      groups.putIfAbsent(row.session.hostId, () => []).add(row);
-    }
+    final items = _getWorkbenchItems(query);
     return Material(
       key: const ValueKey('agents-workbench-panel'),
       color: scheme.surfaceContainerLow,
@@ -778,7 +913,7 @@ class HomeAgentsTabState extends State<HomeAgentsTab> {
                     key: ValueKey('agents-loading'),
                     child: CircularProgressIndicator(),
                   )
-                : groups.isEmpty
+                : items.isEmpty
                 ? Center(
                     key: const ValueKey('agents-empty'),
                     child: Padding(
@@ -790,16 +925,20 @@ class HomeAgentsTabState extends State<HomeAgentsTab> {
                       ),
                     ),
                   )
-                : ListView(
+                : ListView.builder(
                     key: const ValueKey('agents-list'),
                     padding: EdgeInsets.zero,
-                    children: [
-                      for (final entry in groups.entries) ...[
+                    itemCount: items.length,
+                    itemBuilder: (context, index) => switch (items[index]) {
+                      _WorkbenchHostHeaderItem(
+                        :final hostId,
+                        :final hostLabel,
+                      ) =>
                         Padding(
-                          key: ValueKey('agents-host-${entry.key}'),
+                          key: ValueKey('agents-host-$hostId'),
                           padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
                           child: Text(
-                            entry.value.first.hostLabel,
+                            hostLabel,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.labelMedium?.copyWith(
@@ -807,18 +946,16 @@ class HomeAgentsTabState extends State<HomeAgentsTab> {
                             ),
                           ),
                         ),
-                        for (final row in entry.value)
-                          AgentsRowTile(
-                            row: row,
-                            onTap: widget.onOpenSession == null
-                                ? null
-                                : () => widget.onOpenSession!(row),
-                            onDetails: widget.onOpenDetails == null
-                                ? null
-                                : () => widget.onOpenDetails!(row),
-                          ),
-                      ],
-                    ],
+                      _WorkbenchSessionItem(:final row) => AgentsRowTile(
+                        row: row,
+                        onTap: widget.onOpenSession == null
+                            ? null
+                            : () => widget.onOpenSession!(row),
+                        onDetails: widget.onOpenDetails == null
+                            ? null
+                            : () => widget.onOpenDetails!(row),
+                      ),
+                    },
                   ),
           ),
         ],
@@ -882,6 +1019,44 @@ class HomeAgentsTabState extends State<HomeAgentsTab> {
       ),
     );
   }
+}
+
+/// Master-Detail 扁平列表项。
+sealed class _MasterListItem {
+  const _MasterListItem();
+}
+
+final class _MasterGroupHeaderItem extends _MasterListItem {
+  const _MasterGroupHeaderItem(this.group);
+
+  final AgentsGroup group;
+}
+
+final class _MasterSessionItem extends _MasterListItem {
+  const _MasterSessionItem(this.row);
+
+  final AgentsIndexRow row;
+}
+
+/// 窄屏/侧栏按主机分组的扁平列表项。
+sealed class _WorkbenchListItem {
+  const _WorkbenchListItem();
+}
+
+final class _WorkbenchHostHeaderItem extends _WorkbenchListItem {
+  const _WorkbenchHostHeaderItem({
+    required this.hostId,
+    required this.hostLabel,
+  });
+
+  final String hostId;
+  final String hostLabel;
+}
+
+final class _WorkbenchSessionItem extends _WorkbenchListItem {
+  const _WorkbenchSessionItem(this.row);
+
+  final AgentsIndexRow row;
 }
 
 /// 「按项目 / 按状态」切换：两个小段，选中的用薄荷 tonal 小面积点亮。

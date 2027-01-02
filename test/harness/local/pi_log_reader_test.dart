@@ -27,6 +27,23 @@ void main() {
       expect(session.title, '帮我加一个单元测试');
     });
 
+    test('列表阶段在后台 isolate 提取 Pi 会话头部的 protocolSessionId', () async {
+      final temp = Directory.systemTemp.createTempSync('pi_header_id_');
+      addTearDown(() => temp.deleteSync(recursive: true));
+      final projectDir = Directory('${temp.path}/-home-dev-demo')..createSync();
+      File('${projectDir.path}/2026-12-01_session.jsonl').writeAsStringSync(
+        '{"type":"session","id":"pi-exact-header-id","cwd":"/home/dev/demo"}\n'
+        '{"role":"user","content":"检查头部解析"}\n',
+      );
+      final reader = PiLogReader(providerId: 'pi', rootPath: temp.path);
+
+      final sessions = await reader.listSessions();
+
+      expect(sessions, hasLength(1));
+      expect(sessions.single.protocolSessionId, 'pi-exact-header-id');
+      expect(sessions.single.workingDirectory, '/home/dev/demo');
+    });
+
     test('末尾是权限请求时会话状态为 blocked', () async {
       final sessions = await _reader.listSessions();
 

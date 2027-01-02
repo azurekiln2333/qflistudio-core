@@ -30,6 +30,7 @@ import '../protocol/protocol_session_pool.dart';
 import '../protocol/protocol_transport.dart';
 import '../protocol/protocol_types.dart';
 import 'exact_local_transcript.dart';
+import 'harness_provider.dart';
 import 'live_log_follower.dart';
 import 'log_reader_factory.dart';
 import 'pi_log_reader.dart';
@@ -641,12 +642,18 @@ class LocalHarnessHost
     List<String> Function(String providerId, String sessionId)?
     protocolLaunchArguments,
     this.logRefreshInterval = const Duration(seconds: 20),
+    this.resumeRefreshCooldown = const Duration(seconds: 5),
+    this.resumeRefreshDelay = const Duration(milliseconds: 32),
+    this.providerRefreshTimeout = const Duration(seconds: 15),
+    this.maxConcurrentProviderScans = 4,
+    DateTime Function()? clock,
     this.maxLogSessions = 24,
     this.maxSessionEntries = 80,
   }) : _registry = registry ?? ProviderRegistry(),
        _mux = mux,
        _launcher = launcher ?? createPtyLauncher(),
        _ownsLauncher = launcher == null,
+       _now = clock ?? DateTime.now,
        _protocolPool = protocolSessionPool ?? SharedProtocolSessionPool(),
        _ownsProtocolPool = protocolSessionPool == null,
        _protocolLaunchArguments = protocolLaunchArguments,
@@ -685,11 +692,25 @@ class LocalHarnessHost
   /// 历史会话刷新间隔。不做高频轮询。
   final Duration logRefreshInterval;
 
+  /// 切回前台触发自动刷新的最小冷却时间；手动刷新不受此限制。
+  final Duration resumeRefreshCooldown;
+
+  /// 切回前台自动刷新的首帧延后时长，避免阻塞切页过渡帧。
+  final Duration resumeRefreshDelay;
+
+  /// 单个提供方在会话扫描阶段的最大等待时长。
+  final Duration providerRefreshTimeout;
+
+  /// 会话扫描时最多并发执行的提供方数量。
+  final int maxConcurrentProviderScans;
+
   /// 每个 provider 最多列出的历史会话数。
   final int maxLogSessions;
 
   /// 列表最多显示的会话数。
   final int maxSessionEntries;
+
+  final DateTime Function() _now;
 
   final ProviderRegistry _registry;
   final PtyLauncher _launcher;
@@ -731,12 +752,15 @@ class LocalHarnessHost
   StudioMux? _mux;
   StreamSubscription<MuxEvent>? _muxEvents;
   Timer? _refreshTimer;
+  Timer? _resumeRefreshTimer;
+  DateTime? _lastRefreshAt;
   Future<void>? _starting;
   bool _watching = false;
   bool _disposed = false;
   bool _sessionsEnabled = true;
   Future<void>? _disposeFuture;
   Future<void>? _refreshingLogs;
+  Future<void>? _queuedRefreshLogs;
 
   @override
   String get id => hostId;
@@ -1264,15 +1288,10 @@ class LocalHarnessHost
         exactId = p.basenameWithoutExtension(ref.filePath);
         sourceKind = 'claude-stream-json';
       } else if (providerId == 'pi') {
-        final lines = await readJsonlHead(ref.filePath);
-        if (lines.isNotEmpty) {
-          final header = jsonDecode(lines.first);
-          if (header is Map &&
-              header['type'] == 'session' &&
-              header['id'] is String) {
-            exactId = header['id'] as String;
-            sourceKind = 'pi-session-path';
-          }
+        final sessionId = ref.protocolSessionId;
+        if (sessionId != null && sessionId.isNotEmpty) {
+          exactId = sessionId;
+          sourceKind = 'pi-session-path';
         }
       }
       if (exactId == null || exactId.isEmpty || sourceKind == null) continue;
@@ -1604,10 +1623,20 @@ class LocalHarnessHost
     return follower;
   }
 
-  /// 重新读取日志目录。界面下拉刷新时调用。
+  /// 重新读取日志目录。界面下拉刷新或手动刷新时调用，绕过切回前台冷却立即执行。
   Future<void> refreshLogSessions() {
     if (!_supported || _disposed) return Future<void>.value();
-    return _refreshingLogs ??= _trackProtocolOperation(_refreshSessions)
+    _resumeRefreshTimer?.cancel();
+    _resumeRefreshTimer = null;
+    final inFlight = _refreshingLogs;
+    if (inFlight != null) {
+      return _queuedRefreshLogs ??= inFlight.then<void>((_) {
+        _queuedRefreshLogs = null;
+        if (!_supported || _disposed) return Future<void>.value();
+        return refreshLogSessions();
+      });
+    }
+    return _refreshingLogs = _trackProtocolOperation(_refreshSessions)
         .whenComplete(() {
           _refreshingLogs = null;
         });
@@ -1616,61 +1645,115 @@ class LocalHarnessHost
   Future<void> _refreshSessions() async {
     await _ensureStarted();
     if (_disposed) return;
+    _lastRefreshAt = _now();
     _logWarnings.clear();
-    final entries = <String, _LogEntry>{};
-    for (final provider in _registry.resolved) {
-      final spec = provider.spec;
-      try {
-        final selection = await _selectProtocol(spec.id);
-        if (_disposed) return;
-        if (selection != null) {
-          _protocolProviders.add(spec.id);
-          await _refreshProtocolProvider(selection);
-          _protocolListErrors.remove(spec.id);
-          continue;
+    final providers = _registry.resolved.toList(growable: false);
+    final activeLogProviders = <String>{};
+    if (providers.isNotEmpty) {
+      final concurrency = maxConcurrentProviderScans < 1
+          ? 1
+          : (maxConcurrentProviderScans > providers.length
+                ? providers.length
+                : maxConcurrentProviderScans);
+      var nextIndex = 0;
+
+      Future<void> worker() async {
+        while (!_disposed && nextIndex < providers.length) {
+          final provider = providers[nextIndex++];
+          await _refreshSingleProvider(provider.spec, activeLogProviders);
         }
-        // Selection is sticky for an already published protocol identity.
-        // A changed/missing binding is retryable, never a file downgrade.
-        if (_protocolProviders.contains(spec.id)) {
-          throw StateError('The selected protocol binding is unavailable.');
-        }
-      } on Object catch (error) {
-        _protocolListErrors[spec.id] = error;
-        _logWarnings.add('${spec.id}: protocol session discovery failed');
-        continue;
       }
-      if (!spec.hasTranscript) continue;
-      final reader = createLogReader(
-        providerId: spec.id,
-        format: spec.logFormat!,
-        rootPath: _registry.logDirectory(spec.id),
+
+      await Future.wait<void>(
+        List<Future<void>>.generate(concurrency, (_) => worker()),
       );
-      if (reader == null) continue;
-      try {
-        final refs = await reader.listSessions(maxSessions: maxLogSessions);
-        for (final ref in refs) {
-          entries[ref.id] = _LogEntry(
-            reader: reader,
-            ref: ref,
-            status: ref.status,
-          );
-        }
-      } on FileSystemException catch (error) {
-        _logWarnings.add('${spec.id}: ${error.message}');
-      } on FormatException {
-        _logWarnings.add('${spec.id}: 日志格式无法识别');
-      }
     }
     if (_disposed) return;
-    _logEntries
-      ..clear()
-      ..addAll(entries);
+    _logEntries.removeWhere(
+      (_, entry) => !activeLogProviders.contains(entry.ref.providerId),
+    );
     // 已打开的日志句柄跟着刷新状态，列表与详情不会各说各话。
     for (final entry in _logHandles.entries.toList()) {
       final fresh = _logEntries[entry.key];
       entry.value.updateStatus(fresh?.status ?? HarnessSessionStatus.exited);
     }
+    _lastRefreshAt = _now();
     await _emitSessions();
+  }
+
+  Future<void> _refreshSingleProvider(
+    HarnessProviderSpec spec,
+    Set<String> activeLogProviders,
+  ) async {
+    if (_disposed) return;
+    try {
+      final selection = await _withProviderTimeout(_selectProtocol(spec.id));
+      if (_disposed) return;
+      if (selection != null) {
+        _protocolProviders.add(spec.id);
+        await _withProviderTimeout(_refreshProtocolProvider(selection));
+        if (_disposed) return;
+        _protocolListErrors.remove(spec.id);
+        _logEntries.removeWhere((_, entry) => entry.ref.providerId == spec.id);
+        await _emitSessions();
+        return;
+      }
+      // Selection is sticky for an already published protocol identity.
+      // A changed/missing binding is retryable, never a file downgrade.
+      if (_protocolProviders.contains(spec.id)) {
+        throw StateError('The selected protocol binding is unavailable.');
+      }
+    } on Object catch (error) {
+      if (_disposed) return;
+      _protocolListErrors[spec.id] = error;
+      _logWarnings.add('${spec.id}: protocol session discovery failed');
+      return;
+    }
+    if (!spec.hasTranscript) return;
+    final reader = createLogReader(
+      providerId: spec.id,
+      format: spec.logFormat!,
+      rootPath: _registry.logDirectory(spec.id),
+    );
+    if (reader == null) return;
+    activeLogProviders.add(spec.id);
+    try {
+      final refs = await _withProviderTimeout(
+        reader.listSessions(maxSessions: maxLogSessions),
+      );
+      if (_disposed) return;
+      _logEntries.removeWhere((_, entry) => entry.ref.providerId == spec.id);
+      for (final ref in refs) {
+        _logEntries[ref.id] = _LogEntry(
+          reader: reader,
+          ref: ref,
+          status: ref.status,
+        );
+      }
+      for (final entry in _logHandles.entries.toList()) {
+        if (entry.value.info.providerId != spec.id) continue;
+        final fresh = _logEntries[entry.key];
+        entry.value.updateStatus(fresh?.status ?? HarnessSessionStatus.exited);
+      }
+      await _emitSessions();
+    } on TimeoutException {
+      if (_disposed) return;
+      _logEntries.removeWhere((_, entry) => entry.ref.providerId == spec.id);
+      _logWarnings.add('${spec.id}: 日志扫描超时');
+    } on FileSystemException catch (error) {
+      if (_disposed) return;
+      _logEntries.removeWhere((_, entry) => entry.ref.providerId == spec.id);
+      _logWarnings.add('${spec.id}: ${error.message}');
+    } on FormatException {
+      if (_disposed) return;
+      _logEntries.removeWhere((_, entry) => entry.ref.providerId == spec.id);
+      _logWarnings.add('${spec.id}: 日志格式无法识别');
+    }
+  }
+
+  Future<T> _withProviderTimeout<T>(Future<T> future) {
+    if (providerRefreshTimeout <= Duration.zero) return future;
+    return future.timeout(providerRefreshTimeout);
   }
 
   @override
@@ -1679,6 +1762,8 @@ class LocalHarnessHost
   Future<void> _dispose() async {
     if (_disposed) return;
     _disposed = true;
+    _resumeRefreshTimer?.cancel();
+    _resumeRefreshTimer = null;
     _refreshTimer?.cancel();
     _refreshTimer = null;
     await _muxEvents?.cancel();
@@ -1744,7 +1829,7 @@ class LocalHarnessHost
   }
 
   /// 停/开本机的会话轮询。订阅还在、界面快照不清空，只是日志目录的定时
-  /// 扫描与活动日志跟随在面板隐藏时不再跑；回前台立即补一次扫描。
+  /// 扫描与活动日志跟随在面板隐藏时不再跑；回前台在首帧之后按冷却窗口补扫。
   @override
   void setSessionsEnabled(bool enabled) {
     if (_disposed || _sessionsEnabled == enabled) return;
@@ -1758,15 +1843,36 @@ class LocalHarnessHost
         for (final follower in _followers.values) {
           follower.setViewActive(true);
         }
-        unawaited(refreshLogSessions());
+        _scheduleResumeRefresh();
       }
     } else {
+      _resumeRefreshTimer?.cancel();
+      _resumeRefreshTimer = null;
       _refreshTimer?.cancel();
       _refreshTimer = null;
       for (final follower in _followers.values) {
         follower.setViewActive(false);
       }
     }
+  }
+
+  void _scheduleResumeRefresh() {
+    if (_disposed || !_sessionsEnabled || !_watching) return;
+    if (_refreshingLogs != null || _isWithinResumeCooldown()) return;
+    _resumeRefreshTimer?.cancel();
+    _resumeRefreshTimer = Timer(resumeRefreshDelay, () {
+      _resumeRefreshTimer = null;
+      if (_disposed || !_sessionsEnabled || !_watching) return;
+      if (_isWithinResumeCooldown()) return;
+      unawaited(refreshLogSessions());
+    });
+  }
+
+  bool _isWithinResumeCooldown() {
+    if (resumeRefreshCooldown <= Duration.zero) return false;
+    final last = _lastRefreshAt;
+    if (last == null) return false;
+    return _now().difference(last) < resumeRefreshCooldown;
   }
 
   Future<void> _ensureStarted() {
