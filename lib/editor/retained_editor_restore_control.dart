@@ -275,22 +275,14 @@ class RetainedEditorRestoreControlState
         final showing = restorable || !_visibility.isDismissed;
         final activeName = widget.projectName ?? _lastProjectName;
         final hasControl = showing && activeName != null;
-        final curve = _reduceMotion
-            ? Curves.linear
-            : _visibility.status == AnimationStatus.reverse
-            ? QfliMotion.exitCurve
-            : QfliMotion.enterCurve;
+        // Use a single monotonic curve for smooth mid-flight reversal and
+        // opacity-only fade (matching QfliMotion's no-scale-pop rule and
+        // keeping GestureDetector drag deltas 1:1 with host coordinates even
+        // while fading in).
+        final curve = _reduceMotion ? Curves.linear : QfliMotion.enterCurve;
         final t = curve.transform(_visibility.value);
-        final scale = _reduceMotion ? 1.0 : (0.94 + 0.06 * t);
         final control = hasControl
-            ? Opacity(
-                opacity: t,
-                child: Transform.scale(
-                  scale: scale,
-                  alignment: Alignment.bottomRight,
-                  child: _buildControl(context, activeName),
-                ),
-              )
+            ? Opacity(opacity: t, child: _buildControl(context, activeName))
             : const SizedBox.shrink();
         return Offstage(
           offstage: !hasControl,

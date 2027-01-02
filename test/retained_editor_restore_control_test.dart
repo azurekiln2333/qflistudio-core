@@ -574,7 +574,7 @@ void main() {
   });
 
   testWidgets(
-    'appears and disappears smoothly with fade/scale without first-resolve jump',
+    'appears and disappears smoothly with fade without first-resolve jump',
     (tester) async {
       final key = GlobalKey<RetainedEditorRestoreControlState>();
       Widget build({required bool visible, required String? projectName}) =>

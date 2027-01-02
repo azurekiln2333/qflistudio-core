@@ -870,11 +870,10 @@ class _RetainedEditorHostState extends State<RetainedEditorHost>
     required AnimationController motion,
     required Widget child,
   }) {
-    final curve = _reduceMotion
-        ? Curves.linear
-        : motion.status == AnimationStatus.reverse
-        ? QfliMotion.exitCurve
-        : QfliMotion.enterCurve;
+    // Use a single monotonic curve across forward and reverse so a rapid
+    // mid-flight reversal continues smoothly from the exact current offset
+    // instead of jumping between asymmetric enter/exit curves.
+    final curve = _reduceMotion ? Curves.linear : QfliMotion.enterCurve;
     final eased = motion.drive(CurveTween(curve: curve));
     final slideBegin = _reduceMotion
         ? Offset.zero
