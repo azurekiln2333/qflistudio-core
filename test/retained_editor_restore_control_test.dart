@@ -199,7 +199,7 @@ void main() {
 
     // Hide (as the host does while an editor is visible or a modal is open).
     await tester.pumpWidget(build(visible: false));
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(collapsedCircle(), findsNothing);
     expect(key.currentState!.mode, RestoreControlMode.collapsed);
 
@@ -570,6 +570,132 @@ void main() {
       rect.width,
       closeTo(RetainedEditorRestoreControlState.debugCircleDiameter, 1),
     );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'appears and disappears smoothly with fade/scale without first-resolve jump',
+    (tester) async {
+      final key = GlobalKey<RetainedEditorRestoreControlState>();
+      Widget build({required bool visible, required String? projectName}) =>
+          MaterialApp(
+            home: Scaffold(
+              body: SafeArea(
+                child: SizedBox(
+                  width: 400,
+                  height: 600,
+                  child: RetainedEditorRestoreControl(
+                    key: key,
+                    visible: visible,
+                    projectName: projectName,
+                    hasMultipleSessions: false,
+                    onRestore: () {},
+                    onSelect: (_) {},
+                  ),
+                ),
+              ),
+            ),
+          );
+
+      double controlOpacity() => tester
+          .widget<Opacity>(
+            find
+                .ancestor(of: expandedBar(), matching: find.byType(Opacity))
+                .first,
+          )
+          .opacity;
+
+      // Start hidden with no session (as root host does before returning home).
+      await tester.pumpWidget(build(visible: false, projectName: null));
+      await tester.pump();
+      expect(expandedBar(), findsNothing);
+
+      // Become restorable: starts at opacity 0 (no abrupt flash) already at its
+      // resting bottom-right position.
+      await tester.pumpWidget(build(visible: true, projectName: 'Alpha'));
+      await tester.pump();
+      expect(expandedBar(), findsOneWidget);
+      expect(controlOpacity(), 0);
+      final resolvedOnFirstFrame = key.currentState!.position;
+      expect(resolvedOnFirstFrame, isNotNull);
+
+      // Mid-enter: smoothly fading in without changing resolved position.
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(controlOpacity(), greaterThan(0));
+      expect(controlOpacity(), lessThan(1));
+      expect(key.currentState!.position, resolvedOnFirstFrame);
+
+      await tester.pumpAndSettle();
+      expect(controlOpacity(), 1);
+      expect(key.currentState!.position, resolvedOnFirstFrame);
+
+      // Disappear: fades out in place while immediately rejecting input.
+      await tester.pumpWidget(build(visible: false, projectName: 'Alpha'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(expandedBar(), findsOneWidget);
+      expect(controlOpacity(), greaterThan(0));
+      expect(controlOpacity(), lessThan(1));
+      expect(key.currentState!.position, resolvedOnFirstFrame);
+      final ignoring = tester
+          .widget<IgnorePointer>(
+            find
+                .ancestor(
+                  of: expandedBar(),
+                  matching: find.byType(IgnorePointer),
+                )
+                .first,
+          )
+          .ignoring;
+      expect(ignoring, isTrue);
+
+      await tester.pumpAndSettle();
+      expect(expandedBar(), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('disableAnimations snaps visibility immediately without fade', (
+    tester,
+  ) async {
+    Widget build({required bool visible, required String? projectName}) =>
+        MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(disableAnimations: true),
+            child: Scaffold(
+              body: SizedBox(
+                width: 400,
+                height: 600,
+                child: RetainedEditorRestoreControl(
+                  visible: visible,
+                  projectName: projectName,
+                  hasMultipleSessions: false,
+                  onRestore: () {},
+                  onSelect: (_) {},
+                ),
+              ),
+            ),
+          ),
+        );
+
+    await tester.pumpWidget(build(visible: false, projectName: null));
+    await tester.pump();
+    expect(expandedBar(), findsNothing);
+
+    await tester.pumpWidget(build(visible: true, projectName: 'Alpha'));
+    await tester.pump();
+    final opacity = tester
+        .widget<Opacity>(
+          find
+              .ancestor(of: expandedBar(), matching: find.byType(Opacity))
+              .first,
+        )
+        .opacity;
+    expect(opacity, 1);
+
+    await tester.pumpWidget(build(visible: false, projectName: 'Alpha'));
+    await tester.pump();
+    expect(expandedBar(), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

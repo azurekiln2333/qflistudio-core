@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme/qfli_motion.dart';
 import '../theme/qfli_tokens.dart';
 
 /// Presentation modes of the floating restore control.
@@ -105,8 +106,12 @@ class RetainedEditorRestoreControl extends StatefulWidget {
 }
 
 class RetainedEditorRestoreControlState
-    extends State<RetainedEditorRestoreControl> {
+    extends State<RetainedEditorRestoreControl>
+    with SingleTickerProviderStateMixin {
   RestoreControlMode _mode = RestoreControlMode.expanded;
+  late final AnimationController _visibility;
+  String? _lastProjectName;
+  bool _reduceMotion = false;
 
   /// Last position the user chose, or null before the control has ever been
   /// laid out visibly. Null means "use the default resting corner".
@@ -142,6 +147,48 @@ class RetainedEditorRestoreControlState
     super.initState();
     _mode = widget.initialMode;
     _position = widget.initialPosition;
+    _lastProjectName = widget.projectName;
+    final restorable = widget.visible && widget.projectName != null;
+    _visibility = AnimationController(
+      vsync: this,
+      duration: QfliMotion.enter,
+      reverseDuration: QfliMotion.swap,
+      value: restorable ? 1 : 0,
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduceMotion = QfliMotion.reduceMotionOf(context);
+    if (_reduceMotion) {
+      final restorable = widget.visible && widget.projectName != null;
+      _visibility.value = restorable ? 1 : 0;
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant RetainedEditorRestoreControl oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.projectName != null) {
+      _lastProjectName = widget.projectName;
+    }
+    final oldRestorable = oldWidget.visible && oldWidget.projectName != null;
+    final newRestorable = widget.visible && widget.projectName != null;
+    if (oldRestorable == newRestorable) return;
+    if (_reduceMotion) {
+      _visibility.value = newRestorable ? 1 : 0;
+    } else if (newRestorable) {
+      _visibility.forward();
+    } else {
+      _visibility.reverse();
+    }
+  }
+
+  @override
+  void dispose() {
+    _visibility.dispose();
+    super.dispose();
   }
 
   void collapse() {
@@ -222,45 +269,66 @@ class RetainedEditorRestoreControlState
     // nothing to restore, and the delegate ignores that placeholder so a
     // zero-size layout can never seed the position.
     final restorable = widget.visible && widget.projectName != null;
-    final control = restorable
-        ? _buildControl(context)
-        : const SizedBox.shrink();
-    return Offstage(
-      offstage: !restorable,
-      child: TickerMode(
-        enabled: restorable && widget.interactive,
-        child: ExcludeFocus(
-          excluding: !restorable || !widget.interactive,
-          child: ExcludeSemantics(
-            excluding: !restorable,
-            child: IgnorePointer(
-              ignoring: !restorable || !widget.interactive,
-              child: CustomSingleChildLayout(
-                delegate: _RestoreControlLayout(
-                  position: _position,
-                  modeAnchor: _modeAnchor,
-                  reserveBottom: widget.reserveBottom,
-                  measure: restorable,
-                  onLaidOut: (bounds, movementBounds) {
-                    _paintedBounds = bounds;
-                    _movementBounds = movementBounds;
-                    if (_dragPosition != null) {
-                      _dragPosition = bounds.topLeft;
-                    }
-                  },
-                  onPositionResolved: _adoptResolved,
+    return AnimatedBuilder(
+      animation: _visibility,
+      builder: (context, _) {
+        final showing = restorable || !_visibility.isDismissed;
+        final activeName = widget.projectName ?? _lastProjectName;
+        final hasControl = showing && activeName != null;
+        final curve = _reduceMotion
+            ? Curves.linear
+            : _visibility.status == AnimationStatus.reverse
+            ? QfliMotion.exitCurve
+            : QfliMotion.enterCurve;
+        final t = curve.transform(_visibility.value);
+        final scale = _reduceMotion ? 1.0 : (0.94 + 0.06 * t);
+        final control = hasControl
+            ? Opacity(
+                opacity: t,
+                child: Transform.scale(
+                  scale: scale,
+                  alignment: Alignment.bottomRight,
+                  child: _buildControl(context, activeName),
                 ),
-                child: control,
+              )
+            : const SizedBox.shrink();
+        return Offstage(
+          offstage: !hasControl,
+          child: TickerMode(
+            enabled: restorable && widget.interactive,
+            child: ExcludeFocus(
+              excluding: !restorable || !widget.interactive,
+              child: ExcludeSemantics(
+                excluding: !restorable,
+                child: IgnorePointer(
+                  ignoring: !restorable || !widget.interactive,
+                  child: CustomSingleChildLayout(
+                    delegate: _RestoreControlLayout(
+                      position: _position,
+                      modeAnchor: _modeAnchor,
+                      reserveBottom: widget.reserveBottom,
+                      measure: hasControl,
+                      onLaidOut: (bounds, movementBounds) {
+                        _paintedBounds = bounds;
+                        _movementBounds = movementBounds;
+                        if (_dragPosition != null) {
+                          _dragPosition = bounds.topLeft;
+                        }
+                      },
+                      onPositionResolved: _adoptResolved,
+                    ),
+                    child: control,
+                  ),
+                ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
-  Widget _buildControl(BuildContext context) {
-    final name = widget.projectName!;
+  Widget _buildControl(BuildContext context, String name) {
     return switch (_mode) {
       RestoreControlMode.collapsed => _CollapsedCircle(
         key: const ValueKey('restore-control-collapsed'),
