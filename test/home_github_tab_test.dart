@@ -201,6 +201,45 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets(
+    'tapping Clone does not jump to Profile page and shows clone status without 更多详情',
+    (tester) async {
+      final fixture = _Fixture(root)..github.connect();
+      var profileOpens = 0;
+
+      await _mount(tester, fixture, onOpenProfile: () => profileOpens++);
+      fixture.projects.remove(fixture.project);
+      await _select(tester, 'github');
+
+      expect(find.text('octocat/hello-world').hitTestable(), findsOneWidget);
+      expect(find.text('更多详情'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('github-clone-status-7')),
+          matching: find.text('未克隆'),
+        ),
+        findsOneWidget,
+      );
+
+      // Tapping Clone when credential is missing shows feedback instead of
+      // jumping to the Profile ("我的") page.
+      await tester.tap(find.byKey(const ValueKey('github-open-7')));
+      for (var i = 0; i < 8 && find.byType(SnackBar).evaluate().isEmpty; i++) {
+        await tester.pump();
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+      }
+      await _settle(tester);
+
+      expect(profileOpens, 0);
+      expect(find.text('octocat/hello-world').hitTestable(), findsOneWidget);
+      expect(find.text('GitHub 登录已过期，请重新连接。'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 }
 
 Finder _tab(String scope) => find.byKey(ValueKey('home-scope-tab-$scope'));
@@ -230,6 +269,7 @@ Future<void> _mount(
   _Fixture fixture, {
   LocalStoreBackend? backend,
   bool embedded = false,
+  VoidCallback? onOpenProfile,
 }) async {
   tester.view.physicalSize = Size(embedded ? 300 : 900, 900);
   tester.view.devicePixelRatio = 1;
@@ -254,6 +294,7 @@ Future<void> _mount(
           settings: fixture.settings,
           embedded: embedded,
           showAgentsScope: !embedded,
+          onOpenProfile: onOpenProfile,
           agentsTabBuilder: (_) => const Text('Agent fixture'),
           tabOrderStore: HomeTabOrderStore(
             backend: backend ?? LocalMemoryBackend(),

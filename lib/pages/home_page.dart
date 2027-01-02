@@ -2458,6 +2458,8 @@ class _HomeTabState extends State<HomeTab>
     searchQuery: searchQuery,
     onOpenRepository: _openGitHubRepository,
     onConnect: _openGitHubProfile,
+    isCloned: (repo) =>
+        _githubLinks.projectFor(repo, widget.store.projects) != null,
     actionLabel: (repo) =>
         _githubLinks.projectFor(repo, widget.store.projects) == null
         ? '克隆'
@@ -3509,11 +3511,15 @@ class _HomeTabState extends State<HomeTab>
         return;
       }
       if (!identical(github, _github)) return;
-      await github?.freshCloneCredential();
+      final credential = await github?.freshCloneCredential();
       if (!mounted || !identical(github, _github)) return;
+      if (credential == null) {
+        _showArchiveMessage('GitHub 登录已过期，请重新连接。');
+        return;
+      }
       final request = github?.buildCloneRequest(repository);
       if (request == null) {
-        _openGitHubProfile();
+        _showArchiveMessage('无法克隆该 GitHub 仓库，请刷新后重试。');
         return;
       }
       final project = await _runCloneRequest(request, keepScope: true);
