@@ -866,6 +866,147 @@ void main() {
         expect(adapter.runtime.releases, 1);
       },
     );
+
+    test(
+      'concurrent provider refresh emits fast providers while a slow provider times out',
+      () async {
+        final slowStarted = Completer<void>();
+        final fastStarted = Completer<void>();
+        final neverCompletes = Completer<ProtocolSessionPage>();
+
+        final slowAdapter = _Adapter('codex')
+          ..onList = () {
+            if (!slowStarted.isCompleted) slowStarted.complete();
+            return neverCompletes.future;
+          };
+        final fastAdapter = _Adapter('opencode')
+          ..onList = () async {
+            if (!fastStarted.isCompleted) fastStarted.complete();
+            return ProtocolSessionPage(
+              sessions: <ProtocolSessionRef>[
+                ProtocolSessionRef(
+                  providerId: 'opencode',
+                  sessionId: 'fast-1',
+                  cwd: Directory.current.path,
+                  title: 'Fast provider session',
+                  identity: AgentSessionIdentity(
+                    hostId: 'local',
+                    providerId: 'opencode',
+                    sessionId: 'fast-1',
+                    sourceKind: 'test-protocol',
+                  ),
+                ),
+              ],
+            );
+          };
+
+        final registry = ProviderRegistry(
+          configPathResolver: () async => '/fake/providers.json',
+          configReader: (_) async => jsonEncode(<String, Object?>{
+            'providers': <Object?>[
+              for (final spec in kBuiltInHarnessProviders)
+                <String, Object?>{
+                  'id': spec.id,
+                  'executable': spec.id,
+                  'enabled': spec.id == 'codex' || spec.id == 'opencode',
+                },
+            ],
+          }),
+        );
+        final host = LocalHarnessHost(
+          registry: registry,
+          launcher: FakePtyLauncher(),
+          supported: true,
+          providerRefreshTimeout: const Duration(milliseconds: 120),
+          maxConcurrentProviderScans: 4,
+          protocolWorkingDirectory: Directory.current.path,
+          protocolResolver: _MultiResolver(const <String>{'codex', 'opencode'}),
+          protocolRegistry: VerifiedAgentProtocolRegistry(
+            definitions: <AgentProtocolLaunchDefinition>[
+              AgentProtocolLaunchDefinition(
+                providerId: 'codex',
+                executable: '/tools/codex',
+                adapter: slowAdapter,
+              ),
+              AgentProtocolLaunchDefinition(
+                providerId: 'opencode',
+                executable: '/tools/opencode',
+                adapter: fastAdapter,
+              ),
+            ],
+            isWindows: false,
+          ),
+        );
+        addTearDown(host.dispose);
+
+        final fastEmitted = Completer<List<HarnessSessionInfo>>();
+        final sub = host.watchSessions().listen((sessions) {
+          if (sessions.any((s) => s.providerId == 'opencode') &&
+              !fastEmitted.isCompleted) {
+            fastEmitted.complete(sessions);
+          }
+        });
+        addTearDown(sub.cancel);
+
+        // 两个提供方应并发启动，fast 不必等待 slow 超时即可上屏。
+        await Future.wait<void>(<Future<void>>[
+          slowStarted.future,
+          fastStarted.future,
+        ]);
+        final emitted = await fastEmitted.future.timeout(
+          const Duration(milliseconds: 80),
+        );
+        expect(
+          emitted.any((s) => s.providerId == 'opencode'),
+          isTrue,
+          reason: '快提供方应在慢提供方超时前及时上屏',
+        );
+
+        // 等待整轮刷新结束，慢提供方记录 TimeoutException 错误，不崩溃。
+        await host.refreshLogSessions();
+        expect(host.protocolErrors['codex'], isA<TimeoutException>());
+        expect(host.protocolErrors.containsKey('opencode'), isFalse);
+      },
+    );
+
+    test(
+      'pi protocol inventory uses protocolSessionId parsed by PiLogReader',
+      () async {
+        final temp = Directory.systemTemp.createTempSync('pi_inventory_');
+        addTearDown(() => temp.deleteSync(recursive: true));
+        final projectDir = Directory('${temp.path}/-proj')..createSync();
+        File('${projectDir.path}/2026-12-01_a.jsonl').writeAsStringSync(
+          '{"type":"session","id":"pi-header-99","cwd":"${Directory.current.path}"}\n'
+          '{"role":"user","content":"验证 pi inventory"}\n',
+        );
+        final adapter = _InventoryOnlyAdapter('pi');
+        final host = LocalHarnessHost(
+          registry: _providers('pi', logRoot: temp.path),
+          launcher: FakePtyLauncher(),
+          supported: true,
+          protocolWorkingDirectory: Directory.current.path,
+          protocolResolver: _Resolver('pi'),
+          protocolRegistry: VerifiedAgentProtocolRegistry(
+            definitions: <AgentProtocolLaunchDefinition>[
+              AgentProtocolLaunchDefinition(
+                providerId: 'pi',
+                executable: '/tools/pi',
+                adapter: adapter,
+              ),
+            ],
+            isWindows: false,
+          ),
+        );
+        addTearDown(host.dispose);
+
+        await host.refreshLogSessions();
+        final sessions = await host.watchSessions().first;
+        expect(sessions, hasLength(1));
+        expect(sessions.single.providerId, 'pi');
+        expect(sessions.single.source?.value, 'pi-header-99');
+        expect(sessions.single.source?.kind, 'pi-session-path');
+      },
+    );
   });
 }
 
@@ -952,6 +1093,54 @@ class _FixedCliVersionProbe implements CliVersionProbe {
 class _NoLegacyCliProviders implements CliLegacyProviderSource {
   @override
   Future<CliLegacyLaunch?> forTool(CliToolId id) async => null;
+}
+
+class _MultiResolver implements CliToolResolver {
+  _MultiResolver(this.providerIds);
+  final Set<String> providerIds;
+
+  @override
+  Future<CliToolResult> resolve(
+    CliToolSpec tool, {
+    String? overridePath,
+  }) async => CliToolResult(
+    id: tool.id,
+    status: providerIds.contains(tool.id.id)
+        ? CliDiscoveryStatus.available
+        : CliDiscoveryStatus.notFound,
+    resolvedPath: providerIds.contains(tool.id.id)
+        ? overridePath ?? '/tools/${tool.id.id}'
+        : null,
+    version: '1.0.0',
+  );
+
+  @override
+  Future<CliToolInvocation> resolveInvocation(
+    CliToolSpec tool, {
+    required List<String> arguments,
+    required String workingDirectory,
+    String? overridePath,
+  }) async => CliToolInvocation(
+    id: tool.id,
+    executable: overridePath ?? '/tools/${tool.id.id}',
+    arguments: List<String>.of(arguments),
+    workingDirectory: workingDirectory,
+    environment: const <String, String>{},
+    runInShell: false,
+    support: CliInvocationSupport.supported,
+  );
+}
+
+class _InventoryOnlyAdapter extends _Adapter {
+  _InventoryOnlyAdapter(super.providerId);
+
+  @override
+  ProtocolCapabilities get capabilities => const ProtocolCapabilities(
+    values: <ProtocolCapability>{
+      ProtocolCapability.resumeSession,
+      ProtocolCapability.sendPrompt,
+    },
+  );
 }
 
 class _Resolver implements CliToolResolver {
@@ -1135,6 +1324,7 @@ class _Adapter
   Completer<void>? resumeGate;
   Object? resumeError;
   Object? listError;
+  Future<ProtocolSessionPage> Function()? onList;
   Completer<void>? createStarted;
   Completer<void>? createGate;
   List<ProtocolSessionRef> globalReferences = <ProtocolSessionRef>[];
@@ -1186,6 +1376,7 @@ class _Adapter
       throw ArgumentError.value(cwd, 'cwd');
     }
     if (listError != null) throw listError!;
+    if (onList != null) return onList!();
     globalListingWorkingDirectories.add(workingDirectory);
     globalListingCwds.add(cwd);
     globalListingCursors.add(cursor);

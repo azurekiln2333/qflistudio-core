@@ -45,6 +45,7 @@ class LogSessionRef {
     this.lastRole,
     this.pendingRequestId,
     this.source,
+    this.protocolSessionId,
   });
 
   final String providerId;
@@ -64,6 +65,9 @@ class LogSessionRef {
 
   /// Exact source tuple, never inferred from a title or working directory.
   final HarnessSessionSource? source;
+
+  /// 会话头里记录的原始协议会话 id（例如 Pi 首行 `{"type":"session","id":...}`）。
+  final String? protocolSessionId;
 
   /// 由尾部状态推断的会话状态。
   HarnessSessionStatus get status {

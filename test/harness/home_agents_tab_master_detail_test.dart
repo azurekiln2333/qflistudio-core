@@ -259,4 +259,61 @@ void main() {
     expect(blocked.dy, lessThan(other.dy));
     await mounted.unmount();
   });
+
+  testWidgets('Master-Detail 使用 ListView.builder 且依赖未变时不重复分组', (tester) async {
+    final root = Directory.systemTemp.createTempSync('agents-md-');
+    addTearDown(() {
+      if (root.existsSync()) root.deleteSync(recursive: true);
+    });
+    final projects = ProjectStore(
+      storageFile: File('${root.path}/projects.json'),
+    );
+    Directory('${root.path}/alpha').createSync();
+    Directory('${root.path}/beta').createSync();
+    await tester.runAsync(() async {
+      await projects.load();
+      await projects.addExisting('${root.path}/alpha');
+      await projects.addExisting('${root.path}/beta');
+    });
+
+    final mounted = await mount(tester, projects: projects, root: root);
+    final listView = tester.widget<ListView>(
+      find.byKey(const ValueKey('agents-list')),
+    );
+    expect(
+      listView.childrenDelegate,
+      isA<SliverChildBuilderDelegate>(),
+      reason: '桌面 Master-Detail 列表必须使用 ListView.builder 按需构建',
+    );
+
+    final state = tester.state<HomeAgentsTabState>(find.byType(HomeAgentsTab));
+    final initialComputes = state.masterGroupingComputeCount;
+    expect(initialComputes, greaterThan(0));
+
+    // 仅切换选中行（_detailRow 变化）：依赖未变，不应重复计算分组。
+    await tester.tap(find.text('在跑的会话'));
+    await tester.pump();
+    await tester.tap(find.text('等你的会话'));
+    await tester.pump();
+    expect(
+      state.masterGroupingComputeCount,
+      initialComputes,
+      reason: '选中态变化不应触发重复过滤与分组计算',
+    );
+
+    // 切换分组模式：应触发一次重算。
+    await tester.tap(find.byKey(const ValueKey('agents-grouping-status')));
+    await tester.pump();
+    expect(state.masterGroupingComputeCount, initialComputes + 1);
+
+    // 修改搜索词：应触发一次重算。
+    await tester.enterText(
+      find.byKey(const ValueKey('agents-workbench-search')),
+      '在跑',
+    );
+    await tester.pump();
+    expect(state.masterGroupingComputeCount, initialComputes + 2);
+
+    await mounted.unmount();
+  });
 }

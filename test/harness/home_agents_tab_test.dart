@@ -590,4 +590,114 @@ void main() {
     expect(remote.sessionsEnabled, isTrue);
     expect(find.text('电脑上的会话'), findsOneWidget);
   });
+
+  testWidgets('反复切换 isActive 复用会话订阅且不重复读取快照', (tester) async {
+    final remote = FakeHarnessHost(
+      id: 'remote:1',
+      label: 'MacBook',
+      kind: HarnessHostKind.remote,
+      initialSessions: [
+        fakeSession(hostId: 'remote:1', id: 's-1', title: '初始会话'),
+      ],
+    );
+    addTearDown(remote.dispose);
+    final hub = _CountingWatchHub(
+      hosts: [remote],
+      desktop: true,
+      ownsHosts: false,
+    );
+    addTearDown(hub.dispose);
+    final backend = _CountingReadBackend();
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
+    Future<void> pumpPanel(bool active) => tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: HomeAgentsTab(
+            auth: auth,
+            store: store,
+            settings: settings,
+            harnessHub: hub,
+            isActive: active,
+            remoteHostOpener: () async => null,
+            snapshotStore: AgentsSnapshotStore(backend: backend),
+            sessionRoot: sessionRoot,
+            deviceInfo: const HarnessDeviceInfo(
+              hostName: '测试手机',
+              os: HarnessDeviceOs.android,
+              osVersion: '14',
+            ),
+            onOpenSession: (_) {},
+          ),
+        ),
+      ),
+    );
+
+    await tester.runAsync(() async {
+      await pumpPanel(true);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 20));
+    });
+    await tester.pump(const Duration(seconds: 3));
+    expect(hub.watchSessionsCalls, 1);
+    expect(backend.readCount, 1);
+    expect(find.text('初始会话'), findsOneWidget);
+
+    // 反复隐藏与恢复：不重建 watchSessions 订阅，也不重读快照。
+    for (var i = 0; i < 3; i++) {
+      await pumpPanel(false);
+      await tester.pump();
+      expect(remote.sessionsEnabled, isFalse);
+
+      if (i == 1) {
+        // 隐藏期间主机推来新会话：切回前台那一帧应立即呈现。
+        remote.emitSessions([
+          fakeSession(hostId: 'remote:1', id: 's-2', title: '后台更新的会话'),
+        ]);
+        await tester.pump();
+      }
+
+      await pumpPanel(true);
+      await tester.pump();
+      expect(remote.sessionsEnabled, isTrue);
+    }
+    await tester.pump(const Duration(seconds: 3));
+
+    expect(
+      hub.watchSessionsCalls,
+      1,
+      reason: '切回前台必须复用已建立的 _hub.watchSessions() 订阅',
+    );
+    expect(backend.readCount, 1, reason: '切回前台不应重复读取快照文件');
+    expect(find.text('后台更新的会话'), findsOneWidget);
+  });
+}
+
+class _CountingWatchHub extends HarnessHub {
+  _CountingWatchHub({
+    required super.hosts,
+    required super.desktop,
+    super.ownsHosts,
+  });
+
+  int watchSessionsCalls = 0;
+
+  @override
+  Stream<List<HarnessSessionInfo>> watchSessions({bool listenAll = true}) {
+    watchSessionsCalls++;
+    return super.watchSessions(listenAll: listenAll);
+  }
+}
+
+class _CountingReadBackend extends LocalMemoryBackend {
+  int readCount = 0;
+
+  @override
+  Future<String?> read() {
+    readCount++;
+    return super.read();
+  }
 }
