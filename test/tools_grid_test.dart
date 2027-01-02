@@ -72,8 +72,10 @@ Future<void> _mount(
 }
 
 Finder _card(String title) => find.byWidgetPredicate(
-  (widget) => widget is ToolCard && widget.title == title,
-  description: 'tool card $title',
+  (widget) =>
+      (widget is ToolRow && widget.title == title) ||
+      (widget is ToolCard && widget.title == title),
+  description: 'tool item $title',
 );
 
 Future<void> _revealCard(WidgetTester tester, String title) async {
@@ -154,11 +156,11 @@ void main() {
         home: FunctionsTab(onOpenTerminal: () => terminalTaps++),
       );
       expect(tester.takeException(), isNull);
-      // 宽松显示的卡片高度已对齐 netrix（`ToolsTheme.cardHeight`），
+      // 紧凑显示的行高已对齐 netrix（`ToolsTheme.rowHeight`），
       // 大字号时再按行高追加。
       expect(
         tester.getSize(_card('终端')).height,
-        greaterThan(ToolsTheme.cardHeight),
+        greaterThan(ToolsTheme.rowHeight),
       );
       await tester.tap(_card('终端'));
       expect(terminalTaps, 1);
@@ -227,9 +229,9 @@ void main() {
         ),
       );
       await _revealCard(tester, title);
-      final card = tester.widget<ToolCard>(_card(title));
-      expect(card.icon, icon);
-      expect(card.description, description);
+      final row = tester.widget<ToolRow>(_card(title));
+      expect(row.icon, icon);
+      expect(row.subtitle, description);
       await tester.tap(_card(title));
       await tester.pump();
       expect(opened, 1);
@@ -249,8 +251,8 @@ void main() {
         expect(find.byType(Scaffold), findsOneWidget);
         expect(find.byType(AppBar), findsOneWidget);
         final terminal = tester.getRect(_card('终端'));
-        // 宽松显示卡片高度 176：与 netrix 的「全部工具」页一致。
-        expect(terminal.height, ToolsTheme.cardHeight);
+        // 默认紧凑显示行高 72：与 netrix 的「全部工具」紧凑行一致。
+        expect(terminal.height, ToolsTheme.rowHeight);
         await _revealCard(tester, '字符/Unicode');
         final first = tester.getRect(_card('字符/Unicode'));
         final second = tester.getRect(_card('Base64'));
@@ -301,7 +303,7 @@ void main() {
         ),
       ),
     );
-    expect(find.byType(ToolCard), findsNWidgets(11));
+    expect(find.byType(ToolRow), findsNWidgets(11));
     expect(
       tester.getTopLeft(_card('终端')).dy,
       lessThan(tester.getTopLeft(_card('专用转换')).dy),
@@ -323,7 +325,7 @@ void main() {
         size: const Size(1100, 4000),
         home: const Scaffold(body: ToolsGrid()),
       );
-      expect(find.byType(ToolCard), findsNWidgets(9));
+      expect(find.byType(ToolRow), findsNWidgets(9));
       expect(find.byIcon(Icons.terminal), findsNothing);
       expect(find.text('通用'), findsOneWidget);
       await _open(tester, 'Base64');
@@ -488,7 +490,7 @@ void main() {
       ),
     );
 
-    expect(find.byType(ToolCard), findsNWidgets(9));
+    expect(find.byType(ToolRow), findsNWidgets(9));
     expect(_card('JSON 格式化'), findsNothing);
     final browser = tester.widget<ToolsBrowser>(find.byType(ToolsBrowser));
     final commonEntries = browser.sections
@@ -552,8 +554,8 @@ void main() {
       expect(_card('Product JSON'), findsNWidgets(2));
       expect(
         tester
-            .widgetList<ToolCard>(_card('Product JSON'))
-            .every((card) => card.isFavorite == true),
+            .widgetList<ToolRow>(_card('Product JSON'))
+            .every((row) => row.isFavorite == true),
         isTrue,
       );
       await tester.tap(_card('Product JSON').first);

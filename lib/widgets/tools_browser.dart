@@ -12,6 +12,8 @@ import '../tools/tool_state_store.dart';
 import 'page_styles.dart';
 import 'tool_widgets.dart';
 
+export 'tools_display_settings_sheet.dart';
+
 /// 工具页的一行内容，既有工具和移植工具共用。
 ///
 /// 页面对两种来源的渲染完全相同：宽松显示是 [ToolCard]，紧密显示是
@@ -228,11 +230,7 @@ class _ToolsBrowserState extends State<ToolsBrowser> {
               searchController: _search,
               category: _category,
               categories: _categoryKeys(all),
-              density: _state.density,
-              cardColumns: _state.cardColumns,
               onCategoryChanged: (value) => setState(() => _category = value),
-              onDensityChanged: _state.setDensity,
-              onCardColumnsChanged: _state.setCardColumns,
               automaticGrid: workbench,
               strings: strings,
             ),
@@ -438,11 +436,7 @@ class _ToolsBrowserHeader extends StatelessWidget {
     required this.searchController,
     required this.category,
     required this.categories,
-    required this.density,
-    required this.cardColumns,
     required this.onCategoryChanged,
-    required this.onDensityChanged,
-    required this.onCardColumnsChanged,
     required this.automaticGrid,
     required this.strings,
   });
@@ -450,11 +444,7 @@ class _ToolsBrowserHeader extends StatelessWidget {
   final TextEditingController searchController;
   final netrix.ToolCategory? category;
   final List<netrix.ToolCategory> categories;
-  final ToolCardDensity density;
-  final int cardColumns;
   final ValueChanged<netrix.ToolCategory?> onCategoryChanged;
-  final ValueChanged<ToolCardDensity> onDensityChanged;
-  final ValueChanged<int> onCardColumnsChanged;
   final bool automaticGrid;
   final NetrixLocalizations strings;
 
@@ -554,66 +544,6 @@ class _ToolsBrowserHeader extends StatelessWidget {
                   ),
                   SizedBox(width: PageChipStyle.gap(context)),
                 ],
-              ],
-            ),
-          ),
-        ],
-        if (!automaticGrid) ...<Widget>[
-          const SizedBox(height: 12),
-          Align(
-            alignment: Alignment.centerRight,
-            child: Wrap(
-              alignment: WrapAlignment.end,
-              spacing: 8,
-              runSpacing: 8,
-              children: <Widget>[
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: SegmentedButton<ToolCardDensity>(
-                    segments: <ButtonSegment<ToolCardDensity>>[
-                      ButtonSegment<ToolCardDensity>(
-                        value: ToolCardDensity.standard,
-                        icon: const Icon(Icons.view_agenda_outlined),
-                        label: Text(strings.standard),
-                      ),
-                      ButtonSegment<ToolCardDensity>(
-                        value: ToolCardDensity.compact,
-                        icon: const Icon(Icons.view_compact_outlined),
-                        label: Text(strings.compact),
-                      ),
-                    ],
-                    selected: <ToolCardDensity>{density},
-                    showSelectedIcon: false,
-                    onSelectionChanged: (values) {
-                      if (values.isNotEmpty) onDensityChanged(values.first);
-                    },
-                  ),
-                ),
-                if (density == ToolCardDensity.standard)
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: SegmentedButton<int>(
-                      segments: <ButtonSegment<int>>[
-                        ButtonSegment<int>(
-                          value: 1,
-                          icon: const Icon(Icons.view_agenda_outlined),
-                          label: Text(strings.oneColumn),
-                        ),
-                        ButtonSegment<int>(
-                          value: 2,
-                          icon: const Icon(Icons.view_column_outlined),
-                          label: Text(strings.twoColumns),
-                        ),
-                      ],
-                      selected: <int>{cardColumns},
-                      showSelectedIcon: false,
-                      onSelectionChanged: (values) {
-                        if (values.isNotEmpty) {
-                          onCardColumnsChanged(values.first);
-                        }
-                      },
-                    ),
-                  ),
               ],
             ),
           ),

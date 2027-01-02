@@ -4,7 +4,9 @@ import '../i18n/studio_localizations.dart';
 import '../services/studio_profile.dart';
 import '../shell/large_screen_controller.dart';
 import '../store/project_store.dart';
+import '../tools/tool_state_store.dart';
 import '../widgets/page_styles.dart';
+import '../widgets/tools_display_settings_sheet.dart';
 import 'content_tools_pages.dart';
 import 'terminax_terminal_page.dart';
 import 'tools_grid.dart';
@@ -17,6 +19,7 @@ class FunctionsTab extends StatelessWidget {
     required this.onOpenTerminal,
     this.onOpenContentTool,
     this.toolsTabBuilder,
+    this.toolState,
   });
 
   /// Required only when rendering inline product tools. Legacy callers may omit it.
@@ -28,6 +31,9 @@ class FunctionsTab extends StatelessWidget {
   /// 功能 entry is not rendered (see [StudioProfile.toolsTabBuilder]).
   final Widget Function(ProjectStore store, VoidCallback onOpenTerminal)?
   toolsTabBuilder;
+
+  /// 工具页显示密度与列数状态；为 null 时使用 [ToolStateStore.instance]。
+  final ToolStateStore? toolState;
 
   @override
   Widget build(BuildContext context) {
@@ -42,6 +48,7 @@ class FunctionsTab extends StatelessWidget {
     final body = inlineTools != null
         ? inlineTools(store!, onOpenTerminal)
         : ToolsGrid(
+            state: toolState,
             onOpenTerminal: onOpenTerminal,
             sections: [
               if (onOpenContentTool != null)
@@ -87,6 +94,7 @@ class FunctionsTab extends StatelessWidget {
                   color: Theme.of(context).colorScheme.primary,
                 ),
               ),
+              actions: [ToolsDisplaySettingsButton(state: toolState)],
             ),
       body: largeScreen
           ? Column(
@@ -94,7 +102,14 @@ class FunctionsTab extends StatelessWidget {
               children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(22, 20, 22, 4),
-                  child: Text(l10n.tools, style: PageText.title(context)),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(l10n.tools, style: PageText.title(context)),
+                      ),
+                      ToolsDisplaySettingsButton(state: toolState),
+                    ],
+                  ),
                 ),
                 Expanded(child: body),
               ],

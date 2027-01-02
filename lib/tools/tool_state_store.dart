@@ -42,7 +42,7 @@ class ToolStateStore extends ChangeNotifier {
   /// 工具页共用的实例。应用进程内只加载和写入一次。
   static final ToolStateStore instance = ToolStateStore();
 
-  static const String defaultDensity = 'standard';
+  static const String defaultDensity = 'compact';
   static const int defaultCardColumns = 1;
   static const int maxRecent = 12;
 
@@ -61,7 +61,7 @@ class ToolStateStore extends ChangeNotifier {
   final LocalStoreBackend _backend;
   final Duration _flushDelay;
 
-  ToolCardDensity _density = ToolCardDensity.standard;
+  ToolCardDensity _density = ToolCardDensity.compact;
   int _cardColumns = defaultCardColumns;
   Set<String> _favorites = const <String>{};
   List<String> _recent = const <String>[];
@@ -181,7 +181,7 @@ class ToolStateStore extends ChangeNotifier {
   static ToolCardDensity _decodeDensity(Object? raw) {
     return raw is String && ToolCardDensity.values.any((v) => v.name == raw)
         ? ToolCardDensity.values.firstWhere((v) => v.name == raw)
-        : ToolCardDensity.standard;
+        : ToolCardDensity.compact;
   }
 
   static int _decodeCardColumns(Object? raw) =>

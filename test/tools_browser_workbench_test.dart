@@ -7,22 +7,20 @@ import 'package:qfli_studio_core/widgets/tool_widgets.dart';
 import 'package:qfli_studio_core/widgets/tools_browser.dart';
 
 void main() {
-  testWidgets(
-    'R22/V10 store setup completes compact two-column writes',
-    (tester) async {
-      final fixture = _ToolsBrowserFixture();
-      try {
-        await fixture.initialize();
-        await fixture.store.settled();
-        expect(fixture.store.density, ToolCardDensity.compact);
-        expect(fixture.store.cardColumns, 2);
-        expect(tester.takeException(), isNull);
-      } finally {
-        await fixture.dispose(tester);
-      }
-    },
-    timeout: const Timeout(Duration(minutes: 2)),
-  );
+  testWidgets('R22/V10 store setup completes compact two-column writes', (
+    tester,
+  ) async {
+    final fixture = _ToolsBrowserFixture();
+    try {
+      await fixture.initialize();
+      await fixture.store.settled();
+      expect(fixture.store.density, ToolCardDensity.compact);
+      expect(fixture.store.cardColumns, 2);
+      expect(tester.takeException(), isNull);
+    } finally {
+      await fixture.dispose(tester);
+    }
+  }, timeout: const Timeout(Duration(minutes: 2)));
 
   for (final (width, columns) in [(1200.0, 4), (950.0, 3), (620.0, 2)]) {
     testWidgets(
@@ -62,7 +60,7 @@ void main() {
   }
 
   testWidgets(
-    'R22/V10 phone at 420 restores rows and preference controls after workbench',
+    'R22/V10 phone at 420 restores rows without inline density controls after workbench',
     (tester) async {
       final fixture = _ToolsBrowserFixture();
       try {
@@ -71,7 +69,7 @@ void main() {
         await fixture.mount(tester, 420, workbench: false);
         expect(find.byType(ToolRow), findsWidgets);
         expect(find.byType(ToolCard), findsNothing);
-        expect(find.byType(SegmentedButton<ToolCardDensity>), findsOneWidget);
+        expect(find.byType(SegmentedButton<ToolCardDensity>), findsNothing);
         expect(fixture.store.density, ToolCardDensity.compact);
         expect(fixture.store.cardColumns, 2);
         expect(tester.takeException(), isNull);
@@ -91,7 +89,7 @@ void main() {
         await fixture.mount(tester, 420, workbench: false);
         expect(find.byType(ToolRow), findsWidgets);
         expect(find.byType(ToolCard), findsNothing);
-        expect(find.byType(SegmentedButton<ToolCardDensity>), findsOneWidget);
+        expect(find.byType(SegmentedButton<ToolCardDensity>), findsNothing);
         await fixture.store.setDensity(ToolCardDensity.standard);
         await tester.pump();
         final grid = tester.widget<SliverGrid>(find.byType(SliverGrid).first);

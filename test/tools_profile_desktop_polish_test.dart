@@ -202,18 +202,15 @@ void main() {
       projects.dispose();
     });
 
-    // Tools tab: AppBar, no desktop card skin.
+    // Tools tab: AppBar with display settings action, default compact rows on phone.
     await tester.pumpWidget(_app(FunctionsTab(onOpenTerminal: () {})));
     await tester.pumpAndSettle();
     expect(find.byType(AppBar), findsOneWidget);
     expect(find.byKey(const ValueKey('profile-account-card')), findsNothing);
-    final terminalCard = find.byWidgetPredicate(
-      (widget) => widget is ToolCard && widget.title == '终端',
+    final terminalRow = find.byWidgetPredicate(
+      (widget) => widget is ToolRow && widget.title == '终端',
     );
-    expect(
-      find.descendant(of: terminalCard, matching: find.byType(Card)),
-      findsOneWidget,
-    );
+    expect(terminalRow, findsOneWidget);
 
     // Profile tab: AppBar, bare header without the bordered account card or
     // the desktop login button.
