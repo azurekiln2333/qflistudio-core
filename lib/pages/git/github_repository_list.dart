@@ -18,6 +18,7 @@ class GitHubRepositoryList extends StatefulWidget {
     required Future<void> Function(GitHubRepository) onOpenRepository,
     required VoidCallback onConnect,
     this.actionLabel,
+    this.isCloned,
     this.progress,
     this.searchQuery = '',
   }) : _onOpenRepository = onOpenRepository,
@@ -33,6 +34,7 @@ class GitHubRepositoryList extends StatefulWidget {
        _onConnect = null,
        _selectionMode = true,
        actionLabel = null,
+       isCloned = null,
        progress = null;
 
   final GitHubAuthController controller;
@@ -42,6 +44,9 @@ class GitHubRepositoryList extends StatefulWidget {
 
   /// Defaults to "Clone". Hosts can return "Open" for mapped local projects.
   final String? Function(GitHubRepository)? actionLabel;
+
+  /// Reports whether a repository is already cloned locally. Defaults to false.
+  final bool Function(GitHubRepository)? isCloned;
   final Widget? progress;
 
   /// Optional search query provided by the host (e.g. Home's shared top search
@@ -109,6 +114,9 @@ class _GitHubRepositoryListState extends State<GitHubRepositoryList> {
     StudioLocalizations l10n,
   ) => widget.actionLabel?.call(repository) ?? l10n.githubClone;
 
+  bool _resolveIsCloned(GitHubRepository repository) =>
+      widget.isCloned?.call(repository) ?? false;
+
   Future<void> _showRepositoryDetails(
     GitHubRepository repository,
     StudioLocalizations l10n,
@@ -118,6 +126,7 @@ class _GitHubRepositoryListState extends State<GitHubRepositoryList> {
       builder: (context) => _GitHubRepositoryDetailDialog(
         repository: repository,
         l10n: l10n,
+        isCloned: _resolveIsCloned(repository),
         actionLabel: _resolveActionLabel(repository, l10n),
         actionDisabled: _openingId != null,
       ),
@@ -245,13 +254,14 @@ class _GitHubRepositoryListState extends State<GitHubRepositoryList> {
             else if (repositories.isNotEmpty)
               SliverLayoutBuilder(
                 builder: (context, constraints) {
+                  final tokens = qfliTokens(context);
                   final width = constraints.crossAxisExtent;
                   if (width > _wideBreakpoint) {
                     final horizontalPadding = ((width - _maxContentWidth) / 2)
                         .clamp(16.0, double.infinity);
                     final scale = MediaQuery.textScalerOf(context).scale(1);
-                    final itemExtent = (42 + 80 * scale)
-                        .clamp(118.0, 240.0)
+                    final itemExtent = (42 + 76 * scale)
+                        .clamp(112.0, 240.0)
                         .toDouble();
                     return SliverPadding(
                       padding: EdgeInsets.fromLTRB(
@@ -268,8 +278,17 @@ class _GitHubRepositoryListState extends State<GitHubRepositoryList> {
                           mainAxisExtent: itemExtent,
                         ),
                         delegate: SliverChildBuilderDelegate(
-                          (context, index) =>
-                              _repositoryCard(repositories[index], l10n),
+                          (context, index) => ClipRRect(
+                            borderRadius: QfliTokens.radiusAll,
+                            child: ColoredBox(
+                              color: tokens.card,
+                              child: _repositoryCard(
+                                repositories[index],
+                                l10n,
+                                borderRadius: QfliTokens.radiusAll,
+                              ),
+                            ),
+                          ),
                           childCount: repositories.length,
                         ),
                       ),
@@ -278,15 +297,42 @@ class _GitHubRepositoryListState extends State<GitHubRepositoryList> {
                   return SliverPadding(
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
                     sliver: SliverList(
-                      delegate: SliverChildBuilderDelegate(
-                        (context, index) => Padding(
-                          padding: EdgeInsets.only(
-                            bottom: index == repositories.length - 1 ? 0 : 8,
-                          ),
-                          child: _repositoryCard(repositories[index], l10n),
-                        ),
-                        childCount: repositories.length,
-                      ),
+                      delegate: SliverChildBuilderDelegate((context, index) {
+                        final first = index == 0;
+                        final last = index == repositories.length - 1;
+                        final rowRadius = BorderRadius.vertical(
+                          top: first
+                              ? const Radius.circular(QfliTokens.radius)
+                              : Radius.zero,
+                          bottom: last
+                              ? const Radius.circular(QfliTokens.radius)
+                              : Radius.zero,
+                        );
+                        return Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (index > 0)
+                              const SizedBox(
+                                key: ValueKey('github-list-gap'),
+                                height: 2,
+                              ),
+                            ClipRRect(
+                              key: first
+                                  ? const ValueKey('github-list-block')
+                                  : null,
+                              borderRadius: rowRadius,
+                              child: ColoredBox(
+                                color: tokens.card,
+                                child: _repositoryCard(
+                                  repositories[index],
+                                  l10n,
+                                  borderRadius: rowRadius,
+                                ),
+                              ),
+                            ),
+                          ],
+                        );
+                      }, childCount: repositories.length),
                     ),
                   );
                 },
@@ -346,15 +392,18 @@ class _GitHubRepositoryListState extends State<GitHubRepositoryList> {
 
   Widget _repositoryCard(
     GitHubRepository repository,
-    StudioLocalizations l10n,
-  ) {
+    StudioLocalizations l10n, {
+    required BorderRadius borderRadius,
+  }) {
     return _GitHubRepositoryCard(
       key: ValueKey('github-repository-${repository.id}'),
       repository: repository,
       l10n: l10n,
+      isCloned: _resolveIsCloned(repository),
       actionLabel: _resolveActionLabel(repository, l10n),
       isOpening: _openingId == repository.id,
       actionDisabled: _openingId != null,
+      borderRadius: borderRadius,
       onOpen: () => _open(repository),
       onShowDetails: () => unawaited(_showRepositoryDetails(repository, l10n)),
     );
@@ -366,18 +415,22 @@ class _GitHubRepositoryCard extends StatelessWidget {
     super.key,
     required this.repository,
     required this.l10n,
+    required this.isCloned,
     required this.actionLabel,
     required this.isOpening,
     required this.actionDisabled,
+    required this.borderRadius,
     required this.onOpen,
     required this.onShowDetails,
   });
 
   final GitHubRepository repository;
   final StudioLocalizations l10n;
+  final bool isCloned;
   final String actionLabel;
   final bool isOpening;
   final bool actionDisabled;
+  final BorderRadius borderRadius;
   final VoidCallback onOpen;
   final VoidCallback onShowDetails;
 
@@ -399,6 +452,42 @@ class _GitHubRepositoryCard extends StatelessWidget {
     return parts.join(' · ');
   }
 
+  Widget _buildCloneStatusBadge(QfliTokens tokens, TextTheme textTheme) {
+    final background = isCloned ? tokens.tonal : tokens.sunk;
+    final foreground = isCloned ? tokens.onTonal : tokens.mute;
+    return DecoratedBox(
+      key: ValueKey('github-clone-status-${repository.id}'),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: QfliTokens.radiusAll,
+        border: isCloned ? null : Border.all(color: tokens.line),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (isCloned) ...[
+              Icon(Icons.check, size: 12, color: foreground),
+              const SizedBox(width: 2),
+            ],
+            Flexible(
+              child: Text(
+                isCloned ? l10n.githubCloned : l10n.githubNotCloned,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.labelSmall?.copyWith(
+                  color: foreground,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = qfliTokens(context);
@@ -416,6 +505,8 @@ class _GitHubRepositoryCard extends StatelessWidget {
       ),
     );
 
+    final statusBadge = _buildCloneStatusBadge(tokens, textTheme);
+
     final textColumn = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -429,13 +520,21 @@ class _GitHubRepositoryCard extends StatelessWidget {
             color: tokens.ink,
           ),
         ),
-        const SizedBox(height: 2),
-        Text(
-          meta,
-          key: ValueKey('github-meta-${repository.id}'),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: textTheme.bodySmall?.copyWith(color: tokens.mute),
+        const SizedBox(height: 3),
+        Row(
+          children: [
+            Flexible(flex: 0, child: statusBadge),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                meta,
+                key: ValueKey('github-meta-${repository.id}'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.bodySmall?.copyWith(color: tokens.mute),
+              ),
+            ),
+          ],
         ),
         if (preview.isNotEmpty) ...[
           const SizedBox(height: 2),
@@ -450,49 +549,29 @@ class _GitHubRepositoryCard extends StatelessWidget {
       ],
     );
 
-    final cloneButton = FilledButton.tonal(
-      key: ValueKey('github-open-${repository.id}'),
-      onPressed: actionDisabled ? null : onOpen,
-      style: FilledButton.styleFrom(
-        backgroundColor: tokens.tonal,
-        foregroundColor: tokens.onTonal,
-        elevation: 0,
-        shape: QfliTokens.shape,
-        minimumSize: const Size(0, 34),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        visualDensity: VisualDensity.compact,
+    final cloneButton = ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 160),
+      child: FilledButton.tonal(
+        key: ValueKey('github-open-${repository.id}'),
+        onPressed: actionDisabled ? null : onOpen,
+        style: FilledButton.styleFrom(
+          backgroundColor: tokens.tonal,
+          foregroundColor: tokens.onTonal,
+          elevation: 0,
+          shape: QfliTokens.shape,
+          minimumSize: const Size(0, 34),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          visualDensity: VisualDensity.compact,
+        ),
+        child: Text(actionLabel, maxLines: 1, overflow: TextOverflow.ellipsis),
       ),
-      child: Text(actionLabel, maxLines: 1),
     );
 
-    final detailsButton = TextButton(
-      key: ValueKey('github-details-${repository.id}'),
-      onPressed: onShowDetails,
-      style: TextButton.styleFrom(
-        foregroundColor: tokens.runningText,
-        shape: QfliTokens.shape,
-        minimumSize: const Size(0, 28),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        visualDensity: VisualDensity.compact,
-        textStyle: textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w600),
-      ),
-      child: Text(l10n.githubMoreDetails, maxLines: 1),
-    );
-
-    return Card(
-      margin: EdgeInsets.zero,
-      elevation: 0,
-      color: tokens.card,
-      surfaceTintColor: Colors.transparent,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: QfliTokens.radiusAll,
-        side: BorderSide(color: tokens.line),
-      ),
+    return Material(
+      type: MaterialType.transparency,
       child: InkWell(
-        borderRadius: QfliTokens.radiusAll,
+        borderRadius: borderRadius,
         onTap: onShowDetails,
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -500,7 +579,7 @@ class _GitHubRepositoryCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   final textScale = MediaQuery.textScalerOf(context).scale(1);
@@ -516,20 +595,14 @@ class _GitHubRepositoryCard extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
                             avatar,
-                            const SizedBox(width: 12),
+                            const SizedBox(width: 14),
                             Expanded(child: textColumn),
                           ],
                         ),
                         const SizedBox(height: 8),
                         Align(
                           alignment: AlignmentDirectional.centerEnd,
-                          child: Wrap(
-                            spacing: 8,
-                            runSpacing: 4,
-                            alignment: WrapAlignment.end,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [detailsButton, cloneButton],
-                          ),
+                          child: cloneButton,
                         ),
                       ],
                     );
@@ -538,18 +611,10 @@ class _GitHubRepositoryCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       avatar,
-                      const SizedBox(width: 12),
+                      const SizedBox(width: 14),
                       Expanded(child: textColumn),
                       const SizedBox(width: 12),
-                      Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          cloneButton,
-                          const SizedBox(height: 4),
-                          detailsButton,
-                        ],
-                      ),
+                      cloneButton,
                     ],
                   );
                 },
@@ -567,12 +632,14 @@ class _GitHubRepositoryDetailDialog extends StatelessWidget {
   const _GitHubRepositoryDetailDialog({
     required this.repository,
     required this.l10n,
+    required this.isCloned,
     required this.actionLabel,
     required this.actionDisabled,
   });
 
   final GitHubRepository repository;
   final StudioLocalizations l10n;
+  final bool isCloned;
   final String actionLabel;
   final bool actionDisabled;
 
@@ -700,6 +767,15 @@ class _GitHubRepositoryDetailDialog extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 12),
+                      _DetailInfoRow(
+                        icon: isCloned
+                            ? Icons.check_circle_outline
+                            : Icons.cloud_download_outlined,
+                        label: l10n.githubCloneStatus,
+                        value: isCloned
+                            ? l10n.githubCloned
+                            : l10n.githubNotCloned,
+                      ),
                       _DetailInfoRow(
                         icon: repository.isPrivate
                             ? Icons.lock_outline
