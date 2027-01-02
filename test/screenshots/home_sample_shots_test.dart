@@ -392,10 +392,24 @@ void main() {
           'tools-phone-$theme',
         );
         // The density is remembered across the two themes.
+        await _tapFirst(
+          tester,
+          find.byKey(ToolsDisplaySettingsButton.buttonKey),
+        );
+        await _settle(tester);
         await _tapFirst(tester, find.text('标准'));
         await _settle(tester);
+        await tester.binding.handlePopRoute();
+        await _settle(tester);
         await _capture(tester, 'sample-tools-phone-$theme.png');
+        await _tapFirst(
+          tester,
+          find.byKey(ToolsDisplaySettingsButton.buttonKey),
+        );
+        await _settle(tester);
         await _tapFirst(tester, find.text('紧凑'));
+        await _settle(tester);
+        await tester.binding.handlePopRoute();
         await _settle(tester);
         await _capture(tester, 'sample-tools-phone-$theme-rows.png');
       } finally {

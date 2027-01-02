@@ -70,6 +70,9 @@ class NetrixLocalizations {
   String get compact => _text('compact');
   String get oneColumn => _text('oneColumn');
   String get twoColumns => _text('twoColumns');
+  String get displaySettings => _text('displaySettings');
+  String get displayDensity => _text('displayDensity');
+  String get cardColumnsLabel => _text('cardColumnsLabel');
   String get home => _text('home');
   String get all => _text('all');
   String get favorites => _text('favorites');
@@ -225,6 +228,9 @@ class NetrixLocalizations {
       'compact': '紧凑',
       'oneColumn': '一列',
       'twoColumns': '两列',
+      'displaySettings': '显示设置',
+      'displayDensity': '显示密度',
+      'cardColumnsLabel': '卡片列数',
       'home': '首页',
       'all': '全部',
       'favorites': '收藏',
@@ -336,6 +342,9 @@ class NetrixLocalizations {
       'compact': 'Compact',
       'oneColumn': '1 column',
       'twoColumns': '2 columns',
+      'displaySettings': 'Display settings',
+      'displayDensity': 'Display density',
+      'cardColumnsLabel': 'Card columns',
       'home': 'Home',
       'all': 'All',
       'favorites': 'Favorites',
@@ -440,6 +449,9 @@ class NetrixLocalizations {
       'compact': 'コンパクト',
       'oneColumn': '1列',
       'twoColumns': '2列',
+      'displaySettings': '表示設定',
+      'displayDensity': '表示密度',
+      'cardColumnsLabel': 'カードの列数',
       'home': 'ホーム',
       'all': 'すべて',
       'favorites': 'お気に入り',
@@ -540,6 +552,9 @@ class NetrixLocalizations {
       'compact': '간결',
       'oneColumn': '1열',
       'twoColumns': '2열',
+      'displaySettings': '표시 설정',
+      'displayDensity': '표시 밀도',
+      'cardColumnsLabel': '카드 열 수',
       'home': '홈',
       'all': '전체',
       'favorites': '즐겨찾기',
@@ -645,6 +660,9 @@ class NetrixLocalizations {
       'compact': '精簡',
       'oneColumn': '一欄',
       'twoColumns': '兩欄',
+      'displaySettings': '顯示設定',
+      'displayDensity': '顯示密度',
+      'cardColumnsLabel': '卡片欄數',
       'home': '首頁',
       'all': '全部',
       'favorites': '收藏',

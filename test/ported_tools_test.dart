@@ -461,7 +461,20 @@ void main() {
       tester,
     ) async {
       final store = await _mount(tester, isMainApp: true);
+      expect(store.density, ToolCardDensity.compact);
+      expect(find.byType(ToolRow), findsWidgets);
+      expect(find.byType(SegmentedButton<ToolCardDensity>), findsNothing);
+
+      final context = tester.element(find.byType(ToolsBrowser));
+      // ignore: unawaited_futures
+      showToolsDisplaySettingsSheet(context, state: store);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('标准'));
+      await tester.pumpAndSettle();
       expect(store.density, ToolCardDensity.standard);
+      expect(find.byType(ToolCard), findsWidgets);
+
       await tester.tap(find.text('紧凑'));
       await tester.pumpAndSettle();
       expect(store.density, ToolCardDensity.compact);

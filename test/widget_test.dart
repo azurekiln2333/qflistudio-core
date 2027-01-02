@@ -249,7 +249,7 @@ void main() {
       const Duration(seconds: 3),
     );
     expect(find.text(l10n.tools), findsWidgets);
-    expect(find.widgetWithText(ToolCard, '终端'), findsOneWidget);
+    expect(find.widgetWithText(ToolRow, '终端'), findsOneWidget);
 
     await tester.tap(_symbol(MaterialSymbols.menuBook));
     await tester.pumpAndSettle(
