@@ -98,11 +98,11 @@ class SettingsSection extends StatelessWidget {
               ),
             ),
           ),
-          Container(
-            decoration: BoxDecoration(
-              color: tokens.card,
+          Material(
+            color: tokens.card,
+            shape: RoundedRectangleBorder(
               borderRadius: QfliTokens.radiusAll,
-              border: Border.all(color: tokens.line),
+              side: BorderSide(color: tokens.line),
             ),
             clipBehavior: Clip.antiAlias,
             child: ListTileTheme(

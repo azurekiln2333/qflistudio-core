@@ -13,6 +13,7 @@ import 'harness/hub/harness_hub.dart';
 import 'github/github_auth_controller.dart';
 import 'github/github_scope.dart';
 import 'layout/app_form_factor.dart';
+import 'network/doh_http_overrides.dart';
 import 'pages/home_page.dart';
 import 'pages/restore_complete_page.dart';
 import 'services/app_restore_gate.dart';
@@ -102,6 +103,7 @@ class _QfliAppState extends State<QfliApp> {
   @override
   void initState() {
     super.initState();
+    GlobalDohManager.instance.bindSettings(_settings);
     _configureGitHub();
     _formFactor = widget.formFactor;
     if (_formFactor == null) unawaited(_resolveFormFactor());
@@ -179,6 +181,7 @@ class _QfliAppState extends State<QfliApp> {
         _updateAppearance,
       );
       _settings.addListener(_updateAppearance);
+      GlobalDohManager.instance.bindSettings(_settings);
     }
     if (oldWidget.ready != widget.ready) {
       oldWidget.ready?.removeListener(_updateAppearance);

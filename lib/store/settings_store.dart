@@ -10,6 +10,8 @@ import '../services/ai_service.dart';
 import '../editor/highlight_import.dart';
 import '../editor/textmate_grammar.dart';
 import '../editor/editor_fonts.dart';
+import '../network/doh_config.dart';
+import '../network/doh_http_overrides.dart';
 import '../theme/qfli_glass_preference.dart';
 
 ImportedHighlightTheme _parseHighlightTheme(
@@ -181,6 +183,10 @@ class SettingsStore extends ChangeNotifier {
   double? windowWidth;
   double? windowHeight;
 
+  /// 全局 DoH (DNS-over-HTTPS) DNS 配置，默认启用并预置可靠节点。
+  DohConfig dohConfig = DohConfig.defaults();
+  int _customDohCounter = 0;
+
   bool get loaded => _loaded;
 
   Future<void> load() async {
@@ -286,12 +292,16 @@ class SettingsStore extends ChangeNotifier {
               ),
             );
           }
+          if (data['dohConfig'] is Map) {
+            dohConfig = DohConfig.fromJson(data['dohConfig']);
+          }
         }
       }
     } catch (_) {
       // 配置损坏时用默认值。
     }
     _loaded = true;
+    GlobalDohManager.instance.applyConfig(dohConfig);
     notifyListeners();
   }
 
@@ -347,6 +357,7 @@ class SettingsStore extends ChangeNotifier {
       'symbolBars': symbolBars,
       'paneSidebarWidth': paneSidebarWidth,
       'paneSideStackWidth': paneSideStackWidth,
+      'dohConfig': dohConfig.toJson(),
     });
     Future<void> write() async {
       await file.parent.create(recursive: true);
@@ -622,5 +633,183 @@ class SettingsStore extends ChangeNotifier {
     autoSave = value;
     notifyListeners();
     await _persist();
+  }
+
+  Future<void> _applyDohConfig(DohConfig next) async {
+    if (dohConfig == next) return;
+    dohConfig = next;
+    GlobalDohManager.instance.applyConfig(dohConfig);
+    notifyListeners();
+    await _persist();
+  }
+
+  /// 全局启用或关闭 DoH DNS。
+  Future<void> setDohEnabled(bool value) {
+    return _applyDohConfig(dohConfig.copyWith(enabled: value));
+  }
+
+  /// 切换当前选中的 DoH 主节点。若目标节点处于停用状态，会自动一并启用。
+  Future<void> selectDohEndpoint(String id) async {
+    final index = dohConfig.endpoints.indexWhere((e) => e.id == id);
+    if (index < 0) {
+      throw ArgumentError.value(id, 'id', '未找到指定的 DoH 节点');
+    }
+    final nextEndpoints = <DohEndpoint>[
+      for (final endpoint in dohConfig.endpoints)
+        endpoint.id == id && !endpoint.enabled
+            ? endpoint.copyWith(enabled: true)
+            : endpoint,
+    ];
+    await _applyDohConfig(
+      dohConfig.copyWith(selectedId: id, endpoints: nextEndpoints),
+    );
+  }
+
+  /// 切换单个 DoH 节点的启用状态（用于控制是否参与解析与自动回退）。
+  ///
+  /// 至少保留 1 个启用节点；若尝试关闭最后一个启用节点，返回 `false` 且不做变更。
+  Future<bool> setDohEndpointEnabled(String id, bool enabled) async {
+    final index = dohConfig.endpoints.indexWhere((e) => e.id == id);
+    if (index < 0) return false;
+    final current = dohConfig.endpoints[index];
+    if (current.enabled == enabled) return true;
+
+    if (!enabled) {
+      final remainingEnabled = dohConfig.endpoints
+          .where((e) => e.id != id && e.enabled)
+          .toList();
+      if (remainingEnabled.isEmpty) {
+        return false;
+      }
+    }
+
+    final nextEndpoints = <DohEndpoint>[
+      for (final endpoint in dohConfig.endpoints)
+        endpoint.id == id ? endpoint.copyWith(enabled: enabled) : endpoint,
+    ];
+    var nextSelectedId = dohConfig.selectedId;
+    if (!enabled && nextSelectedId == id) {
+      final fallbackPreset = nextEndpoints.where(
+        (e) => e.isPreset && e.enabled,
+      );
+      nextSelectedId = fallbackPreset.isNotEmpty
+          ? fallbackPreset.first.id
+          : nextEndpoints.firstWhere((e) => e.enabled).id;
+    }
+    await _applyDohConfig(
+      dohConfig.copyWith(selectedId: nextSelectedId, endpoints: nextEndpoints),
+    );
+    return true;
+  }
+
+  /// 新增自定义 DoH 节点。
+  Future<DohEndpoint> addCustomDohEndpoint({
+    required String name,
+    required String url,
+    List<String> bootstrapIps = const <String>[],
+  }) async {
+    final nameError = DohEndpoint.validateName(name);
+    if (nameError != null) throw ArgumentError.value(name, 'name', nameError);
+    final urlError = DohEndpoint.validateUrl(url);
+    if (urlError != null) throw ArgumentError.value(url, 'url', urlError);
+    final parsedIps = DohEndpoint.parseBootstrapIps(bootstrapIps.join(','));
+    if (parsedIps.error != null) {
+      throw ArgumentError.value(bootstrapIps, 'bootstrapIps', parsedIps.error);
+    }
+
+    final id =
+        'custom-${DateTime.now().microsecondsSinceEpoch}-${++_customDohCounter}';
+    final endpoint = DohEndpoint(
+      id: id,
+      name: name.trim(),
+      url: url.trim(),
+      bootstrapIps: parsedIps.ips,
+      isPreset: false,
+      enabled: true,
+    );
+    await _applyDohConfig(
+      dohConfig.copyWith(endpoints: [...dohConfig.endpoints, endpoint]),
+    );
+    return endpoint;
+  }
+
+  /// 编辑已有的自定义 DoH 节点（预置节点不可编辑）。
+  Future<void> updateCustomDohEndpoint({
+    required String id,
+    required String name,
+    required String url,
+    List<String> bootstrapIps = const <String>[],
+  }) async {
+    final index = dohConfig.endpoints.indexWhere((e) => e.id == id);
+    if (index < 0) {
+      throw ArgumentError.value(id, 'id', '未找到指定的 DoH 节点');
+    }
+    final existing = dohConfig.endpoints[index];
+    if (existing.isPreset) {
+      throw StateError('预置 DoH 节点不可编辑');
+    }
+    final nameError = DohEndpoint.validateName(name);
+    if (nameError != null) throw ArgumentError.value(name, 'name', nameError);
+    final urlError = DohEndpoint.validateUrl(url);
+    if (urlError != null) throw ArgumentError.value(url, 'url', urlError);
+    final parsedIps = DohEndpoint.parseBootstrapIps(bootstrapIps.join(','));
+    if (parsedIps.error != null) {
+      throw ArgumentError.value(bootstrapIps, 'bootstrapIps', parsedIps.error);
+    }
+
+    final updated = existing.copyWith(
+      name: name.trim(),
+      url: url.trim(),
+      bootstrapIps: parsedIps.ips,
+    );
+    final nextEndpoints = <DohEndpoint>[
+      for (final endpoint in dohConfig.endpoints)
+        endpoint.id == id ? updated : endpoint,
+    ];
+    await _applyDohConfig(dohConfig.copyWith(endpoints: nextEndpoints));
+  }
+
+  /// 删除自定义 DoH 节点（预置节点受保护不可删除）。
+  ///
+  /// 若删除的是当前选中的节点，自动切回可用的预置节点。
+  Future<void> removeCustomDohEndpoint(String id) async {
+    final index = dohConfig.endpoints.indexWhere((e) => e.id == id);
+    if (index < 0) return;
+    final existing = dohConfig.endpoints[index];
+    if (existing.isPreset) {
+      throw StateError('预置 DoH 节点不可删除');
+    }
+    final nextEndpoints = dohConfig.endpoints
+        .where((e) => e.id != id)
+        .toList();
+    var nextSelectedId = dohConfig.selectedId;
+    if (nextSelectedId == id) {
+      final availablePreset = nextEndpoints.where(
+        (e) => e.isPreset && e.enabled,
+      );
+      if (availablePreset.isNotEmpty) {
+        nextSelectedId = availablePreset.first.id;
+      } else {
+        final firstPreset = nextEndpoints.firstWhere(
+          (e) => e.isPreset,
+          orElse: () => DohConfig.defaultPresets.first,
+        );
+        nextSelectedId = firstPreset.id;
+        for (var i = 0; i < nextEndpoints.length; i++) {
+          if (nextEndpoints[i].id == nextSelectedId &&
+              !nextEndpoints[i].enabled) {
+            nextEndpoints[i] = nextEndpoints[i].copyWith(enabled: true);
+          }
+        }
+      }
+    }
+    await _applyDohConfig(
+      dohConfig.copyWith(selectedId: nextSelectedId, endpoints: nextEndpoints),
+    );
+  }
+
+  /// 一键恢复默认 DoH 配置与预置节点列表。
+  Future<void> resetDohDefaults() {
+    return _applyDohConfig(DohConfig.defaults());
   }
 }
