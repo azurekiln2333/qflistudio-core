@@ -12,6 +12,7 @@ import '../services/studio_profile.dart';
 import '../store/auth_store.dart';
 import '../store/project_store.dart';
 import '../store/settings_store.dart';
+import '../theme/qfli_motion.dart';
 import '../workspace/saved_workspace.dart';
 import '../workspace/workspace_store.dart';
 import 'editor_page.dart';
@@ -663,8 +664,8 @@ class _RetainedEditorHostState extends State<RetainedEditorHost>
         entry.key,
         () => AnimationController(
           vsync: this,
-          duration: const Duration(milliseconds: 180),
-          reverseDuration: const Duration(milliseconds: 140),
+          duration: widget.embedded ? QfliMotion.swap : QfliMotion.check,
+          reverseDuration: QfliMotion.swap,
         ),
       );
       _editorChildren.putIfAbsent(
@@ -869,24 +870,28 @@ class _RetainedEditorHostState extends State<RetainedEditorHost>
     required AnimationController motion,
     required Widget child,
   }) {
-    final eased = motion.drive(CurveTween(curve: Curves.easeOutCubic));
+    // Use a single monotonic curve across forward and reverse so a rapid
+    // mid-flight reversal continues smoothly from the exact current offset
+    // instead of jumping between asymmetric enter/exit curves.
+    final curve = _reduceMotion ? Curves.linear : QfliMotion.enterCurve;
+    final eased = motion.drive(CurveTween(curve: curve));
+    final slideBegin = _reduceMotion
+        ? Offset.zero
+        : widget.embedded
+        ? const Offset(0, 0.02)
+        : const Offset(0, 0.035);
     return _retained(
       key: key,
       visible: visible || !motion.isDismissed,
       interactive: visible,
       child: FadeTransition(
         opacity: eased,
-        child: widget.embedded
-            ? child
-            : SlideTransition(
-                position: eased.drive(
-                  Tween<Offset>(
-                    begin: const Offset(0, 0.035),
-                    end: Offset.zero,
-                  ),
-                ),
-                child: child,
-              ),
+        child: SlideTransition(
+          position: eased.drive(
+            Tween<Offset>(begin: slideBegin, end: Offset.zero),
+          ),
+          child: child,
+        ),
       ),
     );
   }

@@ -52,8 +52,8 @@ enum ProjectWorkbenchTab { things, code, backup, runtime }
 /// - 「备份」 and 「在哪跑」 keep their existing partial data views.
 /// - On a phone the page is a route of its own ([phonePage]): one conversation
 ///   takes the whole page, and Back leaves it before it leaves the project.
-///   Over the embedded editor the title and the chips are slimmer, and they
-///   fold away while typing or scrolling down the code.
+///   Over the embedded editor the title and the chips keep the same size
+///   across all tabs, and fold away while typing or scrolling down the code.
 /// - When not downloaded locally, 「事情」 stays viewable as normal while
 ///   「代码」 shows a clear download prompt/button.
 class ProjectWorkbenchView extends StatefulWidget {
@@ -291,6 +291,10 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
   /// The code under the phone's header was scrolled down.
   bool _headerFolded = false;
 
+  /// Last tab rendered in the non-embedded content layer so entering the
+  /// embedded editor cross-fades from the outgoing tab without flashing Git.
+  ProjectWorkbenchTab? _visibleNonEditorTab;
+
   Future<ProjectSession>? _history;
   ProjectSession? _session;
   String? _selectedSessionId;
@@ -321,6 +325,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
         widget.embeddedEditorHost != null &&
         _isDownloaded;
     _tab = startInEmbeddedEditor ? ProjectWorkbenchTab.code : widget.initialTab;
+    _visibleNonEditorTab = startInEmbeddedEditor ? null : _tab;
     _mode = _tab == ProjectWorkbenchTab.code
         ? ProjectWorkbenchMode.code
         : ProjectWorkbenchMode.conversation;
@@ -368,6 +373,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
       _tab = startInEmbeddedEditor
           ? ProjectWorkbenchTab.code
           : ProjectWorkbenchTab.things;
+      _visibleNonEditorTab = startInEmbeddedEditor ? null : _tab;
       _splitEnabled = false;
       _completedExpanded = false;
       _codeShowingGit = false;
@@ -865,57 +871,31 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
     required bool isMobile,
     required double availableWidth,
     required bool showEmbeddedEditor,
-  }) => Stack(
-    fit: StackFit.expand,
-    children: [
-      Offstage(
-        offstage: showEmbeddedEditor,
-        child: TickerMode(
-          enabled: !showEmbeddedEditor,
-          child: ExcludeFocus(
-            excluding: showEmbeddedEditor,
-            child: ExcludeSemantics(
-              excluding: showEmbeddedEditor,
-              child: IgnorePointer(
-                ignoring: showEmbeddedEditor,
-                child: _aboveKeyboard(
-                  context,
-                  _tabBody(
-                    context,
-                    tokens,
-                    sessions: sessions,
-                    selectedSession: selectedSession,
-                    isMobile: isMobile,
-                    availableWidth: availableWidth,
-                  ),
-                ),
-              ),
+  }) {
+    if (!showEmbeddedEditor) {
+      _visibleNonEditorTab = _tab;
+    }
+    final nonEditorTab = _visibleNonEditorTab;
+    final tabLayer = nonEditorTab == null
+        ? const SizedBox.shrink()
+        : _aboveKeyboard(
+            context,
+            _tabBody(
+              context,
+              tokens,
+              tab: nonEditorTab,
+              sessions: sessions,
+              selectedSession: selectedSession,
+              isMobile: isMobile,
+              availableWidth: availableWidth,
             ),
-          ),
-        ),
-      ),
-      if (widget.embeddedEditorHost case final editorHost?)
-        KeyedSubtree(
-          key: ProjectWorkbenchView.embeddedEditorSlotKey,
-          child: Offstage(
-            offstage: !showEmbeddedEditor,
-            child: TickerMode(
-              enabled: showEmbeddedEditor,
-              child: ExcludeFocus(
-                excluding: !showEmbeddedEditor,
-                child: ExcludeSemantics(
-                  excluding: !showEmbeddedEditor,
-                  child: IgnorePointer(
-                    ignoring: !showEmbeddedEditor,
-                    child: editorHost,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-    ],
-  );
+          );
+    return _EmbeddedContentTransition(
+      showEmbeddedEditor: showEmbeddedEditor,
+      tabBody: tabLayer,
+      editorHost: widget.embeddedEditorHost,
+    );
+  }
 
   /// The phone page lets the keyboard height through to the editor, which
   /// makes room for it itself. The other content does so here.
@@ -947,13 +927,6 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
         _isDownloaded &&
         !_codeShowingGit &&
         widget.embeddedEditorHost != null;
-    // On the phone the editor brings one row of its own, so the project's rows
-    // above 「代码」 get slimmer, and typing or reading on folds them away.
-    final slim =
-        phone &&
-        _tab == ProjectWorkbenchTab.code &&
-        _isDownloaded &&
-        widget.embeddedEditorHost != null;
     final header = conversationOpen
         ? _phoneConversationHeader(context, tokens, session)
         : Column(
@@ -961,9 +934,7 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Padding(
-                padding: slim
-                    ? const EdgeInsets.fromLTRB(4, 0, 12, 0)
-                    : phone
+                padding: phone
                     ? const EdgeInsets.fromLTRB(4, 4, 16, 4)
                     : const EdgeInsets.fromLTRB(12, 10, 12, 8),
                 child: Row(
@@ -983,15 +954,13 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
                 ),
               ),
               Padding(
-                padding: slim
-                    ? const EdgeInsets.only(bottom: 4)
-                    : phone
+                padding: phone
                     ? const EdgeInsets.fromLTRB(0, 0, 0, 10)
                     : const EdgeInsets.fromLTRB(12, 0, 12, 8),
                 child: SingleChildScrollView(
                   key: ProjectWorkbenchView.mobileTabBarKey,
                   padding: phone
-                      ? EdgeInsets.symmetric(horizontal: slim ? 12 : 16)
+                      ? const EdgeInsets.symmetric(horizontal: 16)
                       : null,
                   scrollDirection: Axis.horizontal,
                   child: Row(
@@ -1007,7 +976,6 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
                           tokens,
                           tab: ProjectWorkbenchTab.values[i],
                           selected: _tab == ProjectWorkbenchTab.values[i],
-                          slim: slim,
                           onTap: () => _selectTab(
                             ProjectWorkbenchTab.values[i],
                             isMobile: true,
@@ -1231,40 +1199,46 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
     required ProjectWorkbenchTab tab,
     required bool selected,
     required VoidCallback onTap,
-    bool slim = false,
   }) {
-    // The phone's chips match the filter chips of its project list. Over the
-    // editor they are plain labels, so they don't compete with the file tabs.
+    // The phone's chips match the filter chips of its project list across all
+    // 4 tabs so switching to 「代码」 never shrinks or alters the tab chrome.
     final idle = widget.phonePage ? Colors.transparent : tokens.sunk;
     final bg = selected ? tokens.tonal : idle;
     final fg = selected ? tokens.onTonal : tokens.mute;
-    return Material(
-      color: bg,
-      borderRadius: QfliTokens.radiusAll,
-      child: InkWell(
-        key: _tabKey(tab),
-        onTap: onTap,
+    return AnimatedContainer(
+      duration: QfliMotion.duration(context, QfliMotion.swap),
+      curve: QfliMotion.curve(context, QfliMotion.move),
+      height: 34,
+      decoration: BoxDecoration(
+        color: bg,
         borderRadius: QfliTokens.radiusAll,
-        child: Container(
-          height: slim ? 32 : 34,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            borderRadius: QfliTokens.radiusAll,
-            border: selected || slim ? null : Border.all(color: tokens.outline),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SymbolIcon(_tabIcon(tab), size: 16, color: fg),
-              const SizedBox(width: 6),
-              Text(
-                _tabLabel(tab),
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  color: fg,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+        border: Border.all(
+          color: selected ? Colors.transparent : tokens.outline,
+        ),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: QfliTokens.radiusAll,
+        child: InkWell(
+          key: _tabKey(tab),
+          onTap: onTap,
+          borderRadius: QfliTokens.radiusAll,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SymbolIcon(_tabIcon(tab), size: 16, color: fg),
+                const SizedBox(width: 6),
+                Text(
+                  _tabLabel(tab),
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    color: fg,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -1489,12 +1463,13 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
   Widget _tabBody(
     BuildContext context,
     QfliTokens tokens, {
+    required ProjectWorkbenchTab tab,
     required List<HarnessSessionInfo> sessions,
     required HarnessSessionInfo? selectedSession,
     required bool isMobile,
     required double availableWidth,
   }) {
-    return switch (_tab) {
+    final body = switch (tab) {
       ProjectWorkbenchTab.things => _thingsBody(
         context,
         tokens,
@@ -1507,6 +1482,20 @@ class _ProjectWorkbenchViewState extends State<ProjectWorkbenchView> {
       ProjectWorkbenchTab.backup => _backupBody(context, tokens),
       ProjectWorkbenchTab.runtime => _runtimeBody(context, tokens),
     };
+    final duration = QfliMotion.duration(context, QfliMotion.swap);
+    return AnimatedSwitcher(
+      duration: duration,
+      reverseDuration: duration,
+      switchInCurve: QfliMotion.curve(context, QfliMotion.enterCurve),
+      switchOutCurve: QfliMotion.curve(context, QfliMotion.exitCurve),
+      layoutBuilder: (currentChild, previousChildren) => Stack(
+        fit: StackFit.expand,
+        children: [...previousChildren, ?currentChild],
+      ),
+      transitionBuilder: (child, animation) =>
+          FadeTransition(opacity: animation, child: child),
+      child: KeyedSubtree(key: ValueKey<ProjectWorkbenchTab>(tab), child: body),
+    );
   }
 
   // ---------------------------------------------------------------------------
@@ -2675,6 +2664,130 @@ class _RecentFileRowState extends State<_RecentFileRow> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Cross-fades between the regular tab body and the kept-alive embedded editor
+/// slot without cutting off the editor's exit animation via `Offstage`.
+class _EmbeddedContentTransition extends StatefulWidget {
+  const _EmbeddedContentTransition({
+    required this.showEmbeddedEditor,
+    required this.tabBody,
+    required this.editorHost,
+  });
+
+  final bool showEmbeddedEditor;
+  final Widget tabBody;
+  final Widget? editorHost;
+
+  @override
+  State<_EmbeddedContentTransition> createState() =>
+      _EmbeddedContentTransitionState();
+}
+
+class _EmbeddedContentTransitionState extends State<_EmbeddedContentTransition>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: QfliMotion.swap,
+    reverseDuration: QfliMotion.swap,
+    value: widget.showEmbeddedEditor ? 1 : 0,
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final duration = QfliMotion.duration(context, QfliMotion.swap);
+    _controller.duration = duration;
+    _controller.reverseDuration = duration;
+  }
+
+  @override
+  void didUpdateWidget(covariant _EmbeddedContentTransition oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.showEmbeddedEditor == widget.showEmbeddedEditor) return;
+    final duration = QfliMotion.duration(context, QfliMotion.swap);
+    _controller.duration = duration;
+    _controller.reverseDuration = duration;
+    if (widget.showEmbeddedEditor) {
+      _controller.forward();
+    } else {
+      _controller.reverse();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final showEditor = widget.showEmbeddedEditor;
+    final editorHost = widget.editorHost;
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        final curve = QfliMotion.curve(
+          context,
+          _controller.status == AnimationStatus.reverse
+              ? QfliMotion.exitCurve
+              : QfliMotion.enterCurve,
+        );
+        final editorOpacity = _controller.drive(CurveTween(curve: curve));
+        final tabOpacity = ReverseAnimation(editorOpacity);
+        final tabVisible = !showEditor || !_controller.isCompleted;
+        final editorVisible = showEditor || !_controller.isDismissed;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            Offstage(
+              offstage: !tabVisible,
+              child: TickerMode(
+                enabled: tabVisible,
+                child: ExcludeFocus(
+                  excluding: showEditor,
+                  child: ExcludeSemantics(
+                    excluding: showEditor,
+                    child: IgnorePointer(
+                      ignoring: showEditor,
+                      child: FadeTransition(
+                        opacity: tabOpacity,
+                        child: widget.tabBody,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (editorHost != null)
+              KeyedSubtree(
+                key: ProjectWorkbenchView.embeddedEditorSlotKey,
+                child: Offstage(
+                  offstage: !editorVisible,
+                  child: TickerMode(
+                    enabled: editorVisible,
+                    child: ExcludeFocus(
+                      excluding: !showEditor,
+                      child: ExcludeSemantics(
+                        excluding: !showEditor,
+                        child: IgnorePointer(
+                          ignoring: !showEditor,
+                          child: FadeTransition(
+                            opacity: editorOpacity,
+                            child: editorHost,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }

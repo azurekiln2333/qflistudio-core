@@ -1165,6 +1165,212 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets(
+      'mobile header and 4 tab chips keep consistent size, padding, and outline border across all tabs including 代码',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        final root = p.normalize(p.absolute('work/mint-mobile-chrome'));
+        final host = FakeHarnessHost(
+          id: 'local',
+          label: '本机',
+          kind: HarnessHostKind.local,
+        );
+        final hub = HarnessHub(hosts: [host], desktop: false);
+        addTearDown(() async => hub.dispose());
+
+        await tester.pumpWidget(
+          _wrap(
+            ProjectWorkbenchView(
+              phonePage: true,
+              project: makeProject(path: root, name: 'MintMobile'),
+              hub: hub,
+              embeddedEditorHost: const _KeepAliveEditorProbe(),
+              onBackProjects: () {},
+              onOpenFile: (_) {},
+              onModeChanged: (_) {},
+              onStartConversation: (_) {},
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final baselineTabBarRect = tester.getRect(
+          find.byKey(ProjectWorkbenchView.mobileTabBarKey),
+        );
+        final baselineBackRect = tester.getRect(
+          find.byKey(ProjectWorkbenchView.backKey),
+        );
+        final tabKeys = [
+          ProjectWorkbenchView.thingsTabKey,
+          ProjectWorkbenchView.codeTabKey,
+          ProjectWorkbenchView.backupTabKey,
+          ProjectWorkbenchView.runtimeTabKey,
+        ];
+        final tokens = const QfliTokens.light();
+
+        void assertConsistentChrome(ValueKey<String> activeTabKey) {
+          expect(
+            tester.getRect(find.byKey(ProjectWorkbenchView.mobileTabBarKey)),
+            baselineTabBarRect,
+            reason: 'tab bar rect must stay fixed on $activeTabKey',
+          );
+          expect(
+            tester.getRect(find.byKey(ProjectWorkbenchView.backKey)),
+            baselineBackRect,
+            reason: 'back button rect must stay fixed on $activeTabKey',
+          );
+          for (final key in tabKeys) {
+            final chipFinder = find
+                .ancestor(
+                  of: find.byKey(key),
+                  matching: find.byType(AnimatedContainer),
+                )
+                .first;
+            expect(
+              tester.getSize(chipFinder).height,
+              34,
+              reason: '$key height must remain 34 on $activeTabKey',
+            );
+            final container = tester.widget<AnimatedContainer>(chipFinder);
+            final decoration = container.decoration! as BoxDecoration;
+            if (key == activeTabKey) {
+              expect(decoration.border, Border.all(color: Colors.transparent));
+            } else {
+              expect(
+                decoration.border,
+                Border.all(color: tokens.outline),
+                reason:
+                    'unselected tab $key must keep outline border on $activeTabKey',
+              );
+            }
+          }
+        }
+
+        assertConsistentChrome(ProjectWorkbenchView.thingsTabKey);
+
+        for (final target in [
+          ProjectWorkbenchView.codeTabKey,
+          ProjectWorkbenchView.backupTabKey,
+          ProjectWorkbenchView.runtimeTabKey,
+          ProjectWorkbenchView.thingsTabKey,
+        ]) {
+          await tester.tap(find.byKey(target));
+          await tester.pumpAndSettle();
+          assertConsistentChrome(target);
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'tab switches and embedded editor enter/exit cross-fade smoothly without abrupt Offstage cutoff',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        final root = p.normalize(p.absolute('work/mint-mobile-motion'));
+        final host = FakeHarnessHost(
+          id: 'local',
+          label: '本机',
+          kind: HarnessHostKind.local,
+        );
+        final hub = HarnessHub(hosts: [host], desktop: false);
+        addTearDown(() async => hub.dispose());
+
+        await tester.pumpWidget(
+          _wrap(
+            ProjectWorkbenchView(
+              phonePage: true,
+              project: makeProject(path: root, name: 'MintMotion'),
+              hub: hub,
+              embeddedEditorHost: const _KeepAliveEditorProbe(),
+              onBackProjects: () {},
+              onOpenFile: (_) {},
+              onModeChanged: (_) {},
+              onStartConversation: (_) {},
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        double editorOpacity() => tester
+            .widget<FadeTransition>(
+              find
+                  .ancestor(
+                    of: find.byType(_KeepAliveEditorProbe, skipOffstage: false),
+                    matching: find.byType(FadeTransition, skipOffstage: false),
+                  )
+                  .first,
+            )
+            .opacity
+            .value;
+
+        // 1. Regular tab switch (事情 -> 在哪跑) uses AnimatedSwitcher fade.
+        await tester.tap(find.byKey(ProjectWorkbenchView.runtimeTabKey));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 60));
+        final runtimeFade = tester.widget<FadeTransition>(
+          find
+              .ancestor(
+                of: find.byKey(ProjectWorkbenchView.runtimePanelKey),
+                matching: find.byType(FadeTransition),
+              )
+              .first,
+        );
+        expect(runtimeFade.opacity.value, greaterThan(0));
+        expect(runtimeFade.opacity.value, lessThan(1));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(ProjectWorkbenchView.runtimePanelKey),
+          findsOneWidget,
+        );
+
+        // 2. Entering embedded editor (在哪跑 -> 代码) fades in the editor while
+        //    keeping the outgoing tab onstage during the cross-fade.
+        await tester.tap(find.byKey(ProjectWorkbenchView.codeTabKey));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 60));
+        expect(find.byType(_KeepAliveEditorProbe), findsOneWidget);
+        expect(editorOpacity(), greaterThan(0));
+        expect(editorOpacity(), lessThan(1));
+        await tester.pumpAndSettle();
+        expect(editorOpacity(), 1);
+        expect(find.byKey(ProjectWorkbenchView.runtimePanelKey), findsNothing);
+
+        // 3. Leaving embedded editor (代码 -> 在哪跑) keeps the editor onstage
+        //    while fading out instead of cutting it off with Offstage immediately.
+        await tester.tap(find.byKey(ProjectWorkbenchView.runtimeTabKey));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 60));
+        expect(find.byType(_KeepAliveEditorProbe), findsOneWidget);
+        expect(editorOpacity(), greaterThan(0));
+        expect(editorOpacity(), lessThan(1));
+        // Outgoing editor is already non-interactive during exit.
+        final editorIgnore = tester.widget<IgnorePointer>(
+          find
+              .ancestor(
+                of: find.byType(_KeepAliveEditorProbe),
+                matching: find.byType(IgnorePointer),
+              )
+              .first,
+        );
+        expect(editorIgnore.ignoring, isTrue);
+
+        await tester.pumpAndSettle();
+        expect(find.byType(_KeepAliveEditorProbe), findsNothing);
+        expect(editorOpacity(), 0);
+        expect(
+          find.byKey(ProjectWorkbenchView.runtimePanelKey),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }
 
