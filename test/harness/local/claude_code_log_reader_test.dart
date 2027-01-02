@@ -2,6 +2,7 @@
 @Timeout(Duration(seconds: 20))
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -105,6 +106,103 @@ void main() {
       expect(events, isNotEmpty);
       expect(events.every((TranscriptEvent e) => e.text.isNotEmpty), isTrue);
       expect(events.last.role, TranscriptRole.assistant);
+    });
+
+    test('缺少 summary 时跳过空消息与纯 tool_result，提取首条有效 user 文本', () async {
+      final temp = Directory.systemTemp.createTempSync('claude_title_user_');
+      addTearDown(() => temp.deleteSync(recursive: true));
+      final projDir = Directory('${temp.path}/-home-dev-proj')..createSync();
+      final file = File('${projDir.path}/session-no-summary.jsonl');
+      file.writeAsStringSync(
+        '${<Map<String, Object?>>[
+          <String, Object?>{
+            'type': 'user',
+            'cwd': '/home/dev/proj',
+            'message': <String, Object?>{'role': 'user', 'content': '   '},
+          },
+          <String, Object?>{
+            'type': 'user',
+            'cwd': '/home/dev/proj',
+            'message': <String, Object?>{
+              'role': 'user',
+              'content': <Object?>[
+                <String, Object?>{'type': 'tool_result', 'tool_use_id': 'tu_1', 'content': 'tool output should not become title'},
+              ],
+            },
+          },
+          <String, Object?>{
+            'type': 'user',
+            'cwd': '/home/dev/proj',
+            'message': <String, Object?>{
+              'role': 'user',
+              'content': <Object?>[
+                <String, Object?>{'type': 'text', 'text': '排查数据库连接超时问题'},
+              ],
+            },
+          },
+          <String, Object?>{
+            'type': 'user',
+            'cwd': '/home/dev/proj',
+            'message': <String, Object?>{'role': 'user', 'content': '第二条用户消息不应覆盖首条标题'},
+          },
+        ].map(jsonEncode).join('\n')}\n',
+      );
+      final reader = ClaudeCodeLogReader(
+        providerId: 'claude',
+        rootPath: temp.path,
+      );
+
+      final sessions = await reader.listSessions();
+
+      expect(sessions, hasLength(1));
+      expect(sessions.single.title, '排查数据库连接超时问题');
+    });
+
+    test('尾部存在 summary 记录时优先使用摘要，均缺失时才回退目录名', () async {
+      final temp = Directory.systemTemp.createTempSync('claude_title_tail_');
+      addTearDown(() => temp.deleteSync(recursive: true));
+      final projDir = Directory('${temp.path}/-home-dev-proj')..createSync();
+      final withTailSummary = File('${projDir.path}/with-tail-summary.jsonl');
+      withTailSummary.writeAsStringSync(
+        '${<Map<String, Object?>>[
+          <String, Object?>{
+            'type': 'user',
+            'cwd': '/home/dev/proj',
+            'message': <String, Object?>{'role': 'user', 'content': '原始提问文本'},
+          },
+          <String, Object?>{'type': 'summary', 'summary': '尾部生成的会话摘要'},
+        ].map(jsonEncode).join('\n')}\n',
+      );
+      final fallbackOnly = File('${projDir.path}/fallback-only.jsonl');
+      fallbackOnly.writeAsStringSync(
+        '${<Map<String, Object?>>[
+          <String, Object?>{
+            'type': 'user',
+            'cwd': '/home/dev/my-app',
+            'message': <String, Object?>{
+              'role': 'user',
+              'content': <Object?>[
+                <String, Object?>{'type': 'tool_result', 'tool_use_id': 'tu_2', 'content': 'only tool result'},
+              ],
+            },
+          },
+        ].map(jsonEncode).join('\n')}\n',
+      );
+      final reader = ClaudeCodeLogReader(
+        providerId: 'claude',
+        rootPath: temp.path,
+      );
+
+      final sessions = await reader.listSessions();
+      final tailRef = sessions.firstWhere(
+        (s) => s.filePath.endsWith('with-tail-summary.jsonl'),
+      );
+      final fallbackRef = sessions.firstWhere(
+        (s) => s.filePath.endsWith('fallback-only.jsonl'),
+      );
+
+      expect(tailRef.title, '尾部生成的会话摘要');
+      expect(fallbackRef.title, 'my-app');
     });
   });
 }

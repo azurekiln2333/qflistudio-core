@@ -2,6 +2,7 @@
 @Timeout(Duration(seconds: 20))
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -97,6 +98,89 @@ void main() {
       );
 
       expect(await reader.listSessions(), isEmpty);
+    });
+
+    test('按时间顺序跳过系统上下文并取首条有效用户提问', () async {
+      final temp = Directory.systemTemp.createTempSync('codex_title_order_');
+      addTearDown(() => temp.deleteSync(recursive: true));
+      final dayDir = Directory('${temp.path}/2026/11/20')
+        ..createSync(recursive: true);
+      final file = File('${dayDir.path}/rollout-order.jsonl');
+      file.writeAsStringSync(
+        '${<Map<String, Object?>>[
+          <String, Object?>{
+            'type': 'session_meta',
+            'payload': <String, Object?>{'cwd': '/home/dev/repo'},
+          },
+          <String, Object?>{
+            'type': 'response_item',
+            'payload': <String, Object?>{
+              'type': 'message',
+              'role': 'user',
+              'content': <Object?>[
+                <String, Object?>{'type': 'input_text', 'text': '<environment_context>\n<cwd>/home/dev/repo</cwd>\n</environment_context>'},
+              ],
+            },
+          },
+          <String, Object?>{
+            'type': 'response_item',
+            'payload': <String, Object?>{
+              'type': 'message',
+              'role': 'user',
+              'content': <Object?>[
+                <String, Object?>{'type': 'input_text', 'text': '修复启动时配置解析崩溃'},
+              ],
+            },
+          },
+          <String, Object?>{
+            'type': 'response_item',
+            'payload': <String, Object?>{
+              'type': 'message',
+              'role': 'user',
+              'content': <Object?>[
+                <String, Object?>{'type': 'input_text', 'text': '再顺便补一下注释'},
+              ],
+            },
+          },
+        ].map(jsonEncode).join('\n')}\n',
+      );
+      final reader = CodexLogReader(providerId: 'codex', rootPath: temp.path);
+
+      final sessions = await reader.listSessions();
+
+      expect(sessions, hasLength(1));
+      expect(sessions.single.title, '修复启动时配置解析崩溃');
+    });
+
+    test('头部系统上下文超过 16 KiB 时扩大有界窗口提取用户提问', () async {
+      final temp = Directory.systemTemp.createTempSync('codex_title_expand_');
+      addTearDown(() => temp.deleteSync(recursive: true));
+      final dayDir = Directory('${temp.path}/2026/11/20')
+        ..createSync(recursive: true);
+      final file = File('${dayDir.path}/rollout-large-head.jsonl');
+      final padding = 'x' * 20000;
+      file.writeAsStringSync(
+        '${<Map<String, Object?>>[
+          <String, Object?>{
+            'type': 'session_meta',
+            'payload': <String, Object?>{'cwd': '/home/dev/large-project'},
+          },
+          <String, Object?>{
+            'type': 'response_item',
+            'payload': <String, Object?>{'type': 'message', 'role': 'user', 'content': '<environment_context>$padding</environment_context>'},
+          },
+          <String, Object?>{
+            'type': 'event_msg',
+            'payload': <String, Object?>{'type': 'user_message', 'message': '超过 16 KiB 后的真实提问'},
+          },
+        ].map(jsonEncode).join('\n')}\n',
+      );
+      final reader = CodexLogReader(providerId: 'codex', rootPath: temp.path);
+
+      final sessions = await reader.listSessions();
+
+      expect(sessions, hasLength(1));
+      expect(sessions.single.title, '超过 16 KiB 后的真实提问');
     });
   });
 }

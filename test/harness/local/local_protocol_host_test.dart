@@ -656,6 +656,32 @@ void main() {
     );
 
     test(
+      'protocol discovery failure includes concise stderr summary in logWarnings',
+      () async {
+        final adapter = _Adapter('codex')
+          ..listError = const ProtocolProcessExitException(
+            1,
+            stderrTail:
+                '\x1B[31mError: missing credentials\x1B[0m\nRun codex login',
+          );
+        final host = _injectedHost(adapter);
+        addTearDown(host.dispose);
+
+        await host.refreshLogSessions();
+
+        expect(host.protocolErrors['codex'], same(adapter.listError));
+        expect(host.logWarnings, hasLength(1));
+        expect(
+          host.logWarnings.single,
+          contains('codex: protocol session discovery failed'),
+        );
+        expect(host.logWarnings.single, contains('code 1'));
+        expect(host.logWarnings.single, contains('Error: missing credentials'));
+        expect(host.logWarnings.single, isNot(contains('\x1B')));
+      },
+    );
+
+    test(
       'recent page keeps its own cursor after older history and live events',
       () async {
         final adapter = _Adapter('codex');

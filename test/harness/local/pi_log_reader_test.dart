@@ -2,6 +2,7 @@
 @Timeout(Duration(seconds: 20))
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -71,6 +72,71 @@ void main() {
       );
 
       expect(await reader.listSessions(), isEmpty);
+    });
+
+    test('多轮对话按时间顺序提取首条有效用户提问并跳过系统上下文', () async {
+      final temp = Directory.systemTemp.createTempSync('pi_title_order_');
+      addTearDown(() => temp.deleteSync(recursive: true));
+      final projDir = Directory('${temp.path}/-home-dev-pi')..createSync();
+      final file = File('${projDir.path}/2026-11-20_multi.jsonl');
+      file.writeAsStringSync(
+        '${<Map<String, Object?>>[
+          <String, Object?>{'type': 'session', 'id': 'pi-multi', 'cwd': '/home/dev/pi'},
+          <String, Object?>{
+            'type': 'message',
+            'message': <String, Object?>{'role': 'user', 'content': '<environment_context>cwd=/home/dev/pi</environment_context>'},
+          },
+          <String, Object?>{
+            'type': 'message',
+            'message': <String, Object?>{'role': 'user', 'content': '   '},
+          },
+          <String, Object?>{
+            'type': 'message',
+            'message': <String, Object?>{'role': 'user', 'content': '实现环形 stderr 缓冲'},
+          },
+          <String, Object?>{
+            'type': 'message',
+            'message': <String, Object?>{'role': 'assistant', 'content': '好的，我来实现。'},
+          },
+          <String, Object?>{
+            'type': 'message',
+            'message': <String, Object?>{'role': 'user', 'content': '继续补充文档'},
+          },
+        ].map(jsonEncode).join('\n')}\n',
+      );
+      final reader = PiLogReader(providerId: 'pi', rootPath: temp.path);
+
+      final sessions = await reader.listSessions();
+
+      expect(sessions, hasLength(1));
+      expect(sessions.single.title, '实现环形 stderr 缓冲');
+    });
+
+    test('头部超过 16 KiB 后出现用户消息时扩大有界窗口提取标题', () async {
+      final temp = Directory.systemTemp.createTempSync('pi_title_expand_');
+      addTearDown(() => temp.deleteSync(recursive: true));
+      final projDir = Directory('${temp.path}/-home-dev-pi')..createSync();
+      final file = File('${projDir.path}/2026-11-20_large.jsonl');
+      final padding = 'p' * 20000;
+      file.writeAsStringSync(
+        '${<Map<String, Object?>>[
+          <String, Object?>{'type': 'session', 'id': 'pi-large', 'cwd': '/home/dev/pi-large'},
+          <String, Object?>{
+            'type': 'message',
+            'message': <String, Object?>{'role': 'system', 'content': padding},
+          },
+          <String, Object?>{
+            'type': 'message',
+            'message': <String, Object?>{'role': 'user', 'content': '大头部后的 Pi 首条提问'},
+          },
+        ].map(jsonEncode).join('\n')}\n',
+      );
+      final reader = PiLogReader(providerId: 'pi', rootPath: temp.path);
+
+      final sessions = await reader.listSessions();
+
+      expect(sessions, hasLength(1));
+      expect(sessions.single.title, '大头部后的 Pi 首条提问');
     });
   });
 }

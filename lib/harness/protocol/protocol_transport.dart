@@ -172,6 +172,7 @@ class ProtocolJsonLineTransport
   final Duration writeTimeout;
   final Uint8List _stdoutBuffer;
   final Uint8List _stderrBuffer;
+  final ProtocolStderrRingBuffer _stderrTail = ProtocolStderrRingBuffer();
   late final StreamController<String> _stderr;
   final Queue<String> _startupStderr = Queue<String>();
   final Queue<_TransportNotice> _startupMessages = Queue<_TransportNotice>();
@@ -428,7 +429,9 @@ class ProtocolJsonLineTransport
   }
 
   void _publishStderr(String line) {
-    if (_stderr.isClosed || _startupAbandoned) return;
+    if (_startupAbandoned) return;
+    _stderrTail.addLine(line);
+    if (_stderr.isClosed) return;
     if (_startupStderrDrained) {
       _stderr.add(line);
       return;
@@ -496,8 +499,12 @@ class ProtocolJsonLineTransport
     try {
       final code =
           await _process.exitCode; // Supervisor also drains both pipes.
+      if (_stderrLength > 0) _emitStderr();
       final unexpected = !_closing && (code != 0 || _pending.isNotEmpty);
-      final error = ProtocolProcessExitException(code);
+      final error = ProtocolProcessExitException(
+        code,
+        stderrTail: _stderrTail.snapshot(),
+      );
       _failPending(error);
       if (unexpected)
         _publish(_TransportNotice.error(error, StackTrace.current));
@@ -534,6 +541,7 @@ class ProtocolJsonLineTransport
     _startupAbandoned = true;
     _startupMessages.clear();
     _startupStderr.clear();
+    _stderrTail.clear();
     _startupBytes = 0;
     _startupStderrBytes = 0;
     _requestIds.clear();
