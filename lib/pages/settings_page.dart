@@ -28,6 +28,7 @@ import '../widgets/settings_section.dart';
 import 'auth/agreement_page.dart';
 import 'command_line_tools_page.dart';
 import 'devices_remote_page.dart';
+import 'doh_settings_page.dart';
 import 'highlight_settings_page.dart';
 import 'editor_font_settings_page.dart';
 import '../editor/editor_fonts.dart';
@@ -65,7 +66,7 @@ class _SettingsPageState extends State<SettingsPage> {
   /// Set in [dispose]; guards every post-await `setState` / context use.
   bool _disposed = false;
   CliToolController? _ownedCliTools;
-  final _sectionKeys = List<GlobalKey>.generate(8, (_) => GlobalKey());
+  final _sectionKeys = List<GlobalKey>.generate(9, (_) => GlobalKey());
   int _selectedCategory = 0;
 
   /// 桌面「存储与目录」的当前生效配置；进入页面与每次改动后异步重读。
@@ -194,6 +195,33 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
     ],
   );
+
+  /// 「网络」：全局 DoH (DNS-over-HTTPS) DNS 设置入口。
+  Widget _networkSection(BuildContext context, {Key? key}) {
+    final doh = settings.dohConfig;
+    final statusText = doh.enabled
+        ? '已启用 · ${doh.selectedEndpoint.name}'
+        : '已关闭';
+    return SettingsSection(
+      key: key,
+      refinedDesktop: true,
+      title: '网络',
+      children: [
+        ListTile(
+          key: const ValueKey('settings-doh-dns'),
+          leading: const Icon(Icons.dns_outlined),
+          title: const Text('DoH DNS 设置'),
+          subtitle: Text(statusText),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => DohSettingsPage(settings: settings),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 
   void _openAgreement(String title, String url) {
     Navigator.of(context).push(
@@ -493,6 +521,8 @@ class _SettingsPageState extends State<SettingsPage> {
                         _accountSection(context, key: _sectionKeys[4]),
                       if (showCategory(5) && RemoteComputerPage.isSupported)
                         _devicesSection(context, key: _sectionKeys[5]),
+                      if (showCategory(8))
+                        _networkSection(context, key: _sectionKeys[8]),
                       if (largeScreen && AppPaths.isDesktop && showCategory(7))
                         _storageSection(key: _sectionKeys[7]),
                       if (showCategory(6))
@@ -584,6 +614,7 @@ class _SettingsPageState extends State<SettingsPage> {
       if (_showsAccountSection) ('账户与隐私', Icons.privacy_tip_outlined, 4),
       if (RemoteComputerPage.isSupported)
         ('设备与远程', Icons.devices_other_outlined, 5),
+      ('网络', Icons.dns_outlined, 8),
       ('数据与存储', Icons.storage_outlined, 6),
       if (AppPaths.isDesktop) ('存储与目录', Icons.folder_outlined, 7),
     ];

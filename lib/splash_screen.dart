@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'network/doh_http_overrides.dart';
 import 'services/app_backup_service.dart';
 import 'services/app_restore_gate.dart';
 import 'store/auth_store.dart';
@@ -101,6 +102,7 @@ class AppBootstrap {
       loadSafely(auth.load),
       loadSafely(settings.load),
     ]);
+    GlobalDohManager.instance.bindSettings(settings);
     ready.value = true;
   }
 }
