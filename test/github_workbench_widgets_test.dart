@@ -341,14 +341,14 @@ void main() {
         home: Scaffold(
           body: GitHubRepositoryList(
             controller: auth,
+            searchQuery: 'SECOND',
             onOpenRepository: (_) async {},
             onConnect: () {},
           ),
         ),
       ),
     );
-    await tester.enterText(_key('github-search'), 'SECOND');
-    await tester.pump();
+    expect(_key('github-search'), findsNothing);
     expect(find.text('one/repo'), findsNothing);
     await tester.tap(_key('github-load-more'));
     await tester.pumpAndSettle();
@@ -358,10 +358,6 @@ void main() {
     await tester.tap(_key('github-refresh'));
     await tester.pumpAndSettle();
     expect(auth.refreshes, 1);
-    expect(
-      tester.widget<TextField>(_key('github-search')).controller!.text,
-      'SECOND',
-    );
     expect(find.text('two/repo'), findsNothing);
     expect(_key('github-load-more'), findsOneWidget);
     await tester.tap(_key('github-load-more'));
@@ -442,6 +438,7 @@ void main() {
             builder: (context, updateHost) => Scaffold(
               body: GitHubRepositoryList(
                 controller: auth,
+                searchQuery: 'one',
                 onConnect: () {},
                 actionLabel: (_) => mapped ? 'Open local project' : null,
                 progress: const Text('Host clone progress'),
@@ -460,8 +457,7 @@ void main() {
           ),
         ),
       );
-      await tester.enterText(_key('github-search'), 'one');
-      await tester.pump();
+      expect(_key('github-search'), findsNothing);
       await tester.tap(_key('github-open-1'));
       await tester.pump();
       expect(
@@ -473,10 +469,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('GitHub 请求失败，请重试'), findsOneWidget);
       expect(find.textContaining('ci-private-token'), findsNothing);
-      expect(
-        tester.widget<TextField>(_key('github-search')).controller!.text,
-        'one',
-      );
+      expect(find.text('one/repo'), findsOneWidget);
       await tester.tap(_key('github-open-1'));
       await tester.pumpAndSettle();
       expect(find.text('Open local project'), findsOneWidget);

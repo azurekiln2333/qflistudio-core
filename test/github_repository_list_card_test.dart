@@ -10,6 +10,7 @@ import 'package:qfli_studio_core/i18n/studio_localizations.dart';
 import 'package:qfli_studio_core/pages/git/github_repository_list.dart';
 import 'package:qfli_studio_core/theme/app_theme.dart';
 import 'package:qfli_studio_core/theme/qfli_tokens.dart';
+import 'package:qfli_studio_core/widgets/collapsed_search_field.dart';
 import 'package:qfli_studio_core/widgets/project_avatar.dart';
 
 void main() {
@@ -61,6 +62,7 @@ void main() {
     ThemeData? theme,
     double textScale = 1.0,
     bool selectionMode = false,
+    String searchQuery = '',
   }) {
     return MaterialApp(
       theme: theme ?? AppTheme.light,
@@ -80,12 +82,16 @@ void main() {
       ),
       home: Scaffold(
         body: selectionMode
-            ? GitHubRepositoryList.selection(controller: controller)
+            ? GitHubRepositoryList.selection(
+                controller: controller,
+                searchQuery: searchQuery,
+              )
             : GitHubRepositoryList(
                 controller: controller,
                 onOpenRepository: onOpenRepository ?? (_) async {},
                 onConnect: () {},
                 actionLabel: actionLabel,
+                searchQuery: searchQuery,
               ),
       ),
     );
@@ -339,8 +345,140 @@ void main() {
 
     expect(find.byType(CheckboxListTile), findsNWidgets(2));
     expect(find.byKey(const ValueKey('github-details-1')), findsNothing);
+    expect(find.byKey(const ValueKey('github-search')), findsNothing);
+    expect(find.byType(TextField), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'does not render a duplicate search box and filters cleanly via shared top search bar',
+    (tester) async {
+      final auth = _FakeGitHubAuthController(sampleRepositories());
+      addTearDown(auth.dispose);
+
+      var searchOpen = false;
+      var query = '';
+      final searchController = TextEditingController();
+      addTearDown(searchController.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          locale: const Locale('zh', 'CN'),
+          supportedLocales: StudioLocalizations.supportedLocales,
+          localizationsDelegates: const [
+            StudioLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: StatefulBuilder(
+            builder: (context, setState) {
+              final l10n = StudioLocalizations.of(context);
+              return Scaffold(
+                appBar: AppBar(
+                  title: searchOpen
+                      ? CollapsedSearchField(
+                          fieldKey: const ValueKey('home-project-search-field'),
+                          controller: searchController,
+                          label: l10n.githubSearch,
+                          clearTooltip: l10n.clear,
+                          clearIcon: Icons.clear,
+                          onChanged: (value) => setState(() => query = value),
+                          onEscape: () => setState(() {
+                            searchOpen = false;
+                            query = '';
+                            searchController.clear();
+                          }),
+                        )
+                      : const Text('Home'),
+                  actions: searchOpen
+                      ? [
+                          IconButton(
+                            key: const ValueKey('home-search-close'),
+                            icon: const Icon(Icons.close),
+                            onPressed: () => setState(() {
+                              searchOpen = false;
+                              query = '';
+                              searchController.clear();
+                            }),
+                          ),
+                        ]
+                      : [
+                          CollapsedSearchButton(
+                            tooltip: l10n.searchProjects,
+                            onPressed: () => setState(() {
+                              searchOpen = true;
+                              query = '';
+                              searchController.clear();
+                            }),
+                          ),
+                        ],
+                ),
+                body: GitHubRepositoryList(
+                  controller: auth,
+                  searchQuery: query,
+                  onOpenRepository: (_) async {},
+                  onConnect: () {},
+                ),
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // No duplicate search box is rendered inside GitHubRepositoryList.
+      expect(find.byKey(const ValueKey('github-search')), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(GitHubRepositoryList),
+          matching: find.byType(TextField),
+        ),
+        findsNothing,
+      );
+      expect(find.byKey(const ValueKey('github-repository-1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('github-repository-2')), findsOneWidget);
+
+      // Open the shared top header search bar.
+      await tester.tap(find.byType(CollapsedSearchButton));
+      await tester.pumpAndSettle();
+      final topSearch = find.byKey(const ValueKey('home-project-search-field'));
+      expect(topSearch, findsOneWidget);
+      expect(find.byType(TextField), findsOneWidget);
+
+      // Filter by repository name (case-insensitive, trimmed).
+      await tester.enterText(topSearch, '  PRIVATE-NOTES  ');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('github-repository-1')), findsNothing);
+      expect(find.byKey(const ValueKey('github-repository-2')), findsOneWidget);
+
+      // Filter by description text.
+      await tester.enterText(topSearch, 'synchronization');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('github-repository-1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('github-repository-2')), findsNothing);
+
+      // Clear via in-field clear icon restores full list.
+      await tester.tap(
+        find.descendant(of: topSearch, matching: find.byIcon(Icons.clear)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('github-repository-1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('github-repository-2')), findsOneWidget);
+
+      // Filter again and close top search bar: restores full list and hides field.
+      await tester.enterText(topSearch, 'private');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('github-repository-1')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('home-search-close')));
+      await tester.pumpAndSettle();
+      expect(topSearch, findsNothing);
+      expect(find.byKey(const ValueKey('github-repository-1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('github-repository-2')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   test(
     'GitHubApi.parseRepository reads language, stargazers_count, and updated_at',

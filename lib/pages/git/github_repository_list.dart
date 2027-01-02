@@ -19,17 +19,21 @@ class GitHubRepositoryList extends StatefulWidget {
     required VoidCallback onConnect,
     this.actionLabel,
     this.progress,
+    this.searchQuery = '',
   }) : _onOpenRepository = onOpenRepository,
        _onConnect = onConnect,
        _selectionMode = false;
 
   /// Checkbox presentation used by the legacy multi-repository picker.
-  const GitHubRepositoryList.selection({super.key, required this.controller})
-    : _onOpenRepository = null,
-      _onConnect = null,
-      _selectionMode = true,
-      actionLabel = null,
-      progress = null;
+  const GitHubRepositoryList.selection({
+    super.key,
+    required this.controller,
+    this.searchQuery = '',
+  }) : _onOpenRepository = null,
+       _onConnect = null,
+       _selectionMode = true,
+       actionLabel = null,
+       progress = null;
 
   final GitHubAuthController controller;
   final Future<void> Function(GitHubRepository)? _onOpenRepository;
@@ -40,13 +44,17 @@ class GitHubRepositoryList extends StatefulWidget {
   final String? Function(GitHubRepository)? actionLabel;
   final Widget? progress;
 
+  /// Optional search query provided by the host (e.g. Home's shared top search
+  /// bar). Empty shows every loaded repository. Matching is case-insensitive
+  /// and trims surrounding whitespace against repository fullName and
+  /// description.
+  final String searchQuery;
+
   @override
   State<GitHubRepositoryList> createState() => _GitHubRepositoryListState();
 }
 
 class _GitHubRepositoryListState extends State<GitHubRepositoryList> {
-  final _search = TextEditingController();
-  String _query = '';
   String? _actionError;
   int? _openingId;
   int _revision = 0;
@@ -59,12 +67,6 @@ class _GitHubRepositoryListState extends State<GitHubRepositoryList> {
       _openingId = null;
       _actionError = null;
     }
-  }
-
-  @override
-  void dispose() {
-    _search.dispose();
-    super.dispose();
   }
 
   Future<void> _invoke(Future<void> Function() action) async {
@@ -137,13 +139,15 @@ class _GitHubRepositoryListState extends State<GitHubRepositoryList> {
         statusCode: auth.errorStatusCode,
       );
       final signedIn = auth.status == GitHubAuthStatus.authenticated;
+      final query = widget.searchQuery.trim().toLowerCase();
       final repositories = signedIn
           ? auth.repositories
                 .where(
                   (repository) =>
-                      repository.fullName.toLowerCase().contains(_query) ||
+                      query.isEmpty ||
+                      repository.fullName.toLowerCase().contains(query) ||
                       (repository.description ?? '').toLowerCase().contains(
-                        _query,
+                        query,
                       ),
                 )
                 .toList()
@@ -185,21 +189,7 @@ class _GitHubRepositoryListState extends State<GitHubRepositoryList> {
                             l10n.githubRepositoryScope,
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
-                          const SizedBox(height: 12),
-                          TextField(
-                            key: const ValueKey('github-search'),
-                            controller: _search,
-                            decoration: InputDecoration(
-                              labelText: l10n.githubSearch,
-                              prefixIcon: const Icon(Icons.search),
-                              border: const OutlineInputBorder(
-                                borderRadius: QfliTokens.radiusAll,
-                              ),
-                            ),
-                            onChanged: (value) => setState(
-                              () => _query = value.trim().toLowerCase(),
-                            ),
-                          ),
+                          const SizedBox(height: 8),
                           Wrap(
                             spacing: 8,
                             runSpacing: 4,

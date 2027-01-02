@@ -21,6 +21,7 @@ import 'package:qfli_studio_core/services/studio_profile.dart';
 import 'package:qfli_studio_core/store/auth_store.dart';
 import 'package:qfli_studio_core/store/project_store.dart';
 import 'package:qfli_studio_core/store/settings_store.dart';
+import 'package:qfli_studio_core/widgets/collapsed_search_field.dart';
 import 'package:qfli_studio_core/widgets/home_scope_bar.dart';
 
 // Cloud CI only. The real HomeTab owns pagination, ordering and retention.
@@ -81,15 +82,55 @@ void main() {
 
     await _select(tester, 'github');
     expect(find.text('octocat/hello-world').hitTestable(), findsOneWidget);
+    expect(find.text('octocat/dart-tools').hitTestable(), findsOneWidget);
     expect(find.byType(GitHubRepositoryPicker), findsNothing);
-    final search = find.byKey(const ValueKey('github-search'));
-    final searchController = tester.widget<TextField>(search).controller;
-    await tester.enterText(search, 'hello');
-    await tester.pump();
+    expect(find.byKey(const ValueKey('github-search')), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(GitHubRepositoryList),
+        matching: find.byType(TextField),
+      ),
+      findsNothing,
+    );
+
+    // Open the shared top header search bar while on the GitHub tab.
+    await tester.tap(find.byType(CollapsedSearchButton));
+    await _settle(tester);
+    final topSearch = find.byKey(const ValueKey('home-project-search-field'));
+    expect(topSearch, findsOneWidget);
+    expect(find.byKey(const ValueKey('home-search-github')), findsOneWidget);
+
+    // Typing filters the GitHub repositories instead of local projects.
+    await tester.enterText(topSearch, 'dart');
+    await _settle(tester);
+    expect(find.text('octocat/dart-tools').hitTestable(), findsOneWidget);
+    expect(find.text('octocat/hello-world'), findsNothing);
+    expect(find.text('Local'), findsNothing);
+
+    // Clearing via the in-field clear button restores all GitHub repositories.
+    final clearButton = find.descendant(
+      of: topSearch,
+      matching: find.byIcon(Icons.clear),
+    );
+    await tester.tap(clearButton);
+    await _settle(tester);
+    expect(find.text('octocat/hello-world').hitTestable(), findsOneWidget);
+    expect(find.text('octocat/dart-tools').hitTestable(), findsOneWidget);
+
+    // Closing search via the top close button clears query and returns to tab.
+    await tester.enterText(topSearch, 'hello');
+    await _settle(tester);
+    expect(find.text('octocat/hello-world').hitTestable(), findsOneWidget);
+    expect(find.text('octocat/dart-tools'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('home-search-close')));
+    await _settle(tester);
+    expect(topSearch, findsNothing);
+    expect(find.text('octocat/hello-world').hitTestable(), findsOneWidget);
+    expect(find.text('octocat/dart-tools').hitTestable(), findsOneWidget);
+
     await _select(tester, 'history');
     await _select(tester, 'github');
-    expect(tester.widget<TextField>(search).controller, same(searchController));
-    expect(searchController!.text, 'hello');
+    expect(find.text('octocat/hello-world').hitTestable(), findsOneWidget);
     expect(
       tester.widget<HomeScopeBar>(find.byType(HomeScopeBar)).controller,
       same(controller),
@@ -272,6 +313,16 @@ class _GitHub extends GitHubAuthController {
             isPrivate: false,
             htmlUrl: 'https://github.com/octocat/hello-world',
             cloneUrl: 'https://github.com/octocat/hello-world.git',
+          ),
+          GitHubRepository(
+            id: 8,
+            name: 'dart-tools',
+            fullName: 'octocat/dart-tools',
+            ownerLogin: 'octocat',
+            isPrivate: false,
+            htmlUrl: 'https://github.com/octocat/dart-tools',
+            cloneUrl: 'https://github.com/octocat/dart-tools.git',
+            description: 'Workspace tooling',
           ),
         ]
       : const [];
