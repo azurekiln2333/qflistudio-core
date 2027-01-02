@@ -1636,7 +1636,18 @@ class LocalHarnessHost
         }
       } on Object catch (error) {
         _protocolListErrors[spec.id] = error;
-        _logWarnings.add('${spec.id}: protocol session discovery failed');
+        final detail = sanitizeProtocolDiagnostic(
+          error.toString(),
+          maxChars: 240,
+        );
+        final summary = detail == null
+            ? null
+            : summarizeText(detail, maxChars: 240);
+        _logWarnings.add(
+          summary == null || summary.isEmpty
+              ? '${spec.id}: protocol session discovery failed'
+              : '${spec.id}: protocol session discovery failed ($summary)',
+        );
         continue;
       }
       if (!spec.hasTranscript) continue;

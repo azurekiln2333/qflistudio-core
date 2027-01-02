@@ -78,37 +78,93 @@ class PiLogReader extends TranscriptLogReader {
   });
 
   Future<LogSessionRef?> _describe(File file) async {
-    final head = await readJsonlHead(file.path);
-    final tail = await readJsonlTail(file.path, maxBytes: kLogStatusBytes);
-    final cwd = cwdFromLines(head) ?? cwdFromLines(tail);
-    String? title;
-    var lastRole = _lastRole(tail);
-    final pending = _pendingRequestId(tail);
-    for (final line in head.reversed) {
-      final decoded = decodeJsonLine(line);
-      if (decoded is! Map) continue;
-      final role = _roleOf(decoded);
-      if (role != TranscriptRole.user) continue;
-      title = summarizeText(_textOf(decoded), maxChars: 120);
-      if (title.isEmpty) title = null;
-      break;
-    }
-    final DateTime updatedAt;
+    final FileStat stat;
     try {
-      updatedAt = file.statSync().modified;
+      stat = file.statSync();
     } on FileSystemException {
       return null;
+    }
+    final head = await readJsonlHead(file.path);
+    final tail = await readJsonlTail(file.path, maxBytes: kLogStatusBytes);
+    var cwd = cwdFromLines(head) ?? cwdFromLines(tail);
+    final lastRole = _lastRole(tail);
+    final pending = _pendingRequestId(tail);
+    var title = _firstUserTitle(head);
+    if (title == null && stat.size > kLogHeadBytes) {
+      final expandedHead = await readJsonlHead(
+        file.path,
+        maxBytes: kLogExpandedHeadBytes,
+      );
+      cwd ??= cwdFromLines(expandedHead);
+      title = _firstUserTitle(expandedHead);
     }
     return LogSessionRef(
       providerId: providerId,
       id: logSessionId(providerId, file.path, rootPath: rootPath),
       title: title ?? titleFromCwd(cwd) ?? basenameWithoutExtension(file.path),
       filePath: file.path,
-      updatedAt: updatedAt,
+      updatedAt: stat.modified,
       workingDirectory: cwd,
       lastRole: lastRole,
       pendingRequestId: pending,
     );
+  }
+
+  String? _firstUserTitle(List<String> lines) {
+    for (final line in lines) {
+      final decoded = decodeJsonLine(line);
+      if (decoded is! Map) continue;
+      if (_roleOf(decoded) != TranscriptRole.user) continue;
+      final rawText = _extractUserText(decoded);
+      if (rawText.isEmpty) continue;
+      final title = extractUserTitle(rawText, maxChars: 120);
+      if (title != null) return title;
+    }
+    return null;
+  }
+
+  String _extractUserText(Map<dynamic, dynamic> decoded) {
+    final message = _messageOf(decoded);
+    final raw =
+        message['content'] ??
+        message['text'] ??
+        message['summary'] ??
+        message['prompt'] ??
+        message['title'];
+    return _userTextContent(raw);
+  }
+
+  static String _userTextContent(Object? content) {
+    if (content == null) return '';
+    if (content is String) return content;
+    if (content is List) {
+      final parts = <String>[];
+      for (final block in content) {
+        if (block is String) {
+          if (block.trim().isNotEmpty) parts.add(block);
+          continue;
+        }
+        if (block is! Map) continue;
+        final type = block['type'];
+        if (type == 'toolResult' ||
+            type == 'tool_result' ||
+            type == 'toolCall' ||
+            type == 'tool_use' ||
+            type == 'tool_call') {
+          continue;
+        }
+        final text = block['text'];
+        if (text is String && text.trim().isNotEmpty) {
+          parts.add(text);
+        }
+      }
+      return parts.join('\n');
+    }
+    if (content is Map) {
+      final text = content['text'];
+      if (text is String) return text;
+    }
+    return '';
   }
 
   @override

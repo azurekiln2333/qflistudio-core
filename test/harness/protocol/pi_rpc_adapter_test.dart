@@ -396,6 +396,47 @@ void main() {
     });
 
     test(
+      'nonzero Pi process exit propagates bounded stderrTail on ProtocolProcessExitException',
+      () async {
+        final harness = _Harness();
+        addTearDown(harness.adapter.dispose);
+        final session = await harness.adapter.createSession(cwd: '/work');
+        final errors = <Object>[];
+        final done = Completer<void>();
+        final subscription = session.events.listen(
+          (_) {},
+          onError: errors.add,
+          onDone: done.complete,
+        );
+        addTearDown(subscription.cancel);
+
+        for (var i = 1; i <= 25; i++) {
+          harness.transport.emitStderr('\x1B[31mpi-err-$i\x1B[0m ${'z' * 200}');
+        }
+        harness.transport.completeExit(1);
+        await done.future;
+
+        expect(errors, hasLength(1));
+        final error = errors.single as ProtocolProcessExitException;
+        expect(error.exitCode, 1);
+        expect(error.stderrTail, isNotNull);
+        final lines = const LineSplitter().convert(error.stderrTail!);
+        expect(
+          lines.length,
+          lessThanOrEqualTo(ProtocolStderrRingBuffer.defaultMaxLines),
+        );
+        expect(
+          utf8.encode(error.stderrTail!).length,
+          lessThanOrEqualTo(ProtocolStderrRingBuffer.defaultMaxBytes),
+        );
+        expect(error.stderrTail, isNot(contains('pi-err-1 ')));
+        expect(error.stderrTail, contains('pi-err-25 '));
+        expect(error.toString(), contains('pi-err-25 '));
+        expect(error.toString(), isNot(contains('\x1B')));
+      },
+    );
+
+    test(
       'unsupported extension dialogs expose an error without an approval',
       () async {
         final harness = _Harness();
@@ -1060,6 +1101,11 @@ class _Transport implements ProtocolTransport {
         if (data != null) 'data': data,
       });
   void emit(Map<String, Object?> record) => _messages.add(record);
+  void emitStderr(String line) => _stderr.add(line);
+  void completeExit(int code) {
+    if (!_exit.isCompleted) _exit.complete(code);
+  }
+
   @override
   Future<Object?> request(String method, {Object? params}) async {
     jsonRpcRequests++;
