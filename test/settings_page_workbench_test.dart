@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:qfli_studio_core/pages/settings_page.dart';
 import 'package:qfli_studio_core/services/app_paths.dart';
@@ -205,6 +206,68 @@ void main() {
     shell.dispose();
     settings.dispose();
   });
+
+  testWidgets(
+    'Windows desktop storage card shows Documents\\QFLI Studio default directory',
+    (tester) async {
+      tester.view.physicalSize = const Size(1100, 2000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final docs = Directory(p.join(root.path, 'Documents'))
+        ..createSync(recursive: true);
+      final appData = Directory(p.join(root.path, 'AppData'))
+        ..createSync(recursive: true);
+      final previousTestPaths = PathProviderPlatform.instance;
+      PathProviderPlatform.instance = _SplitSettingsPaths(
+        support: appData.path,
+        documents: docs.path,
+      );
+      AppPaths.debugIsWindowsOverride = true;
+      AppPaths.debugResetStorageCaches();
+      addTearDown(() {
+        AppPaths.debugIsWindowsOverride = null;
+        AppPaths.debugResetStorageCaches();
+        PathProviderPlatform.instance = previousTestPaths;
+      });
+
+      final settings = SettingsStore();
+      final shell = LargeScreenController();
+      final expectedDir = p.normalize(
+        p.absolute(
+          p.join(docs.path, AppPaths.windowsDocumentsSubdirectoryName),
+        ),
+      );
+
+      await tester.pumpWidget(_app(settings, shell));
+      await tester.tap(find.byKey(const ValueKey('settings-category-7')));
+      await tester.pump();
+      for (var i = 0; i < 40; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 5)),
+        );
+        await tester.pump();
+        if (find.text(expectedDir).evaluate().isNotEmpty) break;
+      }
+
+      final dataTile = tester.widget<ListTile>(
+        find.byKey(const ValueKey('settings-data-directory')),
+      );
+      expect((dataTile.subtitle as Text).data, expectedDir);
+      final recycleTile = tester.widget<ListTile>(
+        find.byKey(const ValueKey('settings-recycle-bin-directory')),
+      );
+      expect(
+        (recycleTile.subtitle as Text).data,
+        p.join(expectedDir, 'recyclebin'),
+      );
+      expect(find.text('恢复默认'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      shell.dispose();
+      settings.dispose();
+    },
+  );
 }
 
 Widget _app(SettingsStore settings, LargeScreenController shell) => MaterialApp(
@@ -224,4 +287,17 @@ class _Paths extends PathProviderPlatform {
 
   @override
   Future<String?> getApplicationDocumentsPath() async => root;
+}
+
+class _SplitSettingsPaths extends PathProviderPlatform {
+  _SplitSettingsPaths({required this.support, required this.documents});
+
+  final String support;
+  final String documents;
+
+  @override
+  Future<String?> getApplicationSupportPath() async => support;
+
+  @override
+  Future<String?> getApplicationDocumentsPath() async => documents;
 }

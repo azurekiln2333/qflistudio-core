@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+import 'package:qfli_studio_core/services/app_paths.dart';
 import 'package:qfli_studio_core/services/app_private_roots.dart';
 
 import 'support/ohos_target.dart';
@@ -86,11 +87,7 @@ void main() {
     });
   }
 
-  for (final platform in [
-    TargetPlatform.windows,
-    TargetPlatform.linux,
-    TargetPlatform.macOS,
-  ]) {
+  for (final platform in [TargetPlatform.linux, TargetPlatform.macOS]) {
     test(
       '$platform never reads global Documents or accepts fallback',
       () async {
@@ -109,6 +106,12 @@ void main() {
           throwsA(isA<FileSystemException>()),
         );
         await expectLater(
+          AppPrivateRoots.resolve(
+            p.join(paths.documents, AppPaths.windowsDocumentsSubdirectoryName),
+          ),
+          throwsA(isA<FileSystemException>()),
+        );
+        await expectLater(
           AppPrivateRoots.resolve(base),
           throwsA(isA<FileSystemException>()),
         );
@@ -116,6 +119,46 @@ void main() {
       },
     );
   }
+
+  test(
+    'Windows accepts support or dedicated Documents\\QFLI Studio and rejects bare Documents',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      final paths = _Paths(
+        p.join(base, 'app-support'),
+        p.join(base, 'Documents'),
+      );
+      PathProviderPlatform.instance = paths;
+
+      // Legacy AppData support root is accepted without reading Documents.
+      expect(await AppPrivateRoots.resolve(paths.support), {
+        'storage': paths.support,
+      });
+      expect(paths.documentReads, 0);
+
+      // Dedicated Documents\QFLI Studio subdirectory is accepted as sole storage root.
+      final dedicated = p.join(
+        paths.documents,
+        AppPaths.windowsDocumentsSubdirectoryName,
+      );
+      expect(await AppPrivateRoots.resolve(dedicated), {'storage': dedicated});
+
+      // Bare Documents root, siblings, nested children, and shared parents are rejected.
+      for (final rejected in [
+        paths.documents,
+        p.join(paths.documents, 'OtherApp'),
+        p.join(dedicated, 'projects'),
+        p.join(dedicated, '..'),
+        base,
+      ]) {
+        await expectLater(
+          AppPrivateRoots.resolve(rejected),
+          throwsA(isA<FileSystemException>()),
+          reason: 'must reject $rejected',
+        );
+      }
+    },
+  );
 
   test('mobile documents fallback still includes private support', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
@@ -11,6 +12,17 @@ import 'app_paths.dart';
 abstract final class AvatarCache {
   static final http.Client _client = http.Client();
   static final Map<String, ({String url, Future<File?> file})> _entries = {};
+
+  /// 测试专用：替换 HTTP 客户端，避免单元测试访问真实网络。
+  @visibleForTesting
+  static http.Client? clientOverride;
+
+  /// 测试专用：清理内存缓存条目与测试客户端覆盖。
+  @visibleForTesting
+  static void debugReset() {
+    _entries.clear();
+    clientOverride = null;
+  }
 
   static Future<File?> resolve(String key, String url, {bool recheck = false}) {
     final existing = _entries[key];
@@ -30,7 +42,7 @@ abstract final class AvatarCache {
   static Future<File?> _load(String key, String url) async {
     final uri = Uri.tryParse(url);
     if (uri == null || !['http', 'https'].contains(uri.scheme)) return null;
-    final base = await AppPaths.storageDirectory();
+    final base = await AppPaths.cacheDirectory();
     if (base == null) return null;
     final directory = Directory(p.join(base, 'avatar_cache'));
     await directory.create(recursive: true);
@@ -51,7 +63,8 @@ abstract final class AvatarCache {
         // A missing or damaged cache falls back to a fresh download.
       }
     }
-    final response = await _client
+    final client = clientOverride ?? _client;
+    final response = await client
         .send(http.Request('GET', uri))
         .timeout(const Duration(seconds: 15));
     if (response.statusCode != 200) {
