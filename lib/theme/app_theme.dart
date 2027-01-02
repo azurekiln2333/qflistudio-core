@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'qfli_tokens.dart';
 
@@ -141,6 +142,13 @@ abstract final class AppTheme {
         backgroundColor: scheme.surface,
         scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent,
+        systemOverlayStyle: SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: brightness == Brightness.dark
+              ? Brightness.light
+              : Brightness.dark,
+          statusBarBrightness: brightness,
+        ),
       ),
       cardTheme: CardThemeData(
         elevation: 0,
